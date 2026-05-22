@@ -1,0 +1,26 @@
+{
+  "kind": "critique-panel",
+  "score": 4,
+  "axes": {
+    "philosophy": {
+      "score": 4,
+      "notes": "Dark-first fintech cockpit posture matches the stock watchlist brief without becoming a broker terminal."
+    },
+    "hierarchy": {
+      "score": 4,
+      "notes": "Each screen has one primary job: dashboard conclusions, watchlist scan, detail evidence, zone reasoning, plan risk, or provider control."
+    },
+    "execution": {
+      "score": 4,
+      "notes": "Consistent shell, tokenized components, compact rows, status lights, and tabular numerics are implemented across the screen set."
+    },
+    "specificity": {
+      "score": 4,
+      "notes": "Copy uses A-share watchlist, AI zone, plan deviation, Sina, AKShare, and provider-specific language from the brief."
+    },
+    "restraint": {
+      "score": 4,
+      "notes": "Accent use is concentrated in AI/status surfaces; red and green are reserved for market and risk state."
+    }
+  }
+}
