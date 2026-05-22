@@ -21,6 +21,11 @@
       "csp": null
     }
   },
+  "plugins": {
+    "sql": {
+      "preload": ["sqlite:stock-watch-copilot.db"]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
