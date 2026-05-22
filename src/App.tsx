@@ -1,50 +1,334 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { useMemo, useState } from "react";
+import { disclaimer, events, focusItems, holdings, quotes, type MockQuote, type StockStatus } from "./mocks/marketMock";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+type Page = "dashboard" | "watchlist" | "detail" | "zone" | "holdings" | "review" | "settings";
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+const pages: Array<{ id: Page; label: string; glyph: string }> = [
+  { id: "dashboard", label: "Dashboard", glyph: "01" },
+  { id: "watchlist", label: "Watchlist", glyph: "02" },
+  { id: "detail", label: "Stock Detail", glyph: "03" },
+  { id: "zone", label: "AI Zone", glyph: "04" },
+  { id: "holdings", label: "Holdings", glyph: "05" },
+  { id: "review", label: "Review", glyph: "06" },
+  { id: "settings", label: "Settings", glyph: "07" },
+];
+
+const statusText: Record<StockStatus, string> = {
+  strong: "强势",
+  watch: "观察",
+  risk: "风险",
+  calm: "平静",
+};
+
+function formatPercent(value: number) {
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function StatusPill({ status }: { status: StockStatus }) {
+  return (
+    <span className={`status-pill status-${status}`}>
+      <span className="dot" />
+      {statusText[status]}
+    </span>
+  );
+}
+
+function Badge({ children, tone = "default" }: { children: React.ReactNode; tone?: "default" | "up" | "down" | "warn" | "ai" | "accent" }) {
+  return <span className={`badge ${tone}`}>{children}</span>;
+}
+
+function MetricCard({ title, value, meta, tone }: { title: string; value: string; meta: string; tone?: "up" | "down" | "warn" }) {
+  return (
+    <section className="card">
+      <div className="card-title">
+        <h3>{title}</h3>
+        {tone ? <Badge tone={tone}>{meta}</Badge> : <span className="meta">{meta}</span>}
+      </div>
+      <div className={`big-num ${tone ?? ""}`}>{value}</div>
+    </section>
+  );
+}
+
+function StockRow({ quote, onOpen }: { quote: MockQuote; onOpen?: () => void }) {
+  return (
+    <button className="stock-row" type="button" onClick={onOpen}>
+      <span className="row-name">
+        <strong>{quote.name}</strong>
+        <span>{quote.symbol} / {quote.group}</span>
+      </span>
+      <span className="num">{quote.price.toFixed(2)}</span>
+      <span className={`num ${quote.changePercent >= 0 ? "up" : "down"}`}>{formatPercent(quote.changePercent)}</span>
+      <StatusPill status={quote.status} />
+      <span className="badge-list">{quote.tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</span>
+      <span className="num muted">{quote.amountText}</span>
+    </button>
+  );
+}
+
+function EventCard({ eventId }: { eventId: string }) {
+  const event = events.find((item) => item.id === eventId) ?? events[0];
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
+    <article className="event-card">
+      <span className="event-icon">{event.status === "risk" ? "!" : event.status === "strong" ? "↑" : "•"}</span>
+      <div>
+        <strong>
+          {event.name} <span className={`num ${event.changePercent >= 0 ? "up" : "down"}`}>{formatPercent(event.changePercent)}</span>
+        </strong>
+        <p>{event.summary}</p>
+        <div className="badge-list">{event.tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</div>
       </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+      <StatusPill status={event.status} />
+    </article>
+  );
+}
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+function DashboardPage({ openDetail }: { openDetail: () => void }) {
+  return (
+    <>
+      <PageHead title="Dashboard 首页驾驶舱" lead="先看结论，再进入证据。异常、风险和观察重点被放在行情数字之前。" />
+      <section className="grid cols-3">
+        <MetricCard title="市场温度" value="72 / 100" meta="偏热" tone="warn" />
+        <MetricCard title="今日主线" value="3 active" meta="AI PCB / 液冷 / 国产算力" />
+        <MetricCard title="持仓风险" value="2" meta="计划偏离" tone="down" />
+      </section>
+      <section className="grid main-right">
+        <div className="card">
+          <div className="card-title">
+            <h2>正在异动</h2>
+            <span className="meta">Event cards</span>
+          </div>
+          {events.map((event) => <EventCard key={event.id} eventId={event.id} />)}
+        </div>
+        <div className="card ai">
+          <div className="card-title">
+            <h2>今日观察重点</h2>
+            <Badge tone="ai">Template Brief</Badge>
+          </div>
+          <div className="stack">
+            {focusItems.map((item) => <div className="metric-row" key={item}><span>{item}</span></div>)}
+          </div>
+          <button className="primary-action" type="button" onClick={openDetail}>查看单股证据</button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function WatchlistPage({ openDetail }: { openDetail: () => void }) {
+  const groups = useMemo(() => Array.from(new Set(quotes.map((quote) => quote.group))), []);
+
+  return (
+    <>
+      <PageHead title="Watchlist 自选股" lead="按分组查看状态灯、事件标签和成交活跃度。" action="+ 添加股票" />
+      <div className="tabs"><Badge tone="accent">全部</Badge>{groups.map((group) => <Badge key={group}>{group}</Badge>)}</div>
+      <section className="card table-card">
+        <div className="stock-row table-head">
+          <span>股票</span><span>现价</span><span>涨跌幅</span><span>状态</span><span>标签</span><span>成交额</span>
+        </div>
+        {quotes.map((quote) => <StockRow key={quote.symbol} quote={quote} onOpen={openDetail} />)}
+      </section>
+    </>
+  );
+}
+
+function StockDetailPage() {
+  const quote = quotes[0];
+
+  return (
+    <>
+      <PageHead title={`${quote.name} ${quote.symbol}`} lead="当前状态、关键依据、今日时间轴与计划对照集中在一页。" />
+      <section className="detail-hero card">
+        <div>
+          <span className="meta">SinaFinanceProvider / Mock snapshot</span>
+          <div className="price-line">
+            <span className="num">{quote.price.toFixed(2)}</span>
+            <span className="up num">{formatPercent(quote.changePercent)}</span>
+            <StatusPill status={quote.status} />
+          </div>
+          <p>{events[0].summary} {events[0].risk}</p>
+        </div>
+        <div className="badge-list">{quote.tags.map((tag) => <Badge key={tag} tone="accent">{tag}</Badge>)}</div>
+      </section>
+      <section className="grid detail-grid">
+        <div className="card">
+          <div className="card-title"><h2>今日关键数据</h2></div>
+          {["开盘 70.80", "昨收 70.70", "最高 74.50", "最低 70.10", "成交额 38.2 亿"].map((item) => <div className="metric-row" key={item}>{item}</div>)}
+        </div>
+        <div className="card chart-card">
+          <div className="card-title"><h2>K 线 / 分时图</h2><Badge>占位</Badge></div>
+          <div className="sparkline"><span /><span /><span /><span /><span /></div>
+        </div>
+      </section>
+      <TimelineCard />
+    </>
+  );
+}
+
+function ZonePage() {
+  return (
+    <>
+      <PageHead title="AI 区间观察" lead="以观察区、压力区、风险区和无优势区描述价格位置地图。" />
+      <section className="card ai">
+        <div className="card-title"><h2>沪电股份 区间带</h2><Badge tone="ai">TemplateProvider</Badge></div>
+        <div className="zone-band">
+          <span className="zone risk">风险区 64.5-65.2</span>
+          <span className="zone observe">观察区 68.0-69.2</span>
+          <span className="zone neutral">无优势区 71.5-74.5</span>
+          <span className="zone pressure">压力区 75.0-77.3</span>
+        </div>
+        <p>当前价接近无优势区上沿，计划参考重点是量能延续、板块不转弱和回撤幅度。</p>
+        <div className="disclaimer">{disclaimer}</div>
+      </section>
+    </>
+  );
+}
+
+function HoldingsPage() {
+  return (
+    <>
+      <PageHead title="Holdings & Plans" lead="把行情状态和个人交易计划放在同一个风险视图里。" action="+ 添加持仓" />
+      <section className="grid cols-2">
+        {holdings.map((holding) => {
+          const pnl = ((holding.price - holding.cost) / holding.cost) * 100;
+          return (
+            <article className="card" key={holding.symbol}>
+              <div className="card-title"><h2>{holding.name}</h2><StatusPill status={holding.status} /></div>
+              <div className="plan-grid">
+                <span>成本 <b className="num">{holding.cost.toFixed(2)}</b></span>
+                <span>现价 <b className="num">{holding.price.toFixed(2)}</b></span>
+                <span>浮盈亏 <b className={`num ${pnl >= 0 ? "up" : "down"}`}>{formatPercent(pnl)}</b></span>
+                <span>风险线 <b className="num">{holding.riskLine.toFixed(2)}</b></span>
+              </div>
+              <p>{holding.plan}</p>
+              <div className="disclaimer">{disclaimer}</div>
+            </article>
+          );
+        })}
+      </section>
+    </>
+  );
+}
+
+function ReviewPage() {
+  return (
+    <>
+      <PageHead title="Review Timeline" lead="把盘中事件、风险提醒和计划偏离沉淀为复盘资产。" action="生成模板复盘" />
+      <section className="card ai">
+        <div className="card-title"><h2>今日摘要</h2><Badge tone="ai">Review</Badge></div>
+        <p>最强：沪电股份放量拉升；最大风险：中国长城冲高回落；明日观察：AI PCB 是否延续，持仓是否偏离计划。</p>
+        <div className="disclaimer">{disclaimer}</div>
+      </section>
+      <TimelineCard />
+    </>
+  );
+}
+
+function SettingsPage() {
+  const providers = ["SinaFinanceProvider", "LocalCacheProvider", "MockProvider", "CustomProvider"];
+
+  return (
+    <>
+      <PageHead title="Settings 设置" lead="清楚展示数据源、AI Provider、隐私学习和本地存储控制权。" />
+      <section className="grid cols-2">
+        <div className="card">
+          <div className="card-title"><h2>Market Data Providers</h2></div>
+          {providers.map((provider, index) => (
+            <div className="provider-row" key={provider}>
+              <span>{provider}</span>
+              <Badge tone={index === 0 ? "up" : "default"}>{index === 0 ? "主源" : "备用/占位"}</Badge>
+              <span className="meta">capabilities ready</span>
+            </div>
+          ))}
+        </div>
+        <div className="card">
+          <div className="card-title"><h2>AI Providers</h2></div>
+          {["TemplateProvider", "OpenAIProvider", "AnthropicProvider", "CodexCliProvider", "ClaudeCodeCliProvider"].map((provider, index) => (
+            <div className="provider-row" key={provider}>
+              <span>{provider}</span>
+              <Badge tone={index === 0 ? "ai" : "default"}>{index === 0 ? "默认本地" : "未启用"}</Badge>
+              <span className="meta">no external call</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function TimelineCard() {
+  return (
+    <section className="card">
+      <div className="card-title"><h2>今日时间轴</h2><span className="meta">watch_events</span></div>
+      <div className="timeline">
+        {events.map((event) => (
+          <div className="timeline-item" key={event.id}>
+            <span className="num">{event.time}</span>
+            <span><b>{event.name}</b> {event.title}<br /><small>{event.summary}</small></span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function PageHead({ title, lead, action }: { title: string; lead: string; action?: string }) {
+  return (
+    <div className="page-head">
+      <div><h1>{title}</h1><p className="lead">{lead}</p></div>
+      {action ? <button className="secondary-action" type="button">{action}</button> : <Badge>Updated 10:42:18</Badge>}
+    </div>
+  );
+}
+
+function InsightPanel() {
+  return (
+    <aside className="insight">
+      <h2>AI Insight Panel</h2>
+      <section className="insight-section"><Badge tone="ai">当前状态</Badge><p>AI PCB 相关标的仍在资金关注区，但最强标的与跟随标的之间差距扩大。</p></section>
+      <section className="insight-section"><Badge tone="warn">风险提醒</Badge><p>热度上升会提高回撤敏感度。对已有计划，应优先看计划偏离。</p></section>
+      <section className="insight-section"><Badge tone="accent">观察点</Badge><p>若放量后无法维持高位，状态应从强势降为观察或风险。</p></section>
+      <div className="disclaimer">{disclaimer}</div>
+    </aside>
+  );
+}
+
+function App() {
+  const [page, setPage] = useState<Page>("dashboard");
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><span className="brand-mark">SW</span><span><b>Stock Watch</b><small>AI 盯盘驾驶舱</small></span></div>
+        <nav className="nav">
+          {pages.map((item) => (
+            <button className={page === item.id ? "active" : ""} key={item.id} type="button" onClick={() => setPage(item.id)}>
+              <span>{item.glyph}</span>{item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <div className="micro-title">Data source status</div>
+          <div className="health-row"><span>Sina realtime</span><span className="up">Ready</span></div>
+          <div className="health-row"><span>AI Provider</span><span className="warn">Template</span></div>
+        </div>
+      </aside>
+      <header className="topbar">
+        <div className="search">Search stock / theme / event</div>
+        <div className="source-strip"><Badge tone="up">SinaFinanceProvider</Badge><Badge>LocalCacheProvider</Badge><Badge tone="ai">TemplateProvider</Badge></div>
+      </header>
+      <main className="main">
+        {page === "dashboard" && <DashboardPage openDetail={() => setPage("detail")} />}
+        {page === "watchlist" && <WatchlistPage openDetail={() => setPage("detail")} />}
+        {page === "detail" && <StockDetailPage />}
+        {page === "zone" && <ZonePage />}
+        {page === "holdings" && <HoldingsPage />}
+        {page === "review" && <ReviewPage />}
+        {page === "settings" && <SettingsPage />}
+      </main>
+      <InsightPanel />
+    </div>
   );
 }
 
