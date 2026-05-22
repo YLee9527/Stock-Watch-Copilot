@@ -3,6 +3,7 @@ import { LocalCacheProvider } from "./localCacheProvider";
 import type { MarketDataCapability, MarketDataProvider } from "./marketDataProvider";
 import { hasCapability } from "./marketDataProvider";
 import { MockProvider } from "./mockProvider";
+import { SinaFinanceProvider } from "./sinaFinanceProvider";
 
 export class ProviderRegistry {
   private readonly providers: MarketDataProvider[];
@@ -21,6 +22,7 @@ export class ProviderRegistry {
 }
 
 export const providerRegistry = new ProviderRegistry([
+  new SinaFinanceProvider(),
   new LocalCacheProvider(),
   new MockProvider(),
   new CustomProvider(),

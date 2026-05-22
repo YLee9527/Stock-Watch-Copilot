@@ -1,5 +1,7 @@
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+mod sina;
+
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -22,7 +24,12 @@ pub fn run() {
                 .add_migrations("sqlite:stock-watch-copilot.db", migrations)
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![greet])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            sina::sina_fetch_quotes,
+            sina::sina_fetch_klines,
+            sina::sina_fetch_system_time
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
