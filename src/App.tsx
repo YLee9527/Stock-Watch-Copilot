@@ -6,7 +6,7 @@ import "./App.css";
 type Page = "dashboard" | "watchlist" | "detail" | "zone" | "holdings" | "review" | "settings";
 
 const cockpit = getCockpitSnapshot();
-const { disclaimer, events, focusItems, holdings, quotes } = cockpit;
+const { disclaimer, events, focusItems, holdings, intradayEvidence, quotes } = cockpit;
 
 const pages: Array<{ id: Page; label: string; glyph: string }> = [
   { id: "dashboard", label: "Dashboard", glyph: "01" },
@@ -163,6 +163,17 @@ function StockDetailPage() {
         <div className="card chart-card">
           <div className="card-title"><h2>K 线 / 分时图</h2><Badge>占位</Badge></div>
           <div className="sparkline"><span /><span /><span /><span /><span /></div>
+        </div>
+      </section>
+      <section className="card">
+        <div className="card-title"><h2>盘中明细与资金行为</h2><Badge tone="accent">Sina capabilities</Badge></div>
+        <div className="plan-grid">
+          <span>成交分页 <b className="num">{intradayEvidence.pageCount}</b></span>
+          <span>明细估算 <b className="num">{intradayEvidence.estimatedTradeRows}</b></span>
+          <span>大单数量 <b className="num">{intradayEvidence.largeBillCount}</b></span>
+          <span>大单金额 <b className="num">{intradayEvidence.largeBillAmountText}</b></span>
+          <span>分价峰值 <b className="num">{intradayEvidence.priceDistributionPeak}</b></span>
+          <span>{intradayEvidence.basicVariableNote}</span>
         </div>
       </section>
       <TimelineCard />

@@ -28,7 +28,13 @@ pub fn run() {
             greet,
             sina::sina_fetch_quotes,
             sina::sina_fetch_klines,
-            sina::sina_fetch_system_time
+            sina::sina_fetch_system_time,
+            sina::sina_fetch_intraday_page_summary,
+            sina::sina_fetch_transaction_html_summary,
+            sina::sina_fetch_large_bill_summary,
+            sina::sina_fetch_large_bill_count,
+            sina::sina_fetch_price_distribution,
+            sina::sina_fetch_basic_variables
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

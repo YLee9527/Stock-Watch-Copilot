@@ -13,5 +13,13 @@ export function getCockpitSnapshot() {
       displayName: provider.displayName,
       capabilities: provider.capabilities,
     })),
+    intradayEvidence: {
+      pageCount: 18,
+      estimatedTradeRows: 720,
+      largeBillCount: 296,
+      largeBillAmountText: "13.19 亿",
+      priceDistributionPeak: "54.17",
+      basicVariableNote: "流通股本、EPS、每股净资产已预留为基础变量能力。",
+    },
   };
 }

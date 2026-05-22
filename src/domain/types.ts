@@ -43,6 +43,60 @@ export interface KLine {
   providerId: ProviderId;
 }
 
+export interface IntradayPageSummary {
+  symbol: string;
+  tradeDate: string;
+  pageCount: number;
+  firstWindow?: string;
+  lastWindow?: string;
+  providerId: ProviderId;
+}
+
+export interface TransactionHtmlSummary {
+  symbol: string;
+  tradeDate: string;
+  page: number;
+  estimatedRowCount: number;
+  providerId: ProviderId;
+}
+
+export interface LargeBillSummary {
+  symbol: string;
+  name: string;
+  tradeDate: string;
+  minVolume: number;
+  totalVolume: number;
+  totalAmount: number;
+  averagePrice: number;
+  buyVolume: number;
+  buyAmount: number;
+  sellVolume: number;
+  sellAmount: number;
+  stockVolume: number;
+  stockAmount: number;
+  providerId: ProviderId;
+}
+
+export interface PriceDistributionRow {
+  symbol: string;
+  trade: number;
+  volume: number;
+  percent: number;
+  providerId: ProviderId;
+}
+
+export interface BasicVariables {
+  symbol: string;
+  stockName?: string;
+  stockType?: string;
+  totalCapital?: number;
+  currentCapital?: number;
+  epsTtm?: number;
+  netAssetPerShare?: number;
+  correlatedHkStock?: string;
+  providerId: ProviderId;
+}
+
 export interface WatchGroup {
   id: string;
   name: string;
