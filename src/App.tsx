@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
-import { disclaimer, events, focusItems, holdings, quotes, type MockQuote, type StockStatus } from "./mocks/marketMock";
+import type { MockQuote, StockStatus } from "./mocks/marketMock";
+import { getCockpitSnapshot } from "./services/cockpitService";
 import "./App.css";
 
 type Page = "dashboard" | "watchlist" | "detail" | "zone" | "holdings" | "review" | "settings";
+
+const cockpit = getCockpitSnapshot();
+const { disclaimer, events, focusItems, holdings, quotes } = cockpit;
 
 const pages: Array<{ id: Page; label: string; glyph: string }> = [
   { id: "dashboard", label: "Dashboard", glyph: "01" },
