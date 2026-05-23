@@ -1,7 +1,10 @@
-import { disclaimer, events, focusItems, holdings, quotes } from "../mocks/marketMock";
+import { detectCockpitEvents } from "../engine/watchEventEngine";
+import { disclaimer, focusItems, holdings, quotes } from "../mocks/marketMock";
 import { providerRegistry } from "../providers/providerRegistry";
 
 export function getCockpitSnapshot() {
+  const events = detectCockpitEvents(quotes, holdings);
+
   return {
     disclaimer,
     events,
