@@ -218,6 +218,50 @@ export async function listTradePlans(symbol?: string): Promise<TradePlan[]> {
   }));
 }
 
+export async function saveAiInterpretation(interpretation: AiInterpretation) {
+  const db = await getAppDatabase();
+  await db.execute(
+    `INSERT OR REPLACE INTO ai_interpretations
+      (id, provider_id, target_type, target_id, title, summary, severity, reasons_json, risks_json, watch_points_json, disclaimer, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      interpretation.id,
+      interpretation.providerId,
+      interpretation.targetType,
+      interpretation.targetId,
+      interpretation.title,
+      interpretation.summary,
+      interpretation.severity,
+      JSON.stringify(interpretation.reasons),
+      JSON.stringify(interpretation.risks),
+      JSON.stringify(interpretation.watchPoints),
+      interpretation.disclaimer,
+      interpretation.createdAt,
+    ],
+  );
+}
+
+export async function saveZoneAnalysis(analysis: ZoneAnalysis) {
+  const db = await getAppDatabase();
+  await db.execute(
+    `INSERT OR REPLACE INTO zone_analysis
+      (id, symbol, current_price, observe_zone, pressure_zone, risk_zone, no_advantage_zone, reasons_json, generated_at, disclaimer)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      analysis.id,
+      analysis.symbol,
+      analysis.currentPrice,
+      analysis.observeZone,
+      analysis.pressureZone,
+      analysis.riskZone,
+      analysis.noAdvantageZone,
+      JSON.stringify(analysis.reasons),
+      analysis.generatedAt,
+      analysis.disclaimer,
+    ],
+  );
+}
+
 export type RepositoryEntity =
   | WatchGroup
   | WatchlistItem

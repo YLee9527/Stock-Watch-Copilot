@@ -7,7 +7,7 @@ import "./App.css";
 type Page = "dashboard" | "watchlist" | "detail" | "zone" | "holdings" | "review" | "settings";
 
 const cockpit = getCockpitSnapshot();
-const { disclaimer, events, focusItems, holdings, intradayEvidence, quotes } = cockpit;
+const { dailyReview, disclaimer, events, focusItems, holdings, intradayEvidence, quotes, zoneAnalysis } = cockpit;
 
 const pages: Array<{ id: Page; label: string; glyph: string }> = [
   { id: "dashboard", label: "Dashboard", glyph: "01" },
@@ -189,13 +189,13 @@ function ZonePage() {
       <section className="card ai">
         <div className="card-title"><h2>沪电股份 区间带</h2><Badge tone="ai">TemplateProvider</Badge></div>
         <div className="zone-band">
-          <span className="zone risk">风险区 64.5-65.2</span>
-          <span className="zone observe">观察区 68.0-69.2</span>
-          <span className="zone neutral">无优势区 71.5-74.5</span>
-          <span className="zone pressure">压力区 75.0-77.3</span>
+          <span className="zone risk">风险区 {zoneAnalysis.riskZone}</span>
+          <span className="zone observe">观察区 {zoneAnalysis.observeZone}</span>
+          <span className="zone neutral">无优势区 {zoneAnalysis.noAdvantageZone}</span>
+          <span className="zone pressure">压力区 {zoneAnalysis.pressureZone}</span>
         </div>
-        <p>当前价接近无优势区上沿，计划参考重点是量能延续、板块不转弱和回撤幅度。</p>
-        <div className="disclaimer">{disclaimer}</div>
+        <p>当前价 <b className="num">{zoneAnalysis.currentPrice.toFixed(2)}</b>。{zoneAnalysis.reasons.join("、")}。</p>
+        <div className="disclaimer">{zoneAnalysis.disclaimer}</div>
       </section>
     </>
   );
@@ -269,8 +269,13 @@ function ReviewPage() {
       <PageHead title="Review Timeline" lead="把盘中事件、风险提醒和计划偏离沉淀为复盘资产。" action="生成模板复盘" />
       <section className="card ai">
         <div className="card-title"><h2>今日摘要</h2><Badge tone="ai">Review</Badge></div>
-        <p>最强：沪电股份放量拉升；最大风险：中国长城冲高回落；明日观察：AI PCB 是否延续，持仓是否偏离计划。</p>
-        <div className="disclaimer">{disclaimer}</div>
+        <p>{dailyReview.summary}</p>
+        <div className="plan-grid">
+          <span>今日最强 <b>{dailyReview.strongest}</b></span>
+          <span>最大风险 <b>{dailyReview.largestRisk}</b></span>
+        </div>
+        <pre className="markdown-preview">{dailyReview.markdown}</pre>
+        <div className="disclaimer">{dailyReview.disclaimer}</div>
       </section>
       <TimelineCard />
     </>

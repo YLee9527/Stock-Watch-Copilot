@@ -487,6 +487,21 @@ small {
   background: rgba(255, 255, 255, 0.026);
 }
 
+.markdown-preview {
+  overflow: auto;
+  max-height: 180px;
+  margin: 12px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--secondary);
+  background: rgba(0, 0, 0, 0.18);
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
 .zone-band {
   display: grid;
   grid-template-columns: 0.8fr 1fr 1.2fr 1fr;
