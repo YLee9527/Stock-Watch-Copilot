@@ -159,11 +159,21 @@ button {
 
 .source-strip,
 .badge-list,
-.tabs {
+.tabs,
+.state-strip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.state-strip {
+  margin: -6px 0 12px;
+}
+
+.loading-shell {
+  display: block;
+  min-width: 0;
 }
 
 .main,

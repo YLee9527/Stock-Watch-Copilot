@@ -3,6 +3,7 @@ export type StockMarket = "sh" | "sz";
 export type StockStatus = "strong" | "watch" | "risk" | "calm";
 export type EventSeverity = "info" | "watch" | "risk";
 export type AiProviderId = "template" | "openai" | "anthropic" | "codex-cli" | "claude-code-cli";
+export type DataSourceKind = "real" | "cached" | "mock" | "mixed";
 
 export interface UnifiedSymbol {
   symbol: string;
@@ -125,6 +126,17 @@ export interface WatchEvent {
   occurredAt: string;
   quoteSnapshotId?: string;
   metadata?: Record<string, unknown>;
+}
+
+export interface WatchCondition {
+  id: string;
+  planId: string;
+  symbol: string;
+  conditionType: string;
+  operator: string;
+  threshold: number;
+  enabled: boolean;
+  createdAt: string;
 }
 
 export interface Holding {

@@ -1,4 +1,4 @@
-import type { MockEvent, MockHolding, MockQuote, StockStatus } from "../mocks/marketMock";
+import type { StockStatus } from "../domain/types";
 import { saveWatchEvent } from "../persistence/repositories";
 
 type EventRule = "rapid_rise" | "rapid_drop" | "volume_spike" | "amount_spike" | "high_fallback" | "near_day_high" | "holding_risk";
@@ -12,14 +12,49 @@ interface RuleHit {
   tags: string[];
 }
 
-export function calculateStatus(quote: Pick<MockQuote, "changePercent" | "tags">): StockStatus {
+export interface EventQuoteInput {
+  symbol: string;
+  name: string;
+  price: number;
+  changePercent: number;
+  amountText: string;
+  updatedAt: string;
+  status: StockStatus;
+  tags: string[];
+}
+
+export interface EventHoldingInput {
+  symbol: string;
+  name: string;
+  cost: number;
+  price: number;
+  target: number;
+  riskLine: number;
+  plan: string;
+  status: StockStatus;
+}
+
+export interface RuntimeWatchEvent {
+  id: string;
+  symbol: string;
+  name: string;
+  time: string;
+  title: string;
+  summary: string;
+  risk: string;
+  status: StockStatus;
+  changePercent: number;
+  tags: string[];
+}
+
+export function calculateStatus(quote: Pick<EventQuoteInput, "changePercent" | "tags">): StockStatus {
   if (quote.tags.some((tag) => tag.includes("计划偏离") || tag.includes("冲高回落"))) return "risk";
   if (quote.changePercent >= 3 || quote.tags.some((tag) => tag.includes("放量") || tag.includes("日内高点"))) return "strong";
   if (Math.abs(quote.changePercent) >= 1 || quote.tags.some((tag) => tag.includes("观察") || tag.includes("回流"))) return "watch";
   return "calm";
 }
 
-export function detectCockpitEvents(quotes: MockQuote[], holdings: MockHolding[]): MockEvent[] {
+export function detectCockpitEvents(quotes: EventQuoteInput[], holdings: EventHoldingInput[]): RuntimeWatchEvent[] {
   const holdingBySymbol = new Map(holdings.map((holding) => [holding.symbol, holding]));
   const events = quotes.flatMap((quote) => {
     const hits = evaluateQuoteRules(quote, holdingBySymbol.get(quote.symbol));
@@ -29,7 +64,7 @@ export function detectCockpitEvents(quotes: MockQuote[], holdings: MockHolding[]
   return dedupeEvents(events).slice(0, 8);
 }
 
-export async function persistCockpitEvents(events: MockEvent[]) {
+export async function persistCockpitEvents(events: RuntimeWatchEvent[]) {
   for (const event of events) {
     await saveWatchEvent({
       id: event.id,
@@ -45,7 +80,7 @@ export async function persistCockpitEvents(events: MockEvent[]) {
   }
 }
 
-function evaluateQuoteRules(quote: MockQuote, holding?: MockHolding): RuleHit[] {
+function evaluateQuoteRules(quote: EventQuoteInput, holding?: EventHoldingInput): RuleHit[] {
   const hits: RuleHit[] = [];
   if (quote.changePercent >= 3) {
     hits.push({
@@ -111,7 +146,7 @@ function evaluateQuoteRules(quote: MockQuote, holding?: MockHolding): RuleHit[] 
   return hits;
 }
 
-function toEvent(quote: MockQuote, hit: RuleHit): MockEvent {
+function toEvent(quote: EventQuoteInput, hit: RuleHit): RuntimeWatchEvent {
   return {
     id: `${quote.symbol}-${hit.type}`,
     symbol: quote.symbol,
@@ -126,7 +161,7 @@ function toEvent(quote: MockQuote, hit: RuleHit): MockEvent {
   };
 }
 
-function dedupeEvents(events: MockEvent[]) {
+function dedupeEvents(events: RuntimeWatchEvent[]) {
   const seen = new Set<string>();
   return events.filter((event) => {
     const key = `${event.symbol}:${event.title}`;

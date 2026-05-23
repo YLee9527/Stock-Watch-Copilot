@@ -1,34 +1,356 @@
-import { detectCockpitEvents } from "../engine/watchEventEngine";
-import { disclaimer, focusItems, holdings, quotes } from "../mocks/marketMock";
-import { providerRegistry } from "../providers/providerRegistry";
+import { templateProvider } from "../ai/templateProvider";
+import type { DataSourceKind, Holding, Quote, WatchEvent } from "../domain/types";
+import { calculateStatus, detectCockpitEvents, persistCockpitEvents, type RuntimeWatchEvent } from "../engine/watchEventEngine";
+import { disclaimer, focusItems as mockFocusItems, holdings as mockHoldings, quotes as mockQuotes } from "../mocks/marketMock";
+import { listHoldings, listKLines, listLatestQuotesForSymbols, listTradePlans, listWatchConditions, listWatchEvents, saveHolding, saveKLines, saveQuoteSnapshot, saveTradePlan } from "../persistence/repositories";
+import { marketService } from "./marketService";
+import { createHoldingDraft, createTradePlanDraft } from "./portfolioService";
 import { generateDailyReview } from "./reviewService";
+import type { CockpitDataState, CockpitHolding, CockpitQuote, HoldingInput, IntradayEvidence, TradePlanInput } from "./cockpitServiceTypes";
 import { generateZoneAnalysis } from "./zoneAnalysisService";
 
+const DEFAULT_SYMBOL = "sz002463";
+
 export function getCockpitSnapshot() {
+  const quotes = mockQuotes.map(mockQuoteToCockpitQuote);
+  const holdings = mockHoldings.map(mockHoldingToCockpitHolding);
   const events = detectCockpitEvents(quotes, holdings);
-  const zoneAnalysis = generateZoneAnalysis(quotes[0]);
-  const dailyReview = generateDailyReview(events, holdings);
+  const selectedQuote = quotes[0];
+  const zoneAnalysis = generateZoneAnalysis({ quote: selectedQuote.sourceQuote });
+  const dailyReview = generateDailyReview(events, holdings, []);
 
   return {
     disclaimer,
     events,
-    focusItems,
+    focusItems: mockFocusItems,
     holdings,
     quotes,
-    providers: providerRegistry.all().map((provider) => ({
-      id: provider.id,
-      displayName: provider.displayName,
-      capabilities: provider.capabilities,
-    })),
-    intradayEvidence: {
-      pageCount: 18,
-      estimatedTradeRows: 720,
-      largeBillCount: 296,
-      largeBillAmountText: "13.19 亿",
-      priceDistributionPeak: "54.17",
-      basicVariableNote: "流通股本、EPS、每股净资产已预留为基础变量能力。",
-    },
+    providers: [],
+    intradayEvidence: mockIntradayEvidence(),
     zoneAnalysis,
     dailyReview,
   };
+}
+
+export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<CockpitDataState> {
+  const fallback = getCockpitSnapshot();
+  const symbols = fallback.quotes.map((quote) => quote.symbol);
+  const warnings: string[] = [];
+  const persistenceErrors: string[] = [];
+  let quotesSource: DataSourceKind = "mock";
+  let eventsSource: DataSourceKind = "mock";
+  let holdingsSource: DataSourceKind = "mock";
+  let intradayEvidenceSource: DataSourceKind = "mock";
+  let providerHealthSource: DataSourceKind = "mock";
+  let reviewSource: DataSourceKind = "mock";
+
+  const quoteResult = await loadQuotes(symbols, warnings, persistenceErrors);
+  const quotes = quoteResult.quotes.length > 0 ? quoteResult.quotes : fallback.quotes;
+  quotesSource = quoteResult.source;
+  const symbol = selectedSymbol || quotes[0]?.symbol || DEFAULT_SYMBOL;
+  const selectedQuote = quotes.find((quote) => quote.symbol === symbol) ?? quotes[0];
+
+  const holdingsResult = await loadHoldings(quotes, warnings);
+  const holdings = holdingsResult.holdings.length > 0 ? holdingsResult.holdings : fallback.holdings;
+  holdingsSource = holdingsResult.source;
+
+  const tradePlans = await safeRead(() => listTradePlans(), [], warnings, "读取交易计划失败");
+  const watchConditions = await safeRead(() => listWatchConditions(), [], warnings, "读取观察条件失败");
+
+  const runtimeEvents = detectCockpitEvents(quotes, holdings);
+  eventsSource = quotesSource === "real" ? "real" : quotesSource === "cached" ? "cached" : "mock";
+  try {
+    await persistCockpitEvents(runtimeEvents);
+  } catch (error) {
+    persistenceErrors.push(`事件写入失败：${stringifyError(error)}`);
+  }
+  const persistedEvents = await safeRead(() => listWatchEvents(50), [], warnings, "读取事件时间轴失败");
+  const events = persistedEvents.length > 0 ? mergeEvents(runtimeEvents, persistedEvents) : runtimeEvents;
+  if (persistedEvents.length > 0 && eventsSource !== "real") eventsSource = "mixed";
+
+  const klineResult = selectedQuote ? await loadKLines(selectedQuote.symbol, warnings, persistenceErrors) : { lines: [], source: "mock" as DataSourceKind };
+  const intradayResult = selectedQuote ? await loadIntradayEvidence(selectedQuote, warnings) : { evidence: fallback.intradayEvidence, source: "mock" as DataSourceKind };
+  intradayEvidenceSource = intradayResult.source;
+  const zoneAnalysis = selectedQuote
+    ? generateZoneAnalysis({
+        quote: selectedQuote.sourceQuote,
+        klines: klineResult.lines,
+        priceDistribution: intradayResult.evidence.priceDistribution,
+        largeBillSummary: intradayResult.evidence.largeBillSummary,
+      })
+    : fallback.zoneAnalysis;
+
+  const dailyReview = generateDailyReview(events, holdings, tradePlans);
+  reviewSource = eventsSource === "mock" && holdingsSource === "mock" ? "mock" : "mixed";
+
+  const providerHealth = await safeRead(() => marketService.getProviderHealth(), [], warnings, "读取 Provider 健康状态失败");
+  providerHealthSource = providerHealth.length > 0 ? "real" : "mock";
+
+  const insight = templateProvider.interpret({
+    targetType: events[0] ? "event" : "review",
+    targetId: events[0]?.id ?? "cockpit",
+    title: events[0]?.title ?? "当前状态摘要",
+    summary: events[0]?.summary ?? dailyReview.summary,
+    severity: events[0]?.status === "risk" ? "risk" : events[0]?.status === "watch" ? "watch" : "info",
+    reasons: events.slice(0, 3).map((event) => event.summary),
+    risks: events.filter((event) => event.status === "risk").map((event) => event.risk),
+    watchPoints: dailyReview.watchPoints,
+  });
+
+  const moduleSources = [quotesSource, eventsSource, holdingsSource, intradayEvidenceSource, providerHealthSource, reviewSource];
+  const source = moduleSources.every((item) => item === "real") ? "real" : moduleSources.every((item) => item === "mock") ? "mock" : "mixed";
+  const error = warnings[0];
+
+  return {
+    quotes,
+    events,
+    holdings,
+    tradePlans,
+    watchConditions,
+    providerHealth,
+    selectedSymbol: selectedQuote?.symbol ?? symbol,
+    selectedQuote,
+    klines: klineResult.lines,
+    intradayEvidence: intradayResult.evidence,
+    zoneAnalysis,
+    dailyReview,
+    insight,
+    dashboardMetrics: buildDashboardMetrics(quotes, holdings, events),
+    loading: false,
+    error,
+    stale: source !== "real",
+    lastUpdated: new Date().toISOString(),
+    source,
+    quotesSource,
+    eventsSource,
+    holdingsSource,
+    intradayEvidenceSource,
+    providerHealthSource,
+    reviewSource,
+    warnings,
+    persistenceErrors,
+  };
+}
+
+export async function saveCockpitHolding(input: HoldingInput) {
+  await saveHolding(createHoldingDraft(input));
+}
+
+export async function saveCockpitTradePlan(input: TradePlanInput) {
+  await saveTradePlan(createTradePlanDraft(input));
+}
+
+async function loadQuotes(symbols: string[], warnings: string[], persistenceErrors: string[]) {
+  try {
+    const real = await marketService.getQuotesWithProvider(symbols);
+    if (real?.quotes.length) {
+      for (const quote of real.quotes) {
+        try {
+          await saveQuoteSnapshot(quote);
+        } catch (error) {
+          persistenceErrors.push(`行情快照写入失败：${quote.symbol} ${stringifyError(error)}`);
+        }
+      }
+      return { quotes: real.quotes.map(domainQuoteToCockpitQuote), source: real.providerId === "sina" ? "real" as DataSourceKind : real.providerId === "local-cache" ? "cached" as DataSourceKind : "mock" as DataSourceKind };
+    }
+  } catch (error) {
+    warnings.push(`实时行情读取失败：${stringifyError(error)}`);
+  }
+
+  const cached = await safeRead(() => listLatestQuotesForSymbols(symbols), [], warnings, "读取本地行情缓存失败");
+  if (cached.length > 0) return { quotes: cached.map(domainQuoteToCockpitQuote), source: "cached" as DataSourceKind };
+  return { quotes: getCockpitSnapshot().quotes, source: "mock" as DataSourceKind };
+}
+
+async function loadKLines(symbol: string, warnings: string[], persistenceErrors: string[]) {
+  try {
+    const real = await marketService.getKLinesWithProvider(symbol, 5, 80);
+    if (real?.lines.length) {
+      try {
+        await saveKLines(real.lines);
+      } catch (error) {
+        persistenceErrors.push(`K 线写入失败：${stringifyError(error)}`);
+      }
+      return { lines: real.lines, source: real.providerId === "sina" ? "real" as DataSourceKind : "mock" as DataSourceKind };
+    }
+  } catch (error) {
+    warnings.push(`K 线读取失败：${stringifyError(error)}`);
+  }
+  const cached = await safeRead(() => listKLines(symbol, 5, 80), [], warnings, "读取本地 K 线缓存失败");
+  if (cached.length > 0) return { lines: cached, source: "cached" as DataSourceKind };
+  return { lines: [], source: "mock" as DataSourceKind };
+}
+
+async function loadIntradayEvidence(quote: CockpitQuote, warnings: string[]) {
+  try {
+    const evidence = await marketService.getIntradayEvidence(quote.symbol, quote.sourceQuote.tradeDate || "2026-05-22");
+    if (evidence) {
+      return {
+        source: evidence.providerId === "sina" ? "real" as DataSourceKind : "mock" as DataSourceKind,
+        evidence: buildIntradayEvidence(evidence),
+      };
+    }
+  } catch (error) {
+    warnings.push(`盘中证据读取失败：${stringifyError(error)}`);
+  }
+  return { source: "mock" as DataSourceKind, evidence: mockIntradayEvidence() };
+}
+
+async function loadHoldings(quotes: CockpitQuote[], warnings: string[]) {
+  const stored = await safeRead(() => listHoldings(), [], warnings, "读取持仓失败");
+  if (stored.length > 0) {
+    return { holdings: stored.map((holding) => domainHoldingToCockpitHolding(holding, quotes)), source: "cached" as DataSourceKind };
+  }
+  return { holdings: getCockpitSnapshot().holdings, source: "mock" as DataSourceKind };
+}
+
+async function safeRead<T>(read: () => Promise<T>, fallback: T, warnings: string[], message: string): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    warnings.push(`${message}：${stringifyError(error)}`);
+    return fallback;
+  }
+}
+
+function domainQuoteToCockpitQuote(quote: Quote): CockpitQuote {
+  const seed = mockQuotes.find((item) => item.symbol === quote.symbol);
+  const tags = seed?.tags ?? [quote.changePercent >= 0 ? "实时刷新" : "风险提醒"];
+  return {
+    symbol: quote.symbol,
+    name: quote.name || seed?.name || quote.symbol,
+    group: seed?.group ?? "自选",
+    price: quote.price,
+    changePercent: quote.changePercent,
+    amountText: formatAmount(quote.amount),
+    updatedAt: quote.tradeTime || quote.receivedAt,
+    status: calculateStatus({ changePercent: quote.changePercent, tags }),
+    tags,
+    sourceQuote: quote,
+  };
+}
+
+function mockQuoteToCockpitQuote(quote: (typeof mockQuotes)[number]): CockpitQuote {
+  return {
+    ...quote,
+    sourceQuote: {
+      symbol: quote.symbol,
+      name: quote.name,
+      price: quote.price,
+      open: quote.price / (1 + quote.changePercent / 100),
+      prevClose: quote.price / (1 + quote.changePercent / 100),
+      high: quote.price * 1.01,
+      low: quote.price * 0.99,
+      volumeShares: 0,
+      amount: Number(quote.amountText.replace(/[^0-9.]/g, "")) * 100_000_000,
+      change: quote.price - quote.price / (1 + quote.changePercent / 100),
+      changePercent: quote.changePercent,
+      tradeDate: "2026-05-22",
+      tradeTime: quote.updatedAt,
+      providerId: "mock",
+      receivedAt: new Date().toISOString(),
+    },
+  };
+}
+
+function domainHoldingToCockpitHolding(holding: Holding, quotes: CockpitQuote[]): CockpitHolding {
+  const quote = quotes.find((item) => item.symbol === holding.symbol);
+  const price = quote?.price ?? holding.costPrice;
+  const riskLine = holding.riskLine ?? holding.costPrice * 0.94;
+  const target = holding.targetPrice ?? holding.costPrice * 1.08;
+  return {
+    id: holding.id,
+    symbol: holding.symbol,
+    name: holding.name,
+    cost: holding.costPrice,
+    price,
+    target,
+    riskLine,
+    plan: holding.note ?? "持仓计划已保存到本地 SQLite。",
+    status: price <= riskLine * 1.03 ? "risk" : price >= target * 0.96 ? "watch" : "calm",
+    quantity: holding.quantity,
+    note: holding.note,
+  };
+}
+
+function mockHoldingToCockpitHolding(holding: (typeof mockHoldings)[number]): CockpitHolding {
+  return holding;
+}
+
+function mergeEvents(runtime: RuntimeWatchEvent[], stored: WatchEvent[]) {
+  const storedRuntime = stored.map((event): RuntimeWatchEvent => ({
+    id: event.id,
+    symbol: event.symbol,
+    name: event.symbol,
+    time: event.occurredAt.slice(11, 16) || "--:--",
+    title: event.title,
+    summary: event.summary,
+    risk: typeof event.metadata?.risk === "string" ? event.metadata.risk : "记录到复盘时间轴。",
+    status: event.status,
+    changePercent: 0,
+    tags: Array.isArray(event.metadata?.tags) ? event.metadata.tags.map(String) : [event.type],
+  }));
+  const byId = new Map<string, RuntimeWatchEvent>();
+  [...runtime, ...storedRuntime].forEach((event) => byId.set(event.id, event));
+  return Array.from(byId.values()).slice(0, 12);
+}
+
+function buildIntradayEvidence(evidence: NonNullable<Awaited<ReturnType<typeof marketService.getIntradayEvidence>>>): IntradayEvidence {
+  const peak = evidence.priceDistribution[0];
+  return {
+    pageCount: evidence.intradayPageSummary?.pageCount ?? 0,
+    estimatedTradeRows: evidence.transactionHtmlSummary?.estimatedRowCount ?? 0,
+    largeBillCount: evidence.largeBillCount ?? 0,
+    largeBillAmountText: evidence.largeBillSummary ? formatAmount(evidence.largeBillSummary.totalAmount) : "暂无",
+    priceDistributionPeak: peak ? peak.trade.toFixed(2) : "暂无",
+    basicVariableNote: evidence.basicVariables?.stockName
+      ? `${evidence.basicVariables.stockName} / ${evidence.basicVariables.stockType ?? "A"} / EPS ${evidence.basicVariables.epsTtm ?? "-"}`
+      : "基础变量暂不可用",
+    providerId: evidence.providerId,
+    priceDistribution: evidence.priceDistribution,
+    largeBillSummary: evidence.largeBillSummary,
+    intradayPageSummary: evidence.intradayPageSummary,
+    transactionHtmlSummary: evidence.transactionHtmlSummary,
+    basicVariables: evidence.basicVariables,
+  };
+}
+
+function mockIntradayEvidence(): IntradayEvidence {
+  return {
+    pageCount: 18,
+    estimatedTradeRows: 720,
+    largeBillCount: 296,
+    largeBillAmountText: "13.19 亿",
+    priceDistributionPeak: "54.17",
+    basicVariableNote: "流通股本、EPS、每股净资产已预留为基础变量能力。",
+    priceDistribution: [],
+  };
+}
+
+function buildDashboardMetrics(quotes: CockpitQuote[], holdings: CockpitHolding[], events: RuntimeWatchEvent[]) {
+  const upCount = quotes.filter((quote) => quote.changePercent > 0).length;
+  const downCount = quotes.filter((quote) => quote.changePercent < 0).length;
+  const averageChange = quotes.length ? quotes.reduce((sum, quote) => sum + quote.changePercent, 0) / quotes.length : 0;
+  const marketTemperature = Math.max(0, Math.min(100, Math.round(50 + averageChange * 8 + events.length * 2)));
+  const activeThemes = Array.from(new Set(quotes.filter((quote) => quote.changePercent > 0).map((quote) => quote.group))).slice(0, 3);
+  return {
+    marketTemperature,
+    marketState: marketTemperature >= 75 ? "过热" : marketTemperature >= 62 ? "偏热" : marketTemperature >= 42 ? "中性" : "偏冷",
+    upCount,
+    downCount,
+    activeThemes,
+    holdingRiskCount: holdings.filter((holding) => holding.status === "risk").length,
+    focusItems: events.slice(0, 3).map((event) => `${event.name}：${event.title}`),
+  };
+}
+
+function formatAmount(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return "暂无";
+  if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(2)} 亿`;
+  if (value >= 10_000) return `${(value / 10_000).toFixed(2)} 万`;
+  return value.toFixed(0);
+}
+
+function stringifyError(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }

@@ -1,4 +1,4 @@
-import type { AiInterpretation, Holding, KLine, ProviderSettings, Quote, TradePlan, WatchEvent, WatchGroup, WatchlistItem, ZoneAnalysis } from "../domain/types";
+import type { AiInterpretation, Holding, KLine, ProviderSettings, Quote, TradePlan, WatchCondition, WatchEvent, WatchGroup, WatchlistItem, ZoneAnalysis } from "../domain/types";
 import { getAppDatabase } from "./database";
 
 type DatabaseRecord = Record<string, unknown>;
@@ -82,6 +82,12 @@ export async function listLatestQuotes(): Promise<Quote[]> {
   }));
 }
 
+export async function listLatestQuotesForSymbols(symbols: string[]): Promise<Quote[]> {
+  const all = await listLatestQuotes();
+  const requested = new Set(symbols);
+  return requested.size > 0 ? all.filter((quote) => requested.has(quote.symbol)) : all;
+}
+
 export async function saveKLines(lines: KLine[]) {
   const db = await getAppDatabase();
   for (const line of lines) {
@@ -92,6 +98,25 @@ export async function saveKLines(lines: KLine[]) {
       [line.symbol, line.scaleMinutes, line.time, line.open, line.high, line.low, line.close, line.volume, line.providerId],
     );
   }
+}
+
+export async function listKLines(symbol: string, scaleMinutes: number, limit = 80): Promise<KLine[]> {
+  const db = await getAppDatabase();
+  const rows = await db.select<DatabaseRecord[]>(
+    `SELECT * FROM klines WHERE symbol = ? AND scale_minutes = ? ORDER BY time DESC LIMIT ?`,
+    [symbol, scaleMinutes, limit],
+  );
+  return rows.reverse().map((row) => ({
+    symbol: text(row.symbol),
+    scaleMinutes: numberValue(row.scale_minutes),
+    time: text(row.time),
+    open: numberValue(row.open),
+    high: numberValue(row.high),
+    low: numberValue(row.low),
+    close: numberValue(row.close),
+    volume: numberValue(row.volume),
+    providerId: text(row.provider_id) as KLine["providerId"],
+  }));
 }
 
 export async function saveWatchEvent(event: WatchEvent) {
@@ -218,6 +243,42 @@ export async function listTradePlans(symbol?: string): Promise<TradePlan[]> {
   }));
 }
 
+export async function saveWatchCondition(condition: WatchCondition) {
+  const db = await getAppDatabase();
+  await db.execute(
+    `INSERT OR REPLACE INTO watch_conditions
+      (id, plan_id, symbol, condition_type, operator, threshold, enabled, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      condition.id,
+      condition.planId,
+      condition.symbol,
+      condition.conditionType,
+      condition.operator,
+      condition.threshold,
+      condition.enabled ? 1 : 0,
+      condition.createdAt,
+    ],
+  );
+}
+
+export async function listWatchConditions(symbol?: string): Promise<WatchCondition[]> {
+  const db = await getAppDatabase();
+  const rows = symbol
+    ? await db.select<DatabaseRecord[]>("SELECT * FROM watch_conditions WHERE symbol = ? ORDER BY created_at DESC", [symbol])
+    : await db.select<DatabaseRecord[]>("SELECT * FROM watch_conditions ORDER BY created_at DESC");
+  return rows.map((row) => ({
+    id: text(row.id),
+    planId: text(row.plan_id),
+    symbol: text(row.symbol),
+    conditionType: text(row.condition_type),
+    operator: text(row.operator),
+    threshold: numberValue(row.threshold),
+    enabled: Boolean(numberValue(row.enabled)),
+    createdAt: text(row.created_at),
+  }));
+}
+
 export async function saveAiInterpretation(interpretation: AiInterpretation) {
   const db = await getAppDatabase();
   await db.execute(
@@ -265,6 +326,7 @@ export async function saveZoneAnalysis(analysis: ZoneAnalysis) {
 export type RepositoryEntity =
   | WatchGroup
   | WatchlistItem
+  | WatchCondition
   | Holding
   | TradePlan
   | ZoneAnalysis

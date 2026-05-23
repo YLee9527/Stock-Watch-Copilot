@@ -1,5 +1,4 @@
 import type { Holding, TradePlan } from "../domain/types";
-import type { MockHolding } from "../mocks/marketMock";
 import { listHoldings, listTradePlans, saveHolding, saveTradePlan } from "../persistence/repositories";
 
 export interface HoldingMetrics {
@@ -11,7 +10,7 @@ export interface HoldingMetrics {
   planDeviation: string;
 }
 
-export function calculateHoldingMetrics(holding: Pick<MockHolding, "cost" | "price" | "riskLine" | "target">): HoldingMetrics {
+export function calculateHoldingMetrics(holding: { cost: number; price: number; riskLine: number; target: number }): HoldingMetrics {
   const pnlPercent = ((holding.price - holding.cost) / holding.cost) * 100;
   const pnlAmount = holding.price - holding.cost;
   const distanceToRiskPercent = ((holding.price - holding.riskLine) / holding.price) * 100;

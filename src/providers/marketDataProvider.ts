@@ -1,4 +1,4 @@
-import type { KLine, ProviderId, Quote } from "../domain/types";
+import type { BasicVariables, IntradayPageSummary, KLine, LargeBillSummary, PriceDistributionRow, ProviderId, Quote, TransactionHtmlSummary } from "../domain/types";
 
 export type MarketDataCapability =
   | "realtimeQuotes"
@@ -27,6 +27,12 @@ export interface MarketDataProvider {
   healthCheck(): Promise<ProviderHealth>;
   fetchQuotes(symbols: string[]): Promise<Quote[]>;
   fetchKLines(symbol: string, scaleMinutes: number, limit: number): Promise<KLine[]>;
+  fetchIntradayPageSummary?(symbol: string, tradeDate: string): Promise<IntradayPageSummary>;
+  fetchTransactionHtmlSummary?(symbol: string, tradeDate: string, page: number): Promise<TransactionHtmlSummary>;
+  fetchLargeBillSummary?(symbol: string, tradeDate: string): Promise<LargeBillSummary | null>;
+  fetchLargeBillCount?(symbol: string, tradeDate: string): Promise<number>;
+  fetchPriceDistribution?(symbol: string): Promise<PriceDistributionRow[]>;
+  fetchBasicVariables?(symbol: string): Promise<BasicVariables>;
 }
 
 export function hasCapability(provider: MarketDataProvider, capability: MarketDataCapability) {
