@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { MockQuote, StockStatus } from "./mocks/marketMock";
 import { getCockpitSnapshot } from "./services/cockpitService";
+import { calculateHoldingMetrics } from "./services/portfolioService";
 import "./App.css";
 
 type Page = "dashboard" | "watchlist" | "detail" | "zone" | "holdings" | "review" | "settings";
@@ -201,21 +202,57 @@ function ZonePage() {
 }
 
 function HoldingsPage() {
+  const [localHoldings, setLocalHoldings] = useState(holdings);
+  const [draftSymbol, setDraftSymbol] = useState("sz002463");
+  const [draftName, setDraftName] = useState("沪电股份");
+  const [draftCost, setDraftCost] = useState("68.20");
+  const [draftPrice, setDraftPrice] = useState("74.10");
+
+  function addHolding() {
+    const cost = Number(draftCost);
+    const price = Number(draftPrice);
+    if (!draftSymbol || !draftName || !Number.isFinite(cost) || !Number.isFinite(price)) return;
+    setLocalHoldings((items) => [
+      {
+        symbol: draftSymbol,
+        name: draftName,
+        cost,
+        price,
+        target: price * 1.05,
+        riskLine: cost * 0.94,
+        plan: "本地录入持仓，后续由持仓计划和事件引擎持续跟踪。",
+        status: price >= cost ? "watch" : "risk",
+      },
+      ...items,
+    ]);
+  }
+
   return (
     <>
       <PageHead title="Holdings & Plans" lead="把行情状态和个人交易计划放在同一个风险视图里。" action="+ 添加持仓" />
+      <section className="card form-card">
+        <div className="card-title"><h2>录入持仓</h2><Badge>Local draft</Badge></div>
+        <div className="form-grid">
+          <label>代码<input value={draftSymbol} onChange={(event) => setDraftSymbol(event.currentTarget.value)} /></label>
+          <label>名称<input value={draftName} onChange={(event) => setDraftName(event.currentTarget.value)} /></label>
+          <label>成本<input value={draftCost} onChange={(event) => setDraftCost(event.currentTarget.value)} /></label>
+          <label>现价<input value={draftPrice} onChange={(event) => setDraftPrice(event.currentTarget.value)} /></label>
+          <button className="primary-action" type="button" onClick={addHolding}>保存到当前视图</button>
+        </div>
+      </section>
       <section className="grid cols-2">
-        {holdings.map((holding) => {
-          const pnl = ((holding.price - holding.cost) / holding.cost) * 100;
+        {localHoldings.map((holding) => {
+          const metrics = calculateHoldingMetrics(holding);
           return (
             <article className="card" key={holding.symbol}>
               <div className="card-title"><h2>{holding.name}</h2><StatusPill status={holding.status} /></div>
               <div className="plan-grid">
                 <span>成本 <b className="num">{holding.cost.toFixed(2)}</b></span>
                 <span>现价 <b className="num">{holding.price.toFixed(2)}</b></span>
-                <span>浮盈亏 <b className={`num ${pnl >= 0 ? "up" : "down"}`}>{formatPercent(pnl)}</b></span>
+                <span>浮盈亏 <b className={`num ${metrics.pnlPercent >= 0 ? "up" : "down"}`}>{formatPercent(metrics.pnlPercent)}</b></span>
                 <span>风险线 <b className="num">{holding.riskLine.toFixed(2)}</b></span>
               </div>
+              <p>{metrics.statusText}：{metrics.planDeviation}</p>
               <p>{holding.plan}</p>
               <div className="disclaimer">{disclaimer}</div>
             </article>

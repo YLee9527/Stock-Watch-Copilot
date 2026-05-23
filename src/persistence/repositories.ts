@@ -136,6 +136,88 @@ export async function listWatchEvents(limit = 50): Promise<WatchEvent[]> {
   }));
 }
 
+export async function saveHolding(holding: Holding) {
+  const db = await getAppDatabase();
+  await db.execute(
+    `INSERT OR REPLACE INTO holdings
+      (id, symbol, name, quantity, cost_price, risk_line, target_price, note, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      holding.id,
+      holding.symbol,
+      holding.name,
+      holding.quantity,
+      holding.costPrice,
+      holding.riskLine ?? null,
+      holding.targetPrice ?? null,
+      holding.note ?? null,
+      holding.createdAt,
+      holding.updatedAt,
+    ],
+  );
+}
+
+export async function listHoldings(): Promise<Holding[]> {
+  const db = await getAppDatabase();
+  const rows = await db.select<DatabaseRecord[]>("SELECT * FROM holdings ORDER BY updated_at DESC");
+  return rows.map((row) => ({
+    id: text(row.id),
+    symbol: text(row.symbol),
+    name: text(row.name),
+    quantity: numberValue(row.quantity),
+    costPrice: numberValue(row.cost_price),
+    riskLine: row.risk_line == null ? undefined : numberValue(row.risk_line),
+    targetPrice: row.target_price == null ? undefined : numberValue(row.target_price),
+    note: row.note == null ? undefined : text(row.note),
+    createdAt: text(row.created_at),
+    updatedAt: text(row.updated_at),
+  }));
+}
+
+export async function saveTradePlan(plan: TradePlan) {
+  const db = await getAppDatabase();
+  await db.execute(
+    `INSERT OR REPLACE INTO trade_plans
+      (id, symbol, title, thesis, observe_zone, risk_zone, pressure_zone, stop_condition, target_condition, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      plan.id,
+      plan.symbol,
+      plan.title,
+      plan.thesis,
+      plan.observeZone ?? null,
+      plan.riskZone ?? null,
+      plan.pressureZone ?? null,
+      plan.stopCondition ?? null,
+      plan.targetCondition ?? null,
+      plan.status,
+      plan.createdAt,
+      plan.updatedAt,
+    ],
+  );
+}
+
+export async function listTradePlans(symbol?: string): Promise<TradePlan[]> {
+  const db = await getAppDatabase();
+  const rows = symbol
+    ? await db.select<DatabaseRecord[]>("SELECT * FROM trade_plans WHERE symbol = ? ORDER BY updated_at DESC", [symbol])
+    : await db.select<DatabaseRecord[]>("SELECT * FROM trade_plans ORDER BY updated_at DESC");
+  return rows.map((row) => ({
+    id: text(row.id),
+    symbol: text(row.symbol),
+    title: text(row.title),
+    thesis: text(row.thesis),
+    observeZone: row.observe_zone == null ? undefined : text(row.observe_zone),
+    riskZone: row.risk_zone == null ? undefined : text(row.risk_zone),
+    pressureZone: row.pressure_zone == null ? undefined : text(row.pressure_zone),
+    stopCondition: row.stop_condition == null ? undefined : text(row.stop_condition),
+    targetCondition: row.target_condition == null ? undefined : text(row.target_condition),
+    status: text(row.status) as TradePlan["status"],
+    createdAt: text(row.created_at),
+    updatedAt: text(row.updated_at),
+  }));
+}
+
 export type RepositoryEntity =
   | WatchGroup
   | WatchlistItem
