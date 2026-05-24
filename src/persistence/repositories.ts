@@ -11,13 +11,45 @@ function numberValue(value: unknown) {
   return typeof value === "number" ? value : Number(value ?? 0);
 }
 
-function jsonValue(value: unknown) {
+function jsonValue(value: unknown): unknown {
   if (typeof value !== "string" || value.length === 0) return {};
   try {
-    return JSON.parse(value) as Record<string, unknown>;
+    return JSON.parse(value) as unknown;
   } catch {
     return {};
   }
+}
+
+function jsonRecord(value: unknown) {
+  const parsed = jsonValue(value);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+}
+
+function jsonArray(value: unknown) {
+  const parsed = jsonValue(value);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function rowToQuote(row: DatabaseRecord): Quote {
+  return {
+    symbol: text(row.symbol),
+    name: text(row.name),
+    price: numberValue(row.price),
+    open: numberValue(row.open),
+    prevClose: numberValue(row.prev_close),
+    high: numberValue(row.high),
+    low: numberValue(row.low),
+    bid: row.bid == null ? undefined : numberValue(row.bid),
+    ask: row.ask == null ? undefined : numberValue(row.ask),
+    volumeShares: numberValue(row.volume_shares),
+    amount: numberValue(row.amount),
+    change: numberValue(row.change_value),
+    changePercent: numberValue(row.change_percent),
+    tradeDate: text(row.trade_date),
+    tradeTime: text(row.trade_time),
+    providerId: text(row.provider_id) as Quote["providerId"],
+    receivedAt: text(row.received_at),
+  };
 }
 
 export async function saveQuoteSnapshot(quote: Quote) {
@@ -61,31 +93,80 @@ export async function listLatestQuotes(): Promise<Quote[]> {
      ORDER BY q.symbol`,
   );
 
-  return rows.map((row) => ({
-    symbol: text(row.symbol),
-    name: text(row.name),
-    price: numberValue(row.price),
-    open: numberValue(row.open),
-    prevClose: numberValue(row.prev_close),
-    high: numberValue(row.high),
-    low: numberValue(row.low),
-    bid: row.bid == null ? undefined : numberValue(row.bid),
-    ask: row.ask == null ? undefined : numberValue(row.ask),
-    volumeShares: numberValue(row.volume_shares),
-    amount: numberValue(row.amount),
-    change: numberValue(row.change_value),
-    changePercent: numberValue(row.change_percent),
-    tradeDate: text(row.trade_date),
-    tradeTime: text(row.trade_time),
-    providerId: text(row.provider_id) as Quote["providerId"],
-    receivedAt: text(row.received_at),
-  }));
+  return rows.map(rowToQuote);
 }
 
 export async function listLatestQuotesForSymbols(symbols: string[]): Promise<Quote[]> {
   const all = await listLatestQuotes();
   const requested = new Set(symbols);
   return requested.size > 0 ? all.filter((quote) => requested.has(quote.symbol)) : all;
+}
+
+export async function listRecentQuoteSnapshots(symbols: string[], limitPerSymbol = 12): Promise<Quote[]> {
+  const db = await getAppDatabase();
+  const result: Quote[] = [];
+  for (const symbol of symbols) {
+    const rows = await db.select<DatabaseRecord[]>(
+      `SELECT * FROM quote_snapshots WHERE symbol = ? ORDER BY received_at DESC LIMIT ?`,
+      [symbol, limitPerSymbol],
+    );
+    result.push(...rows.reverse().map(rowToQuote));
+  }
+  return result;
+}
+
+export async function saveWatchGroup(group: WatchGroup) {
+  const db = await getAppDatabase();
+  await db.execute(
+    "INSERT OR REPLACE INTO watch_groups (id, name, sort_order, created_at) VALUES (?, ?, ?, ?)",
+    [group.id, group.name, group.sortOrder, group.createdAt],
+  );
+}
+
+export async function listWatchGroups(): Promise<WatchGroup[]> {
+  const db = await getAppDatabase();
+  const rows = await db.select<DatabaseRecord[]>("SELECT * FROM watch_groups ORDER BY sort_order ASC, created_at ASC");
+  return rows.map((row) => ({
+    id: text(row.id),
+    name: text(row.name),
+    sortOrder: numberValue(row.sort_order),
+    createdAt: text(row.created_at),
+  }));
+}
+
+export async function deleteWatchGroup(id: string) {
+  const db = await getAppDatabase();
+  await db.execute("DELETE FROM watchlist_items WHERE group_id = ?", [id]);
+  await db.execute("DELETE FROM watch_groups WHERE id = ?", [id]);
+}
+
+export async function saveWatchlistItem(item: WatchlistItem) {
+  const db = await getAppDatabase();
+  await db.execute(
+    "INSERT OR REPLACE INTO watchlist_items (id, symbol, name, group_id, pinned, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [item.id, item.symbol, item.name, item.groupId, item.pinned ? 1 : 0, item.sortOrder, item.createdAt],
+  );
+}
+
+export async function listWatchlistItems(groupId?: string): Promise<WatchlistItem[]> {
+  const db = await getAppDatabase();
+  const rows = groupId
+    ? await db.select<DatabaseRecord[]>("SELECT * FROM watchlist_items WHERE group_id = ? ORDER BY pinned DESC, sort_order ASC, created_at ASC", [groupId])
+    : await db.select<DatabaseRecord[]>("SELECT * FROM watchlist_items ORDER BY pinned DESC, sort_order ASC, created_at ASC");
+  return rows.map((row) => ({
+    id: text(row.id),
+    symbol: text(row.symbol),
+    name: text(row.name),
+    groupId: text(row.group_id),
+    pinned: Boolean(numberValue(row.pinned)),
+    sortOrder: numberValue(row.sort_order),
+    createdAt: text(row.created_at),
+  }));
+}
+
+export async function deleteWatchlistItem(id: string) {
+  const db = await getAppDatabase();
+  await db.execute("DELETE FROM watchlist_items WHERE id = ?", [id]);
 }
 
 export async function saveKLines(lines: KLine[]) {
@@ -157,7 +238,7 @@ export async function listWatchEvents(limit = 50): Promise<WatchEvent[]> {
     status: text(row.status) as WatchEvent["status"],
     occurredAt: text(row.occurred_at),
     quoteSnapshotId: row.quote_snapshot_id == null ? undefined : text(row.quote_snapshot_id),
-    metadata: jsonValue(row.metadata_json),
+    metadata: jsonRecord(row.metadata_json),
   }));
 }
 
@@ -197,6 +278,11 @@ export async function listHoldings(): Promise<Holding[]> {
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
   }));
+}
+
+export async function deleteHolding(id: string) {
+  const db = await getAppDatabase();
+  await db.execute("DELETE FROM holdings WHERE id = ?", [id]);
 }
 
 export async function saveTradePlan(plan: TradePlan) {
@@ -243,6 +329,11 @@ export async function listTradePlans(symbol?: string): Promise<TradePlan[]> {
   }));
 }
 
+export async function archiveTradePlan(id: string) {
+  const db = await getAppDatabase();
+  await db.execute("UPDATE trade_plans SET status = 'archived', updated_at = ? WHERE id = ?", [new Date().toISOString(), id]);
+}
+
 export async function saveWatchCondition(condition: WatchCondition) {
   const db = await getAppDatabase();
   await db.execute(
@@ -277,6 +368,11 @@ export async function listWatchConditions(symbol?: string): Promise<WatchConditi
     enabled: Boolean(numberValue(row.enabled)),
     createdAt: text(row.created_at),
   }));
+}
+
+export async function deleteWatchCondition(id: string) {
+  const db = await getAppDatabase();
+  await db.execute("DELETE FROM watch_conditions WHERE id = ?", [id]);
 }
 
 export async function saveAiInterpretation(interpretation: AiInterpretation) {
@@ -320,6 +416,80 @@ export async function saveZoneAnalysis(analysis: ZoneAnalysis) {
       analysis.generatedAt,
       analysis.disclaimer,
     ],
+  );
+}
+
+export interface DailyReviewRecord {
+  id: string;
+  tradeDate: string;
+  summary: string;
+  strongestSymbol?: string;
+  largestRiskSymbol?: string;
+  watchPoints: string[];
+  markdown: string;
+  createdAt: string;
+}
+
+export async function saveDailyReview(review: DailyReviewRecord) {
+  const db = await getAppDatabase();
+  await db.execute(
+    `INSERT OR REPLACE INTO daily_reviews
+      (id, trade_date, summary, strongest_symbol, largest_risk_symbol, watch_points_json, markdown, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      review.id,
+      review.tradeDate,
+      review.summary,
+      review.strongestSymbol ?? null,
+      review.largestRiskSymbol ?? null,
+      JSON.stringify(review.watchPoints),
+      review.markdown,
+      review.createdAt,
+    ],
+  );
+}
+
+export async function listDailyReviews(limit = 20): Promise<DailyReviewRecord[]> {
+  const db = await getAppDatabase();
+  const rows = await db.select<DatabaseRecord[]>("SELECT * FROM daily_reviews ORDER BY created_at DESC LIMIT ?", [limit]);
+  return rows.map((row) => ({
+    id: text(row.id),
+    tradeDate: text(row.trade_date),
+    summary: text(row.summary),
+    strongestSymbol: row.strongest_symbol == null ? undefined : text(row.strongest_symbol),
+    largestRiskSymbol: row.largest_risk_symbol == null ? undefined : text(row.largest_risk_symbol),
+    watchPoints: jsonArray(row.watch_points_json).map(String),
+    markdown: text(row.markdown),
+    createdAt: text(row.created_at),
+  }));
+}
+
+export async function saveProviderSettings(settings: ProviderSettings) {
+  const db = await getAppDatabase();
+  await db.execute(
+    "INSERT OR REPLACE INTO provider_settings (id, kind, enabled, priority, config_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    [settings.id, settings.kind, settings.enabled ? 1 : 0, settings.priority, JSON.stringify(settings.configJson), settings.updatedAt],
+  );
+}
+
+export async function listProviderSettings(): Promise<ProviderSettings[]> {
+  const db = await getAppDatabase();
+  const rows = await db.select<DatabaseRecord[]>("SELECT * FROM provider_settings ORDER BY kind ASC, priority ASC");
+  return rows.map((row) => ({
+    id: text(row.id) as ProviderSettings["id"],
+    kind: text(row.kind) as ProviderSettings["kind"],
+    enabled: Boolean(numberValue(row.enabled)),
+    priority: numberValue(row.priority),
+    configJson: jsonRecord(row.config_json),
+    updatedAt: text(row.updated_at),
+  }));
+}
+
+export async function saveUserFeedback(input: { id: string; targetType: string; targetId: string; feedbackType: string; note?: string; createdAt: string }) {
+  const db = await getAppDatabase();
+  await db.execute(
+    "INSERT OR REPLACE INTO user_feedback (id, target_type, target_id, feedback_type, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    [input.id, input.targetType, input.targetId, input.feedbackType, input.note ?? null, input.createdAt],
   );
 }
 

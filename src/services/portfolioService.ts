@@ -33,6 +33,7 @@ export function calculateHoldingMetrics(holding: { cost: number; price: number; 
 }
 
 export function createHoldingDraft(input: {
+  id?: string;
   symbol: string;
   name: string;
   quantity: number;
@@ -43,7 +44,7 @@ export function createHoldingDraft(input: {
 }): Holding {
   const now = new Date().toISOString();
   return {
-    id: `holding-${input.symbol}-${Date.now()}`,
+    id: input.id ?? `holding-${input.symbol}-${Date.now()}`,
     symbol: input.symbol,
     name: input.name,
     quantity: input.quantity,
@@ -57,23 +58,25 @@ export function createHoldingDraft(input: {
 }
 
 export function createTradePlanDraft(input: {
+  id?: string;
   symbol: string;
   title: string;
   thesis: string;
   observeZone?: string;
   riskZone?: string;
   pressureZone?: string;
+  status?: "active" | "archived";
 }): TradePlan {
   const now = new Date().toISOString();
   return {
-    id: `plan-${input.symbol}-${Date.now()}`,
+    id: input.id ?? `plan-${input.symbol}-${Date.now()}`,
     symbol: input.symbol,
     title: input.title,
     thesis: input.thesis,
     observeZone: input.observeZone,
     riskZone: input.riskZone,
     pressureZone: input.pressureZone,
-    status: "active",
+    status: input.status ?? "active",
     createdAt: now,
     updatedAt: now,
   };

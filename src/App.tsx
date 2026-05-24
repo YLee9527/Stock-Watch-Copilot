@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { useCockpitData } from "./hooks/useCockpitData";
-import type { StockStatus } from "./domain/types";
+import type { StockStatus, TradePlan } from "./domain/types";
 import { calculateHoldingMetrics } from "./services/portfolioService";
 import type { CockpitDataState, CockpitQuote } from "./services/cockpitServiceTypes";
 import type { RuntimeWatchEvent } from "./engine/watchEventEngine";
 import "./App.css";
 
 type Page = "dashboard" | "watchlist" | "detail" | "zone" | "holdings" | "review" | "settings";
+type CockpitActions = ReturnType<typeof useCockpitData>;
 
 const pages: Array<{ id: Page; label: string; glyph: string }> = [
   { id: "dashboard", label: "Dashboard", glyph: "01" },
@@ -70,9 +71,9 @@ function StockRow({ quote, onOpen }: { quote: CockpitQuote; onOpen?: () => void 
   );
 }
 
-function EventCard({ event }: { event: RuntimeWatchEvent }) {
+function EventCard({ event, onOpen }: { event: RuntimeWatchEvent; onOpen?: (symbol: string) => void }) {
   return (
-    <article className="event-card">
+    <button className="event-card" type="button" onClick={() => onOpen?.(event.symbol)}>
       <span className="event-icon">{event.status === "risk" ? "!" : event.status === "strong" ? "↑" : "•"}</span>
       <div>
         <strong>
@@ -82,7 +83,7 @@ function EventCard({ event }: { event: RuntimeWatchEvent }) {
         <div className="badge-list">{event.tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</div>
       </div>
       <StatusPill status={event.status} />
-    </article>
+    </button>
   );
 }
 
@@ -91,7 +92,7 @@ function SourceBadge({ source }: { source: string }) {
   return <Badge tone={tone}>source: {source}</Badge>;
 }
 
-function DashboardPage({ data, openDetail }: { data: CockpitDataState; openDetail: () => void }) {
+function DashboardPage({ data, openDetail }: { data: CockpitDataState; openDetail: (symbol?: string) => void }) {
   const { dashboardMetrics, events } = data;
   return (
     <>
@@ -107,7 +108,7 @@ function DashboardPage({ data, openDetail }: { data: CockpitDataState; openDetai
             <h2>正在异动</h2>
             <span className="meta">Event cards</span>
           </div>
-          {events.map((event) => <EventCard key={event.id} event={event} />)}
+          {events.map((event) => <EventCard key={event.id} event={event} onOpen={openDetail} />)}
         </div>
         <div className="card ai">
           <div className="card-title">
@@ -115,29 +116,79 @@ function DashboardPage({ data, openDetail }: { data: CockpitDataState; openDetai
             <Badge tone="ai">Template Brief</Badge>
           </div>
           <div className="stack">
-            {dashboardMetrics.focusItems.map((item) => <div className="metric-row" key={item}><span>{item}</span></div>)}
+            {dashboardMetrics.focusItems.map((item, index) => (
+              <button className="metric-row as-button" type="button" key={item} onClick={() => openDetail(events[index]?.symbol)}>
+                <span>{item}</span>
+              </button>
+            ))}
           </div>
-          <button className="primary-action" type="button" onClick={openDetail}>查看单股证据</button>
+          <button className="primary-action" type="button" onClick={() => openDetail()}>查看单股证据</button>
         </div>
       </section>
     </>
   );
 }
 
-function WatchlistPage({ data, openDetail, refresh, loading }: { data: CockpitDataState; openDetail: (symbol: string) => void; refresh: () => void; loading: boolean }) {
+function WatchlistPage({ data, openDetail, actions }: { data: CockpitDataState; openDetail: (symbol: string) => void; actions: CockpitActions }) {
+  const [activeGroup, setActiveGroup] = useState("全部");
+  const [symbol, setSymbol] = useState("");
+  const [name, setName] = useState("");
+  const [groupName, setGroupName] = useState("");
+  const [message, setMessage] = useState("");
   const { quotes } = data;
-  const groups = useMemo(() => Array.from(new Set(quotes.map((quote) => quote.group))), []);
+  const groups = useMemo(() => Array.from(new Set(quotes.map((quote) => quote.group))), [quotes]);
+  const selectedGroup = data.watchGroups.find((group) => group.name === activeGroup) ?? data.watchGroups[0];
+  const visibleQuotes = activeGroup === "全部" ? quotes : quotes.filter((quote) => quote.group === activeGroup);
+  const itemBySymbol = useMemo(() => new Map(data.watchlistItems.map((item) => [item.symbol, item])), [data.watchlistItems]);
+
+  async function addItem() {
+    if (!symbol.trim()) return;
+    await actions.addWatchItem({ symbol: symbol.trim(), name: name.trim() || symbol.trim(), groupId: selectedGroup?.id });
+    setSymbol("");
+    setName("");
+    setMessage("已加入自选股");
+  }
+
+  async function addGroup() {
+    if (!groupName.trim()) return;
+    await actions.saveWatchGroup({ name: groupName.trim() });
+    setActiveGroup(groupName.trim());
+    setGroupName("");
+    setMessage("已新增分组");
+  }
 
   return (
     <>
-      <PageHead title="Watchlist 自选股" lead="按分组查看状态灯、事件标签和成交活跃度。" action={<button className="secondary-action" type="button" onClick={refresh}>{loading ? "刷新中" : "刷新行情"}</button>} />
+      <PageHead title="Watchlist 自选股" lead="按分组查看状态灯、事件标签和成交活跃度。" action={<button className="secondary-action" type="button" onClick={actions.refresh}>{actions.loading ? "刷新中" : "刷新行情"}</button>} />
       <div className="state-strip"><SourceBadge source={data.quotesSource} />{data.stale && <Badge tone="warn">stale</Badge>}{data.lastUpdated && <span className="meta">Updated {new Date(data.lastUpdated).toLocaleTimeString()}</span>}</div>
-      <div className="tabs"><Badge tone="accent">全部</Badge>{groups.map((group) => <Badge key={group}>{group}</Badge>)}</div>
+      <section className="card compact-form">
+        <div className="form-grid watch-form">
+          <label>代码<input value={symbol} placeholder="sz002463" onChange={(event) => setSymbol(event.currentTarget.value)} /></label>
+          <label>名称<input value={name} placeholder="可选" onChange={(event) => setName(event.currentTarget.value)} /></label>
+          <button className="primary-action" type="button" onClick={addItem}>加入当前分组</button>
+          <label>新分组<input value={groupName} placeholder="例如 半导体" onChange={(event) => setGroupName(event.currentTarget.value)} /></label>
+          <button className="secondary-action" type="button" onClick={addGroup}>新增分组</button>
+        </div>
+        {message && <span className="meta">{message}</span>}
+      </section>
+      <div className="tabs">
+        {["全部", ...groups].map((group) => (
+          <button className={`tab-button ${activeGroup === group ? "active" : ""}`} type="button" key={group} onClick={() => setActiveGroup(group)}>{group}</button>
+        ))}
+      </div>
       <section className="card table-card">
         <div className="stock-row table-head">
-          <span>股票</span><span>现价</span><span>涨跌幅</span><span>状态</span><span>标签</span><span>成交额</span>
+          <span>股票</span><span>现价</span><span>涨跌幅</span><span>状态</span><span>标签</span><span>操作</span>
         </div>
-        {quotes.map((quote) => <StockRow key={quote.symbol} quote={quote} onOpen={() => openDetail(quote.symbol)} />)}
+        {visibleQuotes.map((quote) => (
+          <div className="row-with-action" key={quote.symbol}>
+            <StockRow quote={quote} onOpen={() => openDetail(quote.symbol)} />
+            <button className="secondary-action tiny" type="button" onClick={() => {
+              const item = itemBySymbol.get(quote.symbol);
+              if (item) void actions.removeWatchItem(item.id);
+            }}>移除</button>
+          </div>
+        ))}
       </section>
     </>
   );
@@ -196,47 +247,93 @@ function StockDetailPage({ data }: { data: CockpitDataState }) {
   );
 }
 
-function ZonePage({ data }: { data: CockpitDataState }) {
+function ZonePage({ data, saveTradePlan, refresh, selectSymbol }: { data: CockpitDataState; saveTradePlan: (input: { symbol: string; title: string; thesis: string; observeZone?: string; riskZone?: string; pressureZone?: string }) => Promise<void>; refresh: () => void; selectSymbol: (symbol: string) => void }) {
   const { zoneAnalysis } = data;
+  const selectedQuote = data.selectedQuote ?? data.quotes[0];
+  const [message, setMessage] = useState("");
+
+  async function saveAsPlan() {
+    await saveTradePlan({
+      symbol: zoneAnalysis.symbol,
+      title: `${selectedQuote?.name ?? zoneAnalysis.symbol} 区间观察计划`,
+      thesis: zoneAnalysis.reasons.join("；"),
+      observeZone: zoneAnalysis.observeZone,
+      riskZone: zoneAnalysis.riskZone,
+      pressureZone: zoneAnalysis.pressureZone,
+    });
+    setMessage("已保存为交易计划");
+  }
+
   return (
     <>
-      <PageHead title="AI 区间观察" lead="以观察区、压力区、风险区和无优势区描述价格位置地图。" />
+      <PageHead title="AI 区间观察" lead="以观察区、压力区、风险区和无优势区描述价格位置地图。" action={<SourceBadge source={data.intradayEvidenceSource} />} />
       <section className="card ai">
-        <div className="card-title"><h2>沪电股份 区间带</h2><Badge tone="ai">TemplateProvider</Badge></div>
+        <div className="card-title">
+          <h2>{selectedQuote?.name ?? zoneAnalysis.symbol} 区间带</h2>
+          <Badge tone="ai">TemplateProvider</Badge>
+        </div>
+        <div className="selector-row">
+          <label>
+            分析标的
+            <select
+              value={data.selectedSymbol}
+              onChange={(event) => {
+                setMessage("");
+                selectSymbol(event.currentTarget.value);
+              }}
+            >
+              {data.quotes.map((quote) => (
+                <option key={quote.symbol} value={quote.symbol}>{quote.name} / {quote.symbol}</option>
+              ))}
+            </select>
+          </label>
+          <span className="meta">当前价 <b className="num">{zoneAnalysis.currentPrice.toFixed(2)}</b></span>
+        </div>
         <div className="zone-band">
           <span className="zone risk">风险区 {zoneAnalysis.riskZone}</span>
           <span className="zone observe">观察区 {zoneAnalysis.observeZone}</span>
           <span className="zone neutral">无优势区 {zoneAnalysis.noAdvantageZone}</span>
           <span className="zone pressure">压力区 {zoneAnalysis.pressureZone}</span>
         </div>
-        <p>当前价 <b className="num">{zoneAnalysis.currentPrice.toFixed(2)}</b>。{zoneAnalysis.reasons.join("、")}。</p>
+        <p>{zoneAnalysis.reasons.join("、")}。</p>
+        <div className="action-row">
+          <button className="primary-action" type="button" onClick={saveAsPlan}>保存为交易计划</button>
+          <button className="secondary-action" type="button" onClick={refresh}>刷新分析</button>
+          {message && <span className="meta">{message}</span>}
+        </div>
         <div className="disclaimer">{zoneAnalysis.disclaimer}</div>
       </section>
     </>
   );
 }
 
-function HoldingsPage({ data, saveHolding }: { data: CockpitDataState; saveHolding: (input: { symbol: string; name: string; quantity: number; costPrice: number; riskLine?: number; targetPrice?: number; note?: string }) => Promise<void> }) {
+function HoldingsPage({ data, actions }: { data: CockpitDataState; actions: CockpitActions }) {
   const [draftSymbol, setDraftSymbol] = useState("sz002463");
   const [draftName, setDraftName] = useState("沪电股份");
+  const [draftQuantity, setDraftQuantity] = useState("100");
   const [draftCost, setDraftCost] = useState("68.20");
   const [draftPrice, setDraftPrice] = useState("74.10");
+  const [conditionThreshold, setConditionThreshold] = useState("3");
+  const [editingHoldingId, setEditingHoldingId] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
 
   async function addHolding() {
     const cost = Number(draftCost);
     const price = Number(draftPrice);
-    if (!draftSymbol || !draftName || !Number.isFinite(cost) || !Number.isFinite(price)) return;
+    const quantity = Number(draftQuantity);
+    if (!draftSymbol || !draftName || !Number.isFinite(cost) || !Number.isFinite(price) || !Number.isFinite(quantity)) return;
     setSaving(true);
-    await saveHolding({
+    await actions.saveHolding({
+      id: editingHoldingId,
       symbol: draftSymbol,
       name: draftName,
-      quantity: 100,
+      quantity,
       costPrice: cost,
       riskLine: cost * 0.94,
       targetPrice: price * 1.05,
       note: "本地录入持仓，后续由持仓计划和事件引擎持续跟踪。",
     });
+    setEditingHoldingId(undefined);
     setSaving(false);
   }
 
@@ -248,9 +345,10 @@ function HoldingsPage({ data, saveHolding }: { data: CockpitDataState; saveHoldi
         <div className="form-grid">
           <label>代码<input value={draftSymbol} onChange={(event) => setDraftSymbol(event.currentTarget.value)} /></label>
           <label>名称<input value={draftName} onChange={(event) => setDraftName(event.currentTarget.value)} /></label>
+          <label>数量<input value={draftQuantity} onChange={(event) => setDraftQuantity(event.currentTarget.value)} /></label>
           <label>成本<input value={draftCost} onChange={(event) => setDraftCost(event.currentTarget.value)} /></label>
           <label>现价<input value={draftPrice} onChange={(event) => setDraftPrice(event.currentTarget.value)} /></label>
-          <button className="primary-action" type="button" onClick={addHolding}>{saving ? "保存中" : "保存到 SQLite"}</button>
+          <button className="primary-action" type="button" onClick={addHolding}>{saving ? "保存中" : editingHoldingId ? "更新持仓" : "保存到 SQLite"}</button>
         </div>
       </section>
       <section className="grid cols-2">
@@ -267,17 +365,73 @@ function HoldingsPage({ data, saveHolding }: { data: CockpitDataState; saveHoldi
               </div>
               <p>{metrics.statusText}：{metrics.planDeviation}</p>
               <p>{holding.plan}</p>
+              <div className="action-row">
+                <button className="secondary-action" type="button" onClick={() => {
+                  setEditingHoldingId(holding.id);
+                  setDraftSymbol(holding.symbol);
+                  setDraftName(holding.name);
+                  setDraftQuantity(String(holding.quantity ?? 100));
+                  setDraftCost(String(holding.cost));
+                  setDraftPrice(String(holding.price));
+                }}>载入编辑</button>
+                {holding.id && <button className="secondary-action" type="button" onClick={() => actions.deleteHolding(holding.id!)}>删除持仓</button>}
+                <button className="secondary-action" type="button" onClick={() => actions.saveWatchCondition({
+                  symbol: holding.symbol,
+                  conditionType: "distance_to_risk",
+                  operator: "<=",
+                  threshold: Number(conditionThreshold) || 3,
+                })}>保存观察条件</button>
+              </div>
               <div className="disclaimer">{data.dailyReview.disclaimer}</div>
             </article>
           );
         })}
       </section>
+      <section className="grid cols-2">
+        <div className="card">
+          <div className="card-title"><h2>交易计划</h2><Badge>{data.tradePlans.filter((plan) => plan.status === "active").length} active</Badge></div>
+          {data.tradePlans.map((plan) => <PlanRow key={plan.id} plan={plan} archiveTradePlan={actions.archiveTradePlan} />)}
+        </div>
+        <div className="card">
+          <div className="card-title"><h2>观察条件</h2><Badge>{data.watchConditions.length}</Badge></div>
+          <div className="selector-row">
+            <label>风险距离阈值<input value={conditionThreshold} onChange={(event) => setConditionThreshold(event.currentTarget.value)} /></label>
+          </div>
+          {data.watchConditions.map((condition) => (
+            <div className="metric-row" key={condition.id}>
+              <span>{condition.symbol} / {condition.conditionType} {condition.operator} {condition.threshold}</span>
+              <button className="secondary-action tiny" type="button" onClick={() => actions.removeWatchCondition(condition.id)}>删除</button>
+            </div>
+          ))}
+        </div>
+      </section>
     </>
   );
 }
 
-function ReviewPage({ data }: { data: CockpitDataState }) {
+function PlanRow({ plan, archiveTradePlan }: { plan: TradePlan; archiveTradePlan: (id: string) => Promise<void> }) {
+  return (
+    <div className="metric-row plan-row">
+      <span><b>{plan.title}</b><br /><small>{plan.symbol} / {plan.status}</small></span>
+      <span>{plan.observeZone ?? "观察区待补充"}</span>
+      {plan.status === "active" && <button className="secondary-action tiny" type="button" onClick={() => archiveTradePlan(plan.id)}>归档</button>}
+    </div>
+  );
+}
+
+function ReviewPage({ data, refresh }: { data: CockpitDataState; refresh: () => void }) {
   const { dailyReview } = data;
+  const [message, setMessage] = useState("");
+
+  async function copyMarkdown() {
+    try {
+      await navigator.clipboard.writeText(dailyReview.markdown);
+      setMessage("复盘 Markdown 已复制");
+    } catch {
+      setMessage("当前环境无法访问剪贴板，Markdown 已在下方展示");
+    }
+  }
+
   return (
     <>
       <PageHead title="Review Timeline" lead="把盘中事件、风险提醒和计划偏离沉淀为复盘资产。" action={<SourceBadge source={data.reviewSource} />} />
@@ -288,6 +442,11 @@ function ReviewPage({ data }: { data: CockpitDataState }) {
           <span>今日最强 <b>{dailyReview.strongest}</b></span>
           <span>最大风险 <b>{dailyReview.largestRisk}</b></span>
         </div>
+        <div className="action-row">
+          <button className="primary-action" type="button" onClick={copyMarkdown}>复制 Markdown</button>
+          <button className="secondary-action" type="button" onClick={refresh}>重新生成</button>
+          {message && <span className="meta">{message}</span>}
+        </div>
         <pre className="markdown-preview">{dailyReview.markdown}</pre>
         <div className="disclaimer">{dailyReview.disclaimer}</div>
       </section>
@@ -296,11 +455,11 @@ function ReviewPage({ data }: { data: CockpitDataState }) {
   );
 }
 
-function SettingsPage({ data }: { data: CockpitDataState }) {
+function SettingsPage({ data, refresh }: { data: CockpitDataState; refresh: () => void }) {
   const providers = data.providerHealth;
   return (
     <>
-      <PageHead title="Settings 设置" lead="清楚展示数据源、AI Provider、隐私学习和本地存储控制权。" />
+      <PageHead title="Settings 设置" lead="清楚展示数据源、AI Provider、隐私学习和本地存储控制权。" action={<button className="secondary-action" type="button" onClick={refresh}>测试 Provider</button>} />
       <section className="grid cols-2">
         <div className="card">
           <div className="card-title"><h2>Market Data Providers</h2></div>
@@ -353,7 +512,7 @@ function PageHead({ title, lead, action }: { title: string; lead: string; action
   );
 }
 
-function InsightPanel({ data }: { data: CockpitDataState }) {
+function InsightPanel({ data, openDetail, refresh }: { data: CockpitDataState; openDetail: (symbol?: string) => void; refresh: () => void }) {
   const insight = data.insight;
   return (
     <aside className="insight">
@@ -361,6 +520,10 @@ function InsightPanel({ data }: { data: CockpitDataState }) {
       <section className="insight-section"><Badge tone="ai">{insight.title}</Badge><p>{insight.summary}</p></section>
       <section className="insight-section"><Badge tone="warn">风险提醒</Badge><p>{insight.risks[0] ?? "当前没有主要风险提醒。"}</p></section>
       <section className="insight-section"><Badge tone="accent">观察点</Badge><p>{insight.watchPoints[0] ?? "继续观察数据源状态和事件变化。"}</p></section>
+      <div className="action-row vertical">
+        <button className="primary-action" type="button" onClick={() => openDetail(data.selectedSymbol)}>查看当前股票</button>
+        <button className="secondary-action" type="button" onClick={refresh}>刷新洞察</button>
+      </div>
       <div className="disclaimer">{insight.disclaimer}</div>
     </aside>
   );
@@ -368,7 +531,19 @@ function InsightPanel({ data }: { data: CockpitDataState }) {
 
 function App() {
   const [page, setPage] = useState<Page>("dashboard");
-  const { data, loading, refresh, selectSymbol, saveHolding } = useCockpitData();
+  const [searchText, setSearchText] = useState("");
+  const actions = useCockpitData();
+  const { data, loading, refresh, selectSymbol, saveTradePlan } = actions;
+  const searchMatches = useMemo(() => {
+    if (!data || !searchText.trim()) return [];
+    const query = searchText.trim().toLowerCase();
+    return data.quotes.filter((quote) => `${quote.symbol} ${quote.name} ${quote.group}`.toLowerCase().includes(query)).slice(0, 5);
+  }, [data, searchText]);
+
+  function openDetail(symbol?: string) {
+    if (symbol) selectSymbol(symbol);
+    setPage("detail");
+  }
 
   if (!data) {
     return (
@@ -398,19 +573,32 @@ function App() {
         </div>
       </aside>
       <header className="topbar">
-        <div className="search">Search stock / theme / event</div>
+        <div className="search-box">
+          <input className="search" value={searchText} placeholder="Search stock / theme / event" onChange={(event) => setSearchText(event.currentTarget.value)} />
+          {searchMatches.length > 0 && (
+            <div className="search-menu">
+              {searchMatches.map((quote) => (
+                <button key={quote.symbol} type="button" onClick={() => {
+                  selectSymbol(quote.symbol);
+                  setPage("detail");
+                  setSearchText("");
+                }}>{quote.name} / {quote.symbol}</button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="source-strip"><SourceBadge source={data.source} />{data.warnings.slice(0, 1).map((warning) => <Badge tone="warn" key={warning}>{warning}</Badge>)}<Badge tone="ai">TemplateProvider</Badge></div>
       </header>
       <main className="main">
-        {page === "dashboard" && <DashboardPage data={data} openDetail={() => setPage("detail")} />}
-        {page === "watchlist" && <WatchlistPage data={data} loading={loading} refresh={refresh} openDetail={(symbol) => { selectSymbol(symbol); setPage("detail"); }} />}
+        {page === "dashboard" && <DashboardPage data={data} openDetail={openDetail} />}
+        {page === "watchlist" && <WatchlistPage data={data} actions={actions} openDetail={openDetail} />}
         {page === "detail" && <StockDetailPage data={data} />}
-        {page === "zone" && <ZonePage data={data} />}
-        {page === "holdings" && <HoldingsPage data={data} saveHolding={saveHolding} />}
-        {page === "review" && <ReviewPage data={data} />}
-        {page === "settings" && <SettingsPage data={data} />}
+        {page === "zone" && <ZonePage data={data} saveTradePlan={saveTradePlan} refresh={refresh} selectSymbol={selectSymbol} />}
+        {page === "holdings" && <HoldingsPage data={data} actions={actions} />}
+        {page === "review" && <ReviewPage data={data} refresh={refresh} />}
+        {page === "settings" && <SettingsPage data={data} refresh={refresh} />}
       </main>
-      <InsightPanel data={data} />
+      <InsightPanel data={data} openDetail={openDetail} refresh={refresh} />
     </div>
   );
 }

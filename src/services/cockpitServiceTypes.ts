@@ -1,4 +1,4 @@
-import type { AiInterpretation, BasicVariables, DataSourceKind, IntradayPageSummary, KLine, LargeBillSummary, PriceDistributionRow, Quote, StockStatus, TradePlan, TransactionHtmlSummary, WatchCondition } from "../domain/types";
+import type { AiInterpretation, BasicVariables, DataSourceKind, IntradayPageSummary, KLine, LargeBillSummary, PriceDistributionRow, ProviderSettings, Quote, StockStatus, TradePlan, TransactionHtmlSummary, WatchCondition, WatchGroup, WatchlistItem } from "../domain/types";
 import type { RuntimeWatchEvent, EventQuoteInput, EventHoldingInput } from "../engine/watchEventEngine";
 import type { ProviderHealth } from "../providers/marketDataProvider";
 import type { DailyReview } from "./reviewService";
@@ -45,6 +45,17 @@ export interface CockpitDataState {
   holdings: CockpitHolding[];
   tradePlans: TradePlan[];
   watchConditions: WatchCondition[];
+  watchGroups: WatchGroup[];
+  watchlistItems: WatchlistItem[];
+  selectedGroupId?: string;
+  providerSettings: ProviderSettings[];
+  dailyReviews: Array<{
+    id: string;
+    tradeDate: string;
+    summary: string;
+    markdown: string;
+    createdAt: string;
+  }>;
   providerHealth: ProviderHealth[];
   selectedSymbol: string;
   selectedQuote?: CockpitQuote;
@@ -81,6 +92,7 @@ export interface CockpitDataState {
 }
 
 export interface HoldingInput {
+  id?: string;
   symbol: string;
   name: string;
   quantity: number;
@@ -91,12 +103,33 @@ export interface HoldingInput {
 }
 
 export interface TradePlanInput {
+  id?: string;
   symbol: string;
   title: string;
   thesis: string;
   observeZone?: string;
   riskZone?: string;
   pressureZone?: string;
+  status?: "active" | "archived";
+}
+
+export interface WatchItemInput {
+  symbol: string;
+  name: string;
+  groupId?: string;
+}
+
+export interface WatchGroupInput {
+  name: string;
+}
+
+export interface WatchConditionInput {
+  planId?: string;
+  symbol: string;
+  conditionType: string;
+  operator: string;
+  threshold: number;
+  enabled?: boolean;
 }
 
 export function sourceTone(source: DataSourceKind): StockStatus {

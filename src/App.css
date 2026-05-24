@@ -107,10 +107,22 @@ button {
 }
 
 .nav button.active,
-.nav button:hover {
+.nav button:hover,
+.tab-button.active,
+.tab-button:hover {
   background: var(--card-hover);
   border-color: var(--border);
   color: var(--text);
+}
+
+.tab-button {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--secondary);
+  background: rgba(255, 255, 255, 0.035);
+  cursor: pointer;
 }
 
 .sidebar-foot {
@@ -148,13 +160,41 @@ button {
   border-bottom: 1px solid var(--border);
 }
 
+.search-box {
+  position: relative;
+}
+
 .search {
   width: min(420px, 34vw);
   padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  color: var(--muted);
+  color: var(--text);
   background: rgba(255, 255, 255, 0.03);
+}
+
+.search-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+
+.search-menu button {
+  padding: 9px 11px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
 }
 
 .source-strip,
@@ -368,6 +408,12 @@ p,
   text-align: left;
 }
 
+.as-button {
+  width: 100%;
+  color: var(--text);
+  cursor: pointer;
+}
+
 .stock-row {
   width: 100%;
   grid-template-columns: 1.1fr 0.55fr 0.55fr 0.7fr 1.35fr 0.6fr;
@@ -395,6 +441,7 @@ small {
 
 .event-card {
   display: grid;
+  width: 100%;
   grid-template-columns: auto 1fr auto;
   gap: 12px;
   align-items: start;
@@ -402,6 +449,9 @@ small {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.028);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
 }
 
 .event-card + .event-card {
@@ -431,6 +481,51 @@ small {
   border-radius: 8px;
   background: var(--card-hover);
   cursor: pointer;
+}
+
+.secondary-action.tiny {
+  min-height: 28px;
+  margin-top: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.action-row.vertical {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.selector-row {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.selector-row label {
+  display: grid;
+  gap: 6px;
+  min-width: 260px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.selector-row select {
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  color: var(--text);
+  background: var(--card);
 }
 
 .primary-action {
@@ -564,11 +659,19 @@ small {
   margin-bottom: 14px;
 }
 
+.compact-form {
+  margin-bottom: 12px;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   align-items: end;
+}
+
+.form-grid.watch-form {
+  grid-template-columns: 1fr 1fr auto 1fr auto;
 }
 
 .form-grid label {
@@ -586,6 +689,30 @@ small {
   padding: 7px 9px;
   color: var(--text);
   background: rgba(255, 255, 255, 0.04);
+}
+
+.selector-row input {
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.row-with-action {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  border-top: 1px solid var(--border);
+}
+
+.row-with-action .stock-row {
+  border-top: 0;
+}
+
+.plan-row {
+  grid-template-columns: 1.2fr 1fr auto;
 }
 
 .provider-row {

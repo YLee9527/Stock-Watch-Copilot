@@ -1,6 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadCockpitData, saveCockpitHolding, saveCockpitTradePlan } from "../services/cockpitService";
-import type { CockpitDataState, HoldingInput, TradePlanInput } from "../services/cockpitServiceTypes";
+import {
+  addCockpitWatchItem,
+  archiveCockpitTradePlan,
+  loadCockpitData,
+  removeCockpitHolding,
+  removeCockpitWatchCondition,
+  removeCockpitWatchItem,
+  saveCockpitFeedback,
+  saveCockpitHolding,
+  saveCockpitTradePlan,
+  saveCockpitWatchCondition,
+  saveCockpitWatchGroup,
+  updateCockpitProviderSettings,
+} from "../services/cockpitService";
+import type { ProviderSettings } from "../domain/types";
+import type { CockpitDataState, HoldingInput, TradePlanInput, WatchConditionInput, WatchGroupInput, WatchItemInput } from "../services/cockpitServiceTypes";
 
 export function useCockpitData() {
   const [selectedSymbol, setSelectedSymbol] = useState("sz002463");
@@ -38,6 +52,42 @@ export function useCockpitData() {
     },
     saveTradePlan: async (input: TradePlanInput) => {
       await saveCockpitTradePlan(input);
+      await refresh();
+    },
+    archiveTradePlan: async (id: string) => {
+      await archiveCockpitTradePlan(id);
+      await refresh();
+    },
+    deleteHolding: async (id: string) => {
+      await removeCockpitHolding(id);
+      await refresh();
+    },
+    addWatchItem: async (input: WatchItemInput) => {
+      await addCockpitWatchItem(input);
+      await refresh();
+    },
+    removeWatchItem: async (id: string) => {
+      await removeCockpitWatchItem(id);
+      await refresh();
+    },
+    saveWatchGroup: async (input: WatchGroupInput) => {
+      await saveCockpitWatchGroup(input);
+      await refresh();
+    },
+    saveWatchCondition: async (input: WatchConditionInput) => {
+      await saveCockpitWatchCondition(input);
+      await refresh();
+    },
+    removeWatchCondition: async (id: string) => {
+      await removeCockpitWatchCondition(id);
+      await refresh();
+    },
+    updateProviderSettings: async (settings: ProviderSettings) => {
+      await updateCockpitProviderSettings(settings);
+      await refresh();
+    },
+    saveFeedback: async (targetType: string, targetId: string, feedbackType: string, note?: string) => {
+      await saveCockpitFeedback(targetType, targetId, feedbackType, note);
       await refresh();
     },
   }), [refresh]);

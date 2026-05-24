@@ -1,12 +1,39 @@
 import { templateProvider } from "../ai/templateProvider";
-import type { DataSourceKind, Holding, Quote, WatchEvent } from "../domain/types";
+import type { DataSourceKind, Holding, ProviderSettings, Quote, WatchEvent, WatchGroup, WatchlistItem } from "../domain/types";
 import { calculateStatus, detectCockpitEvents, persistCockpitEvents, type RuntimeWatchEvent } from "../engine/watchEventEngine";
 import { disclaimer, focusItems as mockFocusItems, holdings as mockHoldings, quotes as mockQuotes } from "../mocks/marketMock";
-import { listHoldings, listKLines, listLatestQuotesForSymbols, listTradePlans, listWatchConditions, listWatchEvents, saveHolding, saveKLines, saveQuoteSnapshot, saveTradePlan } from "../persistence/repositories";
+import {
+  archiveTradePlan,
+  deleteHolding,
+  deleteWatchCondition,
+  deleteWatchlistItem,
+  listDailyReviews,
+  listHoldings,
+  listKLines,
+  listLatestQuotesForSymbols,
+  listProviderSettings,
+  listTradePlans,
+  listWatchConditions,
+  listWatchEvents,
+  listWatchGroups,
+  listWatchlistItems,
+  saveAiInterpretation,
+  saveDailyReview,
+  saveHolding,
+  saveKLines,
+  saveProviderSettings,
+  saveQuoteSnapshot,
+  saveTradePlan,
+  saveUserFeedback,
+  saveWatchCondition,
+  saveWatchGroup,
+  saveWatchlistItem,
+  saveZoneAnalysis,
+} from "../persistence/repositories";
 import { marketService } from "./marketService";
 import { createHoldingDraft, createTradePlanDraft } from "./portfolioService";
 import { generateDailyReview } from "./reviewService";
-import type { CockpitDataState, CockpitHolding, CockpitQuote, HoldingInput, IntradayEvidence, TradePlanInput } from "./cockpitServiceTypes";
+import type { CockpitDataState, CockpitHolding, CockpitQuote, HoldingInput, IntradayEvidence, TradePlanInput, WatchConditionInput, WatchGroupInput, WatchItemInput } from "./cockpitServiceTypes";
 import { generateZoneAnalysis } from "./zoneAnalysisService";
 
 const DEFAULT_SYMBOL = "sz002463";
@@ -34,7 +61,6 @@ export function getCockpitSnapshot() {
 
 export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<CockpitDataState> {
   const fallback = getCockpitSnapshot();
-  const symbols = fallback.quotes.map((quote) => quote.symbol);
   const warnings: string[] = [];
   const persistenceErrors: string[] = [];
   let quotesSource: DataSourceKind = "mock";
@@ -44,8 +70,12 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
   let providerHealthSource: DataSourceKind = "mock";
   let reviewSource: DataSourceKind = "mock";
 
+  const watchGroups = await loadWatchGroups(warnings);
+  const watchlistItems = await loadWatchlistItems(watchGroups, fallback.quotes, warnings, persistenceErrors);
+  const symbolSeeds = watchlistItems.length > 0 ? watchlistItems.map((item) => item.symbol) : fallback.quotes.map((quote) => quote.symbol);
+  const symbols = Array.from(new Set(symbolSeeds));
   const quoteResult = await loadQuotes(symbols, warnings, persistenceErrors);
-  const quotes = quoteResult.quotes.length > 0 ? quoteResult.quotes : fallback.quotes;
+  const quotes = attachWatchlistGroups(quoteResult.quotes.length > 0 ? quoteResult.quotes : fallback.quotes, watchGroups, watchlistItems);
   quotesSource = quoteResult.source;
   const symbol = selectedSymbol || quotes[0]?.symbol || DEFAULT_SYMBOL;
   const selectedQuote = quotes.find((quote) => quote.symbol === symbol) ?? quotes[0];
@@ -79,12 +109,25 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
         largeBillSummary: intradayResult.evidence.largeBillSummary,
       })
     : fallback.zoneAnalysis;
+  await safeWrite(() => saveZoneAnalysis(zoneAnalysis), persistenceErrors, "区间分析写入失败");
 
   const dailyReview = generateDailyReview(events, holdings, tradePlans);
+  await safeWrite(() => saveDailyReview({
+    id: `daily-${new Date().toISOString().slice(0, 10)}`,
+    tradeDate: new Date().toISOString().slice(0, 10),
+    summary: dailyReview.summary,
+    strongestSymbol: events.find((event) => event.status === "strong")?.symbol,
+    largestRiskSymbol: events.find((event) => event.status === "risk")?.symbol,
+    watchPoints: dailyReview.watchPoints,
+    markdown: dailyReview.markdown,
+    createdAt: new Date().toISOString(),
+  }), persistenceErrors, "复盘写入失败");
   reviewSource = eventsSource === "mock" && holdingsSource === "mock" ? "mock" : "mixed";
 
   const providerHealth = await safeRead(() => marketService.getProviderHealth(), [], warnings, "读取 Provider 健康状态失败");
   providerHealthSource = providerHealth.length > 0 ? "real" : "mock";
+  const providerSettings = await loadProviderSettings(warnings, persistenceErrors);
+  const dailyReviews = await safeRead(() => listDailyReviews(8), [], warnings, "读取历史复盘失败");
 
   const insight = templateProvider.interpret({
     targetType: events[0] ? "event" : "review",
@@ -96,6 +139,7 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
     risks: events.filter((event) => event.status === "risk").map((event) => event.risk),
     watchPoints: dailyReview.watchPoints,
   });
+  await safeWrite(() => saveAiInterpretation(insight), persistenceErrors, "AI 解读写入失败");
 
   const moduleSources = [quotesSource, eventsSource, holdingsSource, intradayEvidenceSource, providerHealthSource, reviewSource];
   const source = moduleSources.every((item) => item === "real") ? "real" : moduleSources.every((item) => item === "mock") ? "mock" : "mixed";
@@ -107,6 +151,11 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
     holdings,
     tradePlans,
     watchConditions,
+    watchGroups,
+    watchlistItems,
+    selectedGroupId: watchGroups[0]?.id,
+    providerSettings,
+    dailyReviews,
     providerHealth,
     selectedSymbol: selectedQuote?.symbol ?? symbol,
     selectedQuote,
@@ -140,6 +189,74 @@ export async function saveCockpitTradePlan(input: TradePlanInput) {
   await saveTradePlan(createTradePlanDraft(input));
 }
 
+export async function removeCockpitHolding(id: string) {
+  await deleteHolding(id);
+}
+
+export async function archiveCockpitTradePlan(id: string) {
+  await archiveTradePlan(id);
+}
+
+export async function addCockpitWatchItem(input: WatchItemInput) {
+  const now = new Date().toISOString();
+  const groups = await listWatchGroups();
+  const group = input.groupId ? groups.find((item) => item.id === input.groupId) : groups[0];
+  const groupId = group?.id ?? "group-default";
+  if (!group) {
+    await saveWatchGroup({ id: groupId, name: "默认自选", sortOrder: 0, createdAt: now });
+  }
+  await saveWatchlistItem({
+    id: `watch-${input.symbol}-${Date.now()}`,
+    symbol: input.symbol,
+    name: input.name || input.symbol,
+    groupId,
+    pinned: false,
+    sortOrder: Date.now(),
+    createdAt: now,
+  });
+}
+
+export async function removeCockpitWatchItem(id: string) {
+  await deleteWatchlistItem(id);
+}
+
+export async function saveCockpitWatchGroup(input: WatchGroupInput) {
+  const now = new Date().toISOString();
+  await saveWatchGroup({ id: `group-${Date.now()}`, name: input.name, sortOrder: Date.now(), createdAt: now });
+}
+
+export async function saveCockpitWatchCondition(input: WatchConditionInput) {
+  await saveWatchCondition({
+    id: `condition-${input.symbol}-${Date.now()}`,
+    planId: input.planId ?? `manual-${input.symbol}`,
+    symbol: input.symbol,
+    conditionType: input.conditionType,
+    operator: input.operator,
+    threshold: input.threshold,
+    enabled: input.enabled ?? true,
+    createdAt: new Date().toISOString(),
+  });
+}
+
+export async function removeCockpitWatchCondition(id: string) {
+  await deleteWatchCondition(id);
+}
+
+export async function updateCockpitProviderSettings(settings: ProviderSettings) {
+  await saveProviderSettings({ ...settings, updatedAt: new Date().toISOString() });
+}
+
+export async function saveCockpitFeedback(targetType: string, targetId: string, feedbackType: string, note?: string) {
+  await saveUserFeedback({
+    id: `feedback-${targetType}-${targetId}-${Date.now()}`,
+    targetType,
+    targetId,
+    feedbackType,
+    note,
+    createdAt: new Date().toISOString(),
+  });
+}
+
 async function loadQuotes(symbols: string[], warnings: string[], persistenceErrors: string[]) {
   try {
     const real = await marketService.getQuotesWithProvider(symbols);
@@ -160,6 +277,65 @@ async function loadQuotes(symbols: string[], warnings: string[], persistenceErro
   const cached = await safeRead(() => listLatestQuotesForSymbols(symbols), [], warnings, "读取本地行情缓存失败");
   if (cached.length > 0) return { quotes: cached.map(domainQuoteToCockpitQuote), source: "cached" as DataSourceKind };
   return { quotes: getCockpitSnapshot().quotes, source: "mock" as DataSourceKind };
+}
+
+async function loadWatchGroups(warnings: string[]) {
+  const stored = await safeRead(() => listWatchGroups(), [], warnings, "读取自选分组失败");
+  if (stored.length > 0) return stored;
+  return [{ id: "group-default", name: "默认自选", sortOrder: 0, createdAt: new Date().toISOString() }];
+}
+
+async function loadWatchlistItems(groups: WatchGroup[], fallbackQuotes: CockpitQuote[], warnings: string[], persistenceErrors: string[]) {
+  const stored = await safeRead(() => listWatchlistItems(), [], warnings, "读取自选股失败");
+  if (stored.length > 0) return stored;
+  const group = groups[0] ?? { id: "group-default", name: "默认自选", sortOrder: 0, createdAt: new Date().toISOString() };
+  const seeded = fallbackQuotes.map((quote, index): WatchlistItem => ({
+    id: `seed-${quote.symbol}`,
+    symbol: quote.symbol,
+    name: quote.name,
+    groupId: group.id,
+    pinned: index === 0,
+    sortOrder: index,
+    createdAt: group.createdAt,
+  }));
+  await safeWrite(async () => {
+    await saveWatchGroup(group);
+    for (const item of seeded) await saveWatchlistItem(item);
+  }, persistenceErrors, "自选股种子写入失败");
+  return seeded;
+}
+
+function attachWatchlistGroups(quotes: CockpitQuote[], groups: WatchGroup[], items: WatchlistItem[]) {
+  const groupById = new Map(groups.map((group) => [group.id, group.name]));
+  const itemBySymbol = new Map(items.map((item) => [item.symbol, item]));
+  return quotes.map((quote) => {
+    const item = itemBySymbol.get(quote.symbol);
+    return {
+      ...quote,
+      name: quote.name || item?.name || quote.symbol,
+      group: groupById.get(item?.groupId ?? "") ?? quote.group,
+    };
+  });
+}
+
+async function loadProviderSettings(warnings: string[], persistenceErrors: string[]) {
+  const stored = await safeRead(() => listProviderSettings(), [], warnings, "读取 Provider 设置失败");
+  if (stored.length > 0) return stored;
+  const defaults: ProviderSettings[] = [
+    { id: "sina", kind: "market-data", enabled: true, priority: 1, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "local-cache", kind: "market-data", enabled: true, priority: 2, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "mock", kind: "market-data", enabled: true, priority: 3, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "custom", kind: "market-data", enabled: false, priority: 4, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "template", kind: "ai", enabled: true, priority: 1, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "openai", kind: "ai", enabled: false, priority: 2, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "anthropic", kind: "ai", enabled: false, priority: 3, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "codex-cli", kind: "ai", enabled: false, priority: 4, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "claude-code-cli", kind: "ai", enabled: false, priority: 5, configJson: {}, updatedAt: new Date().toISOString() },
+  ];
+  await safeWrite(async () => {
+    for (const setting of defaults) await saveProviderSettings(setting);
+  }, persistenceErrors, "Provider 默认设置写入失败");
+  return defaults;
 }
 
 async function loadKLines(symbol: string, warnings: string[], persistenceErrors: string[]) {
@@ -210,6 +386,14 @@ async function safeRead<T>(read: () => Promise<T>, fallback: T, warnings: string
   } catch (error) {
     warnings.push(`${message}：${stringifyError(error)}`);
     return fallback;
+  }
+}
+
+async function safeWrite(write: () => Promise<void>, persistenceErrors: string[], message: string) {
+  try {
+    await write();
+  } catch (error) {
+    persistenceErrors.push(`${message}：${stringifyError(error)}`);
   }
 }
 
