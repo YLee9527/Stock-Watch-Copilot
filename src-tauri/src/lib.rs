@@ -1,5 +1,6 @@
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+mod ai;
 mod sina;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -27,7 +28,9 @@ pub fn run() {
             sina::sina_fetch_large_bill_summary,
             sina::sina_fetch_large_bill_count,
             sina::sina_fetch_price_distribution,
-            sina::sina_fetch_basic_variables
+            sina::sina_fetch_basic_variables,
+            ai::ai_interpret_external,
+            ai::ai_test_provider
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

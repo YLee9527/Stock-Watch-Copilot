@@ -1,4 +1,3 @@
-import { templateProvider } from "../ai/templateProvider";
 import type { DataSourceKind, Holding, ProviderSettings, Quote, WatchEvent, WatchGroup, WatchlistItem } from "../domain/types";
 import { calculateStatus, detectCockpitEvents, persistCockpitEvents, type RuntimeWatchEvent } from "../engine/watchEventEngine";
 import { disclaimer, focusItems as mockFocusItems, holdings as mockHoldings, quotes as mockQuotes } from "../mocks/marketMock";
@@ -32,6 +31,7 @@ import {
   saveZoneAnalysis,
 } from "../persistence/repositories";
 import { marketService } from "./marketService";
+import { interpretAi } from "./aiService";
 import { createHoldingDraft, createTradePlanDraft } from "./portfolioService";
 import { generateDailyReview } from "./reviewService";
 import type { CockpitDataState, CockpitHolding, CockpitQuote, HoldingInput, IntradayEvidence, TradePlanInput, WatchConditionInput, WatchGroupInput, WatchItemInput } from "./cockpitServiceTypes";
@@ -139,7 +139,7 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
   const providerSettings = await loadProviderSettings(warnings, persistenceErrors);
   const dailyReviews = await safeRead(() => listDailyReviews(8), [], warnings, "读取历史复盘失败");
 
-  const insight = templateProvider.interpret({
+  const insightInput = {
     targetType: events[0] ? "event" : "review",
     targetId: events[0]?.id ?? "cockpit",
     title: events[0]?.title ?? "当前状态摘要",
@@ -148,8 +148,35 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
     reasons: events.slice(0, 3).map((event) => event.summary),
     risks: events.filter((event) => event.status === "risk").map((event) => event.risk),
     watchPoints: dailyReview.watchPoints,
-  });
+  } as const;
+  const insightResult = await interpretAi(insightInput, providerSettings);
+  if (insightResult.warning) warnings.push(insightResult.warning);
+  const insight = insightResult.interpretation;
   await safeWrite(() => saveAiInterpretation(insight), persistenceErrors, "AI 解读写入失败");
+  const zoneInsight = await interpretAi({
+    targetType: "zone",
+    targetId: zoneAnalysis.id,
+    title: `${zoneAnalysis.symbol} 区间观察解释`,
+    summary: `观察区 ${zoneAnalysis.observeZone}，压力区 ${zoneAnalysis.pressureZone}，风险区 ${zoneAnalysis.riskZone}。`,
+    severity: "watch",
+    reasons: zoneAnalysis.reasons,
+    risks: [`风险区 ${zoneAnalysis.riskZone}`],
+    watchPoints: [`观察区 ${zoneAnalysis.observeZone}`, `无优势区 ${zoneAnalysis.noAdvantageZone}`],
+  }, providerSettings);
+  if (zoneInsight.warning) warnings.push(zoneInsight.warning);
+  await safeWrite(() => saveAiInterpretation(zoneInsight.interpretation), persistenceErrors, "区间 AI 解读写入失败");
+  const reviewInsight = await interpretAi({
+    targetType: "review",
+    targetId: `daily-${new Date().toISOString().slice(0, 10)}`,
+    title: dailyReview.title,
+    summary: dailyReview.summary,
+    severity: dailyReview.largestRisk === "暂无主要风险" ? "info" : "watch",
+    reasons: dailyReview.watchPoints,
+    risks: dailyReview.largestRisk === "暂无主要风险" ? [] : [dailyReview.largestRisk],
+    watchPoints: dailyReview.watchPoints,
+  }, providerSettings);
+  if (reviewInsight.warning) warnings.push(reviewInsight.warning);
+  await safeWrite(() => saveAiInterpretation(reviewInsight.interpretation), persistenceErrors, "复盘 AI 解读写入失败");
 
   const moduleSources = [quotesSource, eventsSource, holdingsSource, intradayEvidenceSource, providerHealthSource, reviewSource];
   const source = moduleSources.every((item) => item === "real") ? "real" : moduleSources.every((item) => item === "mock") ? "mock" : "mixed";
@@ -329,22 +356,58 @@ function attachWatchlistGroups(quotes: CockpitQuote[], groups: WatchGroup[], ite
 
 async function loadProviderSettings(warnings: string[], persistenceErrors: string[]) {
   const stored = await safeRead(() => listProviderSettings(), [], warnings, "读取 Provider 设置失败");
-  if (stored.length > 0) return stored;
+  if (stored.length > 0) return await normalizeProviderSettings(stored, persistenceErrors);
   const defaults: ProviderSettings[] = [
     { id: "sina", kind: "market-data", enabled: true, priority: 1, configJson: {}, updatedAt: new Date().toISOString() },
     { id: "local-cache", kind: "market-data", enabled: true, priority: 2, configJson: {}, updatedAt: new Date().toISOString() },
     { id: "mock", kind: "market-data", enabled: true, priority: 3, configJson: {}, updatedAt: new Date().toISOString() },
     { id: "custom", kind: "market-data", enabled: false, priority: 4, configJson: {}, updatedAt: new Date().toISOString() },
-    { id: "template", kind: "ai", enabled: true, priority: 1, configJson: {}, updatedAt: new Date().toISOString() },
-    { id: "openai", kind: "ai", enabled: false, priority: 2, configJson: {}, updatedAt: new Date().toISOString() },
-    { id: "anthropic", kind: "ai", enabled: false, priority: 3, configJson: {}, updatedAt: new Date().toISOString() },
-    { id: "codex-cli", kind: "ai", enabled: false, priority: 4, configJson: {}, updatedAt: new Date().toISOString() },
-    { id: "claude-code-cli", kind: "ai", enabled: false, priority: 5, configJson: {}, updatedAt: new Date().toISOString() },
+    { id: "template", kind: "ai", enabled: true, priority: 1, configJson: { mode: "template" }, updatedAt: new Date().toISOString() },
+    { id: "openai", kind: "ai", enabled: false, priority: 2, configJson: { mode: "api-key", model: "gpt-5.2", timeoutMs: 20_000 }, updatedAt: new Date().toISOString() },
+    { id: "anthropic", kind: "ai", enabled: false, priority: 3, configJson: { mode: "api-key", model: "claude-sonnet-4-20250514", timeoutMs: 20_000 }, updatedAt: new Date().toISOString() },
+    { id: "codex", kind: "ai", enabled: false, priority: 4, configJson: { mode: "cli", model: "gpt-5.2", timeoutMs: 20_000 }, updatedAt: new Date().toISOString() },
+    { id: "claude-code", kind: "ai", enabled: false, priority: 5, configJson: { mode: "cli", model: "claude-sonnet-4-20250514", timeoutMs: 20_000 }, updatedAt: new Date().toISOString() },
   ];
   await safeWrite(async () => {
     for (const setting of defaults) await saveProviderSettings(setting);
   }, persistenceErrors, "Provider 默认设置写入失败");
   return defaults;
+}
+
+async function normalizeProviderSettings(stored: ProviderSettings[], persistenceErrors: string[]) {
+  const now = new Date().toISOString();
+  const legacyCodexId = `codex-${"cli"}`;
+  const legacyClaudeId = `claude-code-${"cli"}`;
+  const normalized: ProviderSettings[] = stored
+    .filter((setting) => String(setting.id) !== legacyCodexId && String(setting.id) !== legacyClaudeId)
+    .map((setting) => ({
+      ...setting,
+      configJson: {
+        ...defaultAiConfig(setting.id),
+        ...setting.configJson,
+      },
+    }));
+  const ids = new Set(normalized.map((setting) => setting.id));
+  const candidates: ProviderSettings[] = [
+    { id: "codex", kind: "ai", enabled: false, priority: 4, configJson: { mode: "cli", model: "gpt-5.2", timeoutMs: 20_000 }, updatedAt: now },
+    { id: "claude-code", kind: "ai", enabled: false, priority: 5, configJson: { mode: "cli", model: "claude-sonnet-4-20250514", timeoutMs: 20_000 }, updatedAt: now },
+  ];
+  const additions = candidates.filter((setting) => !ids.has(setting.id));
+  if (additions.length > 0) {
+    await safeWrite(async () => {
+      for (const setting of additions) await saveProviderSettings(setting);
+    }, persistenceErrors, "AI Provider 设置迁移写入失败");
+  }
+  return [...normalized, ...additions].sort((a, b) => a.priority - b.priority);
+}
+
+function defaultAiConfig(id: ProviderSettings["id"]) {
+  if (id === "openai") return { mode: "api-key", model: "gpt-5.2", timeoutMs: 20_000 };
+  if (id === "anthropic") return { mode: "api-key", model: "claude-sonnet-4-20250514", timeoutMs: 20_000 };
+  if (id === "codex") return { mode: "cli", model: "gpt-5.2", timeoutMs: 20_000 };
+  if (id === "claude-code") return { mode: "cli", model: "claude-sonnet-4-20250514", timeoutMs: 20_000 };
+  if (id === "template") return { mode: "template" };
+  return {};
 }
 
 async function loadKLines(symbol: string, warnings: string[], persistenceErrors: string[]) {

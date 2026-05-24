@@ -14,6 +14,7 @@ import {
   updateCockpitProviderSettings,
 } from "../services/cockpitService";
 import type { ProviderSettings } from "../domain/types";
+import { testAiProvider } from "../services/aiService";
 import type { CockpitDataState, HoldingInput, TradePlanInput, WatchConditionInput, WatchGroupInput, WatchItemInput } from "../services/cockpitServiceTypes";
 
 export function useCockpitData() {
@@ -86,6 +87,7 @@ export function useCockpitData() {
       await updateCockpitProviderSettings(settings);
       await refresh();
     },
+    testAiProvider: async (settings: ProviderSettings) => testAiProvider(settings),
     saveFeedback: async (targetType: string, targetId: string, feedbackType: string, note?: string) => {
       await saveCockpitFeedback(targetType, targetId, feedbackType, note);
       await refresh();

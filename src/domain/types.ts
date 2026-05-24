@@ -2,7 +2,7 @@ export type ProviderId = "sina" | "local-cache" | "mock" | "custom";
 export type StockMarket = "sh" | "sz";
 export type StockStatus = "strong" | "watch" | "risk" | "calm";
 export type EventSeverity = "info" | "watch" | "risk";
-export type AiProviderId = "template" | "openai" | "anthropic" | "codex-cli" | "claude-code-cli";
+export type AiProviderId = "template" | "openai" | "anthropic" | "codex" | "claude-code";
 export type DataSourceKind = "real" | "cached" | "mock" | "mixed";
 
 export interface UnifiedSymbol {
@@ -193,6 +193,8 @@ export interface AiInterpretation {
   watchPoints: string[];
   disclaimer: string;
   createdAt: string;
+  sourceProviderId?: AiProviderId;
+  fallbackReason?: string;
 }
 
 export interface ProviderSettings {

@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useCockpitData } from "./hooks/useCockpitData";
 import type { StockStatus, TradePlan } from "./domain/types";
+import type { ProviderSettings } from "./domain/types";
+import { getAiConfig, maskApiKey } from "./services/aiService";
 import { calculateHoldingMetrics } from "./services/portfolioService";
 import type { CockpitDataState, CockpitQuote } from "./services/cockpitServiceTypes";
 import type { RuntimeWatchEvent } from "./engine/watchEventEngine";
@@ -548,13 +550,8 @@ function SettingsPage({ data, actions }: { data: CockpitDataState; actions: Cock
         </div>
         <div className="card">
           <div className="card-title"><h2>AI Providers</h2></div>
-          {aiSettings.map((setting) => (
-            <div className="provider-row" key={setting.id}>
-              <span>{setting.id}</span>
-              <Badge tone={setting.id === "template" && setting.enabled ? "ai" : "default"}>{setting.enabled ? "配置占位" : "未启用"}</Badge>
-              <span className="meta">no external call</span>
-            </div>
-          ))}
+          <p className="meta">API Key 当前保存在本机 SQLite；生产版本应迁移到 macOS Keychain。</p>
+          {aiSettings.map((setting) => <AiProviderSettingsRow key={setting.id} setting={setting} actions={actions} />)}
         </div>
       </section>
       <section className="grid cols-2">
@@ -576,6 +573,75 @@ function SettingsPage({ data, actions }: { data: CockpitDataState; actions: Cock
         </div>
       </section>
     </>
+  );
+}
+
+function AiProviderSettingsRow({ setting, actions }: { setting: ProviderSettings; actions: CockpitActions }) {
+  const config = getAiConfig(setting);
+  const [mode, setMode] = useState(config.mode);
+  const [model, setModel] = useState(config.model ?? "");
+  const [timeoutMs, setTimeoutMs] = useState(String(config.timeoutMs ?? 20_000));
+  const [apiKey, setApiKey] = useState("");
+  const [message, setMessage] = useState("");
+  const supportsMode = setting.id === "codex" || setting.id === "claude-code";
+  const isTemplate = setting.id === "template";
+  const isCli = mode === "cli";
+
+  async function save() {
+    const nextConfig = {
+      ...setting.configJson,
+      mode,
+      model,
+      timeoutMs: Number(timeoutMs) || 20_000,
+      ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+    };
+    await actions.updateProviderSettings({ ...setting, configJson: nextConfig });
+    setApiKey("");
+    setMessage("已保存");
+  }
+
+  async function test() {
+    const result = await actions.testAiProvider({
+      ...setting,
+      configJson: {
+        ...setting.configJson,
+        mode,
+        model,
+        timeoutMs: Number(timeoutMs) || 20_000,
+        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+      },
+    });
+    setMessage(result.message);
+  }
+
+  return (
+    <div className="ai-provider-card">
+      <div className="provider-row">
+        <span>{setting.id}</span>
+        <Badge tone={setting.enabled ? "ai" : "default"}>{setting.enabled ? "已启用" : "未启用"}</Badge>
+        <button className="secondary-action tiny" type="button" onClick={() => actions.updateProviderSettings({ ...setting, enabled: !setting.enabled })}>{setting.enabled ? "停用" : "启用"}</button>
+      </div>
+      {!isTemplate && (
+        <div className="ai-config-grid">
+          <label>Mode
+            <select value={mode} onChange={(event) => setMode(event.currentTarget.value as "api-key" | "cli" | "template")}>
+              <option value="api-key">API Key</option>
+              {supportsMode && <option value="cli">CLI placeholder</option>}
+            </select>
+          </label>
+          <label>Model<input value={model} onChange={(event) => setModel(event.currentTarget.value)} /></label>
+          <label>Timeout<input value={timeoutMs} onChange={(event) => setTimeoutMs(event.currentTarget.value)} /></label>
+          <label>API Key<input type="password" value={apiKey} placeholder={maskApiKey(setting.configJson.apiKey)} disabled={isCli} onChange={(event) => setApiKey(event.currentTarget.value)} /></label>
+          <div className="action-row inline">
+            <button className="secondary-action tiny" type="button" onClick={save}>保存配置</button>
+            <button className="secondary-action tiny" type="button" onClick={test}>测试连接</button>
+          </div>
+        </div>
+      )}
+      {isCli && <p className="meta">CLI mode 是安全占位：不会启动进程、读取文件、扫描仓库或执行命令。</p>}
+      {isTemplate && <p className="meta">TemplateProvider 本地生成，不发送外部请求。</p>}
+      {message && <p className="meta">{message}</p>}
+    </div>
   );
 }
 
