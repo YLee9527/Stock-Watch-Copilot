@@ -506,14 +506,28 @@ function ReviewPage({ data, refresh }: { data: CockpitDataState; refresh: () => 
   );
 }
 
-function SettingsPage({ data, refresh }: { data: CockpitDataState; refresh: () => void }) {
+function SettingsPage({ data, actions }: { data: CockpitDataState; actions: CockpitActions }) {
   const providers = data.providerHealth;
+  const marketSettings = data.providerSettings.filter((setting) => setting.kind === "market-data");
+  const aiSettings = data.providerSettings.filter((setting) => setting.kind === "ai");
+  async function toggleSetting(id: string) {
+    const setting = data.providerSettings.find((item) => item.id === id);
+    if (setting) await actions.updateProviderSettings({ ...setting, enabled: !setting.enabled });
+  }
   return (
     <>
-      <PageHead title="Settings 设置" lead="清楚展示数据源、AI Provider、隐私学习和本地存储控制权。" action={<button className="secondary-action" type="button" onClick={refresh}>测试 Provider</button>} />
+      <PageHead title="Settings 设置" lead="清楚展示数据源、AI Provider、隐私学习和本地存储控制权。" action={<button className="secondary-action" type="button" onClick={actions.refresh}>测试 Provider</button>} />
       <section className="grid cols-2">
         <div className="card">
           <div className="card-title"><h2>Market Data Providers</h2></div>
+          {marketSettings.map((setting) => (
+            <div className="provider-row" key={setting.id}>
+              <span>{setting.id}</span>
+              <Badge tone={setting.enabled ? "up" : "default"}>{setting.enabled ? "已启用" : "未启用"}</Badge>
+              <button className="secondary-action tiny" type="button" onClick={() => toggleSetting(setting.id)}>{setting.enabled ? "停用" : "启用"}</button>
+            </div>
+          ))}
+          <div className="section-divider" />
           {providers.map((provider) => (
             <div className="provider-row" key={provider.providerId}>
               <span>{provider.providerId}</span>
@@ -525,13 +539,31 @@ function SettingsPage({ data, refresh }: { data: CockpitDataState; refresh: () =
         </div>
         <div className="card">
           <div className="card-title"><h2>AI Providers</h2></div>
-          {["TemplateProvider", "OpenAIProvider", "AnthropicProvider", "CodexCliProvider", "ClaudeCodeCliProvider"].map((provider, index) => (
-            <div className="provider-row" key={provider}>
-              <span>{provider}</span>
-              <Badge tone={index === 0 ? "ai" : "default"}>{index === 0 ? "默认本地" : "未启用"}</Badge>
+          {aiSettings.map((setting) => (
+            <div className="provider-row" key={setting.id}>
+              <span>{setting.id}</span>
+              <Badge tone={setting.id === "template" && setting.enabled ? "ai" : "default"}>{setting.enabled ? "配置占位" : "未启用"}</Badge>
               <span className="meta">no external call</span>
             </div>
           ))}
+        </div>
+      </section>
+      <section className="grid cols-2">
+        <div className="card">
+          <div className="card-title"><h2>Data Sources</h2><SourceBadge source={data.source} /></div>
+          <div className="plan-grid">
+            <span>Quotes <b>{data.quotesSource}</b></span>
+            <span>Events <b>{data.eventsSource}</b></span>
+            <span>Holdings <b>{data.holdingsSource}</b></span>
+            <span>Intraday <b>{data.intradayEvidenceSource}</b></span>
+            <span>Provider health <b>{data.providerHealthSource}</b></span>
+            <span>Review <b>{data.reviewSource}</b></span>
+          </div>
+        </div>
+        <div className="card">
+          <div className="card-title"><h2>Warnings</h2><Badge tone={data.persistenceErrors.length ? "warn" : "up"}>{data.persistenceErrors.length} persistence</Badge></div>
+          {[...data.warnings, ...data.persistenceErrors].slice(0, 6).map((warning) => <p className="meta" key={warning}>{warning}</p>)}
+          {data.warnings.length + data.persistenceErrors.length === 0 && <p className="meta">当前没有运行时 warning。</p>}
         </div>
       </section>
     </>
@@ -657,7 +689,7 @@ function App() {
         {page === "zone" && <ZonePage data={data} saveTradePlan={saveTradePlan} refresh={refresh} selectSymbol={selectSymbol} />}
         {page === "holdings" && <HoldingsPage data={data} actions={actions} />}
         {page === "review" && <ReviewPage data={data} refresh={refresh} />}
-        {page === "settings" && <SettingsPage data={data} refresh={refresh} />}
+        {page === "settings" && <SettingsPage data={data} actions={actions} />}
       </main>
       <InsightPanel data={data} openDetail={openDetail} actions={actions} />
     </div>
