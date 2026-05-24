@@ -71,12 +71,13 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
   let providerHealthSource: DataSourceKind = "mock";
   let reviewSource: DataSourceKind = "mock";
 
-  const watchGroups = await loadWatchGroups(warnings);
-  const watchlistItems = await loadWatchlistItems(watchGroups, fallback.quotes, warnings, persistenceErrors);
-  const symbolSeeds = watchlistItems.length > 0 ? watchlistItems.map((item) => item.symbol) : fallback.quotes.map((quote) => quote.symbol);
+  const watchData = await loadWatchlistData(fallback.quotes, warnings, persistenceErrors);
+  const watchGroups = watchData.groups;
+  const watchlistItems = watchData.items;
+  const symbolSeeds = watchlistItems.map((item) => item.symbol);
   const symbols = Array.from(new Set(symbolSeeds));
   const quoteResult = await loadQuotes(symbols, warnings, persistenceErrors);
-  const quotes = attachWatchlistGroups(quoteResult.quotes.length > 0 ? quoteResult.quotes : fallback.quotes, watchGroups, watchlistItems);
+  const quotes = attachWatchlistGroups(quoteResult.quotes, watchGroups, watchlistItems);
   quotesSource = quoteResult.source;
   const symbol = selectedSymbol || quotes[0]?.symbol || DEFAULT_SYMBOL;
   const selectedQuote = quotes.find((quote) => quote.symbol === symbol) ?? quotes[0];
@@ -267,6 +268,7 @@ export async function saveCockpitFeedback(targetType: string, targetId: string, 
 }
 
 async function loadQuotes(symbols: string[], warnings: string[], persistenceErrors: string[]) {
+  if (symbols.length === 0) return { quotes: [], source: "cached" as DataSourceKind };
   try {
     const real = await marketService.getQuotesWithProvider(symbols);
     if (real?.quotes.length) {
@@ -288,16 +290,14 @@ async function loadQuotes(symbols: string[], warnings: string[], persistenceErro
   return { quotes: getCockpitSnapshot().quotes, source: "mock" as DataSourceKind };
 }
 
-async function loadWatchGroups(warnings: string[]) {
-  const stored = await safeRead(() => listWatchGroups(), [], warnings, "读取自选分组失败");
-  if (stored.length > 0) return stored;
-  return [{ id: "group-default", name: "默认自选", sortOrder: 0, createdAt: new Date().toISOString() }];
-}
+async function loadWatchlistData(fallbackQuotes: CockpitQuote[], warnings: string[], persistenceErrors: string[]) {
+  const storedGroups = await safeRead(() => listWatchGroups(), [], warnings, "读取自选分组失败");
+  const storedItems = await safeRead(() => listWatchlistItems(), [], warnings, "读取自选股失败");
+  if (storedGroups.length > 0 || storedItems.length > 0) {
+    return { groups: storedGroups.length > 0 ? storedGroups : [{ id: "group-default", name: "默认自选", sortOrder: 0, createdAt: new Date().toISOString() }], items: storedItems };
+  }
 
-async function loadWatchlistItems(groups: WatchGroup[], fallbackQuotes: CockpitQuote[], warnings: string[], persistenceErrors: string[]) {
-  const stored = await safeRead(() => listWatchlistItems(), [], warnings, "读取自选股失败");
-  if (stored.length > 0) return stored;
-  const group = groups[0] ?? { id: "group-default", name: "默认自选", sortOrder: 0, createdAt: new Date().toISOString() };
+  const group: WatchGroup = { id: "group-default", name: "默认自选", sortOrder: 0, createdAt: new Date().toISOString() };
   const seeded = fallbackQuotes.map((quote, index): WatchlistItem => ({
     id: `seed-${quote.symbol}`,
     symbol: quote.symbol,
@@ -311,7 +311,7 @@ async function loadWatchlistItems(groups: WatchGroup[], fallbackQuotes: CockpitQ
     await saveWatchGroup(group);
     for (const item of seeded) await saveWatchlistItem(item);
   }, persistenceErrors, "自选股种子写入失败");
-  return seeded;
+  return { groups: [group], items: seeded };
 }
 
 function attachWatchlistGroups(quotes: CockpitQuote[], groups: WatchGroup[], items: WatchlistItem[]) {

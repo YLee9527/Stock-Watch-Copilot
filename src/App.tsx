@@ -136,7 +136,7 @@ function WatchlistPage({ data, openDetail, actions }: { data: CockpitDataState; 
   const [groupName, setGroupName] = useState("");
   const [message, setMessage] = useState("");
   const { quotes } = data;
-  const groups = useMemo(() => Array.from(new Set(quotes.map((quote) => quote.group))), [quotes]);
+  const groups = useMemo(() => Array.from(new Set([...data.watchGroups.map((group) => group.name), ...quotes.map((quote) => quote.group)])), [data.watchGroups, quotes]);
   const selectedGroup = data.watchGroups.find((group) => group.name === activeGroup) ?? data.watchGroups[0];
   const visibleQuotes = activeGroup === "全部" ? quotes : quotes.filter((quote) => quote.group === activeGroup);
   const itemBySymbol = useMemo(() => new Map(data.watchlistItems.map((item) => [item.symbol, item])), [data.watchlistItems]);
@@ -189,6 +189,7 @@ function WatchlistPage({ data, openDetail, actions }: { data: CockpitDataState; 
             }}>移除</button>
           </div>
         ))}
+        {visibleQuotes.length === 0 && <p className="empty-state">当前分组没有自选股，可用上方表单添加。</p>}
       </section>
     </>
   );
@@ -196,6 +197,14 @@ function WatchlistPage({ data, openDetail, actions }: { data: CockpitDataState; 
 
 function StockDetailPage({ data }: { data: CockpitDataState }) {
   const quote = data.selectedQuote ?? data.quotes[0];
+  if (!quote) {
+    return (
+      <>
+        <PageHead title="Stock Detail 个股详情" lead="当前没有选中的自选股。" action={<SourceBadge source={data.quotesSource} />} />
+        <section className="card"><p className="empty-state">自选股列表为空，请先在 Watchlist 添加股票。</p></section>
+      </>
+    );
+  }
   const events = data.events.filter((event) => event.symbol === quote.symbol);
   const intradayEvidence = data.intradayEvidence;
   const [expandedEvidence, setExpandedEvidence] = useState(false);

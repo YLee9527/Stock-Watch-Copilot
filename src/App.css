@@ -26,10 +26,16 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   min-width: 1280px;
-  min-height: 100vh;
   background: linear-gradient(135deg, #080b10, #101722 68%, #0a0d13);
 }
 
@@ -41,8 +47,9 @@ button {
 .app-shell {
   display: grid;
   grid-template-columns: 220px minmax(700px, 1fr) 360px;
-  grid-template-rows: 56px minmax(calc(100vh - 56px), 1fr);
-  min-height: 100vh;
+  grid-template-rows: 56px minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -53,6 +60,7 @@ button {
   padding: 18px 14px;
   background: rgba(14, 19, 27, 0.92);
   border-right: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .brand {
@@ -158,6 +166,7 @@ button {
   padding: 0 18px;
   background: rgba(14, 19, 27, 0.86);
   border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
 
 .search-box {
@@ -218,6 +227,7 @@ button {
 
 .main,
 .insight {
+  min-height: 0;
   overflow: auto;
 }
 
@@ -762,4 +772,10 @@ small {
 .stack {
   display: grid;
   gap: 6px;
+}
+
+.empty-state {
+  margin: 0;
+  padding: 14px 8px;
+  color: var(--muted);
 }
