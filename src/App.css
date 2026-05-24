@@ -424,6 +424,12 @@ p,
   background: rgba(255, 255, 255, 0.025);
 }
 
+.metric-row.dense {
+  grid-template-columns: 1fr auto;
+  padding: 7px 0;
+  font-size: 12px;
+}
+
 .table-head {
   color: var(--muted);
   cursor: default;
@@ -501,6 +507,10 @@ small {
 .action-row.vertical {
   align-items: stretch;
   flex-direction: column;
+}
+
+.action-row.inline {
+  margin-top: 0;
 }
 
 .selector-row {
@@ -653,6 +663,14 @@ small {
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--secondary);
+}
+
+.evidence-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .form-card {

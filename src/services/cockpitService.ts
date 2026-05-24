@@ -12,6 +12,7 @@ import {
   listKLines,
   listLatestQuotesForSymbols,
   listProviderSettings,
+  listRecentQuoteSnapshots,
   listTradePlans,
   listWatchConditions,
   listWatchEvents,
@@ -87,7 +88,15 @@ export async function loadCockpitData(selectedSymbol = DEFAULT_SYMBOL): Promise<
   const tradePlans = await safeRead(() => listTradePlans(), [], warnings, "读取交易计划失败");
   const watchConditions = await safeRead(() => listWatchConditions(), [], warnings, "读取观察条件失败");
 
-  const runtimeEvents = detectCockpitEvents(quotes, holdings);
+  const quoteHistory = await safeRead(() => listRecentQuoteSnapshots(symbols, 12), [], warnings, "读取行情历史窗口失败");
+  const runtimeEvents = detectCockpitEvents(quotes, holdings, quoteHistory.map((quote) => ({
+    symbol: quote.symbol,
+    price: quote.price,
+    amount: quote.amount,
+    high: quote.high,
+    low: quote.low,
+    receivedAt: quote.receivedAt,
+  })));
   eventsSource = quotesSource === "real" ? "real" : quotesSource === "cached" ? "cached" : "mock";
   try {
     await persistCockpitEvents(runtimeEvents);

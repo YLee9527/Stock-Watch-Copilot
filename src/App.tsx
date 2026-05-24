@@ -198,6 +198,7 @@ function StockDetailPage({ data }: { data: CockpitDataState }) {
   const quote = data.selectedQuote ?? data.quotes[0];
   const events = data.events.filter((event) => event.symbol === quote.symbol);
   const intradayEvidence = data.intradayEvidence;
+  const [expandedEvidence, setExpandedEvidence] = useState(false);
 
   return (
     <>
@@ -232,7 +233,10 @@ function StockDetailPage({ data }: { data: CockpitDataState }) {
         </div>
       </section>
       <section className="card">
-        <div className="card-title"><h2>盘中明细与资金行为</h2><SourceBadge source={data.intradayEvidenceSource} /></div>
+        <div className="card-title">
+          <h2>盘中明细与资金行为</h2>
+          <div className="action-row inline"><SourceBadge source={data.intradayEvidenceSource} /><button className="secondary-action tiny" type="button" onClick={() => setExpandedEvidence((value) => !value)}>{expandedEvidence ? "收起详情" : "展开详情"}</button></div>
+        </div>
         <div className="plan-grid">
           <span>成交分页 <b className="num">{intradayEvidence.pageCount}</b></span>
           <span>明细估算 <b className="num">{intradayEvidence.estimatedTradeRows}</b></span>
@@ -241,10 +245,47 @@ function StockDetailPage({ data }: { data: CockpitDataState }) {
           <span>分价峰值 <b className="num">{intradayEvidence.priceDistributionPeak}</b></span>
           <span>{intradayEvidence.basicVariableNote}</span>
         </div>
+        {expandedEvidence && <IntradayEvidenceDetails data={intradayEvidence} />}
       </section>
       <TimelineCard events={events} />
     </>
   );
+}
+
+function IntradayEvidenceDetails({ data }: { data: CockpitDataState["intradayEvidence"] }) {
+  const distribution = data.priceDistribution.slice(0, 8);
+  return (
+    <div className="evidence-grid">
+      <div>
+        <h3>分价统计</h3>
+        {distribution.length > 0 ? distribution.map((row) => (
+          <div className="metric-row dense" key={`${row.trade}-${row.volume}`}>
+            <span>{row.trade.toFixed(2)}</span><span>{row.volume.toLocaleString()} / {(row.percent * 100).toFixed(1)}%</span>
+          </div>
+        )) : <p className="meta">分价统计暂无明细。</p>}
+      </div>
+      <div>
+        <h3>大单与成交</h3>
+        <div className="metric-row dense"><span>买入额</span><span>{data.largeBillSummary ? formatAmountText(data.largeBillSummary.buyAmount) : "暂无"}</span></div>
+        <div className="metric-row dense"><span>卖出额</span><span>{data.largeBillSummary ? formatAmountText(data.largeBillSummary.sellAmount) : "暂无"}</span></div>
+        <div className="metric-row dense"><span>成交页数</span><span>{data.intradayPageSummary?.pageCount ?? data.pageCount}</span></div>
+        <div className="metric-row dense"><span>HTML 行估算</span><span>{data.transactionHtmlSummary?.estimatedRowCount ?? data.estimatedTradeRows}</span></div>
+      </div>
+      <div>
+        <h3>基础变量</h3>
+        <div className="metric-row dense"><span>股票类型</span><span>{data.basicVariables?.stockType ?? "暂无"}</span></div>
+        <div className="metric-row dense"><span>总股本</span><span>{data.basicVariables?.totalCapital?.toLocaleString() ?? "暂无"}</span></div>
+        <div className="metric-row dense"><span>流通股本</span><span>{data.basicVariables?.currentCapital?.toLocaleString() ?? "暂无"}</span></div>
+        <div className="metric-row dense"><span>每股净资产</span><span>{data.basicVariables?.netAssetPerShare ?? "暂无"}</span></div>
+      </div>
+    </div>
+  );
+}
+
+function formatAmountText(value: number) {
+  if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(2)} 亿`;
+  if (value >= 10_000) return `${(value / 10_000).toFixed(2)} 万`;
+  return value.toFixed(0);
 }
 
 function ZonePage({ data, saveTradePlan, refresh, selectSymbol }: { data: CockpitDataState; saveTradePlan: (input: { symbol: string; title: string; thesis: string; observeZone?: string; riskZone?: string; pressureZone?: string }) => Promise<void>; refresh: () => void; selectSymbol: (symbol: string) => void }) {
@@ -450,6 +491,16 @@ function ReviewPage({ data, refresh }: { data: CockpitDataState; refresh: () => 
         <pre className="markdown-preview">{dailyReview.markdown}</pre>
         <div className="disclaimer">{dailyReview.disclaimer}</div>
       </section>
+      <section className="card">
+        <div className="card-title"><h2>历史复盘</h2><Badge>{data.dailyReviews.length}</Badge></div>
+        {data.dailyReviews.map((review) => (
+          <div className="metric-row" key={review.id}>
+            <span><b>{review.tradeDate}</b><br /><small>{review.summary}</small></span>
+            <span className="meta">{new Date(review.createdAt).toLocaleString()}</span>
+          </div>
+        ))}
+        {data.dailyReviews.length === 0 && <p className="meta">暂无已保存复盘，重新生成后会写入本地。</p>}
+      </section>
       <TimelineCard events={data.events} />
     </>
   );
@@ -512,8 +563,13 @@ function PageHead({ title, lead, action }: { title: string; lead: string; action
   );
 }
 
-function InsightPanel({ data, openDetail, refresh }: { data: CockpitDataState; openDetail: (symbol?: string) => void; refresh: () => void }) {
+function InsightPanel({ data, openDetail, actions }: { data: CockpitDataState; openDetail: (symbol?: string) => void; actions: CockpitActions }) {
   const insight = data.insight;
+  const [message, setMessage] = useState("");
+  async function sendFeedback(feedbackType: string) {
+    await actions.saveFeedback(insight.targetType, insight.targetId, feedbackType);
+    setMessage("反馈已记录到本地");
+  }
   return (
     <aside className="insight">
       <h2>AI Insight Panel</h2>
@@ -522,7 +578,12 @@ function InsightPanel({ data, openDetail, refresh }: { data: CockpitDataState; o
       <section className="insight-section"><Badge tone="accent">观察点</Badge><p>{insight.watchPoints[0] ?? "继续观察数据源状态和事件变化。"}</p></section>
       <div className="action-row vertical">
         <button className="primary-action" type="button" onClick={() => openDetail(data.selectedSymbol)}>查看当前股票</button>
-        <button className="secondary-action" type="button" onClick={refresh}>刷新洞察</button>
+        <button className="secondary-action" type="button" onClick={actions.refresh}>刷新洞察</button>
+        <div className="action-row">
+          <button className="secondary-action tiny" type="button" onClick={() => sendFeedback("useful")}>有帮助</button>
+          <button className="secondary-action tiny" type="button" onClick={() => sendFeedback("needs_review")}>需复核</button>
+        </div>
+        {message && <span className="meta">{message}</span>}
       </div>
       <div className="disclaimer">{insight.disclaimer}</div>
     </aside>
@@ -598,7 +659,7 @@ function App() {
         {page === "review" && <ReviewPage data={data} refresh={refresh} />}
         {page === "settings" && <SettingsPage data={data} refresh={refresh} />}
       </main>
-      <InsightPanel data={data} openDetail={openDetail} refresh={refresh} />
+      <InsightPanel data={data} openDetail={openDetail} actions={actions} />
     </div>
   );
 }

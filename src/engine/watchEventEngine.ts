@@ -47,6 +47,15 @@ export interface RuntimeWatchEvent {
   tags: string[];
 }
 
+export interface EventHistoryInput {
+  symbol: string;
+  price: number;
+  amount: number;
+  high: number;
+  low: number;
+  receivedAt: string;
+}
+
 export function calculateStatus(quote: Pick<EventQuoteInput, "changePercent" | "tags">): StockStatus {
   if (quote.tags.some((tag) => tag.includes("计划偏离") || tag.includes("冲高回落"))) return "risk";
   if (quote.changePercent >= 3 || quote.tags.some((tag) => tag.includes("放量") || tag.includes("日内高点"))) return "strong";
@@ -54,10 +63,16 @@ export function calculateStatus(quote: Pick<EventQuoteInput, "changePercent" | "
   return "calm";
 }
 
-export function detectCockpitEvents(quotes: EventQuoteInput[], holdings: EventHoldingInput[]): RuntimeWatchEvent[] {
+export function detectCockpitEvents(quotes: EventQuoteInput[], holdings: EventHoldingInput[], history: EventHistoryInput[] = []): RuntimeWatchEvent[] {
   const holdingBySymbol = new Map(holdings.map((holding) => [holding.symbol, holding]));
+  const historyBySymbol = history.reduce((map, item) => {
+    const items = map.get(item.symbol) ?? [];
+    items.push(item);
+    map.set(item.symbol, items);
+    return map;
+  }, new Map<string, EventHistoryInput[]>());
   const events = quotes.flatMap((quote) => {
-    const hits = evaluateQuoteRules(quote, holdingBySymbol.get(quote.symbol));
+    const hits = evaluateQuoteRules(quote, holdingBySymbol.get(quote.symbol), historyBySymbol.get(quote.symbol) ?? []);
     return hits.map((hit) => toEvent(quote, hit));
   });
 
@@ -74,14 +89,20 @@ export async function persistCockpitEvents(events: RuntimeWatchEvent[]) {
       summary: event.summary,
       severity: event.status === "risk" ? "risk" : event.status === "watch" ? "watch" : "info",
       status: event.status,
-      occurredAt: `2026-05-22T${event.time}:00+08:00`,
+      occurredAt: new Date().toISOString(),
       metadata: { tags: event.tags, risk: event.risk },
     });
   }
 }
 
-function evaluateQuoteRules(quote: EventQuoteInput, holding?: EventHoldingInput): RuleHit[] {
+function evaluateQuoteRules(quote: EventQuoteInput, holding?: EventHoldingInput, history: EventHistoryInput[] = []): RuleHit[] {
   const hits: RuleHit[] = [];
+  const first = history[0];
+  const latest = history[history.length - 1];
+  const priceMove = first && latest && first.price > 0 ? ((latest.price - first.price) / first.price) * 100 : 0;
+  const amountRatio = first && latest && first.amount > 0 ? latest.amount / first.amount : 1;
+  const nearHigh = latest && latest.high > 0 ? latest.price >= latest.high * 0.995 : false;
+  const highFallback = latest && latest.high > 0 ? ((latest.high - latest.price) / latest.high) * 100 : 0;
   if (quote.changePercent >= 3) {
     hits.push({
       type: "rapid_rise",
@@ -90,6 +111,56 @@ function evaluateQuoteRules(quote: EventQuoteInput, holding?: EventHoldingInput)
       summary: `${quote.name} 涨幅扩大至 ${quote.changePercent.toFixed(1)}%，成交活跃度提升。`,
       risk: "快速拉升后需要观察量能是否持续，避免冲高回落。",
       tags: ["快速拉升", "接近日内高点"],
+    });
+  }
+  if (priceMove >= 1.2) {
+    hits.push({
+      type: "rapid_rise",
+      status: "strong",
+      title: "窗口拉升 / 需要确认",
+      summary: `${quote.name} 最近窗口价格变化约 ${priceMove.toFixed(1)}%，需要结合成交延续性观察。`,
+      risk: "窗口拉升可能出现回落，需继续对照计划条件。",
+      tags: ["窗口拉升", "复盘参考"],
+    });
+  }
+  if (priceMove <= -1.2) {
+    hits.push({
+      type: "rapid_drop",
+      status: "risk",
+      title: "窗口跳水 / 风险提醒",
+      summary: `${quote.name} 最近窗口价格变化约 ${priceMove.toFixed(1)}%，短线状态转弱。`,
+      risk: "若跌破原观察条件，需要记录计划偏离。",
+      tags: ["窗口跳水", "风险提醒"],
+    });
+  }
+  if (amountRatio >= 1.8) {
+    hits.push({
+      type: "amount_spike",
+      status: "watch",
+      title: "成交额放大 / 观察延续",
+      summary: `${quote.name} 最近窗口成交额约为起点 ${amountRatio.toFixed(1)} 倍。`,
+      risk: "成交放大只作为状态依据，仍需观察价格位置和后续持续性。",
+      tags: ["成交额放大", "量能观察"],
+    });
+  }
+  if (nearHigh) {
+    hits.push({
+      type: "near_day_high",
+      status: "strong",
+      title: "接近日内高点",
+      summary: `${quote.name} 当前价接近日内高点，短线强度较高。`,
+      risk: "接近日内高点后需留意回落幅度。",
+      tags: ["接近日内高点", "状态依据"],
+    });
+  }
+  if (highFallback >= 1.5 && quote.changePercent > 0) {
+    hits.push({
+      type: "high_fallback",
+      status: "risk",
+      title: "冲高回落 / 计划偏离",
+      summary: `${quote.name} 较日内高点回落约 ${highFallback.toFixed(1)}%，需要复核强度变化。`,
+      risk: "冲高回落可能改变原观察条件。",
+      tags: ["冲高回落", "计划偏离"],
     });
   }
   if (quote.changePercent <= -2) {
@@ -148,7 +219,7 @@ function evaluateQuoteRules(quote: EventQuoteInput, holding?: EventHoldingInput)
 
 function toEvent(quote: EventQuoteInput, hit: RuleHit): RuntimeWatchEvent {
   return {
-    id: `${quote.symbol}-${hit.type}`,
+    id: `${quote.symbol}-${hit.type}-${hit.title.replace(/\s+/g, "-")}`,
     symbol: quote.symbol,
     name: quote.name,
     time: quote.updatedAt.slice(0, 5),
