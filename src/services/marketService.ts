@@ -1,4 +1,5 @@
 import type { BasicVariables, IntradayPageSummary, KLine, LargeBillSummary, PriceDistributionRow, ProviderId, Quote, TransactionHtmlSummary } from "../domain/types";
+import { listProviderSettings } from "../persistence/repositories";
 import type { MarketDataCapability, MarketDataProvider, ProviderHealth } from "../providers/marketDataProvider";
 import { providerRegistry } from "../providers/providerRegistry";
 
@@ -18,7 +19,7 @@ export class MarketService {
   }
 
   async getQuotesWithProvider(symbols: string[]): Promise<{ providerId: ProviderId; quotes: Quote[] } | undefined> {
-    const providers = this.router.route("batchQuotes");
+    const providers = await this.enabledProviders("batchQuotes");
     for (const provider of providers) {
       try {
         const quotes = await provider.fetchQuotes(symbols);
@@ -35,7 +36,7 @@ export class MarketService {
   }
 
   async getKLinesWithProvider(symbol: string, scaleMinutes: number, limit: number): Promise<{ providerId: ProviderId; lines: KLine[] } | undefined> {
-    const providers = this.router.route("kline");
+    const providers = await this.enabledProviders("kline");
     for (const provider of providers) {
       try {
         const lines = await provider.fetchKLines(symbol, scaleMinutes, limit);
@@ -48,7 +49,7 @@ export class MarketService {
   }
 
   async getIntradayEvidence(symbol: string, tradeDate: string) {
-    const providers = this.router.route("priceDistribution");
+    const providers = await this.enabledProviders("priceDistribution");
     const provider = providers.find((item) => item.fetchPriceDistribution);
     if (!provider) return undefined;
     const [priceDistribution, largeBillSummary, largeBillCount, intradayPageSummary, transactionHtmlSummary, basicVariables] = await Promise.allSettled([
@@ -77,7 +78,7 @@ export class MarketService {
   }
 
   private async firstSuccessful<T>(capability: MarketDataCapability, call: (provider: MarketDataProvider) => Promise<T[]>): Promise<T[]> {
-    const providers = this.router.route(capability);
+    const providers = await this.enabledProviders(capability);
     for (const provider of providers) {
       try {
         const result = await call(provider);
@@ -87,6 +88,23 @@ export class MarketService {
       }
     }
     return [];
+  }
+
+  private async enabledProviders(capability: MarketDataCapability): Promise<MarketDataProvider[]> {
+    const providers = this.router.route(capability);
+    try {
+      const settings = await listProviderSettings();
+      const marketSettings = settings.filter((setting) => setting.kind === "market-data");
+      if (marketSettings.length === 0) return providers;
+      const enabled = new Set(marketSettings.filter((setting) => setting.enabled).map((setting) => setting.id));
+      const priority = new Map(marketSettings.map((setting) => [setting.id, setting.priority]));
+      const filtered = providers
+        .filter((provider) => enabled.has(provider.id))
+        .sort((a, b) => (priority.get(a.id) ?? 99) - (priority.get(b.id) ?? 99));
+      return filtered.length > 0 ? filtered : providers;
+    } catch {
+      return providers;
+    }
   }
 }
 
