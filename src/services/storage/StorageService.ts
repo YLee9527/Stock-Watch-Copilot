@@ -1,4 +1,4 @@
-import { defaultAppState } from "../../data/defaultState";
+import { createDefaultAppState } from "../../data/defaultState";
 import type { AppState } from "../../types/domain";
 
 const STORAGE_KEY = "stock-watch-copilot-pro-state-v1";
@@ -6,7 +6,7 @@ type StoredAppState = Omit<Partial<AppState>, "schemaVersion"> & { schemaVersion
 
 export class StorageService {
   loadAppState(): AppState {
-    const fallback = cloneState(defaultAppState);
+    const fallback = createDefaultAppState();
 
     if (!this.canUseLocalStorage()) {
       return fallback;
@@ -25,11 +25,12 @@ export class StorageService {
       }
 
       const settings = {
-        ...defaultAppState.settings,
-        ...parsed.settings
+        ...fallback.settings,
+        ...parsed.settings,
+        autoRefreshEnabled: fallback.settings.autoRefreshEnabled
       };
       if (parsed.schemaVersion === 1 && settings.activeProviderId === "mock") {
-        settings.activeProviderId = defaultAppState.settings.activeProviderId;
+        settings.activeProviderId = fallback.settings.activeProviderId;
       }
 
       return {
@@ -48,14 +49,11 @@ export class StorageService {
       return;
     }
 
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const { autoRefreshEnabled, ...settings } = state.settings;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, settings }));
   }
 
   private canUseLocalStorage(): boolean {
     return typeof window !== "undefined" && Boolean(window.localStorage);
   }
-}
-
-function cloneState(state: AppState): AppState {
-  return JSON.parse(JSON.stringify(state)) as AppState;
 }

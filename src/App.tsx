@@ -21,9 +21,9 @@ import type {
   QuoteRefreshResult,
   StockCard
 } from "./types/domain";
-import { defaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
+import { isAnyMarketTrading } from "./services/market/tradingHours";
 import { StorageService } from "./services/storage/StorageService";
 
 type AddStockForm = {
@@ -47,6 +47,7 @@ type MoveLaneDialogState = {
 };
 
 const storage = new StorageService();
+const TRADING_HOURS_CHECK_INTERVAL_MS = 30000;
 
 export default function App() {
   const [appState, setAppState] = useState<AppState>(() => storage.loadAppState());
@@ -75,6 +76,7 @@ export default function App() {
     finishedAt: ""
   }));
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), appState.settings));
+  const tradingAutoRefreshRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     storage.saveAppState(appState);
@@ -99,6 +101,38 @@ export default function App() {
   useEffect(() => {
     void refreshQuotes();
   }, [refreshQuotes, appState.settings.activeProviderId]);
+
+  useEffect(() => {
+    function syncAutoRefreshWithTradingHours() {
+      const shouldAutoRefresh = isAnyMarketTrading(appState.cards.map((card) => card.market));
+
+      if (tradingAutoRefreshRef.current === shouldAutoRefresh) {
+        return;
+      }
+
+      tradingAutoRefreshRef.current = shouldAutoRefresh;
+
+      setAppState((current) => {
+        if (current.settings.autoRefreshEnabled === shouldAutoRefresh) {
+          return current;
+        }
+
+        return {
+          ...current,
+          settings: {
+            ...current.settings,
+            autoRefreshEnabled: shouldAutoRefresh
+          }
+        };
+      });
+    }
+
+    syncAutoRefreshWithTradingHours();
+
+    const timer = window.setInterval(syncAutoRefreshWithTradingHours, TRADING_HOURS_CHECK_INTERVAL_MS);
+
+    return () => window.clearInterval(timer);
+  }, [appState.cards]);
 
   useEffect(() => {
     if (!appState.settings.autoRefreshEnabled) {

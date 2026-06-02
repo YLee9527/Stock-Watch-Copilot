@@ -1,11 +1,12 @@
 import type { AppState, MarketProviderSettings, StockCard, StockLane } from "../types/domain";
+import { isAnyMarketTrading } from "../services/market/tradingHours";
 
 const now = "2026-06-02T00:00:00.000Z";
 
 export const defaultMarketProviderSettings: MarketProviderSettings = {
   activeProviderId: "tencent",
   fallbackProviderIds: ["sina", "mock"],
-  autoRefreshEnabled: true,
+  autoRefreshEnabled: false,
   refreshIntervalMs: 3000,
   requestTimeoutMs: 5000,
   maxBatchSize: 50,
@@ -43,12 +44,24 @@ export const defaultCards: StockCard[] = [
   createDefaultCard("card-msft", "lane-us", "US", "MSFT", 2)
 ];
 
-export const defaultAppState: AppState = {
-  schemaVersion: 2,
-  lanes: defaultLanes,
-  cards: defaultCards,
-  settings: defaultMarketProviderSettings
-};
+export const defaultAppState: AppState = createDefaultAppState();
+
+export function createDefaultAppState(date = new Date()): AppState {
+  const cards = defaultCards.map((card) => ({ ...card }));
+
+  return {
+    schemaVersion: 2,
+    lanes: defaultLanes.map((lane) => ({ ...lane })),
+    cards,
+    settings: {
+      ...defaultMarketProviderSettings,
+      autoRefreshEnabled: isAnyMarketTrading(
+        cards.map((card) => card.market),
+        date
+      )
+    }
+  };
+}
 
 function createDefaultCard(
   id: string,
