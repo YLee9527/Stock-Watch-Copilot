@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Board } from "./components/Board";
 import { ContextMenu } from "./components/ContextMenu";
 import {
@@ -14,6 +16,7 @@ import { TitleBar } from "./components/TitleBar";
 import { Toolbar } from "./components/Toolbar";
 import type {
   AppState,
+  AlertState,
   ContextMenuState,
   MarketProviderId,
   MarketType,
@@ -26,6 +29,8 @@ import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder
 import { createDefaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
+import { AlertService, type AlertNotificationCandidate } from "./services/alerts/AlertService";
+import { NotificationService } from "./services/notifications/NotificationService";
 import { StorageService } from "./services/storage/StorageService";
 
 type AddStockForm = {
@@ -49,12 +54,15 @@ type MoveLaneDialogState = {
 };
 
 const storage = new StorageService();
+const alertService = new AlertService();
+const notificationService = new NotificationService();
 
 export default function App() {
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState("");
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
+  const [alertStates, setAlertStates] = useState<AlertState[]>([]);
   const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
   const [laneName, setLaneName] = useState("");
   const [showLanePopover, setShowLanePopover] = useState(false);
@@ -79,6 +87,8 @@ export default function App() {
     finishedAt: ""
   }));
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), appState.settings));
+  const quotesRef = useRef(new Map<string, NormalizedQuote>());
+  const alertStatesRef = useRef<AlertState[]>([]);
 
   useEffect(() => {
     serviceRef.current.setSettings(appState.settings);
@@ -89,9 +99,10 @@ export default function App() {
 
     async function loadPersistedState() {
       try {
-        const [loadedState, cachedQuotes] = await Promise.all([
+        const [loadedState, cachedQuotes, loadedAlertStates] = await Promise.all([
           storage.loadBusinessState(),
-          storage.loadQuoteCache()
+          storage.loadQuoteCache(),
+          storage.loadAlertStates()
         ]);
         if (cancelled) {
           return;
@@ -100,8 +111,22 @@ export default function App() {
         setAppState(loadedState);
         serviceRef.current.setSettings(loadedState.settings);
         serviceRef.current.primeCache(cachedQuotes);
-        setQuotes(new Map(cachedQuotes.map((quote) => [identityKey(quote), quote])));
-        setLastRefresh(createRefreshStateFromQuotes(loadedState.settings.activeProviderId, cachedQuotes));
+        const cachedQuoteMap = new Map(cachedQuotes.map((quote) => [identityKey(quote), quote]));
+        const cachedRefresh = createRefreshStateFromQuotes(loadedState.settings.activeProviderId, cachedQuotes);
+        quotesRef.current = cachedQuoteMap;
+        alertStatesRef.current = loadedAlertStates;
+        setQuotes(cachedQuoteMap);
+        setAlertStates(loadedAlertStates);
+        setLastRefresh(cachedRefresh);
+        void storage.updateTraySummary(
+          alertService.evaluate({
+            cards: loadedState.cards,
+            quotes: cachedQuoteMap,
+            settings: loadedState.settings,
+            alertStates: loadedAlertStates,
+            refreshResult: cachedRefresh
+          }).summary
+        );
         setLoadStatus("ready");
       } catch (error) {
         if (cancelled) {
@@ -137,23 +162,65 @@ export default function App() {
     });
   }, [query]);
 
+  const evaluateAlerts = useCallback(
+    async (result: QuoteRefreshResult, quoteMap: Map<string, NormalizedQuote>) => {
+      const evaluation = alertService.evaluate({
+        cards: appState.cards,
+        quotes: quoteMap,
+        settings: appState.settings,
+        alertStates: alertStatesRef.current,
+        refreshResult: result
+      });
+      const successfulCandidates: AlertNotificationCandidate[] = [];
+
+      for (const candidate of evaluation.candidates) {
+        if (await notificationService.sendAlert(candidate)) {
+          successfulCandidates.push(candidate);
+        }
+      }
+
+      const notifiedAt = new Date().toISOString();
+      const nextAlertStates = alertService.markNotificationsSent(
+        evaluation.states,
+        successfulCandidates,
+        notifiedAt
+      );
+      alertStatesRef.current = nextAlertStates;
+      setAlertStates(nextAlertStates);
+
+      void storage.saveAlertStates(nextAlertStates).catch((error) => {
+        console.error("failed to save alert states", error);
+      });
+      if (successfulCandidates.length > 0) {
+        void storage.appendAlertEvents(alertService.createEvents(successfulCandidates, notifiedAt)).catch((error) => {
+          console.error("failed to append alert events", error);
+        });
+      }
+      void storage.updateTraySummary(evaluation.summary).catch((error) => {
+        console.error("failed to update tray summary", error);
+      });
+    },
+    [appState.cards, appState.settings]
+  );
+
   const refreshQuotes = useCallback(async () => {
     const inputs = appState.cards.map((card) => ({
       market: card.market,
       symbol: card.symbol
     }));
     const result = await serviceRef.current.refreshQuotes(inputs);
+    const nextQuotes = new Map(quotesRef.current);
+    result.quotes.forEach((quote) => nextQuotes.set(identityKey(quote), quote));
 
-    setQuotes((current) => {
-      const next = new Map(current);
-      result.quotes.forEach((quote) => next.set(identityKey(quote), quote));
-      return next;
-    });
+    quotesRef.current = nextQuotes;
+    setQuotes(nextQuotes);
     setLastRefresh(result);
     void storage.saveQuoteCache(result.quotes).catch((error) => {
       console.error("failed to save quote cache", error);
     });
-  }, [appState.cards]);
+
+    await evaluateAlerts(result, nextQuotes);
+  }, [appState.cards, evaluateAlerts]);
 
   useEffect(() => {
     if (loadStatus !== "ready") {
@@ -162,6 +229,71 @@ export default function App() {
 
     void refreshQuotes();
   }, [loadStatus, refreshQuotes, appState.settings.activeProviderId]);
+
+  useEffect(() => {
+    if (loadStatus !== "ready" || !canUseTauriEvents()) {
+      return;
+    }
+
+    let unlisten: (() => void) | undefined;
+    void listen("tray-refresh-requested", () => {
+      void refreshQuotes();
+    })
+      .then((handler) => {
+        unlisten = handler;
+      })
+      .catch((error) => {
+        console.error("failed to listen tray refresh event", error);
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [loadStatus, refreshQuotes]);
+
+  useEffect(() => {
+    if (loadStatus !== "ready" || !canUseTauriEvents()) {
+      return;
+    }
+
+    let unlisten: (() => void) | undefined;
+    void listen<Partial<AppState["settings"]>>("app-settings-updated", (event) => {
+      setAppState((current) => ({
+        ...current,
+        settings: {
+          ...current.settings,
+          ...event.payload
+        }
+      }));
+    })
+      .then((handler) => {
+        unlisten = handler;
+      })
+      .catch((error) => {
+        console.error("failed to listen settings event", error);
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [loadStatus]);
+
+  useEffect(() => {
+    if (loadStatus !== "ready") {
+      return;
+    }
+
+    const summary = alertService.evaluate({
+      cards: appState.cards,
+      quotes: quotesRef.current,
+      settings: appState.settings,
+      alertStates: alertStatesRef.current,
+      refreshResult: lastRefresh
+    }).summary;
+    void storage.updateTraySummary(summary).catch((error) => {
+      console.error("failed to update tray summary", error);
+    });
+  }, [appState.cards, appState.settings, lastRefresh, loadStatus]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) {
@@ -343,6 +475,12 @@ export default function App() {
     }));
   }
 
+  function openSettingsWindow() {
+    void storage.openSettingsWindow().catch((error) => {
+      console.error("failed to open settings window", error);
+    });
+  }
+
   function reorderLanes(activeLaneId: string, targetLaneId: string, placement: DropPlacement) {
     updateAppState((state) => ({
       ...state,
@@ -517,6 +655,7 @@ export default function App() {
         onAutoRefreshToggle={toggleAutoRefresh}
         onIntervalChange={changeRefreshInterval}
         onRefresh={() => void refreshQuotes()}
+        onOpenSettings={openSettingsWindow}
       />
       <section className="board-wrap">
         <AddLanePopover
@@ -633,4 +772,8 @@ function createRefreshStateFromQuotes(providerId: MarketProviderId, quotes: Norm
 
 function latestQuoteUpdatedAt(quotes: NormalizedQuote[]): string {
   return quotes.reduce((latest, quote) => (quote.updatedAt > latest ? quote.updatedAt : latest), "");
+}
+
+function canUseTauriEvents(): boolean {
+  return isTauri() || (typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__ ?? window.__TAURI__));
 }

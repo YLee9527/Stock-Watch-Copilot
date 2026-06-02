@@ -1,4 +1,5 @@
 import type { NormalizedQuote, StockCard, StockCardStatus } from "../../types/domain";
+import { getPriceAlertMatches, isNearPrice } from "../alerts/AlertService";
 
 export function computeStockCardStatus(
   card: StockCard,
@@ -17,11 +18,12 @@ export function computeStockCardStatus(
     return "error";
   }
 
-  if (card.plannedSellPrice !== null && isNearPrice(quote.price, card.plannedSellPrice, nearPriceThreshold)) {
+  const alertMatches = getPriceAlertMatches(card, quote, nearPriceThreshold);
+  if (alertMatches.some((match) => match.alertKind === "near_sell")) {
     return "near_sell_price";
   }
 
-  if (card.plannedBuyPrice !== null && isNearPrice(quote.price, card.plannedBuyPrice, nearPriceThreshold)) {
+  if (alertMatches.some((match) => match.alertKind === "near_buy")) {
     return "near_buy_price";
   }
 
@@ -44,10 +46,4 @@ export function statusLabel(status: StockCardStatus): string {
   }
 }
 
-export function isNearPrice(currentPrice: number, targetPrice: number, threshold = 0.01): boolean {
-  if (targetPrice <= 0) {
-    return false;
-  }
-
-  return Math.abs(currentPrice - targetPrice) / targetPrice <= threshold;
-}
+export { isNearPrice };

@@ -6,6 +6,10 @@ export type QuoteStatus = "ok" | "stale" | "not_found" | "error";
 
 export type StockCardStatus = "watching" | "near_buy_price" | "near_sell_price" | "stale" | "error";
 
+export type AlertKind = "near_buy" | "near_sell";
+
+export type AlertStateStatus = "near" | "not_near";
+
 export type StockIdentity = {
   market: MarketType;
   symbol: string;
@@ -89,6 +93,10 @@ export type MarketProviderSettings = {
   refreshIntervalMs: number;
   requestTimeoutMs: number;
   nearPriceThreshold: number;
+  notificationsEnabled: boolean;
+  notificationCooldownMs: number;
+  notifyNearBuyEnabled: boolean;
+  notifyNearSellEnabled: boolean;
   maxBatchSize: number;
   enableFallback: boolean;
   enableCacheFallback: boolean;
@@ -118,6 +126,40 @@ export type AppState = {
   lanes: StockLane[];
   cards: StockCard[];
   settings: MarketProviderSettings;
+};
+
+export type AlertState = {
+  stockCardId: string;
+  alertKind: AlertKind;
+  targetPrice: number;
+  lastState: AlertStateStatus;
+  lastNotifiedAt: string | null;
+  lastEnteredAt: string | null;
+  updatedAt: string;
+};
+
+export type AlertEvent = {
+  id: string;
+  stockCardId: string;
+  market: MarketType;
+  symbol: string;
+  alertKind: AlertKind;
+  targetPrice: number;
+  currentPrice: number;
+  message: string;
+  notifiedAt: string;
+  createdAt: string;
+};
+
+export type TraySummary = {
+  activeProviderId: MarketProviderId;
+  effectiveProviderId: MarketProviderId;
+  autoRefreshEnabled: boolean;
+  notificationsEnabled: boolean;
+  nearBuyCount: number;
+  nearSellCount: number;
+  errorCount: number;
+  lastUpdatedAt: string;
 };
 
 export type ContextMenuState = {

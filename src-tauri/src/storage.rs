@@ -7,8 +7,10 @@ use std::{
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use tauri::Emitter;
 
 const INITIAL_SCHEMA_VERSION: &str = "001_initial_storage";
+const ALERT_SCHEMA_VERSION: &str = "002_alert_notifications";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 
@@ -23,7 +25,7 @@ impl AppStorage {
         })
     }
 
-    fn with_db<T>(
+    pub(crate) fn with_db<T>(
         &self,
         operation: impl FnOnce(&mut StorageDb) -> Result<T, String>,
     ) -> Result<T, String> {
@@ -90,6 +92,14 @@ pub struct AppSettingsPayload {
     pub auto_refresh_enabled: bool,
     pub request_timeout_ms: i64,
     pub near_price_threshold: f64,
+    pub notifications_enabled: bool,
+    pub notification_cooldown_ms: i64,
+    pub notify_near_buy_enabled: bool,
+    pub notify_near_sell_enabled: bool,
+    pub max_batch_size: i64,
+    pub enable_fallback: bool,
+    pub enable_cache_fallback: bool,
+    pub stale_after_ms: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +122,43 @@ pub struct QuoteCachePayload {
     pub cached_at: String,
     pub stale: bool,
     pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlertStatePayload {
+    pub stock_card_id: String,
+    pub alert_kind: String,
+    pub target_price: f64,
+    pub last_state: String,
+    pub last_notified_at: Option<String>,
+    pub last_entered_at: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlertEventPayload {
+    pub id: String,
+    pub stock_card_id: String,
+    pub market: String,
+    pub symbol: String,
+    pub alert_kind: String,
+    pub target_price: f64,
+    pub current_price: f64,
+    pub message: String,
+    pub notified_at: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageOverviewPayload {
+    pub lane_count: i64,
+    pub card_count: i64,
+    pub quote_cache_count: i64,
+    pub alert_state_count: i64,
+    pub alert_event_count: i64,
 }
 
 impl StorageDb {
@@ -200,8 +247,11 @@ impl StorageDb {
         tx.execute(
             "INSERT INTO app_settings (
                 id, active_provider_id, fallback_provider_ids, refresh_interval_ms,
-                auto_refresh_enabled, request_timeout_ms, near_price_threshold, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                auto_refresh_enabled, request_timeout_ms, near_price_threshold,
+                notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
+                notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
+                stale_after_ms, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 SETTINGS_ID,
                 state.settings.active_provider_id,
@@ -210,6 +260,14 @@ impl StorageDb {
                 bool_to_int(state.settings.auto_refresh_enabled),
                 state.settings.request_timeout_ms,
                 state.settings.near_price_threshold,
+                bool_to_int(state.settings.notifications_enabled),
+                state.settings.notification_cooldown_ms,
+                bool_to_int(state.settings.notify_near_buy_enabled),
+                bool_to_int(state.settings.notify_near_sell_enabled),
+                state.settings.max_batch_size,
+                bool_to_int(state.settings.enable_fallback),
+                bool_to_int(state.settings.enable_cache_fallback),
+                state.settings.stale_after_ms,
                 now_iso()
             ],
         )
@@ -217,6 +275,68 @@ impl StorageDb {
 
         tx.commit()
             .map_err(|error| format!("failed to commit business state: {error}"))
+    }
+
+    pub fn load_app_settings(&self) -> Result<AppSettingsPayload, String> {
+        self.load_settings()
+    }
+
+    pub fn save_app_settings(&mut self, settings: AppSettingsPayload) -> Result<AppSettingsPayload, String> {
+        let fallback_provider_ids = serde_json::to_string(&settings.fallback_provider_ids)
+            .map_err(|error| format!("failed to encode fallback providers: {error}"))?;
+        self.connection
+            .execute(
+                "INSERT INTO app_settings (
+                    id, active_provider_id, fallback_provider_ids, refresh_interval_ms,
+                    auto_refresh_enabled, request_timeout_ms, near_price_threshold,
+                    notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
+                    notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
+                    stale_after_ms, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                ON CONFLICT(id) DO UPDATE SET
+                    active_provider_id = excluded.active_provider_id,
+                    fallback_provider_ids = excluded.fallback_provider_ids,
+                    refresh_interval_ms = excluded.refresh_interval_ms,
+                    auto_refresh_enabled = excluded.auto_refresh_enabled,
+                    request_timeout_ms = excluded.request_timeout_ms,
+                    near_price_threshold = excluded.near_price_threshold,
+                    notifications_enabled = excluded.notifications_enabled,
+                    notification_cooldown_ms = excluded.notification_cooldown_ms,
+                    notify_near_buy_enabled = excluded.notify_near_buy_enabled,
+                    notify_near_sell_enabled = excluded.notify_near_sell_enabled,
+                    max_batch_size = excluded.max_batch_size,
+                    enable_fallback = excluded.enable_fallback,
+                    enable_cache_fallback = excluded.enable_cache_fallback,
+                    stale_after_ms = excluded.stale_after_ms,
+                    updated_at = excluded.updated_at",
+                params![
+                    SETTINGS_ID,
+                    settings.active_provider_id,
+                    fallback_provider_ids,
+                    settings.refresh_interval_ms,
+                    bool_to_int(settings.auto_refresh_enabled),
+                    settings.request_timeout_ms,
+                    settings.near_price_threshold,
+                    bool_to_int(settings.notifications_enabled),
+                    settings.notification_cooldown_ms,
+                    bool_to_int(settings.notify_near_buy_enabled),
+                    bool_to_int(settings.notify_near_sell_enabled),
+                    settings.max_batch_size,
+                    bool_to_int(settings.enable_fallback),
+                    bool_to_int(settings.enable_cache_fallback),
+                    settings.stale_after_ms,
+                    now_iso()
+                ],
+            )
+            .map_err(|error| format!("failed to save app settings: {error}"))?;
+
+        self.load_settings()
+    }
+
+    pub fn toggle_auto_refresh_enabled(&mut self) -> Result<AppSettingsPayload, String> {
+        let mut settings = self.load_settings()?;
+        settings.auto_refresh_enabled = !settings.auto_refresh_enabled;
+        self.save_app_settings(settings)
     }
 
     pub fn load_quote_cache(&self) -> Result<Vec<QuoteCachePayload>, String> {
@@ -314,6 +434,111 @@ impl StorageDb {
             .map_err(|error| format!("failed to commit quote cache: {error}"))
     }
 
+    pub fn load_alert_states(&self) -> Result<Vec<AlertStatePayload>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT stock_card_id, alert_kind, target_price, last_state, last_notified_at,
+                    last_entered_at, updated_at
+                FROM alert_states
+                ORDER BY updated_at ASC",
+            )
+            .map_err(|error| format!("failed to prepare alert_states query: {error}"))?;
+
+        let rows = statement
+            .query_map([], |row| {
+                Ok(AlertStatePayload {
+                    stock_card_id: row.get(0)?,
+                    alert_kind: row.get(1)?,
+                    target_price: row.get(2)?,
+                    last_state: row.get(3)?,
+                    last_notified_at: row.get(4)?,
+                    last_entered_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                })
+            })
+            .map_err(|error| format!("failed to load alert states: {error}"))?;
+
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("failed to read alert state row: {error}"))
+    }
+
+    pub fn save_alert_states(&mut self, states: Vec<AlertStatePayload>) -> Result<(), String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start alert state transaction: {error}"))?;
+
+        for state in states {
+            tx.execute(
+                "INSERT INTO alert_states (
+                    stock_card_id, alert_kind, target_price, last_state, last_notified_at,
+                    last_entered_at, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                ON CONFLICT(stock_card_id, alert_kind, target_price) DO UPDATE SET
+                    last_state = excluded.last_state,
+                    last_notified_at = excluded.last_notified_at,
+                    last_entered_at = excluded.last_entered_at,
+                    updated_at = excluded.updated_at",
+                params![
+                    state.stock_card_id,
+                    state.alert_kind,
+                    state.target_price,
+                    state.last_state,
+                    state.last_notified_at,
+                    state.last_entered_at,
+                    state.updated_at
+                ],
+            )
+            .map_err(|error| format!("failed to upsert alert state: {error}"))?;
+        }
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit alert states: {error}"))
+    }
+
+    pub fn append_alert_events(&mut self, events: Vec<AlertEventPayload>) -> Result<(), String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start alert event transaction: {error}"))?;
+
+        for event in events {
+            tx.execute(
+                "INSERT INTO alert_events (
+                    id, stock_card_id, market, symbol, alert_kind, target_price, current_price,
+                    message, notified_at, created_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    event.id,
+                    event.stock_card_id,
+                    event.market,
+                    event.symbol,
+                    event.alert_kind,
+                    event.target_price,
+                    event.current_price,
+                    event.message,
+                    event.notified_at,
+                    event.created_at
+                ],
+            )
+            .map_err(|error| format!("failed to insert alert event: {error}"))?;
+        }
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit alert events: {error}"))
+    }
+
+    pub fn load_storage_overview(&self) -> Result<StorageOverviewPayload, String> {
+        Ok(StorageOverviewPayload {
+            lane_count: self.table_count("stock_lanes")?,
+            card_count: self.table_count("stock_cards")?,
+            quote_cache_count: self.table_count("quote_cache")?,
+            alert_state_count: self.table_count("alert_states")?,
+            alert_event_count: self.table_count("alert_events")?,
+        })
+    }
+
     fn run_migrations(&mut self) -> Result<(), String> {
         self.connection
             .execute(
@@ -325,10 +550,17 @@ impl StorageDb {
             )
             .map_err(|error| format!("failed to create schema_migrations: {error}"))?;
 
-        if self.migration_applied(INITIAL_SCHEMA_VERSION)? {
-            return Ok(());
+        if !self.migration_applied(INITIAL_SCHEMA_VERSION)? {
+            self.apply_initial_schema()?;
+        }
+        if !self.migration_applied(ALERT_SCHEMA_VERSION)? {
+            self.apply_alert_schema()?;
         }
 
+        Ok(())
+    }
+
+    fn apply_initial_schema(&mut self) -> Result<(), String> {
         let tx = self
             .connection
             .transaction()
@@ -366,6 +598,14 @@ impl StorageDb {
                 auto_refresh_enabled INTEGER NOT NULL,
                 request_timeout_ms INTEGER NOT NULL,
                 near_price_threshold REAL NOT NULL,
+                notifications_enabled INTEGER NOT NULL DEFAULT 0,
+                notification_cooldown_ms INTEGER NOT NULL DEFAULT 1800000,
+                notify_near_buy_enabled INTEGER NOT NULL DEFAULT 1,
+                notify_near_sell_enabled INTEGER NOT NULL DEFAULT 1,
+                max_batch_size INTEGER NOT NULL DEFAULT 50,
+                enable_fallback INTEGER NOT NULL DEFAULT 1,
+                enable_cache_fallback INTEGER NOT NULL DEFAULT 1,
+                stale_after_ms INTEGER NOT NULL DEFAULT 15000,
                 updated_at TEXT NOT NULL
             );
 
@@ -401,6 +641,79 @@ impl StorageDb {
 
         tx.commit()
             .map_err(|error| format!("failed to commit initial migration: {error}"))
+    }
+
+    fn apply_alert_schema(&mut self) -> Result<(), String> {
+        let missing_columns = [
+            ("notifications_enabled", "INTEGER NOT NULL DEFAULT 0"),
+            ("notification_cooldown_ms", "INTEGER NOT NULL DEFAULT 1800000"),
+            ("notify_near_buy_enabled", "INTEGER NOT NULL DEFAULT 1"),
+            ("notify_near_sell_enabled", "INTEGER NOT NULL DEFAULT 1"),
+            ("max_batch_size", "INTEGER NOT NULL DEFAULT 50"),
+            ("enable_fallback", "INTEGER NOT NULL DEFAULT 1"),
+            ("enable_cache_fallback", "INTEGER NOT NULL DEFAULT 1"),
+            ("stale_after_ms", "INTEGER NOT NULL DEFAULT 15000"),
+        ]
+        .into_iter()
+        .filter_map(|(column, definition)| {
+            match self.column_exists("app_settings", column) {
+                Ok(true) => None,
+                Ok(false) => Some(Ok((column, definition))),
+                Err(error) => Some(Err(error)),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start alert migration transaction: {error}"))?;
+
+        for (column, definition) in missing_columns {
+            tx.execute(
+                &format!("ALTER TABLE app_settings ADD COLUMN {column} {definition}"),
+                [],
+            )
+            .map_err(|error| format!("failed to add app_settings.{column}: {error}"))?;
+        }
+
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS alert_states (
+                stock_card_id TEXT NOT NULL,
+                alert_kind TEXT NOT NULL,
+                target_price REAL NOT NULL,
+                last_state TEXT NOT NULL,
+                last_notified_at TEXT,
+                last_entered_at TEXT,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(stock_card_id, alert_kind, target_price)
+            );
+
+            CREATE TABLE IF NOT EXISTS alert_events (
+                id TEXT PRIMARY KEY,
+                stock_card_id TEXT NOT NULL,
+                market TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                alert_kind TEXT NOT NULL,
+                target_price REAL NOT NULL,
+                current_price REAL NOT NULL,
+                message TEXT NOT NULL,
+                notified_at TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            ",
+        )
+        .map_err(|error| format!("failed to apply alert schema: {error}"))?;
+
+        tx.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![ALERT_SCHEMA_VERSION, now_iso()],
+        )
+        .map_err(|error| format!("failed to record alert migration: {error}"))?;
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit alert migration: {error}"))
     }
 
     fn import_legacy_if_eligible(
@@ -482,7 +795,10 @@ impl StorageDb {
         self.connection
             .query_row(
                 "SELECT active_provider_id, fallback_provider_ids, refresh_interval_ms,
-                    auto_refresh_enabled, request_timeout_ms, near_price_threshold
+                    auto_refresh_enabled, request_timeout_ms, near_price_threshold,
+                    notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
+                    notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
+                    stale_after_ms
                 FROM app_settings
                 WHERE id = ?1",
                 params![SETTINGS_ID],
@@ -496,6 +812,14 @@ impl StorageDb {
                         auto_refresh_enabled: int_to_bool(row.get::<_, i64>(3)?),
                         request_timeout_ms: row.get(4)?,
                         near_price_threshold: row.get(5)?,
+                        notifications_enabled: int_to_bool(row.get::<_, i64>(6)?),
+                        notification_cooldown_ms: row.get(7)?,
+                        notify_near_buy_enabled: int_to_bool(row.get::<_, i64>(8)?),
+                        notify_near_sell_enabled: int_to_bool(row.get::<_, i64>(9)?),
+                        max_batch_size: row.get(10)?,
+                        enable_fallback: int_to_bool(row.get::<_, i64>(11)?),
+                        enable_cache_fallback: int_to_bool(row.get::<_, i64>(12)?),
+                        stale_after_ms: row.get(13)?,
                     })
                 },
             )
@@ -517,6 +841,24 @@ impl StorageDb {
                 row.get(0)
             })
             .map_err(|error| format!("failed to count {table}: {error}"))
+    }
+
+    fn column_exists(&self, table: &str, column: &str) -> Result<bool, String> {
+        let mut statement = self
+            .connection
+            .prepare(&format!("PRAGMA table_info({table})"))
+            .map_err(|error| format!("failed to inspect {table}: {error}"))?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|error| format!("failed to read {table} columns: {error}"))?;
+
+        for row in rows {
+            if row.map_err(|error| format!("failed to read {table} column: {error}"))? == column {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     fn migration_applied(&self, version: &str) -> Result<bool, String> {
@@ -559,6 +901,24 @@ pub fn save_business_state(
 }
 
 #[tauri::command]
+pub fn load_app_settings(
+    storage: tauri::State<'_, AppStorage>,
+) -> Result<AppSettingsPayload, String> {
+    storage.with_db(|db| db.load_app_settings())
+}
+
+#[tauri::command]
+pub fn save_app_settings(
+    app: tauri::AppHandle,
+    storage: tauri::State<'_, AppStorage>,
+    settings: AppSettingsPayload,
+) -> Result<AppSettingsPayload, String> {
+    let saved = storage.with_db(|db| db.save_app_settings(settings))?;
+    let _ = app.emit("app-settings-updated", &saved);
+    Ok(saved)
+}
+
+#[tauri::command]
 pub fn load_quote_cache(
     storage: tauri::State<'_, AppStorage>,
 ) -> Result<Vec<QuoteCachePayload>, String> {
@@ -571,6 +931,36 @@ pub fn save_quote_cache(
     quotes: Vec<QuoteCachePayload>,
 ) -> Result<(), String> {
     storage.with_db(|db| db.save_quote_cache(quotes))
+}
+
+#[tauri::command]
+pub fn load_alert_states(
+    storage: tauri::State<'_, AppStorage>,
+) -> Result<Vec<AlertStatePayload>, String> {
+    storage.with_db(|db| db.load_alert_states())
+}
+
+#[tauri::command]
+pub fn save_alert_states(
+    storage: tauri::State<'_, AppStorage>,
+    states: Vec<AlertStatePayload>,
+) -> Result<(), String> {
+    storage.with_db(|db| db.save_alert_states(states))
+}
+
+#[tauri::command]
+pub fn append_alert_events(
+    storage: tauri::State<'_, AppStorage>,
+    events: Vec<AlertEventPayload>,
+) -> Result<(), String> {
+    storage.with_db(|db| db.append_alert_events(events))
+}
+
+#[tauri::command]
+pub fn load_storage_overview(
+    storage: tauri::State<'_, AppStorage>,
+) -> Result<StorageOverviewPayload, String> {
+    storage.with_db(|db| db.load_storage_overview())
 }
 
 fn card_name(card: &StockCardPayload) -> String {
@@ -616,7 +1006,9 @@ mod tests {
         let db = test_db();
 
         assert!(db.migration_applied(INITIAL_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
         assert_eq!(db.table_count("stock_lanes").unwrap(), 0);
+        assert_eq!(db.table_count("alert_states").unwrap(), 0);
     }
 
     #[test]
@@ -648,6 +1040,86 @@ mod tests {
     }
 
     #[test]
+    fn settings_notification_fields_round_trip() {
+        let mut db = test_db();
+        let mut state = sample_state();
+        state.settings.notifications_enabled = true;
+        state.settings.notification_cooldown_ms = 60000;
+        state.settings.notify_near_sell_enabled = false;
+        state.settings.max_batch_size = 25;
+        db.save_business_state(state).unwrap();
+
+        let loaded = db.load_app_settings().unwrap();
+
+        assert!(loaded.notifications_enabled);
+        assert_eq!(loaded.notification_cooldown_ms, 60000);
+        assert!(!loaded.notify_near_sell_enabled);
+        assert_eq!(loaded.max_batch_size, 25);
+    }
+
+    #[test]
+    fn alert_migration_runs_on_existing_initial_database() {
+        let path = test_db_path("existing-initial");
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(
+                    "
+                    CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+                    INSERT INTO schema_migrations (version, applied_at) VALUES ('001_initial_storage', '2026-06-02T00:00:00.000Z');
+                    CREATE TABLE app_settings (
+                        id TEXT PRIMARY KEY,
+                        active_provider_id TEXT NOT NULL,
+                        fallback_provider_ids TEXT NOT NULL,
+                        refresh_interval_ms INTEGER NOT NULL,
+                        auto_refresh_enabled INTEGER NOT NULL,
+                        request_timeout_ms INTEGER NOT NULL,
+                        near_price_threshold REAL NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    INSERT INTO app_settings (
+                        id, active_provider_id, fallback_provider_ids, refresh_interval_ms,
+                        auto_refresh_enabled, request_timeout_ms, near_price_threshold, updated_at
+                    ) VALUES ('default', 'tencent', '[\"sina\"]', 3000, 1, 5000, 0.01, '2026-06-02T00:00:00.000Z');
+                    ",
+                )
+                .unwrap();
+        }
+
+        let db = StorageDb::open(&path).unwrap();
+
+        assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
+        assert!(db.column_exists("app_settings", "notifications_enabled").unwrap());
+        assert_eq!(db.table_count("alert_states").unwrap(), 0);
+        assert!(!db.load_settings().unwrap().notifications_enabled);
+    }
+
+    #[test]
+    fn alert_state_upsert_replaces_existing_state() {
+        let mut db = test_db();
+        let mut state = sample_alert_state();
+
+        db.save_alert_states(vec![state.clone()]).unwrap();
+        state.last_state = "not_near".to_string();
+        state.updated_at = "2026-06-02T10:01:00.000Z".to_string();
+        db.save_alert_states(vec![state]).unwrap();
+
+        let states = db.load_alert_states().unwrap();
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].last_state, "not_near");
+    }
+
+    #[test]
+    fn alert_events_append_history() {
+        let mut db = test_db();
+
+        db.append_alert_events(vec![sample_alert_event("event-a"), sample_alert_event("event-b")])
+            .unwrap();
+
+        assert_eq!(db.table_count("alert_events").unwrap(), 2);
+    }
+
+    #[test]
     fn legacy_import_runs_only_when_business_tables_are_empty() {
         let mut db = test_db();
 
@@ -676,12 +1148,15 @@ mod tests {
     }
 
     fn test_db() -> StorageDb {
+        StorageDb::open(&test_db_path("storage")).unwrap()
+    }
+
+    fn test_db_path(label: &str) -> std::path::PathBuf {
         let millis = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = std::env::temp_dir().join(format!("stock-watch-storage-test-{millis}.sqlite3"));
-        StorageDb::open(&path).unwrap()
+        std::env::temp_dir().join(format!("stock-watch-{label}-test-{millis}.sqlite3"))
     }
 
     fn sample_state() -> BusinessStatePayload {
@@ -718,6 +1193,14 @@ mod tests {
                 auto_refresh_enabled: true,
                 request_timeout_ms: 5000,
                 near_price_threshold: 0.01,
+                notifications_enabled: false,
+                notification_cooldown_ms: 1800000,
+                notify_near_buy_enabled: true,
+                notify_near_sell_enabled: true,
+                max_batch_size: 50,
+                enable_fallback: true,
+                enable_cache_fallback: true,
+                stale_after_ms: 15000,
             },
         }
     }
@@ -741,6 +1224,33 @@ mod tests {
             cached_at: "2026-06-02T10:00:00.000Z".to_string(),
             stale: false,
             error: None,
+        }
+    }
+
+    fn sample_alert_state() -> AlertStatePayload {
+        AlertStatePayload {
+            stock_card_id: "card-a".to_string(),
+            alert_kind: "near_buy".to_string(),
+            target_price: 100.0,
+            last_state: "near".to_string(),
+            last_notified_at: Some("2026-06-02T10:00:00.000Z".to_string()),
+            last_entered_at: Some("2026-06-02T10:00:00.000Z".to_string()),
+            updated_at: "2026-06-02T10:00:00.000Z".to_string(),
+        }
+    }
+
+    fn sample_alert_event(id: &str) -> AlertEventPayload {
+        AlertEventPayload {
+            id: id.to_string(),
+            stock_card_id: "card-a".to_string(),
+            market: "SZ".to_string(),
+            symbol: "002594".to_string(),
+            alert_kind: "near_buy".to_string(),
+            target_price: 100.0,
+            current_price: 99.5,
+            message: "比亚迪接近计划买入价".to_string(),
+            notified_at: "2026-06-02T10:00:00.000Z".to_string(),
+            created_at: "2026-06-02T10:00:00.000Z".to_string(),
         }
     }
 }

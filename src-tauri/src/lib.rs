@@ -2,9 +2,10 @@ use std::time::Duration;
 
 use encoding_rs::GB18030;
 use serde::{Deserialize, Serialize};
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 mod storage;
+mod tray;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,20 +68,38 @@ fn decode_market_text(bytes: &[u8]) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let db_path = app_data_dir.join("stock-watch-copilot-pro.sqlite3");
             let storage = storage::AppStorage::new(&db_path)
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
             app.manage(storage);
+            tray::setup_tray(app)?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             fetch_market_text,
             storage::load_business_state,
             storage::save_business_state,
+            storage::load_app_settings,
+            storage::save_app_settings,
             storage::load_quote_cache,
-            storage::save_quote_cache
+            storage::save_quote_cache,
+            storage::load_alert_states,
+            storage::save_alert_states,
+            storage::append_alert_events,
+            storage::load_storage_overview,
+            tray::open_settings_window,
+            tray::update_tray_summary
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

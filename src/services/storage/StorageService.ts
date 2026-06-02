@@ -1,6 +1,15 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { createDefaultAppState } from "../../data/defaultState";
-import type { AppState, MarketProviderSettings, NormalizedQuote, StockCard, StockLane } from "../../types/domain";
+import type {
+  AlertEvent,
+  AlertState,
+  AppState,
+  MarketProviderSettings,
+  NormalizedQuote,
+  StockCard,
+  StockLane,
+  TraySummary
+} from "../../types/domain";
 
 const LEGACY_BUSINESS_STORAGE_KEY = "stock-watch-copilot-pro-state-v1";
 const UI_PREFERENCES_STORAGE_KEY = "stock-watch-copilot-pro-ui-preferences-v1";
@@ -52,6 +61,14 @@ type QuoteCacheRow = {
   error: string | null;
 };
 
+export type StorageOverview = {
+  laneCount: number;
+  cardCount: number;
+  quoteCacheCount: number;
+  alertStateCount: number;
+  alertEventCount: number;
+};
+
 export class StorageService {
   async loadBusinessState(): Promise<AppState> {
     const fallback = createDefaultAppState();
@@ -77,6 +94,31 @@ export class StorageService {
     await invoke("save_business_state", { state: toPersistedBusinessState(state) });
   }
 
+  async loadAppSettings(): Promise<MarketProviderSettings> {
+    const fallback = createDefaultAppState().settings;
+    if (!canUseTauriCommands()) {
+      return fallback;
+    }
+
+    try {
+      const settings = await invoke<Partial<MarketProviderSettings>>("load_app_settings");
+      return normalizeSettings(settings, fallback);
+    } catch {
+      return fallback;
+    }
+  }
+
+  async saveAppSettings(settings: MarketProviderSettings): Promise<MarketProviderSettings> {
+    if (!canUseTauriCommands()) {
+      return settings;
+    }
+
+    const saved = await invoke<Partial<MarketProviderSettings>>("save_app_settings", {
+      settings: toPersistedSettings(settings)
+    });
+    return normalizeSettings(saved, createDefaultAppState().settings);
+  }
+
   async loadQuoteCache(): Promise<NormalizedQuote[]> {
     if (!canUseTauriCommands()) {
       return [];
@@ -92,6 +134,60 @@ export class StorageService {
     }
 
     await invoke("save_quote_cache", { quotes: quotes.map(quoteToCacheRow) });
+  }
+
+  async loadAlertStates(): Promise<AlertState[]> {
+    if (!canUseTauriCommands()) {
+      return [];
+    }
+
+    return invoke<AlertState[]>("load_alert_states");
+  }
+
+  async saveAlertStates(states: AlertState[]): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await invoke("save_alert_states", { states });
+  }
+
+  async appendAlertEvents(events: AlertEvent[]): Promise<void> {
+    if (!canUseTauriCommands() || events.length === 0) {
+      return;
+    }
+
+    await invoke("append_alert_events", { events });
+  }
+
+  async updateTraySummary(summary: TraySummary): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await invoke("update_tray_summary", { summary });
+  }
+
+  async openSettingsWindow(): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await invoke("open_settings_window");
+  }
+
+  async loadStorageOverview(): Promise<StorageOverview> {
+    if (!canUseTauriCommands()) {
+      return {
+        laneCount: 0,
+        cardCount: 0,
+        quoteCacheCount: 0,
+        alertStateCount: 0,
+        alertEventCount: 0
+      };
+    }
+
+    return invoke<StorageOverview>("load_storage_overview");
   }
 
   loadUiPreferences(): UiPreferences {
@@ -139,14 +235,6 @@ export class StorageService {
 }
 
 function normalizeBusinessState(state: PersistedBusinessState, fallback: AppState): AppState {
-  const settings = {
-    ...fallback.settings,
-    ...state.settings,
-    fallbackProviderIds: Array.isArray(state.settings?.fallbackProviderIds)
-      ? state.settings.fallbackProviderIds
-      : fallback.settings.fallbackProviderIds
-  };
-
   return {
     schemaVersion: 2,
     lanes: state.lanes.map((lane) => ({ ...lane })),
@@ -154,7 +242,7 @@ function normalizeBusinessState(state: PersistedBusinessState, fallback: AppStat
       ...card,
       name: normalizeCardName(card)
     })),
-    settings
+    settings: normalizeSettings(state.settings, fallback.settings)
   };
 }
 
@@ -166,14 +254,39 @@ function toPersistedBusinessState(state: AppState): PersistedBusinessState {
       ...card,
       name: normalizeCardName(card)
     })),
-    settings: {
-      activeProviderId: state.settings.activeProviderId,
-      fallbackProviderIds: state.settings.fallbackProviderIds,
-      refreshIntervalMs: state.settings.refreshIntervalMs,
-      autoRefreshEnabled: state.settings.autoRefreshEnabled,
-      requestTimeoutMs: state.settings.requestTimeoutMs,
-      nearPriceThreshold: state.settings.nearPriceThreshold
-    }
+    settings: toPersistedSettings(state.settings)
+  };
+}
+
+function normalizeSettings(
+  settings: Partial<MarketProviderSettings> | undefined,
+  fallback: MarketProviderSettings
+): MarketProviderSettings {
+  return {
+    ...fallback,
+    ...settings,
+    fallbackProviderIds: Array.isArray(settings?.fallbackProviderIds)
+      ? settings.fallbackProviderIds
+      : fallback.fallbackProviderIds
+  };
+}
+
+function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSettings {
+  return {
+    activeProviderId: settings.activeProviderId,
+    fallbackProviderIds: settings.fallbackProviderIds,
+    refreshIntervalMs: settings.refreshIntervalMs,
+    autoRefreshEnabled: settings.autoRefreshEnabled,
+    requestTimeoutMs: settings.requestTimeoutMs,
+    nearPriceThreshold: settings.nearPriceThreshold,
+    notificationsEnabled: settings.notificationsEnabled,
+    notificationCooldownMs: settings.notificationCooldownMs,
+    notifyNearBuyEnabled: settings.notifyNearBuyEnabled,
+    notifyNearSellEnabled: settings.notifyNearSellEnabled,
+    maxBatchSize: settings.maxBatchSize,
+    enableFallback: settings.enableFallback,
+    enableCacheFallback: settings.enableCacheFallback,
+    staleAfterMs: settings.staleAfterMs
   };
 }
 

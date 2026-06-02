@@ -12,6 +12,7 @@ type ToolbarProps = {
   onAutoRefreshToggle: () => void;
   onIntervalChange: (value: number) => void;
   onRefresh: () => void;
+  onOpenSettings: () => void;
 };
 
 const intervals = [3000, 5000, 10000];
@@ -27,7 +28,8 @@ export function Toolbar({
   onProviderChange,
   onAutoRefreshToggle,
   onIntervalChange,
-  onRefresh
+  onRefresh,
+  onOpenSettings
 }: ToolbarProps) {
   return (
     <section className="toolbar" aria-label="Stock board tools">
@@ -73,6 +75,9 @@ export function Toolbar({
       </select>
       <button className="icon-btn" type="button" aria-label="手动刷新" onClick={onRefresh}>
         ↻
+      </button>
+      <button className="icon-btn" type="button" aria-label="打开设置" onClick={onOpenSettings}>
+        ⚙
       </button>
     </section>
   );
