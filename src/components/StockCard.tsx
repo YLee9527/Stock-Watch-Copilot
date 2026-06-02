@@ -1,4 +1,6 @@
+import type { PointerEvent as ReactPointerEvent } from "react";
 import type { NormalizedQuote, StockCard as StockCardModel } from "../types/domain";
+import type { DropPlacement } from "../services/board/reorder";
 import { computeStockCardStatus, statusLabel } from "../services/status/stockStatus";
 import { formatChangePercent, formatPrice } from "../utils/format";
 
@@ -6,22 +8,46 @@ type StockCardProps = {
   card: StockCardModel;
   quote?: NormalizedQuote;
   selected: boolean;
+  dragging: boolean;
+  dragDisabled: boolean;
+  dropPlacement?: DropPlacement;
   onContextMenu: (event: React.MouseEvent, cardId: string) => void;
+  onDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
 };
 
-export function StockCard({ card, quote, selected, onContextMenu }: StockCardProps) {
+export function StockCard({
+  card,
+  quote,
+  selected,
+  dragging,
+  dragDisabled,
+  dropPlacement,
+  onContextMenu,
+  onDragPointerDown
+}: StockCardProps) {
   const status = computeStockCardStatus(card, quote);
   const changePercent = quote?.changePercent ?? null;
   const changeClass = changePercent === null ? "" : changePercent >= 0 ? "up" : "down";
 
   return (
-    <button
-      className={`stock-card ${selected ? "selected" : ""}`}
-      type="button"
+    <article
+      className={`stock-card ${selected ? "selected" : ""} ${dragging ? "dragging" : ""} ${
+        dropPlacement ? `drop-${dropPlacement}` : ""
+      }`}
+      data-card-id={card.id}
       onContextMenu={(event) => onContextMenu(event, card.id)}
       aria-label={`${quote?.name ?? card.symbol} ${card.market} ${card.symbol}`}
     >
       <div className="stock-top">
+        <button
+          className="drag-handle card-drag-handle"
+          type="button"
+          disabled={dragDisabled}
+          aria-label={`拖拽排序${quote?.name ?? card.symbol}`}
+          onPointerDown={(event) => onDragPointerDown(event, card.id)}
+        >
+          ⋮⋮
+        </button>
         <span className="stock-name">{quote?.name ?? `${card.market} ${card.symbol}`}</span>
         {card.pinned ? <span className="watch-dot" aria-label="重点" /> : null}
       </div>
@@ -35,6 +61,6 @@ export function StockCard({ card, quote, selected, onContextMenu }: StockCardPro
         </span>
         <span className={`badge ${status}`}>{statusLabel(status)}</span>
       </div>
-    </button>
+    </article>
   );
 }

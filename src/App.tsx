@@ -21,6 +21,8 @@ import type {
   QuoteRefreshResult,
   StockCard
 } from "./types/domain";
+import type { DropPlacement } from "./services/board/reorder";
+import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { isAnyMarketTrading } from "./services/market/tradingHours";
@@ -313,6 +315,36 @@ export default function App() {
     }));
   }
 
+  function reorderLanes(activeLaneId: string, targetLaneId: string, placement: DropPlacement) {
+    updateAppState((state) => ({
+      ...state,
+      lanes: reorderLanesByDrop(state.lanes, {
+        activeLaneId,
+        targetLaneId,
+        placement,
+        updatedAt: new Date().toISOString()
+      })
+    }));
+  }
+
+  function reorderCard(
+    activeCardId: string,
+    targetLaneId: string,
+    targetCardId: string | undefined,
+    placement: DropPlacement | undefined
+  ) {
+    updateAppState((state) => ({
+      ...state,
+      cards: reorderCardsByDrop(state.cards, {
+        activeCardId,
+        targetLaneId,
+        targetCardId,
+        placement,
+        updatedAt: new Date().toISOString()
+      })
+    }));
+  }
+
   function openCardContextMenu(event: React.MouseEvent, cardId: string) {
     event.preventDefault();
     event.stopPropagation();
@@ -402,22 +434,14 @@ export default function App() {
       return;
     }
 
-    updateAppState((state) => {
-      const targetCards = state.cards.filter((card) => card.laneId === moveLaneDialog.targetLaneId);
-      return {
-        ...state,
-        cards: state.cards.map((card) =>
-          card.id === moveLaneDialog.cardId
-            ? {
-                ...card,
-                laneId: moveLaneDialog.targetLaneId,
-                sortOrder: targetCards.length,
-                updatedAt: new Date().toISOString()
-              }
-            : card
-        )
-      };
-    });
+    updateAppState((state) => ({
+      ...state,
+      cards: reorderCardsByDrop(state.cards, {
+        activeCardId: moveLaneDialog.cardId,
+        targetLaneId: moveLaneDialog.targetLaneId,
+        updatedAt: new Date().toISOString()
+      })
+    }));
     setMoveLaneDialog(null);
   }
 
@@ -477,6 +501,8 @@ export default function App() {
           onAddStock={(laneId) => setAddStockForm({ laneId, market: "SZ", symbol: "" })}
           onRenameLane={renameLane}
           onCardContextMenu={openCardContextMenu}
+          onReorderLanes={reorderLanes}
+          onReorderCard={reorderCard}
         />
         {contextMenu && selectedCard ? (
           <ContextMenu
