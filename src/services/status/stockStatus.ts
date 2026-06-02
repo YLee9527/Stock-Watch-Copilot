@@ -1,8 +1,10 @@
 import type { NormalizedQuote, StockCard, StockCardStatus } from "../../types/domain";
 
-const nearPriceThreshold = 0.01;
-
-export function computeStockCardStatus(card: StockCard, quote?: NormalizedQuote): StockCardStatus {
+export function computeStockCardStatus(
+  card: StockCard,
+  quote?: NormalizedQuote,
+  nearPriceThreshold = 0.01
+): StockCardStatus {
   if (!quote || quote.status === "error" || quote.status === "not_found") {
     return quote ? "error" : "stale";
   }
@@ -15,11 +17,11 @@ export function computeStockCardStatus(card: StockCard, quote?: NormalizedQuote)
     return "error";
   }
 
-  if (card.plannedSellPrice !== null && isNearPrice(quote.price, card.plannedSellPrice)) {
+  if (card.plannedSellPrice !== null && isNearPrice(quote.price, card.plannedSellPrice, nearPriceThreshold)) {
     return "near_sell_price";
   }
 
-  if (card.plannedBuyPrice !== null && isNearPrice(quote.price, card.plannedBuyPrice)) {
+  if (card.plannedBuyPrice !== null && isNearPrice(quote.price, card.plannedBuyPrice, nearPriceThreshold)) {
     return "near_buy_price";
   }
 
@@ -42,7 +44,7 @@ export function statusLabel(status: StockCardStatus): string {
   }
 }
 
-export function isNearPrice(currentPrice: number, targetPrice: number, threshold = nearPriceThreshold): boolean {
+export function isNearPrice(currentPrice: number, targetPrice: number, threshold = 0.01): boolean {
   if (targetPrice <= 0) {
     return false;
   }

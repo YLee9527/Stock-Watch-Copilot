@@ -106,6 +106,7 @@ function card(
     laneId,
     market,
     symbol: id.toUpperCase(),
+    name: id,
     plannedBuyPrice: null,
     plannedSellPrice: null,
     pinned,

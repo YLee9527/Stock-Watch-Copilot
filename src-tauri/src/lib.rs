@@ -2,6 +2,9 @@ use std::time::Duration;
 
 use encoding_rs::GB18030;
 use serde::{Deserialize, Serialize};
+use tauri::Manager;
+
+mod storage;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +67,21 @@ fn decode_market_text(bytes: &[u8]) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![fetch_market_text])
+        .setup(|app| {
+            let app_data_dir = app.path().app_data_dir()?;
+            let db_path = app_data_dir.join("stock-watch-copilot-pro.sqlite3");
+            let storage = storage::AppStorage::new(&db_path)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+            app.manage(storage);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            fetch_market_text,
+            storage::load_business_state,
+            storage::save_business_state,
+            storage::load_quote_cache,
+            storage::save_quote_cache
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

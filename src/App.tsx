@@ -23,9 +23,9 @@ import type {
 } from "./types/domain";
 import type { DropPlacement } from "./services/board/reorder";
 import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder";
+import { createDefaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
-import { isAnyMarketTrading } from "./services/market/tradingHours";
 import { StorageService } from "./services/storage/StorageService";
 
 type AddStockForm = {
@@ -49,12 +49,13 @@ type MoveLaneDialogState = {
 };
 
 const storage = new StorageService();
-const TRADING_HOURS_CHECK_INTERVAL_MS = 30000;
 
 export default function App() {
-  const [appState, setAppState] = useState<AppState>(() => storage.loadAppState());
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState("");
+  const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
   const [laneName, setLaneName] = useState("");
   const [showLanePopover, setShowLanePopover] = useState(false);
   const [addStockForm, setAddStockForm] = useState<AddStockForm | null>(null);
@@ -78,12 +79,63 @@ export default function App() {
     finishedAt: ""
   }));
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), appState.settings));
-  const tradingAutoRefreshRef = useRef<boolean | null>(null);
 
   useEffect(() => {
-    storage.saveAppState(appState);
     serviceRef.current.setSettings(appState.settings);
-  }, [appState]);
+  }, [appState.settings]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPersistedState() {
+      try {
+        const [loadedState, cachedQuotes] = await Promise.all([
+          storage.loadBusinessState(),
+          storage.loadQuoteCache()
+        ]);
+        if (cancelled) {
+          return;
+        }
+
+        setAppState(loadedState);
+        serviceRef.current.setSettings(loadedState.settings);
+        serviceRef.current.primeCache(cachedQuotes);
+        setQuotes(new Map(cachedQuotes.map((quote) => [identityKey(quote), quote])));
+        setLastRefresh(createRefreshStateFromQuotes(loadedState.settings.activeProviderId, cachedQuotes));
+        setLoadStatus("ready");
+      } catch (error) {
+        if (cancelled) {
+          return;
+        }
+
+        setLoadError(error instanceof Error ? error.message : "加载持久化数据失败");
+        setLoadStatus("error");
+      }
+    }
+
+    void loadPersistedState();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loadStatus !== "ready") {
+      return;
+    }
+
+    void storage.saveBusinessState(appState).catch((error) => {
+      console.error("failed to save business state", error);
+    });
+  }, [appState, loadStatus]);
+
+  useEffect(() => {
+    storage.saveUiPreferences({
+      ...storage.loadUiPreferences(),
+      lastSearchKeyword: query
+    });
+  }, [query]);
 
   const refreshQuotes = useCallback(async () => {
     const inputs = appState.cards.map((card) => ({
@@ -98,46 +150,21 @@ export default function App() {
       return next;
     });
     setLastRefresh(result);
+    void storage.saveQuoteCache(result.quotes).catch((error) => {
+      console.error("failed to save quote cache", error);
+    });
   }, [appState.cards]);
 
   useEffect(() => {
-    void refreshQuotes();
-  }, [refreshQuotes, appState.settings.activeProviderId]);
-
-  useEffect(() => {
-    function syncAutoRefreshWithTradingHours() {
-      const shouldAutoRefresh = isAnyMarketTrading(appState.cards.map((card) => card.market));
-
-      if (tradingAutoRefreshRef.current === shouldAutoRefresh) {
-        return;
-      }
-
-      tradingAutoRefreshRef.current = shouldAutoRefresh;
-
-      setAppState((current) => {
-        if (current.settings.autoRefreshEnabled === shouldAutoRefresh) {
-          return current;
-        }
-
-        return {
-          ...current,
-          settings: {
-            ...current.settings,
-            autoRefreshEnabled: shouldAutoRefresh
-          }
-        };
-      });
+    if (loadStatus !== "ready") {
+      return;
     }
 
-    syncAutoRefreshWithTradingHours();
-
-    const timer = window.setInterval(syncAutoRefreshWithTradingHours, TRADING_HOURS_CHECK_INTERVAL_MS);
-
-    return () => window.clearInterval(timer);
-  }, [appState.cards]);
+    void refreshQuotes();
+  }, [loadStatus, refreshQuotes, appState.settings.activeProviderId]);
 
   useEffect(() => {
-    if (!appState.settings.autoRefreshEnabled) {
+    if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) {
       return;
     }
 
@@ -146,10 +173,10 @@ export default function App() {
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [appState.settings.autoRefreshEnabled]);
+  }, [appState.settings.autoRefreshEnabled, loadStatus]);
 
   useEffect(() => {
-    if (!appState.settings.autoRefreshEnabled) {
+    if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) {
       return;
     }
 
@@ -158,7 +185,7 @@ export default function App() {
     }, appState.settings.refreshIntervalMs);
 
     return () => window.clearInterval(timer);
-  }, [appState.settings.autoRefreshEnabled, appState.settings.refreshIntervalMs, refreshQuotes]);
+  }, [appState.settings.autoRefreshEnabled, appState.settings.refreshIntervalMs, loadStatus, refreshQuotes]);
 
   useEffect(() => {
     function closeFloatingUi() {
@@ -270,6 +297,7 @@ export default function App() {
       laneId: addStockForm.laneId,
       market: addStockForm.market,
       symbol,
+      name: `${addStockForm.market} ${symbol}`,
       plannedBuyPrice: null,
       plannedSellPrice: null,
       pinned: false,
@@ -454,6 +482,22 @@ export default function App() {
     setContextMenu(null);
   }
 
+  if (loadStatus === "loading") {
+    return (
+      <main className="app-window" aria-label="Stock Watch Copilot macOS main window">
+        <div className="app-loading">正在加载本地数据...</div>
+      </main>
+    );
+  }
+
+  if (loadStatus === "error") {
+    return (
+      <main className="app-window" aria-label="Stock Watch Copilot macOS main window">
+        <div className="app-loading error">本地数据加载失败：{loadError}</div>
+      </main>
+    );
+  }
+
   return (
     <main className="app-window" aria-label="Stock Watch Copilot macOS main window">
       <TitleBar
@@ -497,6 +541,7 @@ export default function App() {
           cards={appState.cards}
           quotes={quotes}
           selectedCardId={contextMenu?.cardId}
+          nearPriceThreshold={appState.settings.nearPriceThreshold}
           query={query}
           onAddStock={(laneId) => setAddStockForm({ laneId, market: "SZ", symbol: "" })}
           onRenameLane={renameLane}
@@ -570,4 +615,22 @@ export default function App() {
 
 function createId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function createRefreshStateFromQuotes(providerId: MarketProviderId, quotes: NormalizedQuote[]): QuoteRefreshResult {
+  return {
+    providerId,
+    effectiveProviderId: providerId,
+    requested: quotes.length,
+    succeeded: quotes.filter((quote) => quote.status === "ok").length,
+    failed: quotes.filter((quote) => quote.status !== "ok").length,
+    quotes,
+    errors: [],
+    startedAt: "",
+    finishedAt: latestQuoteUpdatedAt(quotes)
+  };
+}
+
+function latestQuoteUpdatedAt(quotes: NormalizedQuote[]): string {
+  return quotes.reduce((latest, quote) => (quote.updatedAt > latest ? quote.updatedAt : latest), "");
 }

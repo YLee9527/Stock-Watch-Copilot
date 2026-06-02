@@ -22,6 +22,7 @@ export type StockLane = {
 export type StockCard = StockIdentity & {
   id: string;
   laneId: string;
+  name: string;
   plannedBuyPrice: number | null;
   plannedSellPrice: number | null;
   pinned: boolean;
@@ -87,6 +88,7 @@ export type MarketProviderSettings = {
   autoRefreshEnabled: boolean;
   refreshIntervalMs: number;
   requestTimeoutMs: number;
+  nearPriceThreshold: number;
   maxBatchSize: number;
   enableFallback: boolean;
   enableCacheFallback: boolean;

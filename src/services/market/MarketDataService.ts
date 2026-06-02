@@ -32,6 +32,10 @@ export class MarketDataService {
     this.configureProviders();
   }
 
+  primeCache(quotes: NormalizedQuote[]): void {
+    quotes.forEach((quote) => this.cache.set(identityKey(quote), quote));
+  }
+
   setActiveProvider(providerId: MarketProviderId): void {
     this.settings = {
       ...this.settings,

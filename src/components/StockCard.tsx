@@ -10,6 +10,7 @@ type StockCardProps = {
   selected: boolean;
   dragging: boolean;
   dragDisabled: boolean;
+  nearPriceThreshold: number;
   dropPlacement?: DropPlacement;
   onContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
@@ -21,11 +22,13 @@ export function StockCard({
   selected,
   dragging,
   dragDisabled,
+  nearPriceThreshold,
   dropPlacement,
   onContextMenu,
   onDragPointerDown
 }: StockCardProps) {
-  const status = computeStockCardStatus(card, quote);
+  const displayName = quote?.name ?? card.name;
+  const status = computeStockCardStatus(card, quote, nearPriceThreshold);
   const changePercent = quote?.changePercent ?? null;
   const changeClass = changePercent === null ? "" : changePercent >= 0 ? "up" : "down";
 
@@ -36,19 +39,19 @@ export function StockCard({
       }`}
       data-card-id={card.id}
       onContextMenu={(event) => onContextMenu(event, card.id)}
-      aria-label={`${quote?.name ?? card.symbol} ${card.market} ${card.symbol}`}
+      aria-label={`${displayName} ${card.market} ${card.symbol}`}
     >
       <div className="stock-top">
         <button
           className="drag-handle card-drag-handle"
           type="button"
           disabled={dragDisabled}
-          aria-label={`拖拽排序${quote?.name ?? card.symbol}`}
+          aria-label={`拖拽排序${displayName}`}
           onPointerDown={(event) => onDragPointerDown(event, card.id)}
         >
           ⋮⋮
         </button>
-        <span className="stock-name">{quote?.name ?? `${card.market} ${card.symbol}`}</span>
+        <span className="stock-name">{displayName}</span>
         {card.pinned ? <span className="watch-dot" aria-label="重点" /> : null}
       </div>
       <div className="stock-value">

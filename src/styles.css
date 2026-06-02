@@ -78,6 +78,17 @@ button {
   backdrop-filter: blur(28px) saturate(1.2);
 }
 
+.app-loading {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  color: var(--muted);
+}
+
+.app-loading.error {
+  color: var(--warn);
+}
+
 .titlebar {
   position: relative;
   display: grid;
