@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stock Watch Copilot - macOS Kanban Prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: oklch(11% 0.018 250);
+      --window: oklch(15% 0.018 250 / 0.92);
+      --bar: oklch(18% 0.018 250 / 0.7);
+      --surface: oklch(18% 0.018 250 / 0.78);
+      --surface-2: oklch(21% 0.02 250 / 0.82);
+      --card: oklch(23% 0.018 250 / 0.9);
+      --fg: oklch(94% 0.006 250);
+      --muted: oklch(70% 0.012 250);
+      --subtle: oklch(56% 0.014 250);
+      --border: oklch(100% 0 0 / 0.095);
+      --border-strong: oklch(100% 0 0 / 0.16);
+      --accent: oklch(67% 0.16 235);
+      --accent-2: oklch(70% 0.12 170);
+      --up: oklch(66% 0.2 28);
+      --down: oklch(68% 0.16 150);
+      --warn: oklch(76% 0.15 80);
+      --radius-lg: 18px;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+      --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; min-height: 100%; margin: 0; }
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 22% 10%, oklch(30% 0.08 238 / 0.28), transparent 34%),
+        radial-gradient(circle at 78% 88%, oklch(28% 0.08 156 / 0.18), transparent 30%),
+        linear-gradient(135deg, oklch(8% 0.016 255), oklch(14% 0.02 245) 54%, oklch(9% 0.015 248));
+      color: var(--fg);
+      font: 13px/1.35 var(--font-body);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      color: inherit;
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      cursor: pointer;
+    }
+
+    .app-window {
+      position: relative;
+      width: min(1500px, calc(100vw - 44px));
+      aspect-ratio: 16 / 10;
+      max-height: calc(100vh - 44px);
+      min-height: 690px;
+      display: grid;
+      grid-template-rows: 48px 48px 1fr 30px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      background: linear-gradient(180deg, oklch(18% 0.02 250 / 0.88), oklch(12% 0.018 250 / 0.95));
+      box-shadow: 0 30px 90px oklch(0% 0 0 / 0.52), inset 0 1px 0 oklch(100% 0 0 / 0.08);
+      backdrop-filter: blur(28px) saturate(1.2);
+    }
+
+    .titlebar {
+      display: grid;
+      grid-template-columns: 136px 1fr auto;
+      align-items: center;
+      gap: 18px;
+      padding: 0 16px;
+      background: linear-gradient(180deg, oklch(24% 0.018 250 / 0.84), oklch(18% 0.018 250 / 0.7));
+      border-bottom: 1px solid var(--border);
+      -webkit-app-region: drag;
+    }
+
+    .traffic {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.22);
+    }
+
+    .dot.red { background: #ff5f57; }
+    .dot.yellow { background: #febc2e; }
+    .dot.green { background: #28c840; }
+
+    .app-title {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+    }
+
+    .app-mark {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border-radius: 8px;
+      background: linear-gradient(135deg, oklch(60% 0.14 235), oklch(62% 0.13 170));
+      box-shadow: 0 8px 28px oklch(60% 0.13 220 / 0.2);
+    }
+
+    .status-cluster {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: oklch(100% 0 0 / 0.045);
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 0 4px oklch(70% 0.12 170 / 0.12);
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: minmax(220px, 300px) auto auto auto 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--bar);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .search {
+      position: relative;
+    }
+
+    .search input {
+      width: 100%;
+      height: 32px;
+      padding: 0 11px 0 31px;
+      border: 1px solid oklch(100% 0 0 / 0.075);
+      border-radius: 9px;
+      outline: none;
+      background: oklch(9% 0.012 250 / 0.62);
+      color: var(--fg);
+    }
+
+    .search input::placeholder { color: var(--subtle); }
+    .search::before {
+      content: "⌕";
+      position: absolute;
+      left: 12px;
+      top: 4px;
+      color: var(--subtle);
+      font-size: 18px;
+    }
+
+    .primary-btn, .chip, .icon-btn, .select, .switch {
+      height: 31px;
+      border: 1px solid oklch(100% 0 0 / 0.075);
+      border-radius: 9px;
+      background: oklch(100% 0 0 / 0.045);
+      color: var(--fg);
+    }
+
+    .primary-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 11px;
+      background: linear-gradient(180deg, oklch(67% 0.16 235 / 0.95), oklch(52% 0.14 240 / 0.95));
+      border-color: oklch(76% 0.12 235 / 0.34);
+      box-shadow: 0 8px 20px oklch(50% 0.16 235 / 0.16);
+      font-weight: 650;
+    }
+
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 9px;
+      color: var(--muted);
+    }
+
+    .switch-knob {
+      width: 28px;
+      height: 16px;
+      position: relative;
+      border-radius: 999px;
+      background: oklch(63% 0.13 170 / 0.9);
+    }
+
+    .switch-knob::after {
+      content: "";
+      position: absolute;
+      right: 3px;
+      top: 3px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: white;
+    }
+
+    .select {
+      padding: 0 9px;
+      color: var(--muted);
+      outline: none;
+    }
+
+    .filters {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .chip {
+      padding: 0 10px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .chip.active {
+      color: var(--fg);
+      border-color: oklch(67% 0.16 235 / 0.4);
+      background: oklch(67% 0.16 235 / 0.16);
+    }
+
+    .icon-btn {
+      width: 32px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .board-wrap {
+      min-height: 0;
+      padding: 12px;
+      background: linear-gradient(180deg, oklch(100% 0 0 / 0.018), transparent 34%);
+      overflow: hidden;
+    }
+
+    .board {
+      height: 100%;
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 0 2px 8px;
+      scroll-snap-type: x proximity;
+    }
+
+    .board::-webkit-scrollbar, .lane-body::-webkit-scrollbar { width: 9px; height: 9px; }
+    .board::-webkit-scrollbar-thumb, .lane-body::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: oklch(100% 0 0 / 0.18);
+      background-clip: padding-box;
+    }
+
+    .lane {
+      width: 266px;
+      min-width: 266px;
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+      scroll-snap-align: start;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: linear-gradient(180deg, oklch(100% 0 0 / 0.06), oklch(100% 0 0 / 0.028));
+      box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.05);
+    }
+
+    .lane-header {
+      display: grid;
+      grid-template-columns: 1fr auto auto auto;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 10px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .lane-title {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .lane-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .count {
+      min-width: 22px;
+      height: 20px;
+      display: inline-grid;
+      place-items: center;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: oklch(100% 0 0 / 0.08);
+      color: var(--muted);
+      font: 11px/1 var(--font-mono);
+    }
+
+    .lane-action {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: oklch(100% 0 0 / 0.05);
+      color: var(--muted);
+    }
+
+    .lane-action.add {
+      color: var(--accent);
+      background: oklch(67% 0.16 235 / 0.12);
+    }
+
+    .lane-body {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .stock-card {
+      position: relative;
+      display: grid;
+      gap: 5px;
+      min-height: 76px;
+      padding: 8px 10px 8px;
+      border: 1px solid oklch(100% 0 0 / 0.08);
+      border-radius: 11px;
+      background: linear-gradient(180deg, oklch(24% 0.018 250 / 0.86), oklch(18% 0.017 250 / 0.9));
+      box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.032);
+      transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), border-color 160ms;
+    }
+
+    .stock-card:hover {
+      transform: translateY(-1px);
+      border-color: var(--border-strong);
+    }
+
+    .stock-card.selected {
+      border-color: oklch(67% 0.16 235 / 0.46);
+      background:
+        linear-gradient(180deg, oklch(67% 0.16 235 / 0.08), transparent 46%),
+        linear-gradient(180deg, oklch(25% 0.02 250 / 0.94), oklch(18% 0.017 250 / 0.94));
+      box-shadow:
+        0 0 0 2px oklch(67% 0.16 235 / 0.18),
+        0 12px 28px oklch(0% 0 0 / 0.28),
+        inset 0 1px 0 oklch(100% 0 0 / 0.055);
+    }
+
+    .stock-top, .stock-value, .stock-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stock-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+      font-weight: 680;
+      letter-spacing: 0.01em;
+    }
+
+    .watch-dot {
+      display: none;
+    }
+
+    .price {
+      font: 760 22px/0.95 var(--font-mono);
+      letter-spacing: -0.03em;
+    }
+
+    .change {
+      min-width: 66px;
+      text-align: right;
+      font: 760 14px/1 var(--font-mono);
+    }
+
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+
+    .symbol {
+      color: var(--subtle);
+      font: 10.5px/1 var(--font-mono);
+    }
+
+    .badge {
+      max-width: 86px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 3px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: oklch(100% 0 0 / 0.045);
+      font-size: 10.5px;
+    }
+
+    .badge.hot {
+      color: var(--up);
+      border-color: oklch(66% 0.2 28 / 0.28);
+      background: oklch(66% 0.2 28 / 0.1);
+    }
+
+    .badge.warn {
+      color: var(--warn);
+      border-color: oklch(76% 0.15 80 / 0.25);
+      background: oklch(76% 0.15 80 / 0.1);
+    }
+
+    .badge.buy {
+      color: var(--down);
+      border-color: oklch(68% 0.16 150 / 0.26);
+      background: oklch(68% 0.16 150 / 0.11);
+    }
+
+    .badge.sell {
+      color: var(--up);
+      border-color: oklch(66% 0.2 28 / 0.28);
+      background: oklch(66% 0.2 28 / 0.1);
+    }
+
+    .context-menu {
+      position: absolute;
+      z-index: 20;
+      top: 218px;
+      left: 284px;
+      width: 208px;
+      padding: 6px;
+      border: 1px solid oklch(100% 0 0 / 0.14);
+      border-radius: 12px;
+      background: oklch(21% 0.018 250 / 0.96);
+      box-shadow:
+        0 26px 64px oklch(0% 0 0 / 0.48),
+        inset 0 1px 0 oklch(100% 0 0 / 0.08);
+      backdrop-filter: blur(24px) saturate(1.25);
+      -webkit-backdrop-filter: blur(24px) saturate(1.25);
+    }
+
+    .context-menu::before {
+      content: "";
+      position: absolute;
+      left: -7px;
+      top: 32px;
+      width: 12px;
+      height: 12px;
+      transform: rotate(45deg);
+      border-left: 1px solid oklch(100% 0 0 / 0.14);
+      border-bottom: 1px solid oklch(100% 0 0 / 0.14);
+      background: inherit;
+    }
+
+    .menu-item {
+      width: 100%;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      border-radius: 7px;
+      background: transparent;
+      color: oklch(91% 0.006 250);
+      text-align: left;
+      font-size: 12.5px;
+    }
+
+    .menu-item:hover {
+      background: oklch(100% 0 0 / 0.07);
+    }
+
+    .menu-separator {
+      height: 1px;
+      margin: 5px 4px;
+      background: oklch(100% 0 0 / 0.11);
+    }
+
+    .menu-item.destructive {
+      color: oklch(68% 0.18 28);
+    }
+
+    .add-card {
+      min-height: 44px;
+      display: grid;
+      place-items: center;
+      border: 1px dashed oklch(100% 0 0 / 0.16);
+      border-radius: 11px;
+      background: oklch(100% 0 0 / 0.025);
+      color: var(--subtle);
+      font-weight: 600;
+    }
+
+    .popover {
+      position: absolute;
+      z-index: 10;
+      top: 104px;
+      left: 330px;
+      width: 244px;
+      padding: 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      background: oklch(17% 0.018 250 / 0.98);
+      box-shadow: 0 22px 54px oklch(0% 0 0 / 0.42);
+      display: none;
+    }
+
+    .popover.open { display: block; }
+
+    .popover h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+    }
+
+    .form-row {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 9px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .form-row input, .form-row select {
+      height: 34px;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      outline: none;
+      background: oklch(8% 0.014 250 / 0.62);
+      padding: 0 10px;
+    }
+
+    .popover-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .ghost-btn, .solid-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: oklch(100% 0 0 / 0.05);
+    }
+
+    .solid-btn {
+      border-color: oklch(67% 0.16 235 / 0.35);
+      background: oklch(67% 0.16 235 / 0.18);
+      color: oklch(84% 0.08 235);
+      font-weight: 700;
+    }
+
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 0 14px;
+      border-top: 1px solid var(--border);
+      background: oklch(10% 0.014 250 / 0.9);
+      color: var(--subtle);
+      font: 11px/1 var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .status-ok { color: var(--accent-2); }
+    .status-market { color: var(--warn); }
+
+    .hidden-by-filter, .hidden-by-search { display: none; }
+
+    @media (max-width: 900px) {
+      body { overflow: auto; place-items: start center; padding: 18px 0; }
+      .app-window {
+        width: calc(100vw - 28px);
+        min-height: 760px;
+        aspect-ratio: auto;
+      }
+      .titlebar {
+        grid-template-columns: 92px 1fr;
+      }
+      .status-cluster { display: none; }
+      .toolbar {
+        grid-template-columns: 1fr auto auto;
+        grid-auto-rows: auto;
+      }
+      .filters {
+        grid-column: 1 / -1;
+        overflow-x: auto;
+      }
+      .switch, .select { display: none; }
+      .popover { left: 34px; top: 150px; }
+      .statusbar { overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-window" aria-label="Stock Watch Copilot macOS main window">
+    <header class="titlebar">
+      <div class="traffic" aria-hidden="true">
+        <span class="dot red"></span>
+        <span class="dot yellow"></span>
+        <span class="dot green"></span>
+      </div>
+      <div class="app-title">
+        <span class="app-mark">⌁</span>
+        <span>Stock Watch Copilot</span>
+      </div>
+      <div class="status-cluster">
+        <span class="pill"><span class="live-dot"></span>数据源 Sina / Tencent</span>
+        <span class="pill">自动刷新 开启</span>
+        <span class="pill" id="titleTime">09:42:18</span>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="Stock board tools">
+      <label class="search">
+        <input id="searchInput" type="search" placeholder="搜索股票 / 代码" autocomplete="off" />
+      </label>
+      <button class="primary-btn" id="newLaneBtn" type="button">+ 新增卡片栏</button>
+      <button class="switch" id="autoRefreshBtn" type="button" aria-pressed="true">
+        <span class="switch-knob" aria-hidden="true"></span>
+        自动刷新
+      </button>
+      <select class="select" aria-label="刷新频率">
+        <option>3s</option>
+        <option>5s</option>
+        <option>10s</option>
+      </select>
+      <div class="filters" role="group" aria-label="Stock filters">
+        <button class="chip active" type="button" data-filter="all">全部</button>
+        <button class="chip" type="button" data-filter="focus">重点</button>
+        <button class="chip" type="button" data-filter="triggered">已触发</button>
+        <button class="chip" type="button" data-filter="near">接近计划价</button>
+      </div>
+      <button class="icon-btn" id="refreshBtn" type="button" aria-label="手动刷新">↻</button>
+    </section>
+
+    <section class="board-wrap">
+      <div class="popover" id="addStockPopover" aria-label="新增股票弹出层">
+        <h3>新增股票</h3>
+        <label class="form-row">
+          股票类型
+          <select id="marketType">
+            <option>SZ</option>
+            <option>SH</option>
+            <option>HK</option>
+            <option>US</option>
+            <option>ETF</option>
+          </select>
+        </label>
+        <label class="form-row">
+          股票号
+          <input id="stockCode" placeholder="例如 002050" />
+        </label>
+        <div class="popover-actions">
+          <button class="ghost-btn" type="button" id="cancelAdd">取消</button>
+          <button class="solid-btn" type="button" id="confirmAdd">添加</button>
+        </div>
+      </div>
+
+      <div class="popover" id="lanePopover" aria-label="新增卡片栏弹出层" style="left: 184px;">
+        <h3>新增卡片栏</h3>
+        <label class="form-row">
+          卡片栏名称
+          <input id="laneNameInput" placeholder="请输入卡片栏名称，例如 AI / 算力" />
+        </label>
+        <div class="popover-actions">
+          <button class="ghost-btn" type="button" id="cancelLane">取消</button>
+          <button class="solid-btn" type="button" id="confirmLane">创建</button>
+        </div>
+      </div>
+
+      <div class="board" id="board" aria-label="Horizontally scrolling stock category lanes">
+        <article class="lane">
+          <div class="lane-header">
+            <div class="lane-title"><span class="lane-name">新能源</span><span class="count">4</span></div>
+            <button class="lane-action" type="button" aria-label="编辑新能源">✎</button>
+            <button class="lane-action add" type="button" data-lane="新能源" aria-label="新增新能源股票">+</button>
+          </div>
+          <div class="lane-body">
+            <div class="stock-card" data-tags="near focus" data-name="宁德时代 300750"><div class="stock-top"><span class="stock-name">宁德时代</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">203.40</span><span class="change up">+2.18%</span></div><div class="stock-meta"><span class="symbol">SZ 300750</span><span class="badge sell">接近卖出价</span></div></div>
+            <div class="stock-card selected" data-tags="near focus" data-name="三花智控 002050" aria-label="三花智控 已右键打开上下文菜单"><div class="stock-top"><span class="stock-name">三花智控</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">44.57</span><span class="change up">+2.34%</span></div><div class="stock-meta"><span class="symbol">SZ 002050</span><span class="badge buy">接近买入价</span></div></div>
+            <div class="stock-card" data-tags="all" data-name="比亚迪 002594"><div class="stock-top"><span class="stock-name">比亚迪</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">238.90</span><span class="change down">-0.72%</span></div><div class="stock-meta"><span class="symbol">SZ 002594</span><span class="badge">正常观察</span></div></div>
+            <div class="stock-card" data-tags="focus" data-name="阳光电源 300274"><div class="stock-top"><span class="stock-name">阳光电源</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">88.62</span><span class="change up">+1.16%</span></div><div class="stock-meta"><span class="symbol">SZ 300274</span><span class="badge">观察中</span></div></div>
+            <button class="add-card" type="button" data-lane="新能源">+ 新增股票</button>
+          </div>
+        </article>
+
+        <article class="lane">
+          <div class="lane-header">
+            <div class="lane-title"><span class="lane-name">AI / 算力</span><span class="count">4</span></div>
+            <button class="lane-action" type="button" aria-label="编辑AI算力">✎</button>
+            <button class="lane-action add" type="button" data-lane="AI / 算力" aria-label="新增AI算力股票">+</button>
+          </div>
+          <div class="lane-body">
+            <div class="stock-card" data-tags="triggered focus" data-name="中际旭创 300308"><div class="stock-top"><span class="stock-name">中际旭创</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">187.20</span><span class="change up">+3.19%</span></div><div class="stock-meta"><span class="symbol">SZ 300308</span><span class="badge hot">放量上涨</span></div></div>
+            <div class="stock-card" data-tags="all" data-name="新易盛 300502"><div class="stock-top"><span class="stock-name">新易盛</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">121.80</span><span class="change up">+1.86%</span></div><div class="stock-meta"><span class="symbol">SZ 300502</span><span class="badge">正常观察</span></div></div>
+            <div class="stock-card" data-tags="all" data-name="工业富联 601138"><div class="stock-top"><span class="stock-name">工业富联</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">26.42</span><span class="change down">-1.15%</span></div><div class="stock-meta"><span class="symbol">SH 601138</span><span class="badge">正常观察</span></div></div>
+            <div class="stock-card" data-tags="focus" data-name="浪潮信息 000977"><div class="stock-top"><span class="stock-name">浪潮信息</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">41.85</span><span class="change up">+0.96%</span></div><div class="stock-meta"><span class="symbol">SZ 000977</span><span class="badge">观察中</span></div></div>
+            <button class="add-card" type="button" data-lane="AI / 算力">+ 新增股票</button>
+          </div>
+        </article>
+
+        <article class="lane">
+          <div class="lane-header">
+            <div class="lane-title"><span class="lane-name">ETF</span><span class="count">4</span></div>
+            <button class="lane-action" type="button" aria-label="编辑ETF">✎</button>
+            <button class="lane-action add" type="button" data-lane="ETF" aria-label="新增ETF">+</button>
+          </div>
+          <div class="lane-body">
+            <div class="stock-card" data-tags="all" data-name="沪深300ETF 510300"><div class="stock-top"><span class="stock-name">沪深300ETF</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">3.782</span><span class="change down">-0.47%</span></div><div class="stock-meta"><span class="symbol">SH 510300</span><span class="badge">正常观察</span></div></div>
+            <div class="stock-card" data-tags="triggered" data-name="纳指ETF 513100"><div class="stock-top"><span class="stock-name">纳指ETF</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">1.482</span><span class="change up">+0.35%</span></div><div class="stock-meta"><span class="symbol">SH 513100</span><span class="badge warn">溢价偏高</span></div></div>
+            <div class="stock-card" data-tags="focus" data-name="科创50ETF 588000"><div class="stock-top"><span class="stock-name">科创50ETF</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">0.924</span><span class="change up">+1.15%</span></div><div class="stock-meta"><span class="symbol">SH 588000</span><span class="badge">观察中</span></div></div>
+            <div class="stock-card" data-tags="all" data-name="创业板ETF 159915"><div class="stock-top"><span class="stock-name">创业板ETF</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">1.832</span><span class="change down">-0.82%</span></div><div class="stock-meta"><span class="symbol">SZ 159915</span><span class="badge">正常观察</span></div></div>
+            <button class="add-card" type="button" data-lane="ETF">+ 新增股票</button>
+          </div>
+        </article>
+
+        <article class="lane">
+          <div class="lane-header">
+            <div class="lane-title"><span class="lane-name">港股</span><span class="count">3</span></div>
+            <button class="lane-action" type="button" aria-label="编辑港股">✎</button>
+            <button class="lane-action add" type="button" data-lane="港股" aria-label="新增港股">+</button>
+          </div>
+          <div class="lane-body">
+            <div class="stock-card" data-tags="focus" data-name="腾讯控股 00700"><div class="stock-top"><span class="stock-name">腾讯控股</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">388.20</span><span class="change up">+1.42%</span></div><div class="stock-meta"><span class="symbol">HK 00700</span><span class="badge">观察中</span></div></div>
+            <div class="stock-card" data-tags="all" data-name="小米集团 01810"><div class="stock-top"><span class="stock-name">小米集团</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">18.74</span><span class="change down">-0.64%</span></div><div class="stock-meta"><span class="symbol">HK 01810</span><span class="badge">正常观察</span></div></div>
+            <div class="stock-card" data-tags="focus" data-name="美团 03690"><div class="stock-top"><span class="stock-name">美团</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">112.60</span><span class="change up">+0.88%</span></div><div class="stock-meta"><span class="symbol">HK 03690</span><span class="badge">观察中</span></div></div>
+            <button class="add-card" type="button" data-lane="港股">+ 新增股票</button>
+          </div>
+        </article>
+
+        <article class="lane">
+          <div class="lane-header">
+            <div class="lane-title"><span class="lane-name">美股</span><span class="count">3</span></div>
+            <button class="lane-action" type="button" aria-label="编辑美股">✎</button>
+            <button class="lane-action add" type="button" data-lane="美股" aria-label="新增美股">+</button>
+          </div>
+          <div class="lane-body">
+            <div class="stock-card" data-tags="all" data-name="Apple AAPL"><div class="stock-top"><span class="stock-name">Apple</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">192.40</span><span class="change up">+0.51%</span></div><div class="stock-meta"><span class="symbol">US AAPL</span><span class="badge">正常观察</span></div></div>
+            <div class="stock-card" data-tags="triggered focus" data-name="NVIDIA NVDA"><div class="stock-top"><span class="stock-name">NVIDIA</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">905.20</span><span class="change up">+2.76%</span></div><div class="stock-meta"><span class="symbol">US NVDA</span><span class="badge hot">放量上涨</span></div></div>
+            <div class="stock-card" data-tags="all" data-name="Microsoft MSFT"><div class="stock-top"><span class="stock-name">Microsoft</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">428.70</span><span class="change down">-0.38%</span></div><div class="stock-meta"><span class="symbol">US MSFT</span><span class="badge">正常观察</span></div></div>
+            <button class="add-card" type="button" data-lane="美股">+ 新增股票</button>
+          </div>
+        </article>
+      </div>
+
+      <div class="context-menu" role="menu" aria-label="三花智控右键菜单">
+        <button class="menu-item" type="button" role="menuitem">设置计划买入价</button>
+        <button class="menu-item" type="button" role="menuitem">设置计划卖出价</button>
+        <button class="menu-item" type="button" role="menuitem">标记为重点</button>
+        <button class="menu-item" type="button" role="menuitem">移动到其他卡片栏</button>
+        <button class="menu-item" type="button" role="menuitem">查看详情</button>
+        <div class="menu-separator" role="separator"></div>
+        <button class="menu-item destructive" type="button" role="menuitem">删除</button>
+      </div>
+    </section>
+
+    <footer class="statusbar">
+      <div class="status-left">
+        <span>数据源：Sina / Tencent</span>
+        <span>自动刷新：<b class="status-ok">开启</b></span>
+        <span>刷新频率：3 秒</span>
+        <span>上次更新：<b id="bottomTime">09:42:18</b></span>
+      </div>
+      <div class="status-right">
+        <span>成功：<b class="status-ok">18 / 18</b></span>
+        <span>失败：0</span>
+        <span>市场状态：<b class="status-market">盘中</b></span>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    const board = document.getElementById("board");
+    const searchInput = document.getElementById("searchInput");
+    const chips = Array.from(document.querySelectorAll(".chip"));
+    const stockPopover = document.getElementById("addStockPopover");
+    const lanePopover = document.getElementById("lanePopover");
+    const stockCode = document.getElementById("stockCode");
+    const laneNameInput = document.getElementById("laneNameInput");
+    const titleTime = document.getElementById("titleTime");
+    const bottomTime = document.getElementById("bottomTime");
+    let activeFilter = "all";
+    let targetLaneName = "新能源";
+
+    function cards() {
+      return Array.from(document.querySelectorAll(".stock-card"));
+    }
+
+    function applyFilters() {
+      const query = searchInput.value.trim().toLowerCase();
+      cards().forEach((card) => {
+        const tags = card.dataset.tags || "";
+        const haystack = (card.dataset.name || "").toLowerCase();
+        const filterMatch = activeFilter === "all" || tags.includes(activeFilter);
+        const searchMatch = !query || haystack.includes(query);
+        card.classList.toggle("hidden-by-filter", !filterMatch);
+        card.classList.toggle("hidden-by-search", !searchMatch);
+      });
+    }
+
+    function openStockPopover(button) {
+      const rect = button.getBoundingClientRect();
+      const appRect = document.querySelector(".app-window").getBoundingClientRect();
+      targetLaneName = button.dataset.lane || "新能源";
+      stockPopover.style.left = Math.min(rect.left - appRect.left - 172, appRect.width - 280) + "px";
+      stockPopover.style.top = rect.bottom - appRect.top + 8 + "px";
+      lanePopover.classList.remove("open");
+      stockPopover.classList.add("open");
+      stockCode.focus();
+    }
+
+    function updateTime() {
+      const now = new Date();
+      const time = now.toLocaleTimeString("zh-CN", { hour12: false });
+      titleTime.textContent = time;
+      bottomTime.textContent = time;
+    }
+
+    chips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        chips.forEach((item) => item.classList.remove("active"));
+        chip.classList.add("active");
+        activeFilter = chip.dataset.filter;
+        applyFilters();
+      });
+    });
+
+    searchInput.addEventListener("input", applyFilters);
+
+    document.querySelectorAll("[data-lane]").forEach((button) => {
+      button.addEventListener("click", () => openStockPopover(button));
+    });
+
+    document.getElementById("newLaneBtn").addEventListener("click", () => {
+      stockPopover.classList.remove("open");
+      lanePopover.classList.add("open");
+      laneNameInput.focus();
+    });
+
+    document.getElementById("cancelAdd").addEventListener("click", () => stockPopover.classList.remove("open"));
+    document.getElementById("cancelLane").addEventListener("click", () => lanePopover.classList.remove("open"));
+    document.getElementById("refreshBtn").addEventListener("click", updateTime);
+
+    document.getElementById("confirmAdd").addEventListener("click", () => {
+      const market = document.getElementById("marketType").value;
+      const code = stockCode.value.trim() || "002050";
+      const lane = Array.from(document.querySelectorAll(".lane")).find((item) => item.querySelector(".lane-name").textContent === targetLaneName);
+      if (!lane) return;
+      const body = lane.querySelector(".lane-body");
+      const addButton = body.querySelector(".add-card");
+      const card = document.createElement("div");
+      card.className = "stock-card";
+      card.dataset.tags = "focus";
+      card.dataset.name = `${market} ${code}`;
+      card.innerHTML = `<div class="stock-top"><span class="stock-name">自动获取中</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">--</span><span class="change">--</span></div><div class="stock-meta"><span class="symbol">${market} ${code}</span><span class="badge">等待报价</span></div>`;
+      body.insertBefore(card, addButton);
+      lane.querySelector(".count").textContent = String(body.querySelectorAll(".stock-card").length);
+      stockCode.value = "";
+      stockPopover.classList.remove("open");
+      applyFilters();
+    });
+
+    document.getElementById("confirmLane").addEventListener("click", () => {
+      const name = laneNameInput.value.trim() || "半导体";
+      const lane = document.createElement("article");
+      lane.className = "lane";
+      lane.innerHTML = `<div class="lane-header"><div class="lane-title"><span class="lane-name">${name}</span><span class="count">0</span></div><button class="lane-action" type="button" aria-label="编辑${name}">✎</button><button class="lane-action add" type="button" data-lane="${name}" aria-label="新增${name}股票">+</button></div><div class="lane-body"><button class="add-card" type="button" data-lane="${name}">+ 新增股票</button></div>`;
+      board.appendChild(lane);
+      lane.querySelectorAll("[data-lane]").forEach((button) => button.addEventListener("click", () => openStockPopover(button)));
+      laneNameInput.value = "";
+      lanePopover.classList.remove("open");
+      board.scrollTo({ left: board.scrollWidth, behavior: "smooth" });
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        stockPopover.classList.remove("open");
+        lanePopover.classList.remove("open");
+      }
+    });
+  </script>
+</body>
+</html>

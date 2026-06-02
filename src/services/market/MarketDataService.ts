@@ -1,0 +1,177 @@
+import type {
+  MarketProviderDescriptor,
+  MarketProviderId,
+  MarketProviderSettings,
+  NormalizedQuote,
+  ProviderHealth,
+  QuoteError,
+  QuoteRefreshResult,
+  StockIdentity
+} from "../../types/domain";
+import { toProviderDescriptor } from "./MarketDataProvider";
+import type { MarketDataProvider } from "./MarketDataProvider";
+import { ProviderRegistry } from "./ProviderRegistry";
+import { createErrorQuote } from "./providers/providerUtils";
+
+export class MarketDataService {
+  private cache = new Map<string, NormalizedQuote>();
+
+  constructor(
+    private readonly registry: ProviderRegistry,
+    private settings: MarketProviderSettings
+  ) {
+    this.configureProviders();
+  }
+
+  getActiveProvider(): MarketDataProvider {
+    return this.registry.get(this.settings.activeProviderId);
+  }
+
+  setSettings(settings: MarketProviderSettings): void {
+    this.settings = settings;
+    this.configureProviders();
+  }
+
+  setActiveProvider(providerId: MarketProviderId): void {
+    this.settings = {
+      ...this.settings,
+      activeProviderId: providerId
+    };
+  }
+
+  listProviders(): MarketProviderDescriptor[] {
+    return this.registry.list().map(toProviderDescriptor);
+  }
+
+  async healthCheck(providerId?: MarketProviderId): Promise<ProviderHealth[]> {
+    if (providerId) {
+      return [await this.registry.get(providerId).healthCheck()];
+    }
+
+    return Promise.all(this.registry.list().map((provider) => provider.healthCheck()));
+  }
+
+  async refreshQuotes(inputs: StockIdentity[]): Promise<QuoteRefreshResult> {
+    const startedAt = new Date().toISOString();
+    const activeProvider = this.getActiveProvider();
+    let effectiveProviderId = activeProvider.id;
+    let quotes = await this.getProviderQuotes(activeProvider, inputs);
+    let errors = collectErrors(quotes);
+
+    if (errors.length > 0 && this.settings.enableFallback) {
+      for (const fallbackProviderId of this.settings.fallbackProviderIds) {
+        if (fallbackProviderId === activeProvider.id) {
+          continue;
+        }
+
+        const fallbackProvider = this.registry.get(fallbackProviderId);
+        const fallbackQuotes = await this.getProviderQuotes(fallbackProvider, inputs);
+        const fallbackErrors = collectErrors(fallbackQuotes);
+        if (fallbackErrors.length < errors.length) {
+          quotes = fallbackQuotes;
+          errors = fallbackErrors;
+          effectiveProviderId = fallbackProvider.id;
+        }
+
+        if (fallbackErrors.length === 0) {
+          break;
+        }
+      }
+    }
+
+    const mergedQuotes = quotes.map((quote) => this.mergeWithCache(quote));
+    const succeeded = mergedQuotes.filter((quote) => quote.status === "ok").length;
+    const failed = inputs.length - succeeded;
+
+    return {
+      providerId: activeProvider.id,
+      effectiveProviderId,
+      requested: inputs.length,
+      succeeded,
+      failed,
+      quotes: mergedQuotes,
+      errors,
+      startedAt,
+      finishedAt: new Date().toISOString()
+    };
+  }
+
+  private mergeWithCache(quote: NormalizedQuote): NormalizedQuote {
+    const key = identityKey(quote);
+    if (quote.status === "ok") {
+      this.cache.set(key, quote);
+      return quote;
+    }
+
+    const cached = this.cache.get(key);
+    if (!cached || !this.settings.enableCacheFallback) {
+      return quote;
+    }
+
+    return {
+      ...cached,
+      status: isStale(cached.updatedAt, this.settings.staleAfterMs) ? "stale" : cached.status,
+      errorMessage: quote.errorMessage
+    };
+  }
+
+  private async getProviderQuotes(provider: MarketDataProvider, inputs: StockIdentity[]): Promise<NormalizedQuote[]> {
+    if (inputs.length === 0) {
+      return [];
+    }
+
+    const results: NormalizedQuote[] = [];
+    for (const batch of chunk(inputs, Math.max(1, this.settings.maxBatchSize))) {
+      try {
+        const quotes = await provider.getQuotes(batch);
+        results.push(...alignQuotes(batch, quotes, provider.id));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Provider request failed";
+        results.push(...batch.map((input) => createErrorQuote(input, provider.id, message)));
+      }
+    }
+
+    return results;
+  }
+
+  private configureProviders(): void {
+    this.registry.list().forEach((provider) => provider.configure?.(this.settings));
+  }
+}
+
+export function identityKey(input: StockIdentity): string {
+  return `${input.market}:${input.symbol.toUpperCase()}`;
+}
+
+function collectErrors(quotes: NormalizedQuote[]): QuoteError[] {
+  return quotes
+    .filter((quote) => quote.status !== "ok")
+    .map((quote) => ({
+      market: quote.market,
+      symbol: quote.symbol,
+      providerId: quote.providerId,
+      code: quote.status === "not_found" ? "not_found" : "unknown",
+      message: quote.errorMessage ?? "Quote unavailable"
+    }));
+}
+
+function isStale(updatedAt: string, staleAfterMs: number): boolean {
+  return Date.now() - new Date(updatedAt).getTime() > staleAfterMs;
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    chunks.push(items.slice(index, index + size));
+  }
+  return chunks;
+}
+
+function alignQuotes(inputs: StockIdentity[], quotes: NormalizedQuote[], providerId: MarketProviderId): NormalizedQuote[] {
+  const byIdentity = new Map(quotes.map((quote) => [identityKey(quote), quote]));
+
+  return inputs.map((input) => {
+    const key = identityKey(input);
+    return byIdentity.get(key) ?? createErrorQuote(input, providerId, "Provider did not return this quote");
+  });
+}

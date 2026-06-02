@@ -1,0 +1,75 @@
+import type { AppState, MarketProviderSettings, StockCard, StockLane } from "../types/domain";
+
+const now = "2026-06-02T00:00:00.000Z";
+
+export const defaultMarketProviderSettings: MarketProviderSettings = {
+  activeProviderId: "tencent",
+  fallbackProviderIds: ["sina", "mock"],
+  autoRefreshEnabled: true,
+  refreshIntervalMs: 3000,
+  requestTimeoutMs: 5000,
+  maxBatchSize: 50,
+  enableFallback: true,
+  enableCacheFallback: true,
+  staleAfterMs: 15000
+};
+
+export const defaultLanes: StockLane[] = [
+  { id: "lane-new-energy", name: "新能源", sortOrder: 0, createdAt: now, updatedAt: now },
+  { id: "lane-ai", name: "AI / 算力", sortOrder: 1, createdAt: now, updatedAt: now },
+  { id: "lane-etf", name: "ETF", sortOrder: 2, createdAt: now, updatedAt: now },
+  { id: "lane-hk", name: "港股", sortOrder: 3, createdAt: now, updatedAt: now },
+  { id: "lane-us", name: "美股", sortOrder: 4, createdAt: now, updatedAt: now }
+];
+
+export const defaultCards: StockCard[] = [
+  createDefaultCard("card-300750", "lane-new-energy", "SZ", "300750", 0, null, 203.4, true),
+  createDefaultCard("card-002050", "lane-new-energy", "SZ", "002050", 1, 45, null, true),
+  createDefaultCard("card-002594", "lane-new-energy", "SZ", "002594", 2),
+  createDefaultCard("card-300274", "lane-new-energy", "SZ", "300274", 3),
+  createDefaultCard("card-300308", "lane-ai", "SZ", "300308", 0, null, 188, true),
+  createDefaultCard("card-300502", "lane-ai", "SZ", "300502", 1),
+  createDefaultCard("card-601138", "lane-ai", "SH", "601138", 2),
+  createDefaultCard("card-000977", "lane-ai", "SZ", "000977", 3, 41.5, null, true),
+  createDefaultCard("card-510300", "lane-etf", "SH", "510300", 0),
+  createDefaultCard("card-513100", "lane-etf", "SH", "513100", 1, null, 1.49),
+  createDefaultCard("card-588000", "lane-etf", "SH", "588000", 2, 0.92, null, true),
+  createDefaultCard("card-159915", "lane-etf", "SZ", "159915", 3),
+  createDefaultCard("card-00700", "lane-hk", "HK", "00700", 0, null, null, true),
+  createDefaultCard("card-01810", "lane-hk", "HK", "01810", 1),
+  createDefaultCard("card-03690", "lane-hk", "HK", "03690", 2, null, null, true),
+  createDefaultCard("card-aapl", "lane-us", "US", "AAPL", 0),
+  createDefaultCard("card-nvda", "lane-us", "US", "NVDA", 1, null, 910, true),
+  createDefaultCard("card-msft", "lane-us", "US", "MSFT", 2)
+];
+
+export const defaultAppState: AppState = {
+  schemaVersion: 2,
+  lanes: defaultLanes,
+  cards: defaultCards,
+  settings: defaultMarketProviderSettings
+};
+
+function createDefaultCard(
+  id: string,
+  laneId: string,
+  market: StockCard["market"],
+  symbol: string,
+  sortOrder: number,
+  plannedBuyPrice: number | null = null,
+  plannedSellPrice: number | null = null,
+  pinned = false
+): StockCard {
+  return {
+    id,
+    laneId,
+    market,
+    symbol,
+    plannedBuyPrice,
+    plannedSellPrice,
+    pinned,
+    sortOrder,
+    createdAt: now,
+    updatedAt: now
+  };
+}
