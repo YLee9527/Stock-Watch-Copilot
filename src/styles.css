@@ -35,12 +35,11 @@ body,
 
 #root {
   display: grid;
-  place-items: center;
+  min-height: 100%;
 }
 
 body {
   display: grid;
-  place-items: center;
   min-height: 100vh;
   overflow: hidden;
   background:
@@ -66,28 +65,32 @@ button {
 
 .app-window {
   position: relative;
-  width: min(1500px, calc(100vw - 44px));
-  height: min(900px, calc(100vh - 44px));
-  min-height: 690px;
+  width: 100vw;
+  height: 100vh;
+  min-height: 680px;
   display: grid;
   grid-template-rows: 48px 48px 1fr 30px;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: 22px;
+  border: 0;
+  border-radius: 0;
   background: linear-gradient(180deg, oklch(18% 0.02 250 / 0.9), oklch(12% 0.018 250 / 0.96));
-  box-shadow: 0 30px 90px oklch(0% 0 0 / 0.52), inset 0 1px 0 oklch(100% 0 0 / 0.08);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.08);
   backdrop-filter: blur(28px) saturate(1.2);
 }
 
 .titlebar {
+  position: relative;
+  display: grid;
+  background: linear-gradient(180deg, oklch(24% 0.018 250 / 0.84), oklch(18% 0.018 250 / 0.7));
+  border-bottom: 1px solid var(--border);
+}
+
+.titlebar-content {
   display: grid;
   grid-template-columns: 136px 1fr auto;
   align-items: center;
   gap: 18px;
   padding: 0 16px;
-  background: linear-gradient(180deg, oklch(24% 0.018 250 / 0.84), oklch(18% 0.018 250 / 0.7));
-  border-bottom: 1px solid var(--border);
-  -webkit-app-region: drag;
 }
 
 .traffic {
@@ -657,9 +660,9 @@ button {
 
 @media (max-width: 900px) {
   .app-window {
-    width: calc(100vw - 28px);
+    /* width: calc(100vw - 28px);
     height: calc(100vh - 28px);
-    min-height: 720px;
+    min-height: 720px; */
   }
 
   .titlebar {

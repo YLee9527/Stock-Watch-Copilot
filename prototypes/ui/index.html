@@ -59,10 +59,10 @@
 
     .app-window {
       position: relative;
-      width: min(1500px, calc(100vw - 44px));
+      /* width: min(1500px, calc(100vw - 44px)); */
       aspect-ratio: 16 / 10;
-      max-height: calc(100vh - 44px);
-      min-height: 690px;
+      /* max-height: calc(100vh - 44px);
+      min-height: 690px; */
       display: grid;
       grid-template-rows: 48px 48px 1fr 30px;
       overflow: hidden;
@@ -74,14 +74,26 @@
     }
 
     .titlebar {
+      position: relative;
+      display: grid;
+      background: linear-gradient(180deg, oklch(24% 0.018 250 / 0.84), oklch(18% 0.018 250 / 0.7));
+      border-bottom: 1px solid var(--border);
+    }
+    .titlebar-drag-region {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      -webkit-app-region: drag;
+    }
+    .titlebar-content {
+      position: relative;
+      z-index: 1;
       display: grid;
       grid-template-columns: 136px 1fr auto;
       align-items: center;
       gap: 18px;
       padding: 0 16px;
-      background: linear-gradient(180deg, oklch(24% 0.018 250 / 0.84), oklch(18% 0.018 250 / 0.7));
-      border-bottom: 1px solid var(--border);
-      -webkit-app-region: drag;
+      pointer-events: none;
     }
 
     .traffic {
@@ -628,8 +640,8 @@
     @media (max-width: 900px) {
       body { overflow: auto; place-items: start center; padding: 18px 0; }
       .app-window {
-        width: calc(100vw - 28px);
-        min-height: 760px;
+        /* width: calc(100vw - 28px);
+        min-height: 760px; */
         aspect-ratio: auto;
       }
       .titlebar {
@@ -653,19 +665,22 @@
 <body>
   <main class="app-window" aria-label="Stock Watch Copilot macOS main window">
     <header class="titlebar">
-      <div class="traffic" aria-hidden="true">
-        <span class="dot red"></span>
-        <span class="dot yellow"></span>
-        <span class="dot green"></span>
-      </div>
-      <div class="app-title">
-        <span class="app-mark">⌁</span>
-        <span>Stock Watch Copilot</span>
-      </div>
-      <div class="status-cluster">
-        <span class="pill"><span class="live-dot"></span>数据源 Sina / Tencent</span>
-        <span class="pill">自动刷新 开启</span>
-        <span class="pill" id="titleTime">09:42:18</span>
+      <div class="titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+      <div class="titlebar-content">
+        <div class="traffic" aria-hidden="true">
+          <span class="dot red"></span>
+          <span class="dot yellow"></span>
+          <span class="dot green"></span>
+        </div>
+        <div class="app-title">
+          <span class="app-mark">⌁</span>
+          <span>Stock Watch Copilot</span>
+        </div>
+        <div class="status-cluster">
+          <span class="pill"><span class="live-dot"></span>数据源 Sina / Tencent</span>
+          <span class="pill">自动刷新 开启</span>
+          <span class="pill" id="titleTime">09:42:18</span>
+        </div>
       </div>
     </header>
 

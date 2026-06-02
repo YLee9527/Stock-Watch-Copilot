@@ -13,6 +13,8 @@
     "windows": [
       {
         "title": "Stock Watch Copilot Pro",
+        "titleBarStyle": "Overlay",
+        "decorations": true,
         "width": 1280,
         "height": 800,
         "minWidth": 980,
