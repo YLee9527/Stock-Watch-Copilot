@@ -1,7 +1,9 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import type { NormalizedQuote, StockCard as StockCardModel, StockLane } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import { useI18n } from "../services/i18n/useI18n";
+import { verticalOverlayScrollbarOptions } from "../services/scrollbars/overlayScrollbars";
 import { StockCard } from "./StockCard";
 
 type LaneProps = {
@@ -76,9 +78,11 @@ export function Lane({
           +
         </button>
       </div>
-      <div
+      <OverlayScrollbarsComponent
         className={`lane-body ${cardDropOnEmpty ? "card-drop-empty" : ""}`}
         data-lane-body-id={lane.id}
+        options={verticalOverlayScrollbarOptions}
+        defer
       >
         {cards.map((card) => (
           <StockCard
@@ -100,7 +104,7 @@ export function Lane({
         <button className="add-card" type="button" onClick={(event) => onAddStock(lane.id, event)}>
           {t("lane.addStock")}
         </button>
-      </div>
+      </OverlayScrollbarsComponent>
     </article>
   );
 }

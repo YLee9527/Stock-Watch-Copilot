@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { OverlayScrollbarsComponent, type OverlayScrollbarsComponentRef } from "overlayscrollbars-react";
 import type { NormalizedQuote, StockCard, StockLane } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import { sortBySortOrder } from "../services/board/reorder";
 import { useI18n } from "../services/i18n/useI18n";
+import {
+  getOverlayComponentScrollElement,
+  getOverlayScrollElement,
+  horizontalOverlayScrollbarOptions
+} from "../services/scrollbars/overlayScrollbars";
 import { Lane } from "./Lane";
 
 type BoardProps = {
@@ -75,7 +81,7 @@ export function Board({
 }: BoardProps) {
   const { t } = useI18n();
   const normalizedQuery = query.trim().toLowerCase();
-  const boardRef = useRef<HTMLDivElement | null>(null);
+  const boardRef = useRef<OverlayScrollbarsComponentRef<"div"> | null>(null);
   const dragRef = useRef<DragSession | null>(null);
   const [dragState, setDragState] = useState<DragRenderState>(null);
   const cardDragDisabled = normalizedQuery.length > 0;
@@ -272,39 +278,61 @@ export function Board({
   }
 
   function getLaneElements(): HTMLElement[] {
-    return Array.from(boardRef.current?.querySelectorAll<HTMLElement>("[data-lane-id]") ?? []);
+    return Array.from(boardRef.current?.getElement()?.querySelectorAll<HTMLElement>("[data-lane-id]") ?? []);
   }
 
   function autoScrollBoard(clientX: number) {
-    const board = boardRef.current;
+    const board = boardRef.current?.getElement();
     if (!board) {
       return;
     }
 
     const rect = board.getBoundingClientRect();
     if (clientX < rect.left + AUTO_SCROLL_EDGE_PX) {
-      board.scrollLeft -= scrollStep(rect.left + AUTO_SCROLL_EDGE_PX - clientX);
+      const scrollElement = getOverlayComponentScrollElement(boardRef.current);
+      if (!scrollElement) {
+        return;
+      }
+      scrollElement.scrollLeft -= scrollStep(rect.left + AUTO_SCROLL_EDGE_PX - clientX);
     } else if (clientX > rect.right - AUTO_SCROLL_EDGE_PX) {
-      board.scrollLeft += scrollStep(clientX - (rect.right - AUTO_SCROLL_EDGE_PX));
+      const scrollElement = getOverlayComponentScrollElement(boardRef.current);
+      if (!scrollElement) {
+        return;
+      }
+      scrollElement.scrollLeft += scrollStep(clientX - (rect.right - AUTO_SCROLL_EDGE_PX));
     }
   }
 
   function autoScrollLane(laneId: string, clientY: number) {
-    const body = boardRef.current?.querySelector<HTMLElement>(`[data-lane-body-id="${laneId}"]`);
+    const body = boardRef.current?.getElement()?.querySelector<HTMLElement>(`[data-lane-body-id="${laneId}"]`);
     if (!body) {
       return;
     }
 
     const rect = body.getBoundingClientRect();
     if (clientY < rect.top + AUTO_SCROLL_EDGE_PX) {
-      body.scrollTop -= scrollStep(rect.top + AUTO_SCROLL_EDGE_PX - clientY);
+      const scrollElement = getOverlayScrollElement(body);
+      if (!scrollElement) {
+        return;
+      }
+      scrollElement.scrollTop -= scrollStep(rect.top + AUTO_SCROLL_EDGE_PX - clientY);
     } else if (clientY > rect.bottom - AUTO_SCROLL_EDGE_PX) {
-      body.scrollTop += scrollStep(clientY - (rect.bottom - AUTO_SCROLL_EDGE_PX));
+      const scrollElement = getOverlayScrollElement(body);
+      if (!scrollElement) {
+        return;
+      }
+      scrollElement.scrollTop += scrollStep(clientY - (rect.bottom - AUTO_SCROLL_EDGE_PX));
     }
   }
 
   return (
-    <div ref={boardRef} className={`board ${dragState?.active ? "dragging" : ""}`} aria-label={t("board.aria")}>
+    <OverlayScrollbarsComponent
+      ref={boardRef}
+      className={`board ${dragState?.active ? "dragging" : ""}`}
+      aria-label={t("board.aria")}
+      options={horizontalOverlayScrollbarOptions}
+      defer
+    >
       {sortBySortOrder(lanes)
         .map((lane) => {
           const laneCards = cards
@@ -349,7 +377,7 @@ export function Board({
             />
           );
         })}
-    </div>
+    </OverlayScrollbarsComponent>
   );
 }
 

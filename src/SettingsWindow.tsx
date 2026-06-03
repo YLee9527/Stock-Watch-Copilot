@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { createDefaultAppState } from "./data/defaultState";
 import type { TranslationKey } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
@@ -9,6 +10,7 @@ import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { NotificationService, type NotificationPermissionStatus } from "./services/notifications/NotificationService";
 import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
+import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import { StorageService, type StorageOverview } from "./services/storage/StorageService";
 import type { MarketProviderId, MarketProviderSettings } from "./types/domain";
 
@@ -334,10 +336,15 @@ export function SettingsWindow() {
           </button>
         ))}
       </aside>
-      <section className="settings-content">
+      <OverlayScrollbarsComponent
+        element="section"
+        className="settings-content"
+        options={verticalOverlayScrollbarOptions}
+        defer
+      >
         <div className="settings-save-state">{saveStatusText}</div>
         {content}
-      </section>
+      </OverlayScrollbarsComponent>
     </main>
   );
 }

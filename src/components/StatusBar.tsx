@@ -1,5 +1,7 @@
+import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import type { MarketProviderId } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
+import { horizontalOverlayScrollbarOptions } from "../services/scrollbars/overlayScrollbars";
 import { formatTime } from "../utils/format";
 
 type StatusBarProps = {
@@ -28,7 +30,12 @@ export function StatusBar({
     effectiveProviderId === "mock" ? t("status.mock") : activeProviderId === effectiveProviderId ? t("status.realtime") : t("status.degraded");
 
   return (
-    <footer className="statusbar">
+    <OverlayScrollbarsComponent
+      element="footer"
+      className="statusbar"
+      options={horizontalOverlayScrollbarOptions}
+      defer
+    >
       <div className="status-left">
         <span>
           {t("status.autoRefresh")}
@@ -49,6 +56,6 @@ export function StatusBar({
           {t("status.marketStatus")}<b className="status-market">{marketStatus}</b>
         </span>
       </div>
-    </footer>
+    </OverlayScrollbarsComponent>
   );
 }
