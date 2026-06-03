@@ -16,6 +16,7 @@ import type {
   AppState,
   FloatingStockSnapshot,
   FloatingStockWindow,
+  SharedFloatingWindowState,
   MarketProviderSettings,
   NormalizedQuote,
   StockCard,
@@ -27,6 +28,7 @@ const LEGACY_BUSINESS_STORAGE_KEY = "stock-watch-copilot-pro-state-v1";
 const REFRESH_REQUESTED_EVENT = "tray-refresh-requested";
 export const FLOATING_STOCK_SNAPSHOTS_EVENT = "floating-stock-snapshots-updated";
 export const FLOATING_STOCK_WINDOW_READY_EVENT = "floating-stock-window-ready";
+export const FLOATING_STOCK_WINDOWS_CHANGED_EVENT = "floating-stock-windows-changed";
 
 export type { UiPreferences } from "../preferences/UiPreferences";
 
@@ -177,7 +179,9 @@ export class StorageService {
       return createFallbackFloatingWindow(stockCardId, true);
     }
 
-    return invoke<FloatingStockWindow>("open_floating_stock_window", { stockCardId });
+    const window = await invoke<FloatingStockWindow>("open_floating_stock_window", { stockCardId });
+    void emit(FLOATING_STOCK_WINDOWS_CHANGED_EVENT, [window]).catch(() => {});
+    return window;
   }
 
   async closeFloatingStockWindow(stockCardId: string): Promise<FloatingStockWindow> {
@@ -185,7 +189,9 @@ export class StorageService {
       return createFallbackFloatingWindow(stockCardId, false);
     }
 
-    return invoke<FloatingStockWindow>("close_floating_stock_window", { stockCardId });
+    const window = await invoke<FloatingStockWindow>("close_floating_stock_window", { stockCardId });
+    void emit(FLOATING_STOCK_WINDOWS_CHANGED_EVENT, [window]).catch(() => {});
+    return window;
   }
 
   async restoreFloatingStockWindows(): Promise<FloatingStockWindow[]> {
@@ -196,14 +202,39 @@ export class StorageService {
     return invoke<FloatingStockWindow[]>("restore_floating_stock_windows");
   }
 
-  async saveFloatingStockWindowGeometry(
-    geometry: Pick<FloatingStockWindow, "stockCardId" | "x" | "y" | "width" | "height">
-  ): Promise<FloatingStockWindow> {
+  async showFloatingStockWindow(): Promise<FloatingStockWindow[]> {
     if (!canUseTauriCommands()) {
-      return { ...createFallbackFloatingWindow(geometry.stockCardId, true), ...geometry };
+      return [];
     }
 
-    return invoke<FloatingStockWindow>("save_floating_stock_window_geometry", { geometry });
+    const windows = await invoke<FloatingStockWindow[]>("show_floating_stock_window");
+    void emit(FLOATING_STOCK_WINDOWS_CHANGED_EVENT, windows).catch(() => {});
+    return windows;
+  }
+
+  async hideFloatingStockWindow(): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await invoke("hide_floating_stock_window");
+  }
+
+  async saveFloatingStockWindowGeometry(
+    geometry: Pick<FloatingStockWindow, "stockCardId" | "x" | "y" | "width" | "height">
+  ): Promise<SharedFloatingWindowState> {
+    if (!canUseTauriCommands()) {
+      return {
+        isVisible: true,
+        x: geometry.x,
+        y: geometry.y,
+        width: geometry.width,
+        height: geometry.height,
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    return invoke<SharedFloatingWindowState>("save_floating_stock_window_geometry", { geometry });
   }
 
   async emitFloatingStockSnapshots(snapshots: FloatingStockSnapshot[]): Promise<void> {

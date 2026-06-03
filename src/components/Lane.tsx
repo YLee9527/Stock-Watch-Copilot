@@ -11,6 +11,7 @@ type LaneProps = {
   cards: StockCardModel[];
   quotes: Map<string, NormalizedQuote>;
   selectedCardId?: string;
+  fixedCardIds: Set<string>;
   nearPriceThreshold: number;
   dragging: boolean;
   dropPlacement?: DropPlacement;
@@ -34,6 +35,7 @@ export function Lane({
   cards,
   quotes,
   selectedCardId,
+  fixedCardIds,
   nearPriceThreshold,
   dragging,
   dropPlacement,
@@ -90,6 +92,7 @@ export function Lane({
             card={card}
             quote={quotes.get(`${card.market}:${card.symbol.toUpperCase()}`)}
             selected={selectedCardId === card.id}
+            fixedToScreen={fixedCardIds.has(card.id)}
             nearPriceThreshold={nearPriceThreshold}
             dragging={draggingCardId === card.id}
             dragDisabled={cardDragDisabled}

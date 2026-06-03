@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import type { FloatingStockSnapshot } from "./types/domain";
+import type { SupportedLanguage, Translate } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
 import { applyThemePreference } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
@@ -9,49 +11,46 @@ import {
   FLOATING_STOCK_SNAPSHOTS_EVENT,
   StorageService
 } from "./services/storage/StorageService";
+import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import { statusLabel } from "./services/status/stockStatus";
 import { formatChangePercent, formatPrice } from "./utils/format";
 
 const storage = new StorageService();
 
 export function FloatingStockWindow() {
-  const stockCardId = getFloatingStockCardId();
   const uiPreferences = useUiPreferences(storage);
   const { language, t } = useI18n(uiPreferences);
-  const [snapshot, setSnapshot] = useState<FloatingStockSnapshot | null>(null);
-  const displayName = snapshot?.quote?.name ?? snapshot?.card.name ?? "";
-  const changePercent = snapshot?.quote?.changePercent ?? null;
-  const changeClass = changePercent === null ? "" : changePercent >= 0 ? "up" : "down";
+  const [snapshots, setSnapshots] = useState<FloatingStockSnapshot[]>([]);
+  const title = snapshots.length > 0 ? `${t("app.title")} · ${snapshots.length}` : "Stock Watch Floating Quotes";
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
 
   useEffect(() => {
-    document.title = displayName ? `${displayName} · Stock Watch` : "Stock Watch Floating Quote";
-  }, [displayName]);
+    document.title = title;
+  }, [title]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     void listen<FloatingStockSnapshot[]>(FLOATING_STOCK_SNAPSHOTS_EVENT, (event) => {
-      const next = event.payload.find((item) => item.stockCardId === stockCardId) ?? null;
-      setSnapshot(next);
+      setSnapshots(event.payload);
     })
       .then((handler) => {
         unlisten = handler;
       })
       .catch(() => {});
 
-    void storage.notifyFloatingStockWindowReady(stockCardId).catch(() => {});
+    void storage.notifyFloatingStockWindowReady("shared").catch(() => {});
     return () => {
       unlisten?.();
     };
-  }, [stockCardId]);
+  }, []);
 
   useEffect(() => {
     let unlistenMove: (() => void) | undefined;
     let unlistenResize: (() => void) | undefined;
     const current = getCurrentWindow();
     const persist = debounce(() => {
-      void persistGeometry(stockCardId).catch(() => {});
+      void persistGeometry().catch(() => {});
     }, 350);
 
     void current.onMoved(() => persist()).then((handler) => {
@@ -66,12 +65,7 @@ export function FloatingStockWindow() {
       unlistenResize?.();
       persist.cancel();
     };
-  }, [stockCardId]);
-
-  const statusText = useMemo(
-    () => (snapshot ? statusLabel(snapshot.status, language) : t("floating.loading")),
-    [language, snapshot, t]
-  );
+  }, []);
 
   function startDragging(event: React.MouseEvent<HTMLElement>) {
     if (event.button !== 0) {
@@ -82,55 +76,93 @@ export function FloatingStockWindow() {
     void getCurrentWindow().startDragging().catch(() => {});
   }
 
-  async function closeFloatingWindow() {
-    await persistGeometry(stockCardId).catch(() => {});
+  async function hideFloatingWindow() {
+    await persistGeometry().catch(() => {});
+    await storage.hideFloatingStockWindow().catch(() => {});
+  }
+
+  async function unpinStock(stockCardId: string) {
     await storage.closeFloatingStockWindow(stockCardId).catch(() => {});
+    setSnapshots((current) => current.filter((snapshot) => snapshot.stockCardId !== stockCardId));
   }
 
   return (
-    <main className="floating-window">
+    <main className="floating-window shared-floating-window">
       <header className="floating-drag" aria-label={t("floating.drag")} onMouseDown={startDragging}>
-        <span className="floating-name">{displayName || t("floating.loading")}</span>
+        <span className="floating-name">{t("app.title")}</span>
         <button
           className="floating-close"
           type="button"
-          aria-label={t("floating.close")}
+          aria-label={t("floating.hide")}
           onMouseDown={(event) => event.stopPropagation()}
-          onClick={() => void closeFloatingWindow()}
+          onClick={() => void hideFloatingWindow()}
         >
           ×
         </button>
       </header>
-      <section className="floating-body">
-        <div className="floating-price-row">
-          <span className="floating-price">{formatPrice(snapshot?.quote?.price ?? null)}</span>
-          <span className={`floating-change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
-        </div>
-        <div className="floating-meta">
-          <span>
-            {snapshot?.card.market ?? "--"} {snapshot?.card.symbol ?? "--"}
-          </span>
-          <span className={`badge ${snapshot?.status ?? "stale"}`}>{statusText}</span>
-        </div>
-      </section>
+      <OverlayScrollbarsComponent className="floating-list" options={verticalOverlayScrollbarOptions} defer>
+        {snapshots.length === 0 ? (
+          <div className="floating-empty">{t("floating.loading")}</div>
+        ) : (
+          snapshots.map((snapshot) => (
+            <FloatingStockRow
+              key={snapshot.stockCardId}
+              snapshot={snapshot}
+              language={language}
+              t={t}
+              onUnpin={() => void unpinStock(snapshot.stockCardId)}
+            />
+          ))
+        )}
+      </OverlayScrollbarsComponent>
     </main>
   );
 }
 
-function getFloatingStockCardId(): string {
-  const prefix = "#/floating/";
-  return window.location.hash.startsWith(prefix) ? decodeURIComponent(window.location.hash.slice(prefix.length)) : "";
+function FloatingStockRow({
+  snapshot,
+  language,
+  t,
+  onUnpin
+}: {
+  snapshot: FloatingStockSnapshot;
+  language: SupportedLanguage;
+  t: Translate;
+  onUnpin: () => void;
+}) {
+  const displayName = snapshot.quote?.name ?? snapshot.card.name;
+  const changePercent = snapshot.quote?.changePercent ?? null;
+  const changeClass = changePercent === null ? "" : changePercent >= 0 ? "up" : "down";
+  const statusText = useMemo(
+    () => statusLabel(snapshot.status, language),
+    [language, snapshot.status]
+  );
+
+  return (
+    <article className="floating-row">
+      <button className="floating-row-close" type="button" aria-label={t("floating.close")} onClick={onUnpin}>
+        ×
+      </button>
+      <div className="floating-row-title">{displayName}</div>
+      <div className="floating-price-row">
+        <span className="floating-price">{formatPrice(snapshot.quote?.price ?? null)}</span>
+        <span className={`floating-change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
+      </div>
+      <div className="floating-meta">
+        <span>
+          {snapshot.card.market} {snapshot.card.symbol}
+        </span>
+        <span className={`badge ${snapshot.status}`}>{statusText}</span>
+      </div>
+    </article>
+  );
 }
 
-async function persistGeometry(stockCardId: string) {
-  if (!stockCardId) {
-    return;
-  }
-
+async function persistGeometry() {
   const window = getCurrentWindow();
   const [position, size] = await Promise.all([window.outerPosition(), window.innerSize()]);
   await storage.saveFloatingStockWindowGeometry({
-    stockCardId,
+    stockCardId: "shared",
     x: position.x,
     y: position.y,
     width: size.width,

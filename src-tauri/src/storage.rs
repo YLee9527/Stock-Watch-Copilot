@@ -12,8 +12,10 @@ use tauri::Emitter;
 const INITIAL_SCHEMA_VERSION: &str = "001_initial_storage";
 const ALERT_SCHEMA_VERSION: &str = "002_alert_notifications";
 const FLOATING_WINDOW_SCHEMA_VERSION: &str = "003_floating_windows_background";
+const SHARED_FLOATING_WINDOW_SCHEMA_VERSION: &str = "004_shared_floating_window_state";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
+const SHARED_FLOATING_WINDOW_ID: &str = "default";
 
 pub struct AppStorage {
     db: Mutex<StorageDb>,
@@ -115,6 +117,17 @@ pub struct FloatingStockWindowPayload {
     pub width: f64,
     pub height: f64,
     pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedFloatingWindowStatePayload {
+    pub is_visible: bool,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
     pub updated_at: String,
 }
 
@@ -593,6 +606,73 @@ impl StorageDb {
             .map(|windows| windows.into_iter().filter(|window| window.is_pinned).collect())
     }
 
+    pub fn pinned_floating_stock_window_count(&self) -> Result<usize, String> {
+        self.load_pinned_floating_stock_windows().map(|windows| windows.len())
+    }
+
+    pub fn load_shared_floating_window_state(&self) -> Result<Option<SharedFloatingWindowStatePayload>, String> {
+        self.connection
+            .query_row(
+                "SELECT is_visible, x, y, width, height, updated_at
+                FROM floating_window_state
+                WHERE id = ?1",
+                params![SHARED_FLOATING_WINDOW_ID],
+                |row| {
+                    Ok(SharedFloatingWindowStatePayload {
+                        is_visible: int_to_bool(row.get::<_, i64>(0)?),
+                        x: row.get(1)?,
+                        y: row.get(2)?,
+                        width: row.get(3)?,
+                        height: row.get(4)?,
+                        updated_at: row.get(5)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|error| format!("failed to load shared floating window state: {error}"))
+    }
+
+    pub fn save_shared_floating_window_state(
+        &mut self,
+        state: SharedFloatingWindowStatePayload,
+    ) -> Result<SharedFloatingWindowStatePayload, String> {
+        self.connection
+            .execute(
+                "INSERT INTO floating_window_state (
+                    id, is_visible, x, y, width, height, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                ON CONFLICT(id) DO UPDATE SET
+                    is_visible = excluded.is_visible,
+                    x = excluded.x,
+                    y = excluded.y,
+                    width = excluded.width,
+                    height = excluded.height,
+                    updated_at = excluded.updated_at",
+                params![
+                    SHARED_FLOATING_WINDOW_ID,
+                    bool_to_int(state.is_visible),
+                    state.x,
+                    state.y,
+                    state.width,
+                    state.height,
+                    state.updated_at
+                ],
+            )
+            .map_err(|error| format!("failed to save shared floating window state: {error}"))?;
+
+        self.load_shared_floating_window_state()?
+            .ok_or_else(|| "shared floating window state was not saved".to_string())
+    }
+
+    pub fn set_shared_floating_window_visibility(&mut self, is_visible: bool) -> Result<Option<SharedFloatingWindowStatePayload>, String> {
+        let Some(mut state) = self.load_shared_floating_window_state()? else {
+            return Ok(None);
+        };
+        state.is_visible = is_visible;
+        state.updated_at = now_iso();
+        self.save_shared_floating_window_state(state).map(Some)
+    }
+
     pub fn pin_floating_stock_window(&mut self, stock_card_id: String) -> Result<FloatingStockWindowPayload, String> {
         let now = now_iso();
         let existing = self.load_floating_stock_window(&stock_card_id)?;
@@ -644,38 +724,19 @@ impl StorageDb {
     pub fn save_floating_stock_window_geometry(
         &mut self,
         geometry: FloatingStockWindowGeometryPayload,
-    ) -> Result<FloatingStockWindowPayload, String> {
-        let existing = self.load_floating_stock_window(&geometry.stock_card_id)?;
-        let now = now_iso();
-        let (is_pinned, created_at) = existing
-            .map(|window| (window.is_pinned, window.created_at))
-            .unwrap_or((true, now.clone()));
+    ) -> Result<SharedFloatingWindowStatePayload, String> {
+        let _compat_stock_card_id = &geometry.stock_card_id;
+        let current = self.load_shared_floating_window_state()?;
+        let state = SharedFloatingWindowStatePayload {
+            is_visible: current.map(|state| state.is_visible).unwrap_or(true),
+            x: geometry.x,
+            y: geometry.y,
+            width: geometry.width,
+            height: geometry.height,
+            updated_at: now_iso(),
+        };
 
-        self.connection
-            .execute(
-                "INSERT INTO floating_stock_windows (
-                    stock_card_id, is_pinned, x, y, width, height, created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-                ON CONFLICT(stock_card_id) DO UPDATE SET
-                    x = excluded.x,
-                    y = excluded.y,
-                    width = excluded.width,
-                    height = excluded.height,
-                    updated_at = excluded.updated_at",
-                params![
-                    geometry.stock_card_id,
-                    bool_to_int(is_pinned),
-                    geometry.x,
-                    geometry.y,
-                    geometry.width,
-                    geometry.height,
-                    created_at,
-                    now
-                ],
-            )
-            .map_err(|error| format!("failed to save floating window geometry: {error}"))?;
-
-        self.load_floating_stock_window_required(&geometry.stock_card_id)
+        self.save_shared_floating_window_state(state)
     }
 
     pub fn load_storage_overview(&self) -> Result<StorageOverviewPayload, String> {
@@ -708,6 +769,9 @@ impl StorageDb {
         }
         if !self.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION)? {
             self.apply_floating_window_schema()?;
+        }
+        if !self.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION)? {
+            self.apply_shared_floating_window_schema()?;
         }
 
         Ok(())
@@ -919,6 +983,49 @@ impl StorageDb {
 
         tx.commit()
             .map_err(|error| format!("failed to commit floating window migration: {error}"))
+    }
+
+    fn apply_shared_floating_window_schema(&mut self) -> Result<(), String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start shared floating window migration transaction: {error}"))?;
+
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS floating_window_state (
+                id TEXT PRIMARY KEY,
+                is_visible INTEGER NOT NULL,
+                x REAL NOT NULL,
+                y REAL NOT NULL,
+                width REAL NOT NULL,
+                height REAL NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            INSERT OR IGNORE INTO floating_window_state (
+                id, is_visible, x, y, width, height, updated_at
+            )
+            SELECT 'default', 1, x, y,
+                CASE WHEN width > 260 THEN width ELSE 260 END,
+                CASE WHEN height > 108 THEN height ELSE 108 END,
+                updated_at
+            FROM floating_stock_windows
+            WHERE is_pinned = 1
+            ORDER BY updated_at ASC
+            LIMIT 1;
+            ",
+        )
+        .map_err(|error| format!("failed to apply shared floating window schema: {error}"))?;
+
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![SHARED_FLOATING_WINDOW_SCHEMA_VERSION, now_iso()],
+        )
+        .map_err(|error| format!("failed to record shared floating window migration: {error}"))?;
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit shared floating window migration: {error}"))
     }
 
     fn import_legacy_if_eligible(
@@ -1208,7 +1315,7 @@ pub fn load_floating_stock_windows(
 pub fn save_floating_stock_window_geometry(
     storage: tauri::State<'_, AppStorage>,
     geometry: FloatingStockWindowGeometryPayload,
-) -> Result<FloatingStockWindowPayload, String> {
+) -> Result<SharedFloatingWindowStatePayload, String> {
     storage.with_db(|db| db.save_floating_stock_window_geometry(geometry))
 }
 
@@ -1267,9 +1374,11 @@ mod tests {
         assert!(db.migration_applied(INITIAL_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert_eq!(db.table_count("stock_lanes").unwrap(), 0);
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
         assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
+        assert_eq!(db.table_count("floating_window_state").unwrap(), 0);
     }
 
     #[test]
@@ -1352,10 +1461,12 @@ mod tests {
 
         assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.column_exists("app_settings", "notifications_enabled").unwrap());
         assert!(db.column_exists("app_settings", "launch_at_login_enabled").unwrap());
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
         assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
+        assert_eq!(db.table_count("floating_window_state").unwrap(), 0);
         assert!(!db.load_settings().unwrap().notifications_enabled);
     }
 
@@ -1369,7 +1480,7 @@ mod tests {
 
         let moved = db
             .save_floating_stock_window_geometry(FloatingStockWindowGeometryPayload {
-                stock_card_id: "card-a".to_string(),
+                stock_card_id: "shared".to_string(),
                 x: 120.0,
                 y: 140.0,
                 width: 240.0,
@@ -1382,6 +1493,66 @@ mod tests {
         let unpinned = db.unpin_floating_stock_window("card-a".to_string()).unwrap();
         assert!(!unpinned.is_pinned);
         assert_eq!(db.load_pinned_floating_stock_windows().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn shared_floating_window_hide_preserves_pinned_cards() {
+        let mut db = test_db();
+        db.pin_floating_stock_window("card-a".to_string()).unwrap();
+        db.save_shared_floating_window_state(SharedFloatingWindowStatePayload {
+            is_visible: true,
+            x: 120.0,
+            y: 140.0,
+            width: 260.0,
+            height: 220.0,
+            updated_at: "2026-06-02T00:00:00.000Z".to_string(),
+        })
+        .unwrap();
+
+        db.set_shared_floating_window_visibility(false).unwrap();
+
+        assert_eq!(db.load_pinned_floating_stock_windows().unwrap().len(), 1);
+        assert!(!db.load_shared_floating_window_state().unwrap().unwrap().is_visible);
+    }
+
+    #[test]
+    fn shared_floating_window_migration_backfills_legacy_geometry_once() {
+        let path = test_db_path("existing-floating");
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection
+                .execute_batch(
+                    "
+                    CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+                    INSERT INTO schema_migrations (version, applied_at) VALUES ('001_initial_storage', '1');
+                    INSERT INTO schema_migrations (version, applied_at) VALUES ('002_alert_notifications', '2');
+                    INSERT INTO schema_migrations (version, applied_at) VALUES ('003_floating_windows_background', '3');
+                    CREATE TABLE floating_stock_windows (
+                        stock_card_id TEXT PRIMARY KEY,
+                        is_pinned INTEGER NOT NULL,
+                        x REAL NOT NULL,
+                        y REAL NOT NULL,
+                        width REAL NOT NULL,
+                        height REAL NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    INSERT INTO floating_stock_windows (
+                        stock_card_id, is_pinned, x, y, width, height, created_at, updated_at
+                    ) VALUES ('card-a', 1, 321, 45, 220, 108, '1', '2');
+                    ",
+                )
+                .unwrap();
+        }
+
+        let db = StorageDb::open(&path).unwrap();
+        let state = db.load_shared_floating_window_state().unwrap().unwrap();
+
+        assert!(db.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
+        assert!(state.is_visible);
+        assert_eq!(state.x, 321.0);
+        assert_eq!(state.y, 45.0);
+        assert_eq!(state.width, 260.0);
     }
 
     #[test]

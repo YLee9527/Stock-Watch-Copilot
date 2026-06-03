@@ -112,7 +112,8 @@ export class AlertService {
         nearBuyCount,
         nearSellCount,
         errorCount,
-        lastUpdatedAt: input.refreshResult.finishedAt
+        lastUpdatedAt: input.refreshResult.finishedAt,
+        floatingPinnedCount: 0
       }
     };
   }

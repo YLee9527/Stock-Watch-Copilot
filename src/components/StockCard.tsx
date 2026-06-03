@@ -9,6 +9,7 @@ type StockCardProps = {
   card: StockCardModel;
   quote?: NormalizedQuote;
   selected: boolean;
+  fixedToScreen: boolean;
   dragging: boolean;
   dragDisabled: boolean;
   expanded: boolean;
@@ -24,6 +25,7 @@ export function StockCard({
   card,
   quote,
   selected,
+  fixedToScreen,
   dragging,
   dragDisabled,
   expanded,
@@ -56,6 +58,13 @@ export function StockCard({
       onContextMenu={(event) => onContextMenu(event, card.id)}
       aria-label={`${displayName} ${card.market} ${card.symbol}`}
     >
+      {fixedToScreen ? (
+        <span className="screen-pin" aria-label={t("card.fixedToScreen", { value: displayName })} title={t("card.fixedToScreen", { value: displayName })}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14.7 3.4 20.6 9.3l-1.4 1.4-1.1-1.1-4.2 4.2v4.1l-1 1-3.6-3.6-4.7 4.7-1.4-1.4 4.7-4.7-3.6-3.6 1-1h4.1l4.2-4.2-1.1-1.1 1.4-1.4Z" />
+          </svg>
+        </span>
+      ) : null}
       <div className="stock-top">
         <button
           className="drag-handle card-drag-handle"

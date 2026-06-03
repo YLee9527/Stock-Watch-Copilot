@@ -112,6 +112,8 @@ pub fn run() {
             storage::load_storage_overview,
             floating::open_floating_stock_window,
             floating::close_floating_stock_window,
+            floating::hide_floating_stock_window,
+            floating::show_floating_stock_window,
             floating::restore_floating_stock_windows,
             tray::open_settings_window,
             tray::update_tray_summary

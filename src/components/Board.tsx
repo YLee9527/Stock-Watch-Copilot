@@ -17,6 +17,7 @@ type BoardProps = {
   cards: StockCard[];
   quotes: Map<string, NormalizedQuote>;
   selectedCardId?: string;
+  fixedCardIds: Set<string>;
   expandedCardId: string | null;
   nearPriceThreshold: number;
   query: string;
@@ -68,6 +69,7 @@ export function Board({
   cards,
   quotes,
   selectedCardId,
+  fixedCardIds,
   expandedCardId,
   nearPriceThreshold,
   query,
@@ -358,6 +360,7 @@ export function Board({
               cards={laneCards}
               quotes={quotes}
               selectedCardId={selectedCardId}
+              fixedCardIds={fixedCardIds}
               nearPriceThreshold={nearPriceThreshold}
               dragging={dragState?.kind === "lane" && dragState.active && dragState.activeId === lane.id}
               dropPlacement={laneDropPlacement}

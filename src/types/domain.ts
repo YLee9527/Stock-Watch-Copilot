@@ -160,6 +160,7 @@ export type TraySummary = {
   nearSellCount: number;
   errorCount: number;
   lastUpdatedAt: string;
+  floatingPinnedCount: number;
 };
 
 export type FloatingStockWindow = {
@@ -170,6 +171,15 @@ export type FloatingStockWindow = {
   width: number;
   height: number;
   createdAt: string;
+  updatedAt: string;
+};
+
+export type SharedFloatingWindowState = {
+  isVisible: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
   updatedAt: string;
 };
 

@@ -181,6 +181,10 @@ button {
   backdrop-filter: blur(24px) saturate(1.28);
 }
 
+.shared-floating-window {
+  grid-template-rows: 34px minmax(0, 1fr);
+}
+
 .floating-drag {
   min-width: 0;
   display: flex;
@@ -220,11 +224,59 @@ button {
   color: var(--sell);
 }
 
-.floating-body {
+.floating-list {
+  min-width: 0;
+  min-height: 0;
+}
+
+.floating-list .os-viewport {
+  padding: 3px 8px 9px;
+}
+
+.floating-empty {
+  padding: 20px 10px;
+  color: var(--muted);
+}
+
+.floating-row {
+  position: relative;
   min-width: 0;
   display: grid;
-  gap: 8px;
-  padding: 4px 11px 11px;
+  gap: 7px;
+  padding: 8px 10px 9px;
+  border-radius: 12px;
+}
+
+.floating-row + .floating-row {
+  margin-top: 4px;
+  border-top: 1px solid oklch(100% 0 0 / 0.06);
+}
+
+.floating-row-title {
+  min-width: 0;
+  padding-right: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 720;
+}
+
+.floating-row-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.floating-row-close:hover {
+  background: oklch(66% 0.2 28 / 0.18);
+  color: var(--sell);
 }
 
 .floating-price-row,
@@ -893,6 +945,30 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 680;
+}
+
+.screen-pin {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: oklch(67% 0.16 235 / 0.18);
+  color: var(--accent);
+}
+
+.screen-pin svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.stock-card:has(.screen-pin) .stock-name {
+  padding-right: 22px;
 }
 
 .price {

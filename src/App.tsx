@@ -25,7 +25,8 @@ import type {
   MarketType,
   NormalizedQuote,
   QuoteRefreshResult,
-  StockCard
+  StockCard,
+  TraySummary
 } from "./types/domain";
 import type { DropPlacement } from "./services/board/reorder";
 import { collapseExpandedCardOnClick, toggleExpandedCard } from "./services/board/cardExpansion";
@@ -36,7 +37,11 @@ import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { AlertService, type AlertNotificationCandidate } from "./services/alerts/AlertService";
 import { computeStockCardStatus } from "./services/status/stockStatus";
 import { NotificationService } from "./services/notifications/NotificationService";
-import { FLOATING_STOCK_WINDOW_READY_EVENT, StorageService } from "./services/storage/StorageService";
+import {
+  FLOATING_STOCK_WINDOW_READY_EVENT,
+  FLOATING_STOCK_WINDOWS_CHANGED_EVENT,
+  StorageService
+} from "./services/storage/StorageService";
 
 type AddStockForm = {
   laneId: string;
@@ -137,14 +142,17 @@ export default function App() {
           console.error("failed to restore floating windows", error);
         });
         void storage.updateTraySummary(
-          alertService.evaluate({
-            cards: loadedState.cards,
-            quotes: cachedQuoteMap,
-            settings: loadedState.settings,
-            alertStates: loadedAlertStates,
-            refreshResult: cachedRefresh,
-            language
-          }).summary,
+          withFloatingPinnedCount(
+            alertService.evaluate({
+              cards: loadedState.cards,
+              quotes: cachedQuoteMap,
+              settings: loadedState.settings,
+              alertStates: loadedAlertStates,
+              refreshResult: cachedRefresh,
+              language
+            }).summary,
+            loadedFloatingWindows
+          ),
           language
         );
         setLoadStatus("ready");
@@ -229,6 +237,29 @@ export default function App() {
     };
   }, [appState.cards, appState.settings.nearPriceThreshold, floatingWindows, language, loadStatus]);
 
+  useEffect(() => {
+    if (loadStatus !== "ready" || !canUseTauriEvents()) {
+      return;
+    }
+
+    let unlisten: (() => void) | undefined;
+    void listen<FloatingStockWindow[]>(FLOATING_STOCK_WINDOWS_CHANGED_EVENT, (event) => {
+      setFloatingWindows((current) =>
+        event.payload.reduce((nextWindows, nextWindow) => upsertFloatingWindow(nextWindows, nextWindow), current)
+      );
+    })
+      .then((handler) => {
+        unlisten = handler;
+      })
+      .catch((error) => {
+        console.error("failed to listen floating window changes", error);
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [loadStatus]);
+
   const evaluateAlerts = useCallback(
     async (result: QuoteRefreshResult, quoteMap: Map<string, NormalizedQuote>) => {
       const evaluation = alertService.evaluate({
@@ -264,11 +295,11 @@ export default function App() {
           console.error("failed to append alert events", error);
         });
       }
-      void storage.updateTraySummary(evaluation.summary, language).catch((error) => {
+      void storage.updateTraySummary(withFloatingPinnedCount(evaluation.summary, floatingWindows), language).catch((error) => {
         console.error("failed to update tray summary", error);
       });
     },
-    [appState.cards, appState.settings, language]
+    [appState.cards, appState.settings, floatingWindows, language]
   );
 
   const refreshQuotes = useCallback(async () => {
@@ -359,10 +390,10 @@ export default function App() {
       refreshResult: lastRefresh,
       language
     }).summary;
-    void storage.updateTraySummary(summary, language).catch((error) => {
+    void storage.updateTraySummary(withFloatingPinnedCount(summary, floatingWindows), language).catch((error) => {
       console.error("failed to update tray summary", error);
     });
-  }, [appState.cards, appState.settings, language, lastRefresh, loadStatus]);
+  }, [appState.cards, appState.settings, floatingWindows, language, lastRefresh, loadStatus]);
 
   useEffect(() => {
     if (loadStatus !== "ready") {
@@ -606,6 +637,10 @@ export default function App() {
     setContextMenu(null);
   }
 
+  const fixedCardIds = new Set(
+    floatingWindows.filter((window) => window.isPinned).map((window) => window.stockCardId)
+  );
+
   if (loadStatus === "loading") {
     return (
       <main className="app-window" aria-label={t("app.mainAria")}>
@@ -654,6 +689,7 @@ export default function App() {
           cards={appState.cards}
           quotes={quotes}
           selectedCardId={contextMenu?.cardId}
+          fixedCardIds={fixedCardIds}
           expandedCardId={expandedCardId}
           nearPriceThreshold={appState.settings.nearPriceThreshold}
           query={query}
@@ -757,6 +793,7 @@ function createFloatingSnapshots(input: {
 
   input.floatingWindows
     .filter((window) => window.isPinned)
+    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
     .forEach((window) => {
       const card = input.cards.find((item) => item.id === window.stockCardId);
       if (!card) {
@@ -774,6 +811,13 @@ function createFloatingSnapshots(input: {
     });
 
   return snapshots;
+}
+
+function withFloatingPinnedCount(summary: TraySummary, floatingWindows: FloatingStockWindow[]): TraySummary {
+  return {
+    ...summary,
+    floatingPinnedCount: floatingWindows.filter((window) => window.isPinned).length
+  };
 }
 
 function canUseTauriEvents(): boolean {

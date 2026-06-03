@@ -5,7 +5,7 @@ use tauri::{
     App, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
-use crate::storage::AppStorage;
+use crate::{floating, storage::AppStorage};
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
@@ -16,6 +16,7 @@ const EVENT_SETTINGS_UPDATED: &str = "app-settings-updated";
 pub struct TrayMenuState {
     open_main: MenuItem<tauri::Wry>,
     open_settings: MenuItem<tauri::Wry>,
+    show_floating: MenuItem<tauri::Wry>,
     refresh: MenuItem<tauri::Wry>,
     auto_refresh: MenuItem<tauri::Wry>,
     notifications: MenuItem<tauri::Wry>,
@@ -38,6 +39,8 @@ pub struct TraySummaryPayload {
     pub near_sell_count: i64,
     pub error_count: i64,
     pub last_updated_at: String,
+    #[serde(default)]
+    pub floating_pinned_count: i64,
     pub language: Option<String>,
 }
 
@@ -45,6 +48,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     let labels = tray_labels(None);
     let open_main = MenuItem::with_id(app, "open_main", labels.open_main, true, None::<&str>)?;
     let open_settings = MenuItem::with_id(app, "open_settings", labels.open_settings, true, None::<&str>)?;
+    let show_floating = MenuItem::with_id(app, "show_floating", labels.show_floating, false, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh_now", labels.refresh, true, None::<&str>)?;
     let auto_refresh = MenuItem::with_id(
         app,
@@ -75,6 +79,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         &[
             &open_main,
             &open_settings,
+            &show_floating,
             &separator_a,
             &refresh,
             &auto_refresh,
@@ -93,6 +98,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     app.manage(TrayMenuState {
         open_main,
         open_settings,
+        show_floating,
         refresh,
         auto_refresh,
         notifications,
@@ -148,6 +154,14 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .open_settings
         .set_text(labels.open_settings)
         .map_err(|error| format!("failed to update open-settings menu: {error}"))?;
+    state
+        .show_floating
+        .set_text(labels.show_floating)
+        .map_err(|error| format!("failed to update show-floating menu: {error}"))?;
+    state
+        .show_floating
+        .set_enabled(summary.floating_pinned_count > 0)
+        .map_err(|error| format!("failed to update show-floating enabled state: {error}"))?;
     state
         .refresh
         .set_text(labels.refresh)
@@ -207,6 +221,7 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
 struct TrayLabels {
     open_main: &'static str,
     open_settings: &'static str,
+    show_floating: &'static str,
     refresh: &'static str,
     auto_refresh: &'static str,
     notifications: &'static str,
@@ -225,6 +240,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
         return TrayLabels {
             open_main: "Open Stock Watch Copilot",
             open_settings: "Open Settings",
+            show_floating: "Show Topmost Window",
             refresh: "Refresh Now",
             auto_refresh: "Auto refresh: ",
             notifications: "System notifications: ",
@@ -242,6 +258,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
     TrayLabels {
         open_main: "打开 Stock Watch Copilot",
         open_settings: "打开设置",
+        show_floating: "显示置顶浮窗",
         refresh: "立即刷新",
         auto_refresh: "自动刷新：",
         notifications: "系统通知：",
@@ -271,6 +288,9 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
         "open_main" => focus_main_window(app),
         "open_settings" => {
             let _ = open_or_focus_settings_window(app);
+        }
+        "show_floating" => {
+            let _ = floating::show_shared_floating_window(app);
         }
         "refresh_now" => {
             let _ = app.emit(EVENT_REFRESH_REQUESTED, ());

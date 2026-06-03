@@ -9,7 +9,7 @@ import "./styles.css";
 
 applyThemePreference(readUiPreferencesFromLocalStorage().theme);
 
-const Root = window.location.hash === "#/settings" ? SettingsWindow : window.location.hash.startsWith("#/floating/") ? FloatingStockWindow : App;
+const Root = window.location.hash === "#/settings" ? SettingsWindow : window.location.hash.startsWith("#/floating") ? FloatingStockWindow : App;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
