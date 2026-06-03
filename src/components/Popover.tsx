@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import type { MarketType, NormalizedQuote, StockCard, StockLane } from "../types/domain";
+import { useI18n } from "../services/i18n/useI18n";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 
 type AddLanePopoverProps = {
@@ -14,6 +16,7 @@ type AddStockPopoverProps = {
   market: MarketType;
   symbol: string;
   laneName: string;
+  anchor?: { x: number; y: number };
   onMarketChange: (value: MarketType) => void;
   onSymbolChange: (value: string) => void;
   onCancel: () => void;
@@ -62,23 +65,25 @@ type QuoteDetailsDialogProps = {
 const markets: MarketType[] = ["SZ", "SH", "HK", "US", "ETF"];
 
 export function AddLanePopover({ open, name, onNameChange, onCancel, onSubmit }: AddLanePopoverProps) {
+  const { t } = useI18n();
+
   if (!open) {
     return null;
   }
 
   return (
-    <div className="popover lane-popover" role="dialog" aria-label="新增卡片栏">
-      <h3>新增卡片栏</h3>
+    <div className="popover lane-popover" role="dialog" aria-label={t("dialog.addLaneTitle")}>
+      <h3>{t("dialog.addLaneTitle")}</h3>
       <label className="form-row">
-        卡片栏名称
-        <input value={name} placeholder="请输入卡片栏名称" onChange={(event) => onNameChange(event.target.value)} />
+        {t("dialog.laneName")}
+        <input value={name} placeholder={t("dialog.laneNamePlaceholder")} onChange={(event) => onNameChange(event.target.value)} />
       </label>
       <div className="popover-actions">
         <button className="ghost-btn" type="button" onClick={onCancel}>
-          取消
+          {t("dialog.cancel")}
         </button>
         <button className="solid-btn" type="button" onClick={onSubmit}>
-          创建
+          {t("dialog.create")}
         </button>
       </div>
     </div>
@@ -90,21 +95,24 @@ export function AddStockPopover({
   market,
   symbol,
   laneName,
+  anchor,
   onMarketChange,
   onSymbolChange,
   onCancel,
   onSubmit
 }: AddStockPopoverProps) {
+  const { t } = useI18n();
+
   if (!open) {
     return null;
   }
 
   return (
-    <div className="popover stock-popover" role="dialog" aria-label="新增股票">
-      <h3>新增股票</h3>
-      <p className="popover-note">添加到：{laneName}</p>
+    <div className="popover stock-popover" style={getAnchoredPopoverStyle(anchor)} role="dialog" aria-label={t("dialog.addStockTitle")}>
+      <h3>{t("dialog.addStockTitle")}</h3>
+      <p className="popover-note">{t("dialog.addTo", { lane: laneName })}</p>
       <label className="form-row">
-        market
+        {t("dialog.market")}
         <select value={market} onChange={(event) => onMarketChange(event.target.value as MarketType)}>
           {markets.map((item) => (
             <option key={item} value={item}>
@@ -114,22 +122,43 @@ export function AddStockPopover({
         </select>
       </label>
       <label className="form-row">
-        symbol
-        <input value={symbol} placeholder="例如 002050" onChange={(event) => onSymbolChange(event.target.value)} />
+        {t("dialog.symbol")}
+        <input value={symbol} placeholder={t("dialog.symbolPlaceholder")} onChange={(event) => onSymbolChange(event.target.value)} />
       </label>
       <div className="popover-actions">
         <button className="ghost-btn" type="button" onClick={onCancel}>
-          取消
+          {t("dialog.cancel")}
         </button>
         <button className="solid-btn" type="button" onClick={onSubmit}>
-          添加
+          {t("dialog.add")}
         </button>
       </div>
     </div>
   );
 }
 
+function getAnchoredPopoverStyle(anchor: AddStockPopoverProps["anchor"]): CSSProperties {
+  if (!anchor || typeof window === "undefined") {
+    return {
+      position: "fixed",
+      left: "50%",
+      top: "50%",
+      transform: "translate(-50%, -50%)"
+    };
+  }
+
+  const width = 280;
+  const estimatedHeight = 220;
+  return {
+    position: "fixed",
+    left: Math.max(12, Math.min(anchor.x + 8, window.innerWidth - width - 12)),
+    top: Math.max(12, Math.min(anchor.y + 8, window.innerHeight - estimatedHeight - 12))
+  };
+}
+
 export function PriceDialog({ open, title, card, value, onValueChange, onCancel, onSubmit }: PriceDialogProps) {
+  const { t } = useI18n();
+
   if (!open || !card) {
     return null;
   }
@@ -142,11 +171,11 @@ export function PriceDialog({ open, title, card, value, onValueChange, onCancel,
           {card.market} {card.symbol}
         </p>
         <label className="form-row">
-          计划价格
+          {t("dialog.priceLabel")}
           <input
             value={value}
             inputMode="decimal"
-            placeholder="例如 45.00"
+            placeholder={t("dialog.pricePlaceholder")}
             onChange={(event) => onValueChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -157,10 +186,10 @@ export function PriceDialog({ open, title, card, value, onValueChange, onCancel,
         </label>
         <div className="popover-actions">
           <button className="ghost-btn" type="button" onClick={onCancel}>
-            取消
+            {t("dialog.cancel")}
           </button>
           <button className="solid-btn" type="button" onClick={onSubmit}>
-            保存
+            {t("dialog.save")}
           </button>
         </div>
       </div>
@@ -179,6 +208,8 @@ export function TextInputDialog({
   onCancel,
   onSubmit
 }: TextInputDialogProps) {
+  const { t } = useI18n();
+
   if (!open) {
     return null;
   }
@@ -202,7 +233,7 @@ export function TextInputDialog({
         </label>
         <div className="popover-actions">
           <button className="ghost-btn" type="button" onClick={onCancel}>
-            取消
+            {t("dialog.cancel")}
           </button>
           <button className="solid-btn" type="button" onClick={onSubmit}>
             {submitText}
@@ -222,6 +253,8 @@ export function MoveLaneDialog({
   onCancel,
   onSubmit
 }: MoveLaneDialogProps) {
+  const { t } = useI18n();
+
   if (!open || !card) {
     return null;
   }
@@ -230,13 +263,13 @@ export function MoveLaneDialog({
 
   return (
     <div className="dialog-backdrop" role="presentation" onClick={onCancel}>
-      <div className="dialog" role="dialog" aria-label="移动到其他卡片栏" onClick={(event) => event.stopPropagation()}>
-        <h3>移动到其他卡片栏</h3>
+      <div className="dialog" role="dialog" aria-label={t("dialog.moveLaneTitle")} onClick={(event) => event.stopPropagation()}>
+        <h3>{t("dialog.moveLaneTitle")}</h3>
         <p className="popover-note">
           {card.market} {card.symbol}
         </p>
         <label className="form-row">
-          目标卡片栏
+          {t("dialog.targetLane")}
           <select value={selectedLaneId} onChange={(event) => onSelectedLaneIdChange(event.target.value)}>
             {targetLanes.map((lane) => (
               <option key={lane.id} value={lane.id}>
@@ -247,10 +280,10 @@ export function MoveLaneDialog({
         </label>
         <div className="popover-actions">
           <button className="ghost-btn" type="button" onClick={onCancel}>
-            取消
+            {t("dialog.cancel")}
           </button>
           <button className="solid-btn" type="button" disabled={targetLanes.length === 0} onClick={onSubmit}>
-            移动
+            {t("dialog.move")}
           </button>
         </div>
       </div>
@@ -259,27 +292,29 @@ export function MoveLaneDialog({
 }
 
 export function QuoteDetailsDialog({ open, card, quote, onClose }: QuoteDetailsDialogProps) {
+  const { t } = useI18n();
+
   if (!open || !card) {
     return null;
   }
 
   const rows = [
-    ["名称", quote?.name ?? `${card.market} ${card.symbol}`],
-    ["价格", formatPrice(quote?.price ?? null)],
-    ["涨跌幅", formatChangePercent(quote?.changePercent ?? null)],
-    ["今开", formatPrice(quote?.open ?? null)],
-    ["昨收", formatPrice(quote?.previousClose ?? null)],
-    ["最高", formatPrice(quote?.high ?? null)],
-    ["最低", formatPrice(quote?.low ?? null)],
-    ["数据源", quote?.providerId ?? "--"],
-    ["状态", quote?.status ?? "stale"],
-    ["更新时间", formatTime(quote?.updatedAt)]
+    [t("detail.name"), quote?.name ?? `${card.market} ${card.symbol}`],
+    [t("detail.price"), formatPrice(quote?.price ?? null)],
+    [t("detail.changePercent"), formatChangePercent(quote?.changePercent ?? null)],
+    [t("detail.open"), formatPrice(quote?.open ?? null)],
+    [t("detail.previousClose"), formatPrice(quote?.previousClose ?? null)],
+    [t("detail.high"), formatPrice(quote?.high ?? null)],
+    [t("detail.low"), formatPrice(quote?.low ?? null)],
+    [t("detail.provider"), quote?.providerId ?? "--"],
+    [t("detail.status"), quote?.status ?? "stale"],
+    [t("detail.updatedAt"), formatTime(quote?.updatedAt)]
   ];
 
   return (
     <div className="dialog-backdrop" role="presentation" onClick={onClose}>
-      <div className="dialog detail-dialog" role="dialog" aria-label="查看详情" onClick={(event) => event.stopPropagation()}>
-        <h3>查看详情</h3>
+      <div className="dialog detail-dialog" role="dialog" aria-label={t("dialog.detailsTitle")} onClick={(event) => event.stopPropagation()}>
+        <h3>{t("dialog.detailsTitle")}</h3>
         <p className="popover-note">
           {card.market} {card.symbol}
         </p>
@@ -293,7 +328,7 @@ export function QuoteDetailsDialog({ open, card, quote, onClose }: QuoteDetailsD
         </div>
         <div className="popover-actions">
           <button className="solid-btn" type="button" onClick={onClose}>
-            关闭
+            {t("dialog.close")}
           </button>
         </div>
       </div>

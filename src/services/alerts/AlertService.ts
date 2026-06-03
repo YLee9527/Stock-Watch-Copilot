@@ -8,6 +8,7 @@ import type {
   StockCard,
   TraySummary
 } from "../../types/domain";
+import { translate, type SupportedLanguage } from "../i18n/I18nService";
 import { identityKey } from "../market/MarketDataService";
 
 export type PriceAlertMatch = {
@@ -40,6 +41,7 @@ type EvaluateInput = {
   settings: MarketProviderSettings;
   alertStates: AlertState[];
   refreshResult: QuoteRefreshResult;
+  language?: SupportedLanguage;
   now?: Date;
 };
 
@@ -94,7 +96,7 @@ export class AlertService {
           quote?.price !== undefined &&
           shouldCreateNotificationCandidate(target.alertKind, input.settings, previous, now)
         ) {
-          candidates.push(createNotificationCandidate(card, quote, target.alertKind, target.targetPrice));
+          candidates.push(createNotificationCandidate(card, quote, target.alertKind, target.targetPrice, input.language ?? "zh-CN"));
         }
       }
     }
@@ -220,13 +222,19 @@ function createNotificationCandidate(
   card: StockCard,
   quote: NormalizedQuote,
   alertKind: AlertKind,
-  targetPrice: number
+  targetPrice: number,
+  language: SupportedLanguage
 ): AlertNotificationCandidate {
   const isBuy = alertKind === "near_buy";
-  const label = isBuy ? "计划买入价" : "计划卖出价";
+  const label = translate(language, isBuy ? "notification.buyTarget" : "notification.sellTarget");
   const name = quote.name || card.name;
-  const title = `${name}接近${label}`;
-  const body = `当前价 ${formatPrice(quote.price ?? 0)}，${label} ${formatPrice(targetPrice)}`;
+  const title = translate(language, "notification.title", { name, targetLabel: label, targetPrice: formatPrice(targetPrice) });
+  const body = translate(language, "notification.body", {
+    currentPrice: formatPrice(quote.price ?? 0),
+    name,
+    targetLabel: label,
+    targetPrice: formatPrice(targetPrice)
+  });
 
   return {
     stockCardId: card.id,
@@ -238,7 +246,7 @@ function createNotificationCandidate(
     currentPrice: quote.price ?? 0,
     title,
     body,
-    message: `${title}\n${body}`
+    message: body
   };
 }
 

@@ -1,5 +1,14 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import { createDefaultAppState } from "../../data/defaultState";
+import type { SupportedLanguage } from "../i18n/I18nService";
+import {
+  normalizeUiPreferences,
+  readUiPreferencesFromLocalStorage,
+  UI_PREFERENCES_CHANGED_EVENT,
+  type UiPreferences as UiPreferencesModel,
+  writeUiPreferencesToLocalStorage
+} from "../preferences/UiPreferences";
 import type {
   AlertEvent,
   AlertState,
@@ -12,22 +21,9 @@ import type {
 } from "../../types/domain";
 
 const LEGACY_BUSINESS_STORAGE_KEY = "stock-watch-copilot-pro-state-v1";
-const UI_PREFERENCES_STORAGE_KEY = "stock-watch-copilot-pro-ui-preferences-v1";
+const REFRESH_REQUESTED_EVENT = "tray-refresh-requested";
 
-export type UiPreferences = {
-  theme?: string;
-  compactCardMode?: boolean;
-  collapsedLaneIds?: string[];
-  lastSearchKeyword?: string;
-  lastActiveFilter?: string;
-  lastWindowState?: {
-    width?: number;
-    height?: number;
-    x?: number;
-    y?: number;
-    maximized?: boolean;
-  };
-};
+export type { UiPreferences } from "../preferences/UiPreferences";
 
 type PersistedBusinessState = {
   schemaVersion?: number;
@@ -160,12 +156,20 @@ export class StorageService {
     await invoke("append_alert_events", { events });
   }
 
-  async updateTraySummary(summary: TraySummary): Promise<void> {
+  async updateTraySummary(summary: TraySummary, language?: SupportedLanguage): Promise<void> {
     if (!canUseTauriCommands()) {
       return;
     }
 
-    await invoke("update_tray_summary", { summary });
+    await invoke("update_tray_summary", { summary: { ...summary, language } });
+  }
+
+  async requestRefresh(): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await emit(REFRESH_REQUESTED_EVENT, {});
   }
 
   async openSettingsWindow(): Promise<void> {
@@ -190,25 +194,15 @@ export class StorageService {
     return invoke<StorageOverview>("load_storage_overview");
   }
 
-  loadUiPreferences(): UiPreferences {
-    if (!canUseLocalStorage()) {
-      return {};
-    }
-
-    try {
-      const raw = window.localStorage.getItem(UI_PREFERENCES_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as UiPreferences) : {};
-    } catch {
-      return {};
-    }
+  loadUiPreferences(): UiPreferencesModel {
+    return readUiPreferencesFromLocalStorage();
   }
 
-  saveUiPreferences(preferences: UiPreferences): void {
-    if (!canUseLocalStorage()) {
-      return;
+  saveUiPreferences(preferences: UiPreferencesModel): void {
+    const normalized = writeUiPreferencesToLocalStorage(normalizeUiPreferences(preferences));
+    if (canUseTauriCommands()) {
+      void emit(UI_PREFERENCES_CHANGED_EVENT, normalized).catch(() => {});
     }
-
-    window.localStorage.setItem(UI_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
   }
 
   private readLegacyBusinessState(fallback: AppState): PersistedBusinessState | null {
@@ -258,23 +252,27 @@ function toPersistedBusinessState(state: AppState): PersistedBusinessState {
   };
 }
 
-function normalizeSettings(
+export function normalizeSettings(
   settings: Partial<MarketProviderSettings> | undefined,
   fallback: MarketProviderSettings
 ): MarketProviderSettings {
+  const activeProviderId = settings?.activeProviderId === "mock" ? "tencent" : settings?.activeProviderId ?? fallback.activeProviderId;
+  const fallbackProviderIds = Array.isArray(settings?.fallbackProviderIds)
+    ? settings.fallbackProviderIds.filter((providerId) => providerId !== "mock")
+    : fallback.fallbackProviderIds;
+
   return {
     ...fallback,
     ...settings,
-    fallbackProviderIds: Array.isArray(settings?.fallbackProviderIds)
-      ? settings.fallbackProviderIds
-      : fallback.fallbackProviderIds
+    activeProviderId,
+    fallbackProviderIds
   };
 }
 
 function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSettings {
   return {
-    activeProviderId: settings.activeProviderId,
-    fallbackProviderIds: settings.fallbackProviderIds,
+    activeProviderId: settings.activeProviderId === "mock" ? "tencent" : settings.activeProviderId,
+    fallbackProviderIds: settings.fallbackProviderIds.filter((providerId) => providerId !== "mock"),
     refreshIntervalMs: settings.refreshIntervalMs,
     autoRefreshEnabled: settings.autoRefreshEnabled,
     requestTimeoutMs: settings.requestTimeoutMs,

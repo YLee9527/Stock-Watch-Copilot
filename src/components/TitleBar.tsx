@@ -1,17 +1,16 @@
 import { getCurrentWindow } from "@tauri-apps/api/window"
 import type { MouseEvent } from "react"
+import { useI18n } from "../services/i18n/useI18n"
 
 type TitleBarProps = {
-  sourceLabel: string
-  autoRefresh: boolean
   currentTime: string
 }
 
 export function TitleBar({
-  sourceLabel,
-  autoRefresh,
   currentTime,
 }: TitleBarProps) {
+  const { t } = useI18n()
+
   function handleMouseDown(event: MouseEvent<HTMLElement>) {
     if (event.button !== 0) {
       return
@@ -27,15 +26,10 @@ export function TitleBar({
         <div className="traffic" aria-hidden="true"></div>
         <div className="app-title">
           <span className="app-mark">⌁</span>
-          <span>Stock Watch Copilot</span>
+          <span>{t("app.title")}</span>
         </div>
         <div className="status-cluster">
-          <span className="pill">
-            <span className="live-dot" />
-            数据源 {sourceLabel}
-          </span>
-          <span className="pill">自动刷新 {autoRefresh ? '开启' : '关闭'}</span>
-          <span className="pill">{currentTime}</span>
+          <span className="pill" aria-label={t("titlebar.timeAria", { time: currentTime })}>{currentTime}</span>
         </div>
       </div>
     </header>

@@ -1,4 +1,5 @@
 import type { MarketProviderId } from "../types/domain";
+import { useI18n } from "../services/i18n/useI18n";
 import { formatTime } from "../utils/format";
 
 type StatusBarProps = {
@@ -22,31 +23,30 @@ export function StatusBar({
   failed,
   requested
 }: StatusBarProps) {
-  const sourceText =
-    activeProviderId === effectiveProviderId
-      ? activeProviderId
-      : `${activeProviderId}，备用源 ${effectiveProviderId}`;
-  const marketStatus = effectiveProviderId === "mock" ? "模拟" : activeProviderId === effectiveProviderId ? "实时" : "降级";
+  const { t } = useI18n();
+  const marketStatus =
+    effectiveProviderId === "mock" ? t("status.mock") : activeProviderId === effectiveProviderId ? t("status.realtime") : t("status.degraded");
 
   return (
     <footer className="statusbar">
       <div className="status-left">
-        <span>数据源：{sourceText}</span>
         <span>
-          自动刷新：<b className="status-ok">{autoRefresh ? "开启" : "关闭"}</b>
+          {t("status.autoRefresh")}
+          <b className={autoRefresh ? "status-auto-on" : "status-auto-off"}>
+            {autoRefresh ? t("status.autoRefreshOn", { seconds: refreshIntervalMs / 1000 }) : t("status.autoRefreshOff")}
+          </b>
         </span>
-        <span>刷新频率：{refreshIntervalMs / 1000} 秒</span>
         <span>
-          上次更新：<b>{formatTime(lastUpdatedAt)}</b>
+          {t("status.lastUpdated")}<b>{formatTime(lastUpdatedAt)}</b>
         </span>
       </div>
       <div className="status-right">
         <span>
-          成功：<b className="status-ok">{succeeded} / {requested}</b>
+          {t("status.success")}<b className="status-ok">{succeeded} / {requested}</b>
         </span>
-        <span>失败：{failed}</span>
+        <span>{t("status.failed", { count: failed })}</span>
         <span>
-          市场状态：<b className="status-market">{marketStatus}</b>
+          {t("status.marketStatus")}<b className="status-market">{marketStatus}</b>
         </span>
       </div>
     </footer>

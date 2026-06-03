@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Board } from "./components/Board";
@@ -6,14 +6,15 @@ import { ContextMenu } from "./components/ContextMenu";
 import {
   AddLanePopover,
   AddStockPopover,
-  MoveLaneDialog,
   PriceDialog,
-  QuoteDetailsDialog,
   TextInputDialog
 } from "./components/Popover";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
 import { Toolbar } from "./components/Toolbar";
+import { useI18n } from "./services/i18n/useI18n";
+import { applyThemePreference } from "./services/preferences/UiPreferences";
+import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import type {
   AppState,
   AlertState,
@@ -25,6 +26,7 @@ import type {
   StockCard
 } from "./types/domain";
 import type { DropPlacement } from "./services/board/reorder";
+import { collapseExpandedCardOnClick, toggleExpandedCard } from "./services/board/cardExpansion";
 import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder";
 import { createDefaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
@@ -37,6 +39,10 @@ type AddStockForm = {
   laneId: string;
   market: MarketType;
   symbol: string;
+  anchor?: {
+    x: number;
+    y: number;
+  };
 };
 
 type PriceDialogState = {
@@ -48,16 +54,13 @@ type RenameLaneDialogState = {
   laneId: string;
 };
 
-type MoveLaneDialogState = {
-  cardId: string;
-  targetLaneId: string;
-};
-
 const storage = new StorageService();
 const alertService = new AlertService();
 const notificationService = new NotificationService();
 
 export default function App() {
+  const uiPreferences = useUiPreferences(storage);
+  const { language, t } = useI18n(uiPreferences);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState("");
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
@@ -72,9 +75,8 @@ export default function App() {
   const [priceInput, setPriceInput] = useState("");
   const [renameLaneDialog, setRenameLaneDialog] = useState<RenameLaneDialogState | null>(null);
   const [renameLaneInput, setRenameLaneInput] = useState("");
-  const [moveLaneDialog, setMoveLaneDialog] = useState<MoveLaneDialogState | null>(null);
-  const [detailsCardId, setDetailsCardId] = useState<string | null>(null);
-  const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString("zh-CN", { hour12: false }));
+  const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
+  const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString(language, { hour12: false }));
   const [lastRefresh, setLastRefresh] = useState<QuoteRefreshResult>(() => ({
     providerId: appState.settings.activeProviderId,
     effectiveProviderId: appState.settings.activeProviderId,
@@ -89,6 +91,12 @@ export default function App() {
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), appState.settings));
   const quotesRef = useRef(new Map<string, NormalizedQuote>());
   const alertStatesRef = useRef<AlertState[]>([]);
+
+  useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
+
+  useEffect(() => {
+    setCurrentTime(new Date().toLocaleTimeString(language, { hour12: false }));
+  }, [language]);
 
   useEffect(() => {
     serviceRef.current.setSettings(appState.settings);
@@ -124,8 +132,10 @@ export default function App() {
             quotes: cachedQuoteMap,
             settings: loadedState.settings,
             alertStates: loadedAlertStates,
-            refreshResult: cachedRefresh
-          }).summary
+            refreshResult: cachedRefresh,
+            language
+          }).summary,
+          language
         );
         setLoadStatus("ready");
       } catch (error) {
@@ -133,7 +143,7 @@ export default function App() {
           return;
         }
 
-        setLoadError(error instanceof Error ? error.message : "加载持久化数据失败");
+        setLoadError(error instanceof Error ? error.message : "failed to load persisted data");
         setLoadStatus("error");
       }
     }
@@ -169,7 +179,8 @@ export default function App() {
         quotes: quoteMap,
         settings: appState.settings,
         alertStates: alertStatesRef.current,
-        refreshResult: result
+        refreshResult: result,
+        language
       });
       const successfulCandidates: AlertNotificationCandidate[] = [];
 
@@ -196,11 +207,11 @@ export default function App() {
           console.error("failed to append alert events", error);
         });
       }
-      void storage.updateTraySummary(evaluation.summary).catch((error) => {
+      void storage.updateTraySummary(evaluation.summary, language).catch((error) => {
         console.error("failed to update tray summary", error);
       });
     },
-    [appState.cards, appState.settings]
+    [appState.cards, appState.settings, language]
   );
 
   const refreshQuotes = useCallback(async () => {
@@ -288,24 +299,25 @@ export default function App() {
       quotes: quotesRef.current,
       settings: appState.settings,
       alertStates: alertStatesRef.current,
-      refreshResult: lastRefresh
+      refreshResult: lastRefresh,
+      language
     }).summary;
-    void storage.updateTraySummary(summary).catch((error) => {
+    void storage.updateTraySummary(summary, language).catch((error) => {
       console.error("failed to update tray summary", error);
     });
-  }, [appState.cards, appState.settings, lastRefresh, loadStatus]);
+  }, [appState.cards, appState.settings, language, lastRefresh, loadStatus]);
 
   useEffect(() => {
-    if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) {
+    if (loadStatus !== "ready") {
       return;
     }
 
     const timer = window.setInterval(() => {
-      setCurrentTime(new Date().toLocaleTimeString("zh-CN", { hour12: false }));
+      setCurrentTime(new Date().toLocaleTimeString(language, { hour12: false }));
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [appState.settings.autoRefreshEnabled, loadStatus]);
+  }, [language, loadStatus]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) {
@@ -331,8 +343,6 @@ export default function App() {
         setShowLanePopover(false);
         setPriceDialog(null);
         setRenameLaneDialog(null);
-        setMoveLaneDialog(null);
-        setDetailsCardId(null);
       }
     }
 
@@ -344,14 +354,11 @@ export default function App() {
     };
   }, []);
 
-  const providers = useMemo(() => serviceRef.current.listProviders(), []);
   const selectedCard = contextMenu ? appState.cards.find((card) => card.id === contextMenu.cardId) : undefined;
   const priceDialogCard = priceDialog ? appState.cards.find((card) => card.id === priceDialog.cardId) : undefined;
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
     : undefined;
-  const moveLaneCard = moveLaneDialog ? appState.cards.find((card) => card.id === moveLaneDialog.cardId) : undefined;
-  const detailsCard = detailsCardId ? appState.cards.find((card) => card.id === detailsCardId) : undefined;
   const addStockLane = addStockForm ? appState.lanes.find((lane) => lane.id === addStockForm.laneId) : undefined;
 
   function updateAppState(updater: (state: AppState) => AppState) {
@@ -445,42 +452,6 @@ export default function App() {
     setAddStockForm(null);
   }
 
-  function changeProvider(providerId: MarketProviderId) {
-    updateAppState((state) => ({
-      ...state,
-      settings: {
-        ...state.settings,
-        activeProviderId: providerId
-      }
-    }));
-  }
-
-  function changeRefreshInterval(refreshIntervalMs: number) {
-    updateAppState((state) => ({
-      ...state,
-      settings: {
-        ...state.settings,
-        refreshIntervalMs
-      }
-    }));
-  }
-
-  function toggleAutoRefresh() {
-    updateAppState((state) => ({
-      ...state,
-      settings: {
-        ...state.settings,
-        autoRefreshEnabled: !state.settings.autoRefreshEnabled
-      }
-    }));
-  }
-
-  function openSettingsWindow() {
-    void storage.openSettingsWindow().catch((error) => {
-      console.error("failed to open settings window", error);
-    });
-  }
-
   function reorderLanes(activeLaneId: string, targetLaneId: string, placement: DropPlacement) {
     updateAppState((state) => ({
       ...state,
@@ -509,6 +480,14 @@ export default function App() {
         updatedAt: new Date().toISOString()
       })
     }));
+  }
+
+  function handleCardClick(cardId: string) {
+    setExpandedCardId((current) => collapseExpandedCardOnClick(current, cardId));
+  }
+
+  function handleCardDoubleClick(cardId: string) {
+    setExpandedCardId((current) => toggleExpandedCard(current, cardId));
   }
 
   function openCardContextMenu(event: React.MouseEvent, cardId: string) {
@@ -568,94 +547,29 @@ export default function App() {
     setContextMenu(null);
   }
 
-  function deleteSelectedCard() {
-    if (!selectedCard) {
-      return;
-    }
-
-    updateAppState((state) => ({
-      ...state,
-      cards: state.cards.filter((card) => card.id !== selectedCard.id)
-    }));
-    setContextMenu(null);
-  }
-
-  function openMoveLaneDialog() {
-    if (!selectedCard) {
-      return;
-    }
-
-    const targetLane = appState.lanes.find((lane) => lane.id !== selectedCard.laneId);
-    if (!targetLane) {
-      setContextMenu(null);
-      return;
-    }
-
-    setMoveLaneDialog({ cardId: selectedCard.id, targetLaneId: targetLane.id });
-    setContextMenu(null);
-  }
-
-  function moveCardToLane() {
-    if (!moveLaneDialog) {
-      return;
-    }
-
-    updateAppState((state) => ({
-      ...state,
-      cards: reorderCardsByDrop(state.cards, {
-        activeCardId: moveLaneDialog.cardId,
-        targetLaneId: moveLaneDialog.targetLaneId,
-        updatedAt: new Date().toISOString()
-      })
-    }));
-    setMoveLaneDialog(null);
-  }
-
-  function openDetailsDialog() {
-    if (!selectedCard) {
-      return;
-    }
-
-    setDetailsCardId(selectedCard.id);
-    setContextMenu(null);
-  }
-
   if (loadStatus === "loading") {
     return (
-      <main className="app-window" aria-label="Stock Watch Copilot macOS main window">
-        <div className="app-loading">正在加载本地数据...</div>
+      <main className="app-window" aria-label={t("app.mainAria")}>
+        <div className="app-loading">{t("app.loadingData")}</div>
       </main>
     );
   }
 
   if (loadStatus === "error") {
     return (
-      <main className="app-window" aria-label="Stock Watch Copilot macOS main window">
-        <div className="app-loading error">本地数据加载失败：{loadError}</div>
+      <main className="app-window" aria-label={t("app.mainAria")}>
+        <div className="app-loading error">{t("app.loadFailed", { error: loadError })}</div>
       </main>
     );
   }
 
   return (
-    <main className="app-window" aria-label="Stock Watch Copilot macOS main window">
-      <TitleBar
-        sourceLabel={appState.settings.activeProviderId}
-        autoRefresh={appState.settings.autoRefreshEnabled}
-        currentTime={currentTime}
-      />
+    <main className={`app-window ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
+      <TitleBar currentTime={currentTime} />
       <Toolbar
         query={query}
-        providers={providers}
-        activeProviderId={appState.settings.activeProviderId}
-        autoRefresh={appState.settings.autoRefreshEnabled}
-        refreshIntervalMs={appState.settings.refreshIntervalMs}
         onQueryChange={setQuery}
         onCreateLane={() => setShowLanePopover(true)}
-        onProviderChange={changeProvider}
-        onAutoRefreshToggle={toggleAutoRefresh}
-        onIntervalChange={changeRefreshInterval}
-        onRefresh={() => void refreshQuotes()}
-        onOpenSettings={openSettingsWindow}
       />
       <section className="board-wrap">
         <AddLanePopover
@@ -670,6 +584,7 @@ export default function App() {
           market={addStockForm?.market ?? "SZ"}
           symbol={addStockForm?.symbol ?? ""}
           laneName={addStockLane?.name ?? ""}
+          anchor={addStockForm?.anchor}
           onMarketChange={(market) => setAddStockForm((form) => (form ? { ...form, market } : form))}
           onSymbolChange={(symbol) => setAddStockForm((form) => (form ? { ...form, symbol } : form))}
           onCancel={() => setAddStockForm(null)}
@@ -680,10 +595,20 @@ export default function App() {
           cards={appState.cards}
           quotes={quotes}
           selectedCardId={contextMenu?.cardId}
+          expandedCardId={expandedCardId}
           nearPriceThreshold={appState.settings.nearPriceThreshold}
           query={query}
-          onAddStock={(laneId) => setAddStockForm({ laneId, market: "SZ", symbol: "" })}
+          onAddStock={(laneId, event) =>
+            setAddStockForm({
+              laneId,
+              market: "SZ",
+              symbol: "",
+              anchor: event ? { x: event.clientX, y: event.clientY } : undefined
+            })
+          }
           onRenameLane={renameLane}
+          onCardClick={handleCardClick}
+          onCardDoubleClick={handleCardDoubleClick}
           onCardContextMenu={openCardContextMenu}
           onReorderLanes={reorderLanes}
           onReorderCard={reorderCard}
@@ -695,9 +620,6 @@ export default function App() {
             onSetBuyPrice={() => openPriceDialog("plannedBuyPrice")}
             onSetSellPrice={() => openPriceDialog("plannedSellPrice")}
             onTogglePinned={markPinned}
-            onMoveLane={openMoveLaneDialog}
-            onViewDetails={openDetailsDialog}
-            onDelete={deleteSelectedCard}
           />
         ) : null}
       </section>
@@ -713,7 +635,7 @@ export default function App() {
       />
       <PriceDialog
         open={Boolean(priceDialog)}
-        title={priceDialog?.field === "plannedSellPrice" ? "设置计划卖出价" : "设置计划买入价"}
+        title={priceDialog?.field === "plannedSellPrice" ? t("dialog.setSellPrice") : t("dialog.setBuyPrice")}
         card={priceDialogCard}
         value={priceInput}
         onValueChange={setPriceInput}
@@ -722,31 +644,14 @@ export default function App() {
       />
       <TextInputDialog
         open={Boolean(renameLaneDialog)}
-        title="编辑卡片栏"
-        label="卡片栏名称"
+        title={t("dialog.renameLaneTitle")}
+        label={t("dialog.laneName")}
         value={renameLaneInput}
         placeholder={renameLaneTarget?.name}
-        submitText="保存"
+        submitText={t("dialog.save")}
         onValueChange={setRenameLaneInput}
         onCancel={() => setRenameLaneDialog(null)}
         onSubmit={saveLaneRename}
-      />
-      <MoveLaneDialog
-        open={Boolean(moveLaneDialog)}
-        card={moveLaneCard}
-        lanes={appState.lanes}
-        selectedLaneId={moveLaneDialog?.targetLaneId ?? ""}
-        onSelectedLaneIdChange={(targetLaneId) =>
-          setMoveLaneDialog((dialog) => (dialog ? { ...dialog, targetLaneId } : dialog))
-        }
-        onCancel={() => setMoveLaneDialog(null)}
-        onSubmit={moveCardToLane}
-      />
-      <QuoteDetailsDialog
-        open={Boolean(detailsCardId)}
-        card={detailsCard}
-        quote={detailsCard ? quotes.get(identityKey(detailsCard)) : undefined}
-        onClose={() => setDetailsCardId(null)}
       />
     </main>
   );

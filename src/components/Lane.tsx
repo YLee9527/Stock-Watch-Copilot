@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { NormalizedQuote, StockCard as StockCardModel, StockLane } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
+import { useI18n } from "../services/i18n/useI18n";
 import { StockCard } from "./StockCard";
 
 type LaneProps = {
@@ -16,8 +17,11 @@ type LaneProps = {
   cardDropTargetId?: string;
   cardDropPlacement?: DropPlacement;
   cardDropOnEmpty: boolean;
-  onAddStock: (laneId: string) => void;
+  expandedCardId: string | null;
+  onAddStock: (laneId: string, event?: React.MouseEvent) => void;
   onRenameLane: (laneId: string) => void;
+  onCardClick: (cardId: string) => void;
+  onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onLaneDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, laneId: string) => void;
   onCardDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
@@ -36,12 +40,17 @@ export function Lane({
   cardDropTargetId,
   cardDropPlacement,
   cardDropOnEmpty,
+  expandedCardId,
   onAddStock,
   onRenameLane,
+  onCardClick,
+  onCardDoubleClick,
   onCardContextMenu,
   onLaneDragPointerDown,
   onCardDragPointerDown
 }: LaneProps) {
+  const { t } = useI18n();
+
   return (
     <article
       className={`lane ${dragging ? "dragging" : ""} ${dropPlacement ? `drop-${dropPlacement}` : ""}`}
@@ -51,7 +60,7 @@ export function Lane({
         <button
           className="drag-handle lane-drag-handle"
           type="button"
-          aria-label={`拖拽排序${lane.name}`}
+          aria-label={t("lane.drag", { value: lane.name })}
           onPointerDown={(event) => onLaneDragPointerDown(event, lane.id)}
         >
           ⋮⋮
@@ -60,10 +69,10 @@ export function Lane({
           <span className="lane-name">{lane.name}</span>
           <span className="count">{cards.length}</span>
         </div>
-        <button className="lane-action" type="button" aria-label={`编辑${lane.name}`} onClick={() => onRenameLane(lane.id)}>
+        <button className="lane-action" type="button" aria-label={t("lane.edit", { value: lane.name })} onClick={() => onRenameLane(lane.id)}>
           ✎
         </button>
-        <button className="lane-action add" type="button" aria-label={`新增${lane.name}股票`} onClick={() => onAddStock(lane.id)}>
+        <button className="lane-action add" type="button" aria-label={t("lane.addStockAria", { value: lane.name })} onClick={(event) => onAddStock(lane.id, event)}>
           +
         </button>
       </div>
@@ -80,13 +89,16 @@ export function Lane({
             nearPriceThreshold={nearPriceThreshold}
             dragging={draggingCardId === card.id}
             dragDisabled={cardDragDisabled}
+            expanded={expandedCardId === card.id}
             dropPlacement={cardDropTargetId === card.id ? cardDropPlacement : undefined}
+            onClick={onCardClick}
+            onDoubleClick={onCardDoubleClick}
             onContextMenu={onCardContextMenu}
             onDragPointerDown={onCardDragPointerDown}
           />
         ))}
-        <button className="add-card" type="button" onClick={() => onAddStock(lane.id)}>
-          + 新增股票
+        <button className="add-card" type="button" onClick={(event) => onAddStock(lane.id, event)}>
+          {t("lane.addStock")}
         </button>
       </div>
     </article>

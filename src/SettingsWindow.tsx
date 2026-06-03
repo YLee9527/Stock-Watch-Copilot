@@ -1,33 +1,52 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createDefaultAppState } from "./data/defaultState";
+import type { TranslationKey } from "./services/i18n/I18nService";
+import { useI18n } from "./services/i18n/useI18n";
 import { toProviderDescriptor } from "./services/market/MarketDataProvider";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { NotificationService, type NotificationPermissionStatus } from "./services/notifications/NotificationService";
-import { StorageService, type StorageOverview, type UiPreferences } from "./services/storage/StorageService";
+import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
+import { useUiPreferences } from "./services/preferences/useUiPreferences";
+import { StorageService, type StorageOverview } from "./services/storage/StorageService";
 import type { MarketProviderId, MarketProviderSettings } from "./types/domain";
 
 type SettingsSection = "general" | "market" | "notifications" | "appearance" | "storage" | "advanced";
+type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested";
 
 const storage = new StorageService();
 const notifications = new NotificationService();
-const sections: Array<{ id: SettingsSection; label: string }> = [
-  { id: "general", label: "General" },
-  { id: "market", label: "Market Data" },
-  { id: "notifications", label: "Notifications" },
-  { id: "appearance", label: "Appearance" },
-  { id: "storage", label: "Data & Storage" },
-  { id: "advanced", label: "Advanced" }
+const refreshIntervalOptions = [3000, 5000, 7000];
+const sections: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
+  { id: "general", labelKey: "settings.general" },
+  { id: "market", labelKey: "settings.market" },
+  { id: "notifications", labelKey: "settings.notifications" },
+  { id: "appearance", labelKey: "settings.appearance" },
+  { id: "storage", labelKey: "settings.storage" },
+  { id: "advanced", labelKey: "settings.advanced" }
 ];
 
 export function SettingsWindow() {
+  const uiPreferences = useUiPreferences(storage);
+  const { t } = useI18n(uiPreferences);
   const [section, setSection] = useState<SettingsSection>("general");
   const [settings, setSettings] = useState<MarketProviderSettings>(() => createDefaultAppState().settings);
-  const [uiPreferences, setUiPreferences] = useState<UiPreferences>(() => storage.loadUiPreferences());
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [saveStatus, setSaveStatus] = useState("");
-  const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor), []);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
+
+  useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
+
+  useEffect(() => {
+    const title = t("settings.windowTitle");
+    document.title = title;
+    if (canUseTauriWindow()) {
+      void getCurrentWindow().setTitle(title).catch(() => {});
+    }
+  }, [t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,18 +88,17 @@ export function SettingsWindow() {
   }
 
   async function persistSettings(next: MarketProviderSettings) {
-    setSaveStatus("保存中...");
+    setSaveStatus("saving");
     try {
       const saved = await storage.saveAppSettings(next);
       setSettings(saved);
-      setSaveStatus("已保存");
+      setSaveStatus("saved");
     } catch {
-      setSaveStatus("保存失败");
+      setSaveStatus("error");
     }
   }
 
   function updateUiPreferences(next: UiPreferences) {
-    setUiPreferences(next);
     storage.saveUiPreferences(next);
   }
 
@@ -93,34 +111,62 @@ export function SettingsWindow() {
     }));
   }
 
+  async function requestRefresh() {
+    try {
+      await storage.requestRefresh();
+      setSaveStatus("refreshRequested");
+    } catch {
+      setSaveStatus("error");
+    }
+  }
+
+  const saveStatusText =
+    saveStatus === "idle"
+      ? ""
+      : saveStatus === "saving"
+        ? t("settings.saving")
+        : saveStatus === "saved"
+          ? t("settings.saved")
+          : saveStatus === "refreshRequested"
+            ? t("settings.refreshRequested")
+            : t("settings.saveFailed");
+
   const content =
     loadStatus === "loading" ? (
-      <div className="settings-loading">正在加载设置...</div>
+      <div className="settings-loading">{t("settings.loading")}</div>
     ) : loadStatus === "error" ? (
-      <div className="settings-loading error">设置加载失败</div>
+      <div className="settings-loading error">{t("settings.loadFailed")}</div>
     ) : (
       <>
         {section === "general" ? (
-          <SettingsPanel title="General" description="应用刷新行为。">
+          <SettingsPanel title={t("settings.general")} description={t("settings.generalDescription")}>
             <ToggleRow
-              label="自动刷新"
-              description="控制主窗口是否按间隔刷新行情。"
+              label={t("settings.autoRefresh")}
+              description={t("settings.autoRefreshDescription")}
               checked={settings.autoRefreshEnabled}
               onChange={(checked) => updateSettings((current) => ({ ...current, autoRefreshEnabled: checked }))}
             />
-            <NumberRow
-              label="刷新间隔"
-              suffix="ms"
-              min={1000}
-              value={settings.refreshIntervalMs}
-              onChange={(value) => updateSettings((current) => ({ ...current, refreshIntervalMs: value }))}
+            <SelectRow
+              label={t("settings.refreshInterval")}
+              value={String(settings.refreshIntervalMs)}
+              onChange={(value) => updateSettings((current) => ({ ...current, refreshIntervalMs: Number(value) }))}
+              options={refreshIntervalOptions.map((interval) => ({
+                value: String(interval),
+                label: `${interval / 1000}s`
+              }))}
+            />
+            <ActionRow
+              label={t("settings.refreshNow")}
+              description={t("settings.refreshNowDescription")}
+              buttonText={t("settings.refreshNow")}
+              onClick={() => void requestRefresh()}
             />
           </SettingsPanel>
         ) : null}
         {section === "market" ? (
-          <SettingsPanel title="Market Data" description="行情源与请求策略。">
+          <SettingsPanel title={t("settings.market")} description={t("settings.marketDescription")}>
             <SelectRow
-              label="当前行情源"
+              label={t("settings.activeProvider")}
               value={settings.activeProviderId}
               onChange={(value) =>
                 updateSettings((current) => ({ ...current, activeProviderId: value as MarketProviderId }))
@@ -128,7 +174,7 @@ export function SettingsWindow() {
               options={providers.map((provider) => ({ value: provider.id, label: provider.name }))}
             />
             <CheckboxGroup
-              label="备用行情源"
+              label={t("settings.fallbackProviders")}
               values={settings.fallbackProviderIds}
               options={providers.map((provider) => ({ value: provider.id, label: provider.name }))}
               onChange={(values) =>
@@ -136,28 +182,34 @@ export function SettingsWindow() {
               }
             />
             <NumberRow
-              label="请求超时"
-              suffix="ms"
-              min={1000}
-              value={settings.requestTimeoutMs}
-              onChange={(value) => updateSettings((current) => ({ ...current, requestTimeoutMs: value }))}
+              label={t("settings.requestTimeout")}
+              suffix="s"
+              min={1}
+              value={toSeconds(settings.requestTimeoutMs)}
+              onChange={(value) => updateSettings((current) => ({ ...current, requestTimeoutMs: toMillis(value) }))}
             />
           </SettingsPanel>
         ) : null}
         {section === "notifications" ? (
-          <SettingsPanel title="Notifications" description="计划价接近提醒。">
+          <SettingsPanel title={t("settings.notifications")} description={t("settings.notificationsDescription")}>
             <div className="settings-row">
               <div>
-                <b>通知权限</b>
-                <p>{permission === "granted" ? "已授权" : permission === "unsupported" ? "当前环境不可用" : "未授权"}</p>
+                <b>{t("settings.permission")}</b>
+                <p>
+                  {permission === "granted"
+                    ? t("settings.permissionGranted")
+                    : permission === "unsupported"
+                      ? t("settings.permissionUnsupported")
+                      : t("settings.permissionDenied")}
+                </p>
               </div>
               <button className="settings-btn" type="button" onClick={() => void enableNotifications()}>
-                请求权限并开启
+                {t("settings.requestPermission")}
               </button>
             </div>
             <ToggleRow
-              label="系统通知"
-              description="默认关闭；关闭后 badge 和菜单栏摘要仍正常更新。"
+              label={t("settings.systemNotifications")}
+              description={t("settings.systemNotificationsDescription")}
               checked={settings.notificationsEnabled}
               onChange={(checked) => {
                 if (checked) {
@@ -168,24 +220,24 @@ export function SettingsWindow() {
               }}
             />
             <ToggleRow
-              label="接近买入价通知"
+              label={t("settings.notifyNearBuy")}
               checked={settings.notifyNearBuyEnabled}
               onChange={(checked) => updateSettings((current) => ({ ...current, notifyNearBuyEnabled: checked }))}
             />
             <ToggleRow
-              label="接近卖出价通知"
+              label={t("settings.notifyNearSell")}
               checked={settings.notifyNearSellEnabled}
               onChange={(checked) => updateSettings((current) => ({ ...current, notifyNearSellEnabled: checked }))}
             />
             <NumberRow
-              label="通知冷却时间"
-              suffix="ms"
-              min={60000}
-              value={settings.notificationCooldownMs}
-              onChange={(value) => updateSettings((current) => ({ ...current, notificationCooldownMs: value }))}
+              label={t("settings.cooldown")}
+              suffix="s"
+              min={60}
+              value={toSeconds(settings.notificationCooldownMs)}
+              onChange={(value) => updateSettings((current) => ({ ...current, notificationCooldownMs: toMillis(value) }))}
             />
             <NumberRow
-              label="接近价阈值"
+              label={t("settings.nearThreshold")}
               suffix="ratio"
               min={0.001}
               step={0.001}
@@ -195,59 +247,69 @@ export function SettingsWindow() {
           </SettingsPanel>
         ) : null}
         {section === "appearance" ? (
-          <SettingsPanel title="Appearance" description="轻量 UI 偏好，仅保存到 localStorage。">
+          <SettingsPanel title={t("settings.appearance")} description={t("settings.appearanceDescription")}>
             <SelectRow
-              label="Theme"
-              value={uiPreferences.theme ?? "dark"}
-              onChange={(theme) => updateUiPreferences({ ...uiPreferences, theme })}
+              label={t("settings.language")}
+              value={uiPreferences.language ?? "zh-CN"}
+              onChange={(language) => updateUiPreferences({ ...uiPreferences, language: language as UiPreferences["language"] })}
               options={[
-                { value: "dark", label: "Dark" },
-                { value: "system", label: "System" }
+                { value: "zh-CN", label: t("settings.languageZh") },
+                { value: "en-US", label: t("settings.languageEn") }
+              ]}
+            />
+            <SelectRow
+              label={t("settings.theme")}
+              value={uiPreferences.theme ?? "dark"}
+              onChange={(theme) => updateUiPreferences({ ...uiPreferences, theme: theme as UiTheme })}
+              options={[
+                { value: "dark", label: t("settings.themeDark") },
+                { value: "light", label: t("settings.themeLight") },
+                { value: "system", label: t("settings.themeSystem") }
               ]}
             />
             <ToggleRow
-              label="Compact Card Mode"
+              label={t("settings.compactCardMode")}
               checked={Boolean(uiPreferences.compactCardMode)}
               onChange={(checked) => updateUiPreferences({ ...uiPreferences, compactCardMode: checked })}
             />
           </SettingsPanel>
         ) : null}
         {section === "storage" ? (
-          <SettingsPanel title="Data & Storage" description="当前持久化来源概览。">
+          <SettingsPanel title={t("settings.storage")} description={t("settings.storageDescription")}>
             <ReadOnlyGrid
               items={[
-                ["Business data", "SQLite"],
-                ["UI preferences", "localStorage"],
-                ["Lanes", String(overview?.laneCount ?? 0)],
-                ["Cards", String(overview?.cardCount ?? 0)],
-                ["Quote cache", String(overview?.quoteCacheCount ?? 0)],
-                ["Alert states", String(overview?.alertStateCount ?? 0)],
-                ["Alert events", String(overview?.alertEventCount ?? 0)]
+                [t("settings.businessData"), "SQLite"],
+                [t("settings.uiPreferences"), "localStorage"],
+                [t("settings.lanes"), String(overview?.laneCount ?? 0)],
+                [t("settings.cards"), String(overview?.cardCount ?? 0)],
+                [t("settings.quoteCache"), String(overview?.quoteCacheCount ?? 0)],
+                [t("settings.alertStates"), String(overview?.alertStateCount ?? 0)],
+                [t("settings.alertEvents"), String(overview?.alertEventCount ?? 0)]
               ]}
             />
           </SettingsPanel>
         ) : null}
         {section === "advanced" ? (
-          <SettingsPanel title="Advanced" description="Provider fallback 和 cache 策略。">
+          <SettingsPanel title={t("settings.advanced")} description={t("settings.advancedDescription")}>
             <ToggleRow
-              label="Enable Fallback"
+              label={t("settings.enableFallback")}
               checked={settings.enableFallback}
               onChange={(checked) => updateSettings((current) => ({ ...current, enableFallback: checked }))}
             />
             <ToggleRow
-              label="Enable Cache Fallback"
+              label={t("settings.enableCacheFallback")}
               checked={settings.enableCacheFallback}
               onChange={(checked) => updateSettings((current) => ({ ...current, enableCacheFallback: checked }))}
             />
             <NumberRow
-              label="Stale After"
-              suffix="ms"
-              min={1000}
-              value={settings.staleAfterMs}
-              onChange={(value) => updateSettings((current) => ({ ...current, staleAfterMs: value }))}
+              label={t("settings.staleAfter")}
+              suffix="s"
+              min={1}
+              value={toSeconds(settings.staleAfterMs)}
+              onChange={(value) => updateSettings((current) => ({ ...current, staleAfterMs: toMillis(value) }))}
             />
             <NumberRow
-              label="Max Batch Size"
+              label={t("settings.maxBatchSize")}
               min={1}
               value={settings.maxBatchSize}
               onChange={(value) => updateSettings((current) => ({ ...current, maxBatchSize: value }))}
@@ -260,7 +322,7 @@ export function SettingsWindow() {
   return (
     <main className="settings-window">
       <aside className="settings-sidebar">
-        <div className="settings-title">Settings</div>
+        <div className="settings-title">{t("settings.title")}</div>
         {sections.map((item) => (
           <button
             key={item.id}
@@ -268,16 +330,28 @@ export function SettingsWindow() {
             type="button"
             onClick={() => setSection(item.id)}
           >
-            {item.label}
+            {t(item.labelKey)}
           </button>
         ))}
       </aside>
       <section className="settings-content">
-        <div className="settings-save-state">{saveStatus}</div>
+        <div className="settings-save-state">{saveStatusText}</div>
         {content}
       </section>
     </main>
   );
+}
+
+function canUseTauriWindow(): boolean {
+  return isTauri() || (typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__ ?? window.__TAURI__));
+}
+
+function toSeconds(milliseconds: number): number {
+  return Math.round(milliseconds / 1000);
+}
+
+function toMillis(seconds: number): number {
+  return Math.max(0, Math.round(seconds * 1000));
 }
 
 function SettingsPanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
@@ -311,6 +385,30 @@ function ToggleRow({
       </div>
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
     </label>
+  );
+}
+
+function ActionRow({
+  label,
+  description,
+  buttonText,
+  onClick
+}: {
+  label: string;
+  description?: string;
+  buttonText: string;
+  onClick: () => void;
+}) {
+  return (
+    <div className="settings-row">
+      <div>
+        <b>{label}</b>
+        {description ? <p>{description}</p> : null}
+      </div>
+      <button className="settings-btn" type="button" onClick={onClick}>
+        {buttonText}
+      </button>
+    </div>
   );
 }
 

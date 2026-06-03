@@ -1,5 +1,6 @@
 import type { NormalizedQuote, StockCard, StockCardStatus } from "../../types/domain";
 import { getPriceAlertMatches, isNearPrice } from "../alerts/AlertService";
+import { translate, type SupportedLanguage } from "../i18n/I18nService";
 
 export function computeStockCardStatus(
   card: StockCard,
@@ -30,19 +31,19 @@ export function computeStockCardStatus(
   return "watching";
 }
 
-export function statusLabel(status: StockCardStatus): string {
+export function statusLabel(status: StockCardStatus, language: SupportedLanguage = "zh-CN"): string {
   switch (status) {
     case "near_buy_price":
-      return "接近买入价";
+      return translate(language, "badge.nearBuy");
     case "near_sell_price":
-      return "接近卖出价";
+      return translate(language, "badge.nearSell");
     case "stale":
-      return "数据延迟";
+      return translate(language, "badge.stale");
     case "error":
-      return "数据异常";
+      return translate(language, "badge.error");
     case "watching":
     default:
-      return "观察中";
+      return translate(language, "badge.watching");
   }
 }
 

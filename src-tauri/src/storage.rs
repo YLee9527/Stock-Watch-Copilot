@@ -634,7 +634,7 @@ impl StorageDb {
         .map_err(|error| format!("failed to apply initial schema: {error}"))?;
 
         tx.execute(
-            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
             params![INITIAL_SCHEMA_VERSION, now_iso()],
         )
         .map_err(|error| format!("failed to record initial migration: {error}"))?;
@@ -707,7 +707,7 @@ impl StorageDb {
         .map_err(|error| format!("failed to apply alert schema: {error}"))?;
 
         tx.execute(
-            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
             params![ALERT_SCHEMA_VERSION, now_iso()],
         )
         .map_err(|error| format!("failed to record alert migration: {error}"))?;
@@ -1000,6 +1000,9 @@ fn format_unix_millis(millis: u128) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_DB_COUNTER: AtomicU64 = AtomicU64::new(0);
 
     #[test]
     fn creates_schema_and_records_initial_migration() {
@@ -1156,7 +1159,11 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        std::env::temp_dir().join(format!("stock-watch-{label}-test-{millis}.sqlite3"))
+        let counter = TEST_DB_COUNTER.fetch_add(1, Ordering::SeqCst);
+        std::env::temp_dir().join(format!(
+            "stock-watch-{label}-test-{}-{counter}-{millis}.sqlite3",
+            std::process::id()
+        ))
     }
 
     fn sample_state() -> BusinessStatePayload {

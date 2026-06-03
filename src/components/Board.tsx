@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { NormalizedQuote, StockCard, StockLane } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import { sortBySortOrder } from "../services/board/reorder";
+import { useI18n } from "../services/i18n/useI18n";
 import { Lane } from "./Lane";
 
 type BoardProps = {
@@ -10,10 +11,13 @@ type BoardProps = {
   cards: StockCard[];
   quotes: Map<string, NormalizedQuote>;
   selectedCardId?: string;
+  expandedCardId: string | null;
   nearPriceThreshold: number;
   query: string;
-  onAddStock: (laneId: string) => void;
+  onAddStock: (laneId: string, event?: React.MouseEvent) => void;
   onRenameLane: (laneId: string) => void;
+  onCardClick: (cardId: string) => void;
+  onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onReorderLanes: (activeLaneId: string, targetLaneId: string, placement: DropPlacement) => void;
   onReorderCard: (
@@ -58,14 +62,18 @@ export function Board({
   cards,
   quotes,
   selectedCardId,
+  expandedCardId,
   nearPriceThreshold,
   query,
   onAddStock,
   onRenameLane,
+  onCardClick,
+  onCardDoubleClick,
   onCardContextMenu,
   onReorderLanes,
   onReorderCard
 }: BoardProps) {
+  const { t } = useI18n();
   const normalizedQuery = query.trim().toLowerCase();
   const boardRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragSession | null>(null);
@@ -296,7 +304,7 @@ export function Board({
   }
 
   return (
-    <div ref={boardRef} className={`board ${dragState?.active ? "dragging" : ""}`} aria-label="Horizontally scrolling stock category lanes">
+    <div ref={boardRef} className={`board ${dragState?.active ? "dragging" : ""}`} aria-label={t("board.aria")}>
       {sortBySortOrder(lanes)
         .map((lane) => {
           const laneCards = cards
@@ -326,12 +334,15 @@ export function Board({
               dragging={dragState?.kind === "lane" && dragState.active && dragState.activeId === lane.id}
               dropPlacement={laneDropPlacement}
               cardDragDisabled={cardDragDisabled}
+              expandedCardId={expandedCardId}
               draggingCardId={dragState?.kind === "card" && dragState.active ? dragState.activeId : undefined}
               cardDropTargetId={cardDropState?.overCardId}
               cardDropPlacement={cardDropState?.placement}
               cardDropOnEmpty={Boolean(cardDropState && !cardDropState.overCardId)}
               onAddStock={onAddStock}
               onRenameLane={onRenameLane}
+              onCardClick={onCardClick}
+              onCardDoubleClick={onCardDoubleClick}
               onCardContextMenu={onCardContextMenu}
               onLaneDragPointerDown={handleLaneDragPointerDown}
               onCardDragPointerDown={handleCardDragPointerDown}

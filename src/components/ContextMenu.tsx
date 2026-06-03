@@ -1,4 +1,7 @@
 import type { ContextMenuState, StockCard } from "../types/domain";
+import { useI18n } from "../services/i18n/useI18n";
+import type { Translate } from "../services/i18n/I18nService";
+import { formatPrice } from "../utils/format";
 
 type ContextMenuProps = {
   state: ContextMenuState;
@@ -6,9 +9,6 @@ type ContextMenuProps = {
   onSetBuyPrice: () => void;
   onSetSellPrice: () => void;
   onTogglePinned: () => void;
-  onMoveLane: () => void;
-  onViewDetails: () => void;
-  onDelete: () => void;
 };
 
 export function ContextMenu({
@@ -16,38 +16,49 @@ export function ContextMenu({
   card,
   onSetBuyPrice,
   onSetSellPrice,
-  onTogglePinned,
-  onMoveLane,
-  onViewDetails,
-  onDelete
+  onTogglePinned
 }: ContextMenuProps) {
+  const { t } = useI18n();
+  const buyItem = getPlannedPriceMenuItem(card, "plannedBuyPrice", t);
+  const sellItem = getPlannedPriceMenuItem(card, "plannedSellPrice", t);
+
   return (
     <div
       className="context-menu"
       role="menu"
-      aria-label={`${card.symbol}右键菜单`}
+      aria-label={t("context.aria", { symbol: card.symbol })}
       style={{ left: state.x, top: state.y }}
       onClick={(event) => event.stopPropagation()}
     >
-      <button className="menu-item" type="button" role="menuitem" onClick={onSetBuyPrice}>
-        设置计划买入价
+      <button className={`menu-item ${buyItem.className}`} type="button" role="menuitem" onClick={onSetBuyPrice}>
+        {buyItem.label}
       </button>
-      <button className="menu-item" type="button" role="menuitem" onClick={onSetSellPrice}>
-        设置计划卖出价
+      <button className={`menu-item ${sellItem.className}`} type="button" role="menuitem" onClick={onSetSellPrice}>
+        {sellItem.label}
       </button>
       <button className="menu-item" type="button" role="menuitem" onClick={onTogglePinned}>
-        标记为重点
-      </button>
-      <button className="menu-item" type="button" role="menuitem" onClick={onMoveLane}>
-        移动到其他卡片栏
-      </button>
-      <button className="menu-item" type="button" role="menuitem" onClick={onViewDetails}>
-        查看详情
-      </button>
-      <div className="menu-separator" role="separator" />
-      <button className="menu-item destructive" type="button" role="menuitem" onClick={onDelete}>
-        删除
+        {t("context.pin")}
       </button>
     </div>
   );
+}
+
+export function getPlannedPriceMenuItem(
+  card: Pick<StockCard, "plannedBuyPrice" | "plannedSellPrice">,
+  field: "plannedBuyPrice" | "plannedSellPrice",
+  t: Translate
+): { label: string; className: string } {
+  const value = card[field];
+  const isBuy = field === "plannedBuyPrice";
+  if (value === null) {
+    return {
+      label: t(isBuy ? "context.setBuy" : "context.setSell"),
+      className: ""
+    };
+  }
+
+  return {
+    label: t(isBuy ? "context.currentBuy" : "context.currentSell", { price: formatPrice(value) }),
+    className: isBuy ? "menu-item-buy" : "menu-item-sell"
+  };
 }

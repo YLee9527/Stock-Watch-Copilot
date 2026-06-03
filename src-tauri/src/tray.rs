@@ -14,6 +14,9 @@ const EVENT_SETTINGS_UPDATED: &str = "app-settings-updated";
 
 #[derive(Clone)]
 pub struct TrayMenuState {
+    open_main: MenuItem<tauri::Wry>,
+    open_settings: MenuItem<tauri::Wry>,
+    refresh: MenuItem<tauri::Wry>,
     auto_refresh: MenuItem<tauri::Wry>,
     notifications: MenuItem<tauri::Wry>,
     near_buy: MenuItem<tauri::Wry>,
@@ -21,6 +24,7 @@ pub struct TrayMenuState {
     provider: MenuItem<tauri::Wry>,
     errors: MenuItem<tauri::Wry>,
     updated_at: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -34,20 +38,34 @@ pub struct TraySummaryPayload {
     pub near_sell_count: i64,
     pub error_count: i64,
     pub last_updated_at: String,
+    pub language: Option<String>,
 }
 
 pub fn setup_tray(app: &App) -> tauri::Result<()> {
-    let open_main = MenuItem::with_id(app, "open_main", "打开 Stock Watch Copilot", true, None::<&str>)?;
-    let open_settings = MenuItem::with_id(app, "open_settings", "打开设置", true, None::<&str>)?;
-    let refresh = MenuItem::with_id(app, "refresh_now", "立即刷新", true, None::<&str>)?;
-    let auto_refresh = MenuItem::with_id(app, "toggle_auto_refresh", "自动刷新：关闭", true, None::<&str>)?;
-    let notifications = MenuItem::with_id(app, "notifications", "系统通知：关闭", false, None::<&str>)?;
-    let near_buy = MenuItem::with_id(app, "near_buy", "接近买入价：0", false, None::<&str>)?;
-    let near_sell = MenuItem::with_id(app, "near_sell", "接近卖出价：0", false, None::<&str>)?;
-    let provider = MenuItem::with_id(app, "provider", "当前行情源：-", false, None::<&str>)?;
-    let errors = MenuItem::with_id(app, "errors", "行情错误：0", false, None::<&str>)?;
-    let updated_at = MenuItem::with_id(app, "updated_at", "上次更新：-", false, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+    let labels = tray_labels(None);
+    let open_main = MenuItem::with_id(app, "open_main", labels.open_main, true, None::<&str>)?;
+    let open_settings = MenuItem::with_id(app, "open_settings", labels.open_settings, true, None::<&str>)?;
+    let refresh = MenuItem::with_id(app, "refresh_now", labels.refresh, true, None::<&str>)?;
+    let auto_refresh = MenuItem::with_id(
+        app,
+        "toggle_auto_refresh",
+        format!("{}{}", labels.auto_refresh, labels.off),
+        true,
+        None::<&str>,
+    )?;
+    let notifications = MenuItem::with_id(
+        app,
+        "notifications",
+        format!("{}{}", labels.notifications, labels.off),
+        false,
+        None::<&str>,
+    )?;
+    let near_buy = MenuItem::with_id(app, "near_buy", format!("{}0", labels.near_buy), false, None::<&str>)?;
+    let near_sell = MenuItem::with_id(app, "near_sell", format!("{}0", labels.near_sell), false, None::<&str>)?;
+    let provider = MenuItem::with_id(app, "provider", format!("{}-", labels.provider), false, None::<&str>)?;
+    let errors = MenuItem::with_id(app, "errors", format!("{}0", labels.errors), false, None::<&str>)?;
+    let updated_at = MenuItem::with_id(app, "updated_at", format!("{}-", labels.updated_at), false, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?;
     let separator_a = PredefinedMenuItem::separator(app)?;
     let separator_b = PredefinedMenuItem::separator(app)?;
     let separator_c = PredefinedMenuItem::separator(app)?;
@@ -73,6 +91,9 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     )?;
 
     app.manage(TrayMenuState {
+        open_main,
+        open_settings,
+        refresh,
         auto_refresh,
         notifications,
         near_buy,
@@ -80,6 +101,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         provider,
         errors,
         updated_at,
+        quit,
     });
 
     let mut builder = TrayIconBuilder::new()
@@ -117,40 +139,60 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
     } else {
         format!("{} -> {}", summary.active_provider_id, summary.effective_provider_id)
     };
+    let labels = tray_labels(summary.language.as_deref());
+    state
+        .open_main
+        .set_text(labels.open_main)
+        .map_err(|error| format!("failed to update open-main menu: {error}"))?;
+    state
+        .open_settings
+        .set_text(labels.open_settings)
+        .map_err(|error| format!("failed to update open-settings menu: {error}"))?;
+    state
+        .refresh
+        .set_text(labels.refresh)
+        .map_err(|error| format!("failed to update refresh menu: {error}"))?;
+    state
+        .quit
+        .set_text(labels.quit)
+        .map_err(|error| format!("failed to update quit menu: {error}"))?;
     state
         .auto_refresh
         .set_text(format!(
-            "自动刷新：{}",
-            if summary.auto_refresh_enabled { "开启" } else { "关闭" }
+            "{}{}",
+            labels.auto_refresh,
+            if summary.auto_refresh_enabled { labels.on } else { labels.off }
         ))
         .map_err(|error| format!("failed to update auto refresh menu: {error}"))?;
     state
         .notifications
         .set_text(format!(
-            "系统通知：{}",
-            if summary.notifications_enabled { "开启" } else { "关闭" }
+            "{}{}",
+            labels.notifications,
+            if summary.notifications_enabled { labels.on } else { labels.off }
         ))
         .map_err(|error| format!("failed to update notification menu: {error}"))?;
     state
         .near_buy
-        .set_text(format!("接近买入价：{}", summary.near_buy_count))
+        .set_text(format!("{}{}", labels.near_buy, summary.near_buy_count))
         .map_err(|error| format!("failed to update near buy menu: {error}"))?;
     state
         .near_sell
-        .set_text(format!("接近卖出价：{}", summary.near_sell_count))
+        .set_text(format!("{}{}", labels.near_sell, summary.near_sell_count))
         .map_err(|error| format!("failed to update near sell menu: {error}"))?;
     state
         .provider
-        .set_text(format!("当前行情源：{source}"))
+        .set_text(format!("{}{source}", labels.provider))
         .map_err(|error| format!("failed to update provider menu: {error}"))?;
     state
         .errors
-        .set_text(format!("行情错误：{}", summary.error_count))
+        .set_text(format!("{}{}", labels.errors, summary.error_count))
         .map_err(|error| format!("failed to update error menu: {error}"))?;
     state
         .updated_at
         .set_text(format!(
-            "上次更新：{}",
+            "{}{}",
+            labels.updated_at,
             if summary.last_updated_at.is_empty() {
                 "-"
             } else {
@@ -160,6 +202,58 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .map_err(|error| format!("failed to update updated-at menu: {error}"))?;
 
     Ok(())
+}
+
+struct TrayLabels {
+    open_main: &'static str,
+    open_settings: &'static str,
+    refresh: &'static str,
+    auto_refresh: &'static str,
+    notifications: &'static str,
+    near_buy: &'static str,
+    near_sell: &'static str,
+    provider: &'static str,
+    errors: &'static str,
+    updated_at: &'static str,
+    quit: &'static str,
+    on: &'static str,
+    off: &'static str,
+}
+
+fn tray_labels(language: Option<&str>) -> TrayLabels {
+    if language == Some("en-US") {
+        return TrayLabels {
+            open_main: "Open Stock Watch Copilot",
+            open_settings: "Open Settings",
+            refresh: "Refresh Now",
+            auto_refresh: "Auto refresh: ",
+            notifications: "System notifications: ",
+            near_buy: "Near buy: ",
+            near_sell: "Near sell: ",
+            provider: "Current provider: ",
+            errors: "Quote errors: ",
+            updated_at: "Last updated: ",
+            quit: "Quit",
+            on: "On",
+            off: "Off",
+        };
+    }
+
+    TrayLabels {
+        open_main: "打开 Stock Watch Copilot",
+        open_settings: "打开设置",
+        refresh: "立即刷新",
+        auto_refresh: "自动刷新：",
+        notifications: "系统通知：",
+        near_buy: "接近买入价：",
+        near_sell: "接近卖出价：",
+        provider: "当前行情源：",
+        errors: "行情错误：",
+        updated_at: "上次更新：",
+        quit: "退出",
+        on: "开启",
+        off: "关闭",
+    }
 }
 
 #[tauri::command]

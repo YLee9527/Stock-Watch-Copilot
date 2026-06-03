@@ -2,7 +2,8 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import type { NormalizedQuote, StockCard as StockCardModel } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import { computeStockCardStatus, statusLabel } from "../services/status/stockStatus";
-import { formatChangePercent, formatPrice } from "../utils/format";
+import { useI18n } from "../services/i18n/useI18n";
+import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 
 type StockCardProps = {
   card: StockCardModel;
@@ -10,8 +11,11 @@ type StockCardProps = {
   selected: boolean;
   dragging: boolean;
   dragDisabled: boolean;
+  expanded: boolean;
   nearPriceThreshold: number;
   dropPlacement?: DropPlacement;
+  onClick: (cardId: string) => void;
+  onDoubleClick: (cardId: string) => void;
   onContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
 };
@@ -22,11 +26,15 @@ export function StockCard({
   selected,
   dragging,
   dragDisabled,
+  expanded,
   nearPriceThreshold,
   dropPlacement,
+  onClick,
+  onDoubleClick,
   onContextMenu,
   onDragPointerDown
 }: StockCardProps) {
+  const { language, t } = useI18n();
   const displayName = quote?.name ?? card.name;
   const status = computeStockCardStatus(card, quote, nearPriceThreshold);
   const changePercent = quote?.changePercent ?? null;
@@ -35,9 +43,16 @@ export function StockCard({
   return (
     <article
       className={`stock-card ${selected ? "selected" : ""} ${dragging ? "dragging" : ""} ${
+        expanded ? "expanded" : ""
+      } ${
         dropPlacement ? `drop-${dropPlacement}` : ""
       }`}
       data-card-id={card.id}
+      onClick={() => onClick(card.id)}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        onDoubleClick(card.id);
+      }}
       onContextMenu={(event) => onContextMenu(event, card.id)}
       aria-label={`${displayName} ${card.market} ${card.symbol}`}
     >
@@ -46,13 +61,14 @@ export function StockCard({
           className="drag-handle card-drag-handle"
           type="button"
           disabled={dragDisabled}
-          aria-label={`拖拽排序${displayName}`}
+          aria-label={t("card.drag", { value: displayName })}
+          onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => onDragPointerDown(event, card.id)}
         >
           ⋮⋮
         </button>
         <span className="stock-name">{displayName}</span>
-        {card.pinned ? <span className="watch-dot" aria-label="重点" /> : null}
+        {card.pinned ? <span className="watch-dot" aria-label={t("card.pinned")} /> : null}
       </div>
       <div className="stock-value">
         <span className="price">{formatPrice(quote?.price ?? null)}</span>
@@ -62,8 +78,28 @@ export function StockCard({
         <span className="symbol">
           {card.market} {card.symbol}
         </span>
-        <span className={`badge ${status}`}>{statusLabel(status)}</span>
+        <span className={`badge ${status}`}>{statusLabel(status, language)}</span>
       </div>
+      {expanded ? (
+        <div className="stock-details">
+          {[
+            [t("detail.open"), formatPrice(quote?.open ?? null)],
+            [t("detail.previousClose"), formatPrice(quote?.previousClose ?? null)],
+            [t("detail.high"), formatPrice(quote?.high ?? null)],
+            [t("detail.low"), formatPrice(quote?.low ?? null)],
+            [t("detail.provider"), quote?.providerId ?? "--"],
+            [t("detail.updatedAt"), formatTime(quote?.updatedAt)],
+            [t("detail.plannedBuy"), formatPrice(card.plannedBuyPrice)],
+            [t("detail.plannedSell"), formatPrice(card.plannedSellPrice)],
+            [t("detail.status"), statusLabel(status, language)]
+          ].map(([label, value]) => (
+            <div className="stock-detail-row" key={label}>
+              <span>{label}</span>
+              <b>{value}</b>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </article>
   );
 }

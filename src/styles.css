@@ -18,7 +18,64 @@
   --sell: oklch(66% 0.2 28);
   --warn: oklch(76% 0.15 80);
   --radius: 8px;
+  --body-bg:
+    radial-gradient(circle at 22% 10%, oklch(30% 0.08 238 / 0.24), transparent 34%),
+    radial-gradient(circle at 78% 88%, oklch(28% 0.08 156 / 0.16), transparent 30%),
+    linear-gradient(135deg, oklch(8% 0.016 255), oklch(14% 0.02 245) 54%, oklch(9% 0.015 248));
+  --window-bg: linear-gradient(180deg, oklch(18% 0.02 250 / 0.9), oklch(12% 0.018 250 / 0.96));
+  --titlebar-bg: linear-gradient(180deg, oklch(24% 0.018 250 / 0.84), oklch(18% 0.018 250 / 0.7));
+  --settings-window-bg: linear-gradient(180deg, oklch(18% 0.02 250 / 0.96), oklch(12% 0.018 250 / 0.98));
+  --settings-sidebar-bg: oklch(14% 0.018 250 / 0.72);
+  --control-bg: oklch(9% 0.012 250 / 0.62);
+  --soft-bg: oklch(100% 0 0 / 0.045);
+  --hover-bg: oklch(100% 0 0 / 0.075);
+  --lane-bg: linear-gradient(180deg, var(--surface), oklch(15% 0.018 250 / 0.78));
+  --card-bg: linear-gradient(180deg, var(--card), oklch(19% 0.017 250 / 0.92));
+  --card-hover-bg: linear-gradient(180deg, oklch(26% 0.02 250 / 0.94), oklch(20% 0.018 250 / 0.94));
+  --overlay-bg: oklch(19% 0.018 250 / 0.98);
+  --context-bg: oklch(20% 0.018 250 / 0.97);
+  --statusbar-bg: oklch(13% 0.016 250 / 0.9);
+  --scrollbar-thumb: oklch(100% 0 0 / 0.18);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: oklch(96% 0.012 250);
+  --window: oklch(98% 0.006 250 / 0.96);
+  --bar: oklch(96% 0.01 250 / 0.86);
+  --surface: oklch(98% 0.008 250 / 0.94);
+  --surface-2: oklch(94% 0.012 250 / 0.92);
+  --card: oklch(100% 0.004 250 / 0.98);
+  --fg: oklch(22% 0.018 250);
+  --muted: oklch(48% 0.018 250);
+  --subtle: oklch(60% 0.015 250);
+  --border: oklch(18% 0.018 250 / 0.12);
+  --border-strong: oklch(18% 0.018 250 / 0.2);
+  --accent: oklch(58% 0.16 235);
+  --up: oklch(58% 0.2 28);
+  --down: oklch(54% 0.16 150);
+  --buy: oklch(54% 0.16 150);
+  --sell: oklch(58% 0.2 28);
+  --warn: oklch(60% 0.15 80);
+  --body-bg:
+    radial-gradient(circle at 18% 8%, oklch(86% 0.06 238 / 0.42), transparent 32%),
+    radial-gradient(circle at 82% 88%, oklch(86% 0.06 156 / 0.28), transparent 30%),
+    linear-gradient(135deg, oklch(97% 0.01 255), oklch(93% 0.014 245) 56%, oklch(98% 0.008 248));
+  --window-bg: linear-gradient(180deg, oklch(98% 0.008 250 / 0.92), oklch(94% 0.012 250 / 0.98));
+  --titlebar-bg: linear-gradient(180deg, oklch(99% 0.004 250 / 0.9), oklch(94% 0.01 250 / 0.82));
+  --settings-window-bg: linear-gradient(180deg, oklch(98% 0.008 250 / 0.98), oklch(94% 0.01 250 / 0.98));
+  --settings-sidebar-bg: oklch(92% 0.01 250 / 0.78);
+  --control-bg: oklch(100% 0.004 250 / 0.86);
+  --soft-bg: oklch(18% 0.018 250 / 0.045);
+  --hover-bg: oklch(18% 0.018 250 / 0.075);
+  --lane-bg: linear-gradient(180deg, var(--surface), oklch(92% 0.012 250 / 0.9));
+  --card-bg: linear-gradient(180deg, var(--card), oklch(96% 0.01 250 / 0.96));
+  --card-hover-bg: linear-gradient(180deg, oklch(100% 0.004 250 / 0.98), oklch(93% 0.014 250 / 0.98));
+  --overlay-bg: oklch(99% 0.004 250 / 0.99);
+  --context-bg: oklch(99% 0.004 250 / 0.98);
+  --statusbar-bg: oklch(94% 0.01 250 / 0.92);
+  --scrollbar-thumb: oklch(18% 0.018 250 / 0.2);
 }
 
 * {
@@ -42,10 +99,7 @@ body {
   display: grid;
   min-height: 100vh;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 22% 10%, oklch(30% 0.08 238 / 0.24), transparent 34%),
-    radial-gradient(circle at 78% 88%, oklch(28% 0.08 156 / 0.16), transparent 30%),
-    linear-gradient(135deg, oklch(8% 0.016 255), oklch(14% 0.02 245) 54%, oklch(9% 0.015 248));
+  background: var(--body-bg);
   color: var(--fg);
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
@@ -73,7 +127,7 @@ button {
   overflow: hidden;
   border: 0;
   border-radius: 0;
-  background: linear-gradient(180deg, oklch(18% 0.02 250 / 0.9), oklch(12% 0.018 250 / 0.96));
+  background: var(--window-bg);
   box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.08);
   backdrop-filter: blur(28px) saturate(1.2);
 }
@@ -92,7 +146,7 @@ button {
 .titlebar {
   position: relative;
   display: grid;
-  background: linear-gradient(180deg, oklch(24% 0.018 250 / 0.84), oklch(18% 0.018 250 / 0.7));
+  background: var(--titlebar-bg);
   border-bottom: 1px solid var(--border);
 }
 
@@ -164,7 +218,7 @@ button {
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: oklch(100% 0 0 / 0.045);
+  background: var(--soft-bg);
   color: var(--muted);
 }
 
@@ -178,7 +232,7 @@ button {
 
 .toolbar {
   display: grid;
-  grid-template-columns: minmax(220px, 300px) auto 120px max-content 86px 36px 36px;
+  grid-template-columns: minmax(220px, 360px) auto;
   justify-content: start;
   align-items: center;
   gap: 8px;
@@ -193,7 +247,7 @@ button {
   display: grid;
   grid-template-columns: 210px 1fr;
   overflow: hidden;
-  background: linear-gradient(180deg, oklch(18% 0.02 250 / 0.96), oklch(12% 0.018 250 / 0.98));
+  background: var(--settings-window-bg);
   color: var(--fg);
 }
 
@@ -203,7 +257,7 @@ button {
   gap: 5px;
   padding: 22px 12px;
   border-right: 1px solid var(--border);
-  background: oklch(14% 0.018 250 / 0.72);
+  background: var(--settings-sidebar-bg);
 }
 
 .settings-title {
@@ -225,7 +279,7 @@ button {
 
 .settings-nav-item.active,
 .settings-nav-item:hover {
-  background: oklch(100% 0 0 / 0.075);
+  background: var(--hover-bg);
   color: var(--fg);
 }
 
@@ -294,7 +348,7 @@ button {
   height: 32px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: oklch(9% 0.012 250 / 0.62);
+  background: var(--control-bg);
   color: var(--fg);
   padding: 0 8px;
 }
@@ -383,7 +437,7 @@ button {
   border: 1px solid oklch(100% 0 0 / 0.075);
   border-radius: var(--radius);
   outline: none;
-  background: oklch(9% 0.012 250 / 0.62);
+  background: var(--control-bg);
 }
 
 .primary-btn,
@@ -393,7 +447,7 @@ button {
   height: 31px;
   border: 1px solid oklch(100% 0 0 / 0.075);
   border-radius: var(--radius);
-  background: oklch(100% 0 0 / 0.045);
+  background: var(--soft-bg);
 }
 
 .primary-btn {
@@ -486,19 +540,21 @@ button {
 .board::-webkit-scrollbar-thumb,
 .lane-body::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: oklch(100% 0 0 / 0.18);
+  background: var(--scrollbar-thumb);
 }
 
 .lane {
   position: relative;
   width: 266px;
   min-width: 266px;
+  max-height: 100%;
+  min-height: 0;
   display: grid;
   grid-template-rows: 42px 1fr;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: linear-gradient(180deg, var(--surface), oklch(15% 0.018 250 / 0.78));
+  background: var(--lane-bg);
 }
 
 .lane.dragging {
@@ -580,7 +636,7 @@ button {
   display: inline-grid;
   place-items: center;
   border-radius: 999px;
-  background: oklch(100% 0 0 / 0.07);
+  background: var(--soft-bg);
   color: var(--muted);
   font-size: 12px;
 }
@@ -589,7 +645,7 @@ button {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: oklch(100% 0 0 / 0.045);
+  background: var(--soft-bg);
   color: var(--muted);
 }
 
@@ -603,8 +659,10 @@ button {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   gap: 8px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 9px;
 }
 
@@ -619,15 +677,20 @@ button {
 .stock-card {
   position: relative;
   width: 100%;
+  flex: 0 0 auto;
   min-height: 76px;
   display: grid;
   gap: 8px;
   padding: 10px;
   border: 1px solid oklch(100% 0 0 / 0.08);
   border-radius: var(--radius);
-  background: linear-gradient(180deg, var(--card), oklch(19% 0.017 250 / 0.92));
+  background: var(--card-bg);
   text-align: left;
   box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.055);
+}
+
+.stock-card.expanded {
+  gap: 10px;
 }
 
 .stock-card.dragging {
@@ -658,7 +721,7 @@ button {
 .stock-card:hover,
 .stock-card.selected {
   border-color: oklch(72% 0.13 235 / 0.45);
-  background: linear-gradient(180deg, oklch(26% 0.02 250 / 0.94), oklch(20% 0.018 250 / 0.94));
+  background: var(--card-hover-bg);
 }
 
 .stock-top,
@@ -732,7 +795,7 @@ button {
   align-items: center;
   padding: 0 7px;
   border-radius: 999px;
-  background: oklch(100% 0 0 / 0.07);
+  background: var(--soft-bg);
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
@@ -758,11 +821,34 @@ button {
   color: var(--muted);
 }
 
+.stock-details {
+  display: grid;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.stock-detail-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.stock-detail-row b {
+  color: var(--fg);
+  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 650;
+  text-align: right;
+}
+
 .add-card {
   min-height: 34px;
   border: 1px dashed oklch(100% 0 0 / 0.14);
   border-radius: var(--radius);
-  background: oklch(100% 0 0 / 0.03);
+  background: var(--soft-bg);
   color: var(--muted);
 }
 
@@ -773,7 +859,7 @@ button {
   padding: 14px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  background: oklch(19% 0.018 250 / 0.98);
+  background: var(--overlay-bg);
   box-shadow: 0 20px 52px oklch(0% 0 0 / 0.45);
 }
 
@@ -812,7 +898,7 @@ button {
   height: 32px;
   border: 1px solid oklch(100% 0 0 / 0.09);
   border-radius: var(--radius);
-  background: oklch(9% 0.012 250 / 0.62);
+  background: var(--control-bg);
   padding: 0 9px;
   outline: none;
 }
@@ -832,7 +918,7 @@ button {
 }
 
 .ghost-btn {
-  background: oklch(100% 0 0 / 0.05);
+  background: var(--soft-bg);
   color: var(--muted);
 }
 
@@ -853,7 +939,7 @@ button {
   padding: 7px;
   border: 1px solid oklch(100% 0 0 / 0.14);
   border-radius: 12px;
-  background: oklch(20% 0.018 250 / 0.97);
+  background: var(--context-bg);
   box-shadow: 0 18px 46px oklch(0% 0 0 / 0.5);
   backdrop-filter: blur(20px);
 }
@@ -869,17 +955,25 @@ button {
 }
 
 .menu-item:hover {
-  background: oklch(100% 0 0 / 0.08);
+  background: var(--hover-bg);
 }
 
 .menu-item.destructive {
   color: var(--sell);
 }
 
+.menu-item-buy {
+  color: var(--buy);
+}
+
+.menu-item-sell {
+  color: var(--sell);
+}
+
 .menu-separator {
   height: 1px;
   margin: 6px 4px;
-  background: oklch(100% 0 0 / 0.1);
+  background: var(--border);
 }
 
 .dialog-backdrop {
@@ -896,7 +990,7 @@ button {
   padding: 16px;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  background: oklch(19% 0.018 250 / 0.98);
+  background: var(--overlay-bg);
   box-shadow: 0 24px 58px oklch(0% 0 0 / 0.52);
 }
 
@@ -934,7 +1028,7 @@ button {
   gap: 14px;
   padding: 0 12px;
   border-top: 1px solid var(--border);
-  background: oklch(13% 0.016 250 / 0.9);
+  background: var(--statusbar-bg);
   color: var(--subtle);
   font-size: 12px;
   overflow-x: auto;
@@ -944,8 +1038,47 @@ button {
   color: var(--buy);
 }
 
+.status-auto-on {
+  color: var(--buy);
+}
+
+.status-auto-off {
+  color: var(--sell);
+}
+
 .status-market {
   color: var(--accent);
+}
+
+.compact-cards .lane-body {
+  gap: 6px;
+  padding: 7px;
+}
+
+.compact-cards .stock-card {
+  min-height: 62px;
+  gap: 5px;
+  padding: 8px;
+}
+
+.compact-cards .price {
+  font-size: 18px;
+}
+
+.compact-cards .change,
+.compact-cards .symbol,
+.compact-cards .badge {
+  font-size: 11px;
+}
+
+.compact-cards .badge {
+  height: 19px;
+  padding: 0 6px;
+}
+
+.compact-cards .stock-details {
+  gap: 4px;
+  padding-top: 6px;
 }
 
 @media (max-width: 900px) {
@@ -964,12 +1097,7 @@ button {
   }
 
   .toolbar {
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: 1fr auto;
     grid-auto-rows: auto;
-  }
-
-  .switch,
-  .select.narrow {
-    display: none;
   }
 }
