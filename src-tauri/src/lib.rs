@@ -4,6 +4,7 @@ use encoding_rs::GB18030;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, WindowEvent};
 
+mod floating;
 mod storage;
 mod tray;
 
@@ -68,6 +69,12 @@ fn decode_market_text(bytes: &[u8]) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .args(["--background"])
+                .app_name("Stock Watch Copilot Pro")
+                .build(),
+        )
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
@@ -76,6 +83,7 @@ pub fn run() {
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
             app.manage(storage);
             tray::setup_tray(app)?;
+            floating::hide_main_when_background_launch(app);
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -84,6 +92,8 @@ pub fn run() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            } else {
+                floating::close_requested(window.app_handle(), event, window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -97,7 +107,12 @@ pub fn run() {
             storage::load_alert_states,
             storage::save_alert_states,
             storage::append_alert_events,
+            storage::load_floating_stock_windows,
+            storage::save_floating_stock_window_geometry,
             storage::load_storage_overview,
+            floating::open_floating_stock_window,
+            floating::close_floating_stock_window,
+            floating::restore_floating_stock_windows,
             tray::open_settings_window,
             tray::update_tray_summary
         ])

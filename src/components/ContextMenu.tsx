@@ -6,17 +6,19 @@ import { formatPrice } from "../utils/format";
 type ContextMenuProps = {
   state: ContextMenuState;
   card: StockCard;
+  fixedToScreen: boolean;
   onSetBuyPrice: () => void;
   onSetSellPrice: () => void;
-  onTogglePinned: () => void;
+  onToggleFloatingWindow: () => void;
 };
 
 export function ContextMenu({
   state,
   card,
+  fixedToScreen,
   onSetBuyPrice,
   onSetSellPrice,
-  onTogglePinned
+  onToggleFloatingWindow
 }: ContextMenuProps) {
   const { t } = useI18n();
   const buyItem = getPlannedPriceMenuItem(card, "plannedBuyPrice", t);
@@ -36,11 +38,15 @@ export function ContextMenu({
       <button className={`menu-item ${sellItem.className}`} type="button" role="menuitem" onClick={onSetSellPrice}>
         {sellItem.label}
       </button>
-      <button className="menu-item" type="button" role="menuitem" onClick={onTogglePinned}>
-        {t("context.pin")}
+      <button className="menu-item" type="button" role="menuitem" onClick={onToggleFloatingWindow}>
+        {getFloatingWindowMenuLabel(fixedToScreen, t)}
       </button>
     </div>
   );
+}
+
+export function getFloatingWindowMenuLabel(fixedToScreen: boolean, t: Translate): string {
+  return t(fixedToScreen ? "context.unpinScreen" : "context.pinScreen");
 }
 
 export function getPlannedPriceMenuItem(

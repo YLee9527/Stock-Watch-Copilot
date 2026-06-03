@@ -68,7 +68,6 @@ export function StockCard({
           ⋮⋮
         </button>
         <span className="stock-name">{displayName}</span>
-        {card.pinned ? <span className="watch-dot" aria-label={t("card.pinned")} /> : null}
       </div>
       <div className="stock-value">
         <span className="price">{formatPrice(quote?.price ?? null)}</span>

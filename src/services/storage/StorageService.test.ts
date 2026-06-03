@@ -17,4 +17,10 @@ describe("StorageService settings normalization", () => {
 
     expect(settings.activeProviderId).toBe("tencent");
   });
+
+  it("preserves launch at login settings", () => {
+    const settings = normalizeSettings({ launchAtLoginEnabled: true }, defaultMarketProviderSettings);
+
+    expect(settings.launchAtLoginEnabled).toBe(true);
+  });
 });

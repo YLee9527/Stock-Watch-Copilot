@@ -29,7 +29,6 @@ export type StockCard = StockIdentity & {
   name: string;
   plannedBuyPrice: number | null;
   plannedSellPrice: number | null;
-  pinned: boolean;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -101,6 +100,7 @@ export type MarketProviderSettings = {
   enableFallback: boolean;
   enableCacheFallback: boolean;
   staleAfterMs: number;
+  launchAtLoginEnabled: boolean;
 };
 
 export type QuoteError = StockIdentity & {
@@ -160,6 +160,26 @@ export type TraySummary = {
   nearSellCount: number;
   errorCount: number;
   lastUpdatedAt: string;
+};
+
+export type FloatingStockWindow = {
+  stockCardId: string;
+  isPinned: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FloatingStockSnapshot = {
+  stockCardId: string;
+  card: StockCard;
+  quote?: NormalizedQuote;
+  status: StockCardStatus;
+  nearPriceThreshold: number;
+  language?: string;
 };
 
 export type ContextMenuState = {

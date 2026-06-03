@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
+import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { createDefaultAppState } from "../../data/defaultState";
 import type { SupportedLanguage } from "../i18n/I18nService";
 import {
@@ -13,6 +14,8 @@ import type {
   AlertEvent,
   AlertState,
   AppState,
+  FloatingStockSnapshot,
+  FloatingStockWindow,
   MarketProviderSettings,
   NormalizedQuote,
   StockCard,
@@ -22,13 +25,15 @@ import type {
 
 const LEGACY_BUSINESS_STORAGE_KEY = "stock-watch-copilot-pro-state-v1";
 const REFRESH_REQUESTED_EVENT = "tray-refresh-requested";
+export const FLOATING_STOCK_SNAPSHOTS_EVENT = "floating-stock-snapshots-updated";
+export const FLOATING_STOCK_WINDOW_READY_EVENT = "floating-stock-window-ready";
 
 export type { UiPreferences } from "../preferences/UiPreferences";
 
 type PersistedBusinessState = {
   schemaVersion?: number;
   lanes: StockLane[];
-  cards: Array<StockCard | (Omit<StockCard, "name"> & { name?: string })>;
+  cards: Array<StockCard | (Omit<StockCard, "name"> & { name?: string; pinned?: boolean })>;
   settings: Partial<MarketProviderSettings>;
 };
 
@@ -63,7 +68,10 @@ export type StorageOverview = {
   quoteCacheCount: number;
   alertStateCount: number;
   alertEventCount: number;
+  floatingWindowCount: number;
 };
+
+export type AutostartSyncStatus = "synced" | "failed" | "unsupported";
 
 export class StorageService {
   async loadBusinessState(): Promise<AppState> {
@@ -156,6 +164,93 @@ export class StorageService {
     await invoke("append_alert_events", { events });
   }
 
+  async loadFloatingStockWindows(): Promise<FloatingStockWindow[]> {
+    if (!canUseTauriCommands()) {
+      return [];
+    }
+
+    return invoke<FloatingStockWindow[]>("load_floating_stock_windows");
+  }
+
+  async openFloatingStockWindow(stockCardId: string): Promise<FloatingStockWindow> {
+    if (!canUseTauriCommands()) {
+      return createFallbackFloatingWindow(stockCardId, true);
+    }
+
+    return invoke<FloatingStockWindow>("open_floating_stock_window", { stockCardId });
+  }
+
+  async closeFloatingStockWindow(stockCardId: string): Promise<FloatingStockWindow> {
+    if (!canUseTauriCommands()) {
+      return createFallbackFloatingWindow(stockCardId, false);
+    }
+
+    return invoke<FloatingStockWindow>("close_floating_stock_window", { stockCardId });
+  }
+
+  async restoreFloatingStockWindows(): Promise<FloatingStockWindow[]> {
+    if (!canUseTauriCommands()) {
+      return [];
+    }
+
+    return invoke<FloatingStockWindow[]>("restore_floating_stock_windows");
+  }
+
+  async saveFloatingStockWindowGeometry(
+    geometry: Pick<FloatingStockWindow, "stockCardId" | "x" | "y" | "width" | "height">
+  ): Promise<FloatingStockWindow> {
+    if (!canUseTauriCommands()) {
+      return { ...createFallbackFloatingWindow(geometry.stockCardId, true), ...geometry };
+    }
+
+    return invoke<FloatingStockWindow>("save_floating_stock_window_geometry", { geometry });
+  }
+
+  async emitFloatingStockSnapshots(snapshots: FloatingStockSnapshot[]): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await emit(FLOATING_STOCK_SNAPSHOTS_EVENT, snapshots);
+  }
+
+  async notifyFloatingStockWindowReady(stockCardId: string): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await emit(FLOATING_STOCK_WINDOW_READY_EVENT, { stockCardId });
+  }
+
+  async syncLaunchAtLogin(enabled: boolean): Promise<AutostartSyncStatus> {
+    if (!canUseTauriCommands()) {
+      return "unsupported";
+    }
+
+    try {
+      if (enabled) {
+        await enableAutostart();
+      } else {
+        await disableAutostart();
+      }
+      return (await isAutostartEnabled()) === enabled ? "synced" : "failed";
+    } catch {
+      return "failed";
+    }
+  }
+
+  async readLaunchAtLoginRuntimeState(): Promise<boolean | null> {
+    if (!canUseTauriCommands()) {
+      return null;
+    }
+
+    try {
+      return await isAutostartEnabled();
+    } catch {
+      return null;
+    }
+  }
+
   async updateTraySummary(summary: TraySummary, language?: SupportedLanguage): Promise<void> {
     if (!canUseTauriCommands()) {
       return;
@@ -187,7 +282,8 @@ export class StorageService {
         cardCount: 0,
         quoteCacheCount: 0,
         alertStateCount: 0,
-        alertEventCount: 0
+        alertEventCount: 0,
+        floatingWindowCount: 0
       };
     }
 
@@ -232,10 +328,7 @@ function normalizeBusinessState(state: PersistedBusinessState, fallback: AppStat
   return {
     schemaVersion: 2,
     lanes: state.lanes.map((lane) => ({ ...lane })),
-    cards: state.cards.map((card) => ({
-      ...card,
-      name: normalizeCardName(card)
-    })),
+    cards: state.cards.map((card) => normalizeCard(card)),
     settings: normalizeSettings(state.settings, fallback.settings)
   };
 }
@@ -284,13 +377,43 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     maxBatchSize: settings.maxBatchSize,
     enableFallback: settings.enableFallback,
     enableCacheFallback: settings.enableCacheFallback,
-    staleAfterMs: settings.staleAfterMs
+    staleAfterMs: settings.staleAfterMs,
+    launchAtLoginEnabled: settings.launchAtLoginEnabled
   };
 }
 
 function normalizeCardName(card: StockCard | (Omit<StockCard, "name"> & { name?: string })): string {
   const name = card.name?.trim();
   return name || `${card.market} ${card.symbol}`;
+}
+
+function normalizeCard(card: StockCard | (Omit<StockCard, "name"> & { name?: string; pinned?: boolean })): StockCard {
+  return {
+    id: card.id,
+    laneId: card.laneId,
+    market: card.market,
+    symbol: card.symbol,
+    name: normalizeCardName(card),
+    plannedBuyPrice: card.plannedBuyPrice,
+    plannedSellPrice: card.plannedSellPrice,
+    sortOrder: card.sortOrder,
+    createdAt: card.createdAt,
+    updatedAt: card.updatedAt
+  };
+}
+
+function createFallbackFloatingWindow(stockCardId: string, isPinned: boolean): FloatingStockWindow {
+  const now = new Date().toISOString();
+  return {
+    stockCardId,
+    isPinned,
+    x: 80,
+    y: 80,
+    width: 220,
+    height: 108,
+    createdAt: now,
+    updatedAt: now
+  };
 }
 
 function quoteFromCacheRow(row: QuoteCacheRow): NormalizedQuote {

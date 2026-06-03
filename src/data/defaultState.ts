@@ -17,7 +17,8 @@ export const defaultMarketProviderSettings: MarketProviderSettings = {
   maxBatchSize: 50,
   enableFallback: true,
   enableCacheFallback: true,
-  staleAfterMs: 15000
+  staleAfterMs: 15000,
+  launchAtLoginEnabled: false
 };
 
 export const defaultLanes: StockLane[] = [
@@ -76,7 +77,7 @@ function createDefaultCard(
   sortOrder: number,
   plannedBuyPrice: number | null = null,
   plannedSellPrice: number | null = null,
-  pinned = false
+  _legacyPinned = false
 ): StockCard {
   return {
     id,
@@ -86,7 +87,6 @@ function createDefaultCard(
     name: `${market} ${symbol}`,
     plannedBuyPrice,
     plannedSellPrice,
-    pinned,
     sortOrder,
     createdAt: now,
     updatedAt: now

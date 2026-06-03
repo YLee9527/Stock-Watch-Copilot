@@ -117,6 +117,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+body:has(.floating-window) {
+  background: transparent;
+}
+
+html:has(.floating-window) {
+  background: transparent;
+}
+
+body:has(.floating-window) #root {
+  min-height: 100vh;
+  background: transparent;
+}
+
 button,
 input,
 select {
@@ -153,6 +166,103 @@ button {
 
 .app-loading.error {
   color: var(--warn);
+}
+
+.floating-window {
+  width: 100vw;
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 34px 1fr;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in oklch, var(--window), transparent 38%);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.12);
+  backdrop-filter: blur(24px) saturate(1.28);
+}
+
+.floating-drag {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px 4px 11px;
+  cursor: grab;
+  user-select: none;
+}
+
+.floating-drag:active {
+  cursor: grabbing;
+}
+
+.floating-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 720;
+}
+
+.floating-close {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--soft-bg);
+  color: var(--muted);
+}
+
+.floating-close:hover {
+  background: oklch(66% 0.2 28 / 0.18);
+  color: var(--sell);
+}
+
+.floating-body {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 4px 11px 11px;
+}
+
+.floating-price-row,
+.floating-meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.floating-price,
+.floating-change {
+  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+.floating-price {
+  font-size: 23px;
+  font-weight: 780;
+}
+
+.floating-change {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.floating-change.up {
+  color: var(--up);
+}
+
+.floating-change.down {
+  color: var(--down);
+}
+
+.floating-meta {
+  color: var(--subtle);
+  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
 }
 
 .titlebar {
@@ -783,15 +893,6 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 680;
-}
-
-.watch-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 4px oklch(67% 0.16 235 / 0.14);
 }
 
 .price {

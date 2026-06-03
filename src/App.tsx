@@ -19,6 +19,8 @@ import type {
   AppState,
   AlertState,
   ContextMenuState,
+  FloatingStockSnapshot,
+  FloatingStockWindow,
   MarketProviderId,
   MarketType,
   NormalizedQuote,
@@ -32,8 +34,9 @@ import { createDefaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { AlertService, type AlertNotificationCandidate } from "./services/alerts/AlertService";
+import { computeStockCardStatus } from "./services/status/stockStatus";
 import { NotificationService } from "./services/notifications/NotificationService";
-import { StorageService } from "./services/storage/StorageService";
+import { FLOATING_STOCK_WINDOW_READY_EVENT, StorageService } from "./services/storage/StorageService";
 
 type AddStockForm = {
   laneId: string;
@@ -66,6 +69,7 @@ export default function App() {
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
   const [alertStates, setAlertStates] = useState<AlertState[]>([]);
+  const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
   const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
   const [laneName, setLaneName] = useState("");
   const [showLanePopover, setShowLanePopover] = useState(false);
@@ -112,6 +116,7 @@ export default function App() {
           storage.loadQuoteCache(),
           storage.loadAlertStates()
         ]);
+        const loadedFloatingWindows = await storage.loadFloatingStockWindows();
         if (cancelled) {
           return;
         }
@@ -125,7 +130,12 @@ export default function App() {
         alertStatesRef.current = loadedAlertStates;
         setQuotes(cachedQuoteMap);
         setAlertStates(loadedAlertStates);
+        setFloatingWindows(loadedFloatingWindows);
         setLastRefresh(cachedRefresh);
+        void storage.syncLaunchAtLogin(loadedState.settings.launchAtLoginEnabled);
+        void storage.restoreFloatingStockWindows().then(setFloatingWindows).catch((error) => {
+          console.error("failed to restore floating windows", error);
+        });
         void storage.updateTraySummary(
           alertService.evaluate({
             cards: loadedState.cards,
@@ -171,6 +181,53 @@ export default function App() {
       lastSearchKeyword: query
     });
   }, [query]);
+
+  useEffect(() => {
+    if (loadStatus !== "ready") {
+      return;
+    }
+
+    void storage.emitFloatingStockSnapshots(
+      createFloatingSnapshots({
+        cards: appState.cards,
+        floatingWindows,
+        quotes,
+        nearPriceThreshold: appState.settings.nearPriceThreshold,
+        language
+      })
+    ).catch((error) => {
+      console.error("failed to emit floating stock snapshots", error);
+    });
+  }, [appState.cards, appState.settings.nearPriceThreshold, floatingWindows, language, loadStatus, quotes]);
+
+  useEffect(() => {
+    if (loadStatus !== "ready" || !canUseTauriEvents()) {
+      return;
+    }
+
+    let unlisten: (() => void) | undefined;
+    void listen<{ stockCardId: string }>(FLOATING_STOCK_WINDOW_READY_EVENT, () => {
+      void storage.emitFloatingStockSnapshots(
+        createFloatingSnapshots({
+          cards: appState.cards,
+          floatingWindows,
+          quotes: quotesRef.current,
+          nearPriceThreshold: appState.settings.nearPriceThreshold,
+          language
+        })
+      );
+    })
+      .then((handler) => {
+        unlisten = handler;
+      })
+      .catch((error) => {
+        console.error("failed to listen floating window ready event", error);
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [appState.cards, appState.settings.nearPriceThreshold, floatingWindows, language, loadStatus]);
 
   const evaluateAlerts = useCallback(
     async (result: QuoteRefreshResult, quoteMap: Map<string, NormalizedQuote>) => {
@@ -439,7 +496,6 @@ export default function App() {
       name: `${addStockForm.market} ${symbol}`,
       plannedBuyPrice: null,
       plannedSellPrice: null,
-      pinned: false,
       sortOrder: laneCards.length,
       createdAt: now,
       updatedAt: now
@@ -533,17 +589,20 @@ export default function App() {
     setPriceInput("");
   }
 
-  function markPinned() {
+  async function toggleFloatingWindow() {
     if (!selectedCard) {
       return;
     }
 
-    updateAppState((state) => ({
-      ...state,
-      cards: state.cards.map((card) =>
-        card.id === selectedCard.id ? { ...card, pinned: true, updatedAt: new Date().toISOString() } : card
-      )
-    }));
+    const isFixed = floatingWindows.some((window) => window.stockCardId === selectedCard.id && window.isPinned);
+    try {
+      const nextWindow = isFixed
+        ? await storage.closeFloatingStockWindow(selectedCard.id)
+        : await storage.openFloatingStockWindow(selectedCard.id);
+      setFloatingWindows((current) => upsertFloatingWindow(current, nextWindow));
+    } catch (error) {
+      console.error("failed to toggle floating window", error);
+    }
     setContextMenu(null);
   }
 
@@ -617,9 +676,10 @@ export default function App() {
           <ContextMenu
             state={contextMenu}
             card={selectedCard}
+            fixedToScreen={floatingWindows.some((window) => window.stockCardId === selectedCard.id && window.isPinned)}
             onSetBuyPrice={() => openPriceDialog("plannedBuyPrice")}
             onSetSellPrice={() => openPriceDialog("plannedSellPrice")}
-            onTogglePinned={markPinned}
+            onToggleFloatingWindow={() => void toggleFloatingWindow()}
           />
         ) : null}
       </section>
@@ -677,6 +737,43 @@ function createRefreshStateFromQuotes(providerId: MarketProviderId, quotes: Norm
 
 function latestQuoteUpdatedAt(quotes: NormalizedQuote[]): string {
   return quotes.reduce((latest, quote) => (quote.updatedAt > latest ? quote.updatedAt : latest), "");
+}
+
+function upsertFloatingWindow(windows: FloatingStockWindow[], nextWindow: FloatingStockWindow): FloatingStockWindow[] {
+  const exists = windows.some((window) => window.stockCardId === nextWindow.stockCardId);
+  return exists
+    ? windows.map((window) => (window.stockCardId === nextWindow.stockCardId ? nextWindow : window))
+    : [...windows, nextWindow];
+}
+
+function createFloatingSnapshots(input: {
+  cards: StockCard[];
+  floatingWindows: FloatingStockWindow[];
+  quotes: Map<string, NormalizedQuote>;
+  nearPriceThreshold: number;
+  language: string;
+}): FloatingStockSnapshot[] {
+  const snapshots: FloatingStockSnapshot[] = [];
+
+  input.floatingWindows
+    .filter((window) => window.isPinned)
+    .forEach((window) => {
+      const card = input.cards.find((item) => item.id === window.stockCardId);
+      if (!card) {
+        return;
+      }
+      const quote = input.quotes.get(identityKey(card));
+      snapshots.push({
+        stockCardId: card.id,
+        card,
+        quote,
+        status: computeStockCardStatus(card, quote, input.nearPriceThreshold),
+        nearPriceThreshold: input.nearPriceThreshold,
+        language: input.language
+      });
+    });
+
+  return snapshots;
 }
 
 function canUseTauriEvents(): boolean {

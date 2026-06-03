@@ -74,13 +74,13 @@ describe("reorderCardsByDrop", () => {
     });
   });
 
-  it("sorts pinned cards only by sort order", () => {
+  it("sorts cards only by sort order", () => {
     const cards = [
-      card("pinned", "lane-a", 1, "SZ", true),
-      card("regular", "lane-a", 0, "SZ", false)
+      card("later", "lane-a", 1, "SZ"),
+      card("earlier", "lane-a", 0, "SZ")
     ];
 
-    expect(sortBySortOrder(cards).map((item) => item.id)).toEqual(["regular", "pinned"]);
+    expect(sortBySortOrder(cards).map((item) => item.id)).toEqual(["earlier", "later"]);
   });
 });
 
@@ -98,8 +98,7 @@ function card(
   id: string,
   laneId: string,
   sortOrder: number,
-  market: StockCard["market"] = "SZ",
-  pinned = false
+  market: StockCard["market"] = "SZ"
 ): StockCard {
   return {
     id,
@@ -109,7 +108,6 @@ function card(
     name: id,
     plannedBuyPrice: null,
     plannedSellPrice: null,
-    pinned,
     sortOrder,
     createdAt: "2026-06-02T00:00:00.000Z",
     updatedAt: "2026-06-02T00:00:00.000Z"

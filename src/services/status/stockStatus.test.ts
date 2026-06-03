@@ -21,7 +21,6 @@ function stockCard(overrides: Partial<StockCard> = {}): StockCard {
     name: "比亚迪",
     plannedBuyPrice: null,
     plannedSellPrice: null,
-    pinned: false,
     sortOrder: 0,
     createdAt: "2026-06-02T00:00:00.000Z",
     updatedAt: "2026-06-02T00:00:00.000Z",

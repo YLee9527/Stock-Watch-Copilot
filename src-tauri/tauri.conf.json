@@ -10,8 +10,10 @@
     "beforeBuildCommand": "pnpm build"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
+        "label": "main",
         "title": "Stock Watch Copilot Pro",
         "titleBarStyle": "Overlay",
         "decorations": true,

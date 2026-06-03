@@ -11,6 +11,7 @@ use tauri::Emitter;
 
 const INITIAL_SCHEMA_VERSION: &str = "001_initial_storage";
 const ALERT_SCHEMA_VERSION: &str = "002_alert_notifications";
+const FLOATING_WINDOW_SCHEMA_VERSION: &str = "003_floating_windows_background";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 
@@ -77,6 +78,7 @@ pub struct StockCardPayload {
     pub name: Option<String>,
     pub planned_buy_price: Option<f64>,
     pub planned_sell_price: Option<f64>,
+    #[serde(default, skip_serializing)]
     pub pinned: bool,
     pub sort_order: i64,
     pub created_at: String,
@@ -100,6 +102,30 @@ pub struct AppSettingsPayload {
     pub enable_fallback: bool,
     pub enable_cache_fallback: bool,
     pub stale_after_ms: i64,
+    pub launch_at_login_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FloatingStockWindowPayload {
+    pub stock_card_id: String,
+    pub is_pinned: bool,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FloatingStockWindowGeometryPayload {
+    pub stock_card_id: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -159,6 +185,7 @@ pub struct StorageOverviewPayload {
     pub quote_cache_count: i64,
     pub alert_state_count: i64,
     pub alert_event_count: i64,
+    pub floating_window_count: i64,
 }
 
 impl StorageDb {
@@ -250,8 +277,8 @@ impl StorageDb {
                 auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                 notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                 notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                stale_after_ms, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                stale_after_ms, launch_at_login_enabled, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 SETTINGS_ID,
                 state.settings.active_provider_id,
@@ -268,6 +295,7 @@ impl StorageDb {
                 bool_to_int(state.settings.enable_fallback),
                 bool_to_int(state.settings.enable_cache_fallback),
                 state.settings.stale_after_ms,
+                bool_to_int(state.settings.launch_at_login_enabled),
                 now_iso()
             ],
         )
@@ -291,8 +319,8 @@ impl StorageDb {
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                    stale_after_ms, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                    stale_after_ms, launch_at_login_enabled, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
@@ -308,6 +336,7 @@ impl StorageDb {
                     enable_fallback = excluded.enable_fallback,
                     enable_cache_fallback = excluded.enable_cache_fallback,
                     stale_after_ms = excluded.stale_after_ms,
+                    launch_at_login_enabled = excluded.launch_at_login_enabled,
                     updated_at = excluded.updated_at",
                 params![
                     SETTINGS_ID,
@@ -325,6 +354,7 @@ impl StorageDb {
                     bool_to_int(settings.enable_fallback),
                     bool_to_int(settings.enable_cache_fallback),
                     settings.stale_after_ms,
+                    bool_to_int(settings.launch_at_login_enabled),
                     now_iso()
                 ],
             )
@@ -529,6 +559,125 @@ impl StorageDb {
             .map_err(|error| format!("failed to commit alert events: {error}"))
     }
 
+    pub fn load_floating_stock_windows(&self) -> Result<Vec<FloatingStockWindowPayload>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT stock_card_id, is_pinned, x, y, width, height, created_at, updated_at
+                FROM floating_stock_windows
+                ORDER BY updated_at ASC",
+            )
+            .map_err(|error| format!("failed to prepare floating window query: {error}"))?;
+
+        let rows = statement
+            .query_map([], |row| {
+                Ok(FloatingStockWindowPayload {
+                    stock_card_id: row.get(0)?,
+                    is_pinned: int_to_bool(row.get::<_, i64>(1)?),
+                    x: row.get(2)?,
+                    y: row.get(3)?,
+                    width: row.get(4)?,
+                    height: row.get(5)?,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            })
+            .map_err(|error| format!("failed to load floating windows: {error}"))?;
+
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("failed to read floating window row: {error}"))
+    }
+
+    pub fn load_pinned_floating_stock_windows(&self) -> Result<Vec<FloatingStockWindowPayload>, String> {
+        self.load_floating_stock_windows()
+            .map(|windows| windows.into_iter().filter(|window| window.is_pinned).collect())
+    }
+
+    pub fn pin_floating_stock_window(&mut self, stock_card_id: String) -> Result<FloatingStockWindowPayload, String> {
+        let now = now_iso();
+        let existing = self.load_floating_stock_window(&stock_card_id)?;
+        let (x, y, width, height, created_at) = existing
+            .map(|window| (window.x, window.y, window.width, window.height, window.created_at))
+            .unwrap_or((80.0, 80.0, 220.0, 108.0, now.clone()));
+
+        self.connection
+            .execute(
+                "INSERT INTO floating_stock_windows (
+                    stock_card_id, is_pinned, x, y, width, height, created_at, updated_at
+                ) VALUES (?1, 1, ?2, ?3, ?4, ?5, ?6, ?7)
+                ON CONFLICT(stock_card_id) DO UPDATE SET
+                    is_pinned = 1,
+                    x = excluded.x,
+                    y = excluded.y,
+                    width = excluded.width,
+                    height = excluded.height,
+                    updated_at = excluded.updated_at",
+                params![&stock_card_id, x, y, width, height, created_at, now],
+            )
+            .map_err(|error| format!("failed to pin floating window: {error}"))?;
+
+        self.load_floating_stock_window_required(&stock_card_id)
+    }
+
+    pub fn unpin_floating_stock_window(&mut self, stock_card_id: String) -> Result<FloatingStockWindowPayload, String> {
+        let window = self.load_floating_stock_window(&stock_card_id)?;
+        let now = now_iso();
+        let (x, y, width, height, created_at) = window
+            .map(|window| (window.x, window.y, window.width, window.height, window.created_at))
+            .unwrap_or((80.0, 80.0, 220.0, 108.0, now.clone()));
+
+        self.connection
+            .execute(
+                "INSERT INTO floating_stock_windows (
+                    stock_card_id, is_pinned, x, y, width, height, created_at, updated_at
+                ) VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7)
+                ON CONFLICT(stock_card_id) DO UPDATE SET
+                    is_pinned = 0,
+                    updated_at = excluded.updated_at",
+                params![&stock_card_id, x, y, width, height, created_at, now],
+            )
+            .map_err(|error| format!("failed to unpin floating window: {error}"))?;
+
+        self.load_floating_stock_window_required(&stock_card_id)
+    }
+
+    pub fn save_floating_stock_window_geometry(
+        &mut self,
+        geometry: FloatingStockWindowGeometryPayload,
+    ) -> Result<FloatingStockWindowPayload, String> {
+        let existing = self.load_floating_stock_window(&geometry.stock_card_id)?;
+        let now = now_iso();
+        let (is_pinned, created_at) = existing
+            .map(|window| (window.is_pinned, window.created_at))
+            .unwrap_or((true, now.clone()));
+
+        self.connection
+            .execute(
+                "INSERT INTO floating_stock_windows (
+                    stock_card_id, is_pinned, x, y, width, height, created_at, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                ON CONFLICT(stock_card_id) DO UPDATE SET
+                    x = excluded.x,
+                    y = excluded.y,
+                    width = excluded.width,
+                    height = excluded.height,
+                    updated_at = excluded.updated_at",
+                params![
+                    geometry.stock_card_id,
+                    bool_to_int(is_pinned),
+                    geometry.x,
+                    geometry.y,
+                    geometry.width,
+                    geometry.height,
+                    created_at,
+                    now
+                ],
+            )
+            .map_err(|error| format!("failed to save floating window geometry: {error}"))?;
+
+        self.load_floating_stock_window_required(&geometry.stock_card_id)
+    }
+
     pub fn load_storage_overview(&self) -> Result<StorageOverviewPayload, String> {
         Ok(StorageOverviewPayload {
             lane_count: self.table_count("stock_lanes")?,
@@ -536,6 +685,7 @@ impl StorageDb {
             quote_cache_count: self.table_count("quote_cache")?,
             alert_state_count: self.table_count("alert_states")?,
             alert_event_count: self.table_count("alert_events")?,
+            floating_window_count: self.table_count("floating_stock_windows")?,
         })
     }
 
@@ -555,6 +705,9 @@ impl StorageDb {
         }
         if !self.migration_applied(ALERT_SCHEMA_VERSION)? {
             self.apply_alert_schema()?;
+        }
+        if !self.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION)? {
+            self.apply_floating_window_schema()?;
         }
 
         Ok(())
@@ -606,6 +759,7 @@ impl StorageDb {
                 enable_fallback INTEGER NOT NULL DEFAULT 1,
                 enable_cache_fallback INTEGER NOT NULL DEFAULT 1,
                 stale_after_ms INTEGER NOT NULL DEFAULT 15000,
+                launch_at_login_enabled INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
             );
 
@@ -716,6 +870,57 @@ impl StorageDb {
             .map_err(|error| format!("failed to commit alert migration: {error}"))
     }
 
+    fn apply_floating_window_schema(&mut self) -> Result<(), String> {
+        let missing_columns = [("launch_at_login_enabled", "INTEGER NOT NULL DEFAULT 0")]
+            .into_iter()
+            .filter_map(|(column, definition)| {
+                match self.column_exists("app_settings", column) {
+                    Ok(true) => None,
+                    Ok(false) => Some(Ok((column, definition))),
+                    Err(error) => Some(Err(error)),
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start floating window migration transaction: {error}"))?;
+
+        for (column, definition) in missing_columns {
+            tx.execute(
+                &format!("ALTER TABLE app_settings ADD COLUMN {column} {definition}"),
+                [],
+            )
+            .map_err(|error| format!("failed to add app_settings.{column}: {error}"))?;
+        }
+
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS floating_stock_windows (
+                stock_card_id TEXT PRIMARY KEY,
+                is_pinned INTEGER NOT NULL,
+                x REAL NOT NULL,
+                y REAL NOT NULL,
+                width REAL NOT NULL,
+                height REAL NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            ",
+        )
+        .map_err(|error| format!("failed to apply floating window schema: {error}"))?;
+
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![FLOATING_WINDOW_SCHEMA_VERSION, now_iso()],
+        )
+        .map_err(|error| format!("failed to record floating window migration: {error}"))?;
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit floating window migration: {error}"))
+    }
+
     fn import_legacy_if_eligible(
         &mut self,
         legacy_state: Option<BusinessStatePayload>,
@@ -779,7 +984,7 @@ impl StorageDb {
                     name: Some(row.get(4)?),
                     planned_buy_price: row.get(5)?,
                     planned_sell_price: row.get(6)?,
-                    pinned: int_to_bool(row.get::<_, i64>(7)?),
+                    pinned: false,
                     sort_order: row.get(8)?,
                     created_at: row.get(9)?,
                     updated_at: row.get(10)?,
@@ -798,7 +1003,7 @@ impl StorageDb {
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                    stale_after_ms
+                    stale_after_ms, launch_at_login_enabled
                 FROM app_settings
                 WHERE id = ?1",
                 params![SETTINGS_ID],
@@ -820,12 +1025,48 @@ impl StorageDb {
                         enable_fallback: int_to_bool(row.get::<_, i64>(11)?),
                         enable_cache_fallback: int_to_bool(row.get::<_, i64>(12)?),
                         stale_after_ms: row.get(13)?,
+                        launch_at_login_enabled: int_to_bool(row.get::<_, i64>(14)?),
                     })
                 },
             )
             .optional()
             .map_err(|error| format!("failed to load app settings: {error}"))?
             .ok_or_else(|| "app settings row is missing".to_string())
+    }
+
+    fn load_floating_stock_window(
+        &self,
+        stock_card_id: &str,
+    ) -> Result<Option<FloatingStockWindowPayload>, String> {
+        self.connection
+            .query_row(
+                "SELECT stock_card_id, is_pinned, x, y, width, height, created_at, updated_at
+                FROM floating_stock_windows
+                WHERE stock_card_id = ?1",
+                params![stock_card_id],
+                |row| {
+                    Ok(FloatingStockWindowPayload {
+                        stock_card_id: row.get(0)?,
+                        is_pinned: int_to_bool(row.get::<_, i64>(1)?),
+                        x: row.get(2)?,
+                        y: row.get(3)?,
+                        width: row.get(4)?,
+                        height: row.get(5)?,
+                        created_at: row.get(6)?,
+                        updated_at: row.get(7)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|error| format!("failed to load floating window: {error}"))
+    }
+
+    fn load_floating_stock_window_required(
+        &self,
+        stock_card_id: &str,
+    ) -> Result<FloatingStockWindowPayload, String> {
+        self.load_floating_stock_window(stock_card_id)?
+            .ok_or_else(|| format!("floating window row is missing for {stock_card_id}"))
     }
 
     fn business_tables_have_data(&self) -> Result<bool, String> {
@@ -957,6 +1198,21 @@ pub fn append_alert_events(
 }
 
 #[tauri::command]
+pub fn load_floating_stock_windows(
+    storage: tauri::State<'_, AppStorage>,
+) -> Result<Vec<FloatingStockWindowPayload>, String> {
+    storage.with_db(|db| db.load_floating_stock_windows())
+}
+
+#[tauri::command]
+pub fn save_floating_stock_window_geometry(
+    storage: tauri::State<'_, AppStorage>,
+    geometry: FloatingStockWindowGeometryPayload,
+) -> Result<FloatingStockWindowPayload, String> {
+    storage.with_db(|db| db.save_floating_stock_window_geometry(geometry))
+}
+
+#[tauri::command]
 pub fn load_storage_overview(
     storage: tauri::State<'_, AppStorage>,
 ) -> Result<StorageOverviewPayload, String> {
@@ -1010,8 +1266,10 @@ mod tests {
 
         assert!(db.migration_applied(INITIAL_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert_eq!(db.table_count("stock_lanes").unwrap(), 0);
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
+        assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
     }
 
     #[test]
@@ -1058,6 +1316,7 @@ mod tests {
         assert_eq!(loaded.notification_cooldown_ms, 60000);
         assert!(!loaded.notify_near_sell_enabled);
         assert_eq!(loaded.max_batch_size, 25);
+        assert!(!loaded.launch_at_login_enabled);
     }
 
     #[test]
@@ -1092,9 +1351,46 @@ mod tests {
         let db = StorageDb::open(&path).unwrap();
 
         assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.column_exists("app_settings", "notifications_enabled").unwrap());
+        assert!(db.column_exists("app_settings", "launch_at_login_enabled").unwrap());
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
+        assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
         assert!(!db.load_settings().unwrap().notifications_enabled);
+    }
+
+    #[test]
+    fn floating_window_pin_geometry_and_unpin_round_trip() {
+        let mut db = test_db();
+
+        let pinned = db.pin_floating_stock_window("card-a".to_string()).unwrap();
+        assert!(pinned.is_pinned);
+        assert_eq!(pinned.width, 220.0);
+
+        let moved = db
+            .save_floating_stock_window_geometry(FloatingStockWindowGeometryPayload {
+                stock_card_id: "card-a".to_string(),
+                x: 120.0,
+                y: 140.0,
+                width: 240.0,
+                height: 118.0,
+            })
+            .unwrap();
+        assert_eq!(moved.x, 120.0);
+        assert_eq!(moved.width, 240.0);
+
+        let unpinned = db.unpin_floating_stock_window("card-a".to_string()).unwrap();
+        assert!(!unpinned.is_pinned);
+        assert_eq!(db.load_pinned_floating_stock_windows().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn legacy_pinned_cards_do_not_create_floating_windows() {
+        let mut db = test_db();
+        db.save_business_state(sample_state()).unwrap();
+
+        assert_eq!(db.load_floating_stock_windows().unwrap().len(), 0);
+        assert!(!db.load_cards().unwrap()[0].pinned);
     }
 
     #[test]
@@ -1208,6 +1504,7 @@ mod tests {
                 enable_fallback: true,
                 enable_cache_fallback: true,
                 stale_after_ms: 15000,
+                launch_at_login_enabled: false,
             },
         }
     }

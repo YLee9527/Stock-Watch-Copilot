@@ -11,11 +11,11 @@ import { NotificationService, type NotificationPermissionStatus } from "./servic
 import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
-import { StorageService, type StorageOverview } from "./services/storage/StorageService";
+import { StorageService, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
 import type { MarketProviderId, MarketProviderSettings } from "./types/domain";
 
 type SettingsSection = "general" | "market" | "notifications" | "appearance" | "storage" | "advanced";
-type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested";
+type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
 
 const storage = new StorageService();
 const notifications = new NotificationService();
@@ -36,6 +36,7 @@ export function SettingsWindow() {
   const [settings, setSettings] = useState<MarketProviderSettings>(() => createDefaultAppState().settings);
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
+  const [autostartStatus, setAutostartStatus] = useState<AutostartSyncStatus | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
@@ -55,10 +56,11 @@ export function SettingsWindow() {
 
     async function loadSettings() {
       try {
-        const [loadedSettings, loadedOverview, loadedPermission] = await Promise.all([
+        const [loadedSettings, loadedOverview, loadedPermission, loadedAutostartEnabled] = await Promise.all([
           storage.loadAppSettings(),
           storage.loadStorageOverview(),
-          notifications.getPermissionStatus()
+          notifications.getPermissionStatus(),
+          storage.readLaunchAtLoginRuntimeState()
         ]);
         if (cancelled) {
           return;
@@ -67,6 +69,13 @@ export function SettingsWindow() {
         setSettings(loadedSettings);
         setOverview(loadedOverview);
         setPermission(loadedPermission);
+        setAutostartStatus(
+          loadedAutostartEnabled === null
+            ? "unsupported"
+            : loadedAutostartEnabled === loadedSettings.launchAtLoginEnabled
+              ? "synced"
+              : "failed"
+        );
         setLoadStatus("ready");
       } catch {
         if (!cancelled) {
@@ -81,20 +90,29 @@ export function SettingsWindow() {
     };
   }, []);
 
-  function updateSettings(updater: (current: MarketProviderSettings) => MarketProviderSettings) {
+  function updateSettings(
+    updater: (current: MarketProviderSettings) => MarketProviderSettings,
+    options?: { syncLaunchAtLogin?: boolean }
+  ) {
     setSettings((current) => {
       const next = updater(current);
-      void persistSettings(next);
+      void persistSettings(next, options);
       return next;
     });
   }
 
-  async function persistSettings(next: MarketProviderSettings) {
+  async function persistSettings(next: MarketProviderSettings, options?: { syncLaunchAtLogin?: boolean }) {
     setSaveStatus("saving");
     try {
       const saved = await storage.saveAppSettings(next);
       setSettings(saved);
-      setSaveStatus("saved");
+      if (options?.syncLaunchAtLogin) {
+        const syncStatus = await storage.syncLaunchAtLogin(saved.launchAtLoginEnabled);
+        setAutostartStatus(syncStatus);
+        setSaveStatus(syncStatus === "failed" ? "autostartFailed" : syncStatus === "synced" ? "autostartSynced" : "saved");
+      } else {
+        setSaveStatus("saved");
+      }
     } catch {
       setSaveStatus("error");
     }
@@ -131,6 +149,10 @@ export function SettingsWindow() {
           ? t("settings.saved")
           : saveStatus === "refreshRequested"
             ? t("settings.refreshRequested")
+            : saveStatus === "autostartSynced"
+              ? t("settings.launchAtLoginSynced")
+              : saveStatus === "autostartFailed"
+                ? t("settings.launchAtLoginFailed")
             : t("settings.saveFailed");
 
   const content =
@@ -156,6 +178,20 @@ export function SettingsWindow() {
                 value: String(interval),
                 label: `${interval / 1000}s`
               }))}
+            />
+            <ToggleRow
+              label={t("settings.launchAtLogin")}
+              description={
+                autostartStatus === "failed"
+                  ? t("settings.launchAtLoginFailed")
+                  : t("settings.launchAtLoginDescription")
+              }
+              checked={settings.launchAtLoginEnabled}
+              onChange={(checked) =>
+                updateSettings((current) => ({ ...current, launchAtLoginEnabled: checked }), {
+                  syncLaunchAtLogin: true
+                })
+              }
             />
             <ActionRow
               label={t("settings.refreshNow")}
@@ -286,7 +322,8 @@ export function SettingsWindow() {
                 [t("settings.cards"), String(overview?.cardCount ?? 0)],
                 [t("settings.quoteCache"), String(overview?.quoteCacheCount ?? 0)],
                 [t("settings.alertStates"), String(overview?.alertStateCount ?? 0)],
-                [t("settings.alertEvents"), String(overview?.alertEventCount ?? 0)]
+                [t("settings.alertEvents"), String(overview?.alertEventCount ?? 0)],
+                [t("settings.floatingWindows"), String(overview?.floatingWindowCount ?? 0)]
               ]}
             />
           </SettingsPanel>
