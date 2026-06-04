@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use serde::Deserialize;
 use tauri::{
     image::Image,
@@ -16,6 +18,11 @@ const EVENT_REFRESH_REQUESTED: &str = "tray-refresh-requested";
 const EVENT_SETTINGS_UPDATED: &str = "app-settings-updated";
 const DARK_ICON_BYTES: &[u8] = include_bytes!("../icons/icon_dark.png");
 const LIGHT_ICON_BYTES: &[u8] = include_bytes!("../icons/icon_light.png");
+
+#[derive(Default)]
+struct ThemeIconState {
+    current_theme: Mutex<Option<String>>,
+}
 
 #[derive(Clone)]
 pub struct TrayMenuState {
@@ -50,6 +57,8 @@ pub struct TraySummaryPayload {
 }
 
 pub fn setup_tray(app: &App) -> tauri::Result<()> {
+    app.manage(ThemeIconState::default());
+
     let labels = tray_labels(None);
     let open_main = MenuItem::with_id(app, "open_main", labels.open_main, true, None::<&str>)?;
     let open_settings = MenuItem::with_id(app, "open_settings", labels.open_settings, true, None::<&str>)?;
@@ -144,8 +153,38 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
 
 #[tauri::command]
 pub fn apply_theme_icon(app: AppHandle, theme: String) -> Result<(), String> {
-    let icon = theme_icon(&theme)?;
+    let normalized_theme = match theme.as_str() {
+        "light" => "light",
+        "dark" => "dark",
+        _ => return Err(format!("unsupported theme icon: {theme}")),
+    };
 
+    let state = app
+        .try_state::<ThemeIconState>()
+        .ok_or_else(|| "theme icon state is missing".to_string())?;
+    {
+        let mut current_theme = state
+            .current_theme
+            .lock()
+            .map_err(|_| "theme icon state is unavailable".to_string())?;
+        if current_theme.as_deref() == Some(normalized_theme) {
+            return Ok(());
+        }
+        *current_theme = Some(normalized_theme.to_string());
+    }
+
+    let icon = theme_icon(normalized_theme)?;
+    let result = apply_theme_icon_to_windows(&app, icon);
+    if result.is_err() {
+        if let Ok(mut current_theme) = state.current_theme.lock() {
+            *current_theme = None;
+        }
+    }
+
+    result
+}
+
+fn apply_theme_icon_to_windows(app: &AppHandle, icon: Image<'static>) -> Result<(), String> {
     if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
         tray.set_icon(Some(icon.clone()))
             .map_err(|error| format!("failed to update tray icon: {error}"))?;

@@ -56,31 +56,45 @@ export function SettingsWindow() {
 
     async function loadSettings() {
       try {
-        const [loadedSettings, loadedOverview, loadedPermission, loadedAutostartEnabled] = await Promise.all([
-          storage.loadAppSettings(),
-          storage.loadStorageOverview(),
-          notifications.getPermissionStatus(),
-          storage.readLaunchAtLoginRuntimeState()
-        ]);
+        const loadedSettings = await storage.loadAppSettings();
         if (cancelled) {
           return;
         }
 
         setSettings(loadedSettings);
-        setOverview(loadedOverview);
-        setPermission(loadedPermission);
-        setAutostartStatus(
-          loadedAutostartEnabled === null
-            ? "unsupported"
-            : loadedAutostartEnabled === loadedSettings.launchAtLoginEnabled
-              ? "synced"
-              : "failed"
-        );
         setLoadStatus("ready");
+        void loadSupplementalSettings(loadedSettings);
       } catch {
         if (!cancelled) {
           setLoadStatus("error");
         }
+      }
+    }
+
+    async function loadSupplementalSettings(loadedSettings: MarketProviderSettings) {
+      const [loadedOverview, loadedPermission, loadedAutostartEnabled] = await Promise.allSettled([
+        storage.loadStorageOverview(),
+        notifications.getPermissionStatus(),
+        storage.readLaunchAtLoginRuntimeState()
+      ]);
+      if (cancelled) {
+        return;
+      }
+
+      if (loadedOverview.status === "fulfilled") {
+        setOverview(loadedOverview.value);
+      }
+      if (loadedPermission.status === "fulfilled") {
+        setPermission(loadedPermission.value);
+      }
+      if (loadedAutostartEnabled.status === "fulfilled") {
+        setAutostartStatus(
+          loadedAutostartEnabled.value === null
+            ? "unsupported"
+            : loadedAutostartEnabled.value === loadedSettings.launchAtLoginEnabled
+              ? "synced"
+              : "failed"
+        );
       }
     }
 

@@ -27,6 +27,10 @@ export const defaultUiPreferences: Required<Pick<UiPreferences, "theme" | "langu
   language: defaultLanguage
 };
 
+let lastNativeIconTheme: "dark" | "light" | null = null;
+let pendingNativeIconTheme: "dark" | "light" | null = null;
+let nativeIconTimer: number | undefined;
+
 export function normalizeTheme(value: unknown): UiTheme {
   return value === "light" || value === "system" ? value : "dark";
 }
@@ -103,7 +107,7 @@ export function applyThemePreference(theme: unknown): () => void {
     document.documentElement.dataset.theme = effectiveTheme;
     document.documentElement.dataset.themePreference = normalized;
     document.documentElement.style.colorScheme = effectiveTheme;
-    applyNativeThemeIcon(effectiveTheme);
+    scheduleNativeThemeIcon(effectiveTheme);
   };
 
   apply();
@@ -119,14 +123,30 @@ function canUseLocalStorage(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
-function applyNativeThemeIcon(theme: "dark" | "light"): void {
+function scheduleNativeThemeIcon(theme: "dark" | "light"): void {
   if (!canUseTauriCommands()) {
     return;
   }
 
-  void invoke("apply_theme_icon", { theme }).catch((error) => {
-    console.error("failed to update native theme icon", error);
-  });
+  pendingNativeIconTheme = theme;
+  if (lastNativeIconTheme === theme || nativeIconTimer !== undefined) {
+    return;
+  }
+
+  nativeIconTimer = window.setTimeout(() => {
+    const nextTheme = pendingNativeIconTheme;
+    pendingNativeIconTheme = null;
+    nativeIconTimer = undefined;
+    if (!nextTheme || lastNativeIconTheme === nextTheme) {
+      return;
+    }
+
+    lastNativeIconTheme = nextTheme;
+    void invoke("apply_theme_icon", { theme: nextTheme }).catch((error) => {
+      lastNativeIconTheme = null;
+      console.error("failed to update native theme icon", error);
+    });
+  }, 80);
 }
 
 function canUseTauriCommands(): boolean {
