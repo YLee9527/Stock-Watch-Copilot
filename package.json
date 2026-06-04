@@ -1,6 +1,6 @@
 {
   "name": "stock-watch-copilot-pro",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.2.2",
@@ -10,6 +10,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "tauri": "tauri",
+    "sync-version": "node scripts/sync-version.js",
+    "deploy": "node scripts/deploy.js",
     "tauri:build:appstore": "pnpm tauri build --bundles app && /usr/bin/ditto \"src-tauri/target/release/bundle/macos/Stock Watch Copilot Pro.app\" \"/Applications/Stock Watch Copilot Pro.app\""
   },
   "dependencies": {
