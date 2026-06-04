@@ -115,6 +115,7 @@ pub fn run() {
             floating::hide_floating_stock_window,
             floating::show_floating_stock_window,
             floating::restore_floating_stock_windows,
+            tray::apply_theme_icon,
             tray::open_settings_window,
             tray::update_tray_summary
         ])

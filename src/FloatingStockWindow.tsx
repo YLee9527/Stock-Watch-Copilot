@@ -89,7 +89,10 @@ export function FloatingStockWindow() {
   return (
     <main className="floating-window shared-floating-window">
       <header className="floating-drag" aria-label={t("floating.drag")} onMouseDown={startDragging}>
-        <span className="floating-name">{t("app.title")}</span>
+        <span className="floating-title">
+          <span className="app-logo floating-logo" aria-hidden="true"></span>
+          <span className="floating-name">{t("app.title")}</span>
+        </span>
         <button
           className="floating-close"
           type="button"

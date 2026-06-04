@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     App, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
@@ -9,8 +10,12 @@ use crate::{floating, storage::AppStorage};
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
+const FLOATING_WINDOW_LABEL: &str = "floating-stocks";
+const TRAY_ICON_ID: &str = "stock-watch-copilot-pro-tray";
 const EVENT_REFRESH_REQUESTED: &str = "tray-refresh-requested";
 const EVENT_SETTINGS_UPDATED: &str = "app-settings-updated";
+const DARK_ICON_BYTES: &[u8] = include_bytes!("../icons/icon_dark.png");
+const LIGHT_ICON_BYTES: &[u8] = include_bytes!("../icons/icon_light.png");
 
 #[derive(Clone)]
 pub struct TrayMenuState {
@@ -110,11 +115,11 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         quit,
     });
 
-    let mut builder = TrayIconBuilder::new()
+    let mut builder = TrayIconBuilder::with_id(TRAY_ICON_ID)
         .menu(&menu)
         .show_menu_on_left_click(true)
         .tooltip("Stock Watch Copilot Pro")
-        .icon_as_template(true)
+        .icon_as_template(false)
         .on_menu_event(handle_menu_event)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -127,12 +132,44 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
             }
         });
 
-    if let Some(icon) = app.default_window_icon() {
+    if let Ok(icon) = theme_icon("dark") {
+        builder = builder.icon(icon);
+    } else if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }
 
     builder.build(app)?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn apply_theme_icon(app: AppHandle, theme: String) -> Result<(), String> {
+    let icon = theme_icon(&theme)?;
+
+    if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
+        tray.set_icon(Some(icon.clone()))
+            .map_err(|error| format!("failed to update tray icon: {error}"))?;
+    }
+
+    for label in [MAIN_WINDOW_LABEL, SETTINGS_WINDOW_LABEL, FLOATING_WINDOW_LABEL] {
+        if let Some(window) = app.get_webview_window(label) {
+            window
+                .set_icon(icon.clone())
+                .map_err(|error| format!("failed to update {label} window icon: {error}"))?;
+        }
+    }
+
+    Ok(())
+}
+
+fn theme_icon(theme: &str) -> Result<Image<'static>, String> {
+    let bytes = match theme {
+        "light" => LIGHT_ICON_BYTES,
+        "dark" => DARK_ICON_BYTES,
+        _ => return Err(format!("unsupported theme icon: {theme}")),
+    };
+
+    Image::from_bytes(bytes).map_err(|error| format!("failed to load theme icon: {error}"))
 }
 
 pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Result<(), String> {

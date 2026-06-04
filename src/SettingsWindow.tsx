@@ -361,7 +361,10 @@ export function SettingsWindow() {
   return (
     <main className="settings-window">
       <aside className="settings-sidebar">
-        <div className="settings-title">{t("settings.title")}</div>
+        <div className="settings-title">
+          <span className="app-logo settings-logo" aria-hidden="true"></span>
+          <span>{t("settings.title")}</span>
+        </div>
         {sections.map((item) => (
           <button
             key={item.id}

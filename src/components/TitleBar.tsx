@@ -25,7 +25,7 @@ export function TitleBar({
       <div className="titlebar-content">
         <div className="traffic" aria-hidden="true"></div>
         <div className="app-title">
-          <span className="app-mark">⌁</span>
+          <span className="app-logo" aria-hidden="true"></span>
           <span>{t("app.title")}</span>
         </div>
         <div className="status-cluster">

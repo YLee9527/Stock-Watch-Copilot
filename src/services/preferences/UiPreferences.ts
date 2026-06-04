@@ -1,3 +1,4 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { defaultLanguage, normalizeLanguage, type SupportedLanguage } from "../i18n/I18nService";
 
 export type UiTheme = "dark" | "light" | "system";
@@ -102,6 +103,7 @@ export function applyThemePreference(theme: unknown): () => void {
     document.documentElement.dataset.theme = effectiveTheme;
     document.documentElement.dataset.themePreference = normalized;
     document.documentElement.style.colorScheme = effectiveTheme;
+    applyNativeThemeIcon(effectiveTheme);
   };
 
   apply();
@@ -115,4 +117,18 @@ export function applyThemePreference(theme: unknown): () => void {
 
 function canUseLocalStorage(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+}
+
+function applyNativeThemeIcon(theme: "dark" | "light"): void {
+  if (!canUseTauriCommands()) {
+    return;
+  }
+
+  void invoke("apply_theme_icon", { theme }).catch((error) => {
+    console.error("failed to update native theme icon", error);
+  });
+}
+
+function canUseTauriCommands(): boolean {
+  return isTauri() || (typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__ ?? window.__TAURI__));
 }
