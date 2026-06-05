@@ -11,6 +11,10 @@ import {
   writeUiPreferencesToLocalStorage
 } from "../preferences/UiPreferences";
 import type {
+  AiAnalysisHorizon,
+  AiAnalysisProviderId,
+  AiAnalysisType,
+  AiProviderStatus,
   AlertEvent,
   AlertState,
   AppState,
@@ -21,6 +25,8 @@ import type {
   MarketProviderSettings,
   NormalizedQuote,
   StockCard,
+  StockAnalysisReport,
+  StockAnalysisRequest,
   StockLane,
   TraySummary
 } from "../../types/domain";
@@ -30,6 +36,7 @@ const REFRESH_REQUESTED_EVENT = "tray-refresh-requested";
 export const FLOATING_STOCK_SNAPSHOTS_EVENT = "floating-stock-snapshots-updated";
 export const FLOATING_STOCK_WINDOW_READY_EVENT = "floating-stock-window-ready";
 export const FLOATING_STOCK_WINDOWS_CHANGED_EVENT = "floating-stock-windows-changed";
+export const AI_PROVIDER_CREDENTIALS_CHANGED_EVENT = "ai-provider-credentials-changed";
 
 export type { UiPreferences } from "../preferences/UiPreferences";
 
@@ -63,6 +70,16 @@ type QuoteCacheRow = {
   cachedAt: string;
   stale: boolean;
   error: string | null;
+};
+
+type CheckAiProviderStatusRequest = {
+  providerId: AiAnalysisProviderId;
+  baseUrl?: string;
+  model?: string;
+};
+
+type SaveOpenAiCompatibleApiKeyRequest = {
+  apiKey: string;
 };
 
 export type StorageOverview = {
@@ -322,6 +339,76 @@ export class StorageService {
     return invoke<StorageOverview>("load_storage_overview");
   }
 
+  async checkAiProviderStatus(request: CheckAiProviderStatusRequest): Promise<AiProviderStatus> {
+    if (!canUseTauriCommands()) {
+      return createUnavailableAiProviderStatus(request.providerId, "Tauri commands are unavailable");
+    }
+
+    return invoke<AiProviderStatus>("check_ai_provider_status", { request });
+  }
+
+  async saveOpenAiCompatibleApiKey(apiKey: string): Promise<boolean> {
+    if (!canUseTauriCommands()) {
+      return false;
+    }
+
+    const configured = await invoke<boolean>("save_openai_compatible_api_key", {
+      request: { apiKey } satisfies SaveOpenAiCompatibleApiKeyRequest
+    });
+    void emit(AI_PROVIDER_CREDENTIALS_CHANGED_EVENT, { providerId: "openai-compatible", configured }).catch(() => {});
+    return configured;
+  }
+
+  async clearOpenAiCompatibleApiKey(): Promise<boolean> {
+    if (!canUseTauriCommands()) {
+      return false;
+    }
+
+    const configured = await invoke<boolean>("clear_openai_compatible_api_key");
+    void emit(AI_PROVIDER_CREDENTIALS_CHANGED_EVENT, { providerId: "openai-compatible", configured }).catch(() => {});
+    return configured;
+  }
+
+  async isOpenAiCompatibleApiKeyConfigured(): Promise<boolean> {
+    if (!canUseTauriCommands()) {
+      return false;
+    }
+
+    return invoke<boolean>("is_openai_compatible_api_key_configured");
+  }
+
+  async runStockAnalysis(request: StockAnalysisRequest): Promise<StockAnalysisReport> {
+    if (!canUseTauriCommands()) {
+      throw new Error("AI analysis is unavailable outside Tauri");
+    }
+
+    return invoke<StockAnalysisReport>("run_stock_analysis", { request });
+  }
+
+  async loadLatestStockAnalysisReport(stockCardId: string): Promise<StockAnalysisReport | null> {
+    if (!canUseTauriCommands()) {
+      return null;
+    }
+
+    return invoke<StockAnalysisReport | null>("load_latest_stock_analysis_report", { stockCardId });
+  }
+
+  async loadStockAnalysisReports(stockCardId: string): Promise<StockAnalysisReport[]> {
+    if (!canUseTauriCommands()) {
+      return [];
+    }
+
+    return invoke<StockAnalysisReport[]>("load_stock_analysis_reports", { stockCardId });
+  }
+
+  async deleteStockAnalysisReports(stockCardIds: string[]): Promise<void> {
+    if (!canUseTauriCommands() || stockCardIds.length === 0) {
+      return;
+    }
+
+    await invoke("delete_stock_analysis_reports", { stockCardIds });
+  }
+
   loadUiPreferences(): UiPreferencesModel {
     return readUiPreferencesFromLocalStorage();
   }
@@ -389,13 +476,28 @@ export function normalizeSettings(
     settings?.floatingWindowInitialPosition,
     fallback.floatingWindowInitialPosition
   );
+  const aiAnalysisProviderId = normalizeAiAnalysisProviderId(
+    settings?.aiAnalysisProviderId,
+    fallback.aiAnalysisProviderId
+  );
+  const defaultAnalysisType = normalizeAiAnalysisType(settings?.defaultAnalysisType, fallback.defaultAnalysisType);
+  const defaultAnalysisHorizon = normalizeAiAnalysisHorizon(
+    settings?.defaultAnalysisHorizon,
+    fallback.defaultAnalysisHorizon
+  );
 
   return {
     ...fallback,
     ...settings,
     activeProviderId,
     fallbackProviderIds,
-    floatingWindowInitialPosition
+    floatingWindowInitialPosition,
+    aiAnalysisProviderId,
+    openaiCompatibleBaseUrl: typeof settings?.openaiCompatibleBaseUrl === "string" ? settings.openaiCompatibleBaseUrl : fallback.openaiCompatibleBaseUrl,
+    openaiCompatibleModel: typeof settings?.openaiCompatibleModel === "string" ? settings.openaiCompatibleModel : fallback.openaiCompatibleModel,
+    aiAnalysisTimeoutMs: normalizePositiveInt(settings?.aiAnalysisTimeoutMs, fallback.aiAnalysisTimeoutMs),
+    defaultAnalysisType,
+    defaultAnalysisHorizon
   };
 }
 
@@ -416,7 +518,13 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     enableCacheFallback: settings.enableCacheFallback,
     staleAfterMs: settings.staleAfterMs,
     launchAtLoginEnabled: settings.launchAtLoginEnabled,
-    floatingWindowInitialPosition: settings.floatingWindowInitialPosition
+    floatingWindowInitialPosition: settings.floatingWindowInitialPosition,
+    aiAnalysisProviderId: settings.aiAnalysisProviderId,
+    openaiCompatibleBaseUrl: settings.openaiCompatibleBaseUrl,
+    openaiCompatibleModel: settings.openaiCompatibleModel,
+    aiAnalysisTimeoutMs: settings.aiAnalysisTimeoutMs,
+    defaultAnalysisType: settings.defaultAnalysisType,
+    defaultAnalysisHorizon: settings.defaultAnalysisHorizon
   };
 }
 
@@ -427,6 +535,24 @@ function normalizeFloatingWindowInitialPosition(
   return value === "topLeft" || value === "topRight" || value === "bottomLeft" || value === "bottomRight"
     ? value
     : fallback;
+}
+
+function normalizeAiAnalysisProviderId(value: unknown, fallback: AiAnalysisProviderId): AiAnalysisProviderId {
+  return value === "openai-compatible" || value === "codex-cli" || value === "claude-cli" || value === "anthropic-compatible"
+    ? "openai-compatible"
+    : fallback;
+}
+
+function normalizeAiAnalysisType(value: unknown, fallback: AiAnalysisType): AiAnalysisType {
+  return value === "quick" || value === "deep" ? value : fallback;
+}
+
+function normalizeAiAnalysisHorizon(value: unknown, fallback: AiAnalysisHorizon): AiAnalysisHorizon {
+  return value === "short" || value === "medium" || value === "long" ? value : fallback;
+}
+
+function normalizePositiveInt(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : fallback;
 }
 
 function normalizeCardName(card: StockCard | (Omit<StockCard, "name"> & { name?: string })): string {
@@ -460,6 +586,21 @@ function createFallbackFloatingWindow(stockCardId: string, isPinned: boolean): F
     height: 108,
     createdAt: now,
     updatedAt: now
+  };
+}
+
+function createUnavailableAiProviderStatus(
+  providerId: AiAnalysisProviderId,
+  errorMessage: string
+): AiProviderStatus {
+  return {
+    providerId,
+    displayName: "OpenAI Compatible",
+    status: "unavailable",
+    version: null,
+    executablePath: null,
+    lastCheckedAt: new Date().toISOString(),
+    errorMessage
   };
 }
 

@@ -50,6 +50,7 @@ type ConfirmDialogProps = {
   title: string;
   message: string;
   confirmText: string;
+  destructive?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -253,7 +254,7 @@ export function TextInputDialog({
   );
 }
 
-export function ConfirmDialog({ open, title, message, confirmText, onCancel, onConfirm }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, message, confirmText, destructive = true, onCancel, onConfirm }: ConfirmDialogProps) {
   const { t } = useI18n();
 
   if (!open) {
@@ -269,7 +270,7 @@ export function ConfirmDialog({ open, title, message, confirmText, onCancel, onC
           <button className="ghost-btn" type="button" onClick={onCancel}>
             {t("dialog.cancel")}
           </button>
-          <button className="solid-btn destructive" type="button" onClick={onConfirm}>
+          <button className={destructive ? "solid-btn destructive" : "solid-btn"} type="button" onClick={onConfirm}>
             {confirmText}
           </button>
         </div>

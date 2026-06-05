@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { OverlayScrollbarsComponent, type OverlayScrollbarsComponentRef } from "overlayscrollbars-react";
 import type { NormalizedQuote, StockCard, StockLane } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
+import type { AiAnalysisCardState } from "./AiAnalysis";
 import { sortBySortOrder } from "../services/board/reorder";
 import { useI18n } from "../services/i18n/useI18n";
 import {
@@ -19,6 +20,7 @@ type BoardProps = {
   selectedCardId?: string;
   fixedCardIds: Set<string>;
   expandedCardId: string | null;
+  aiAnalysisByCardId: Map<string, AiAnalysisCardState>;
   nearPriceThreshold: number;
   query: string;
   onAddStock: (laneId: string, event?: React.MouseEvent) => void;
@@ -27,6 +29,9 @@ type BoardProps = {
   onCardClick: (cardId: string) => void;
   onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
+  onRunAiAnalysis: (cardId: string, analysisType: AiAnalysisCardState["defaultAnalysisType"], analysisHorizon: AiAnalysisCardState["defaultAnalysisHorizon"]) => void;
+  onOpenAiAnalysis: (cardId: string) => void;
+  onOpenAiHistory: (cardId: string) => void;
   onReorderLanes: (activeLaneId: string, targetLaneId: string, placement: DropPlacement) => void;
   onReorderCard: (
     activeCardId: string,
@@ -72,6 +77,7 @@ export function Board({
   selectedCardId,
   fixedCardIds,
   expandedCardId,
+  aiAnalysisByCardId,
   nearPriceThreshold,
   query,
   onAddStock,
@@ -80,6 +86,9 @@ export function Board({
   onCardClick,
   onCardDoubleClick,
   onCardContextMenu,
+  onRunAiAnalysis,
+  onOpenAiAnalysis,
+  onOpenAiHistory,
   onReorderLanes,
   onReorderCard
 }: BoardProps) {
@@ -363,6 +372,7 @@ export function Board({
               quotes={quotes}
               selectedCardId={selectedCardId}
               fixedCardIds={fixedCardIds}
+              aiAnalysisByCardId={aiAnalysisByCardId}
               nearPriceThreshold={nearPriceThreshold}
               dragging={dragState?.kind === "lane" && dragState.active && dragState.activeId === lane.id}
               dropPlacement={laneDropPlacement}
@@ -378,6 +388,9 @@ export function Board({
               onCardClick={onCardClick}
               onCardDoubleClick={onCardDoubleClick}
               onCardContextMenu={onCardContextMenu}
+              onRunAiAnalysis={onRunAiAnalysis}
+              onOpenAiAnalysis={onOpenAiAnalysis}
+              onOpenAiHistory={onOpenAiHistory}
               onLaneDragPointerDown={handleLaneDragPointerDown}
               onCardDragPointerDown={handleCardDragPointerDown}
             />

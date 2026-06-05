@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Board } from "./components/Board";
+import { AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
 import { ContextMenu } from "./components/ContextMenu";
 import {
   AddLanePopover,
@@ -17,6 +18,9 @@ import { useI18n } from "./services/i18n/useI18n";
 import { applyThemePreference } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import type {
+  AiAnalysisHorizon,
+  AiAnalysisType,
+  AiProviderStatus,
   AppState,
   AlertState,
   ContextMenuState,
@@ -27,9 +31,12 @@ import type {
   NormalizedQuote,
   QuoteRefreshResult,
   StockCard,
+  StockAnalysisReport,
   TraySummary
 } from "./types/domain";
 import type { DropPlacement } from "./services/board/reorder";
+import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
+import { AiAnalysisService } from "./services/analysis/AiAnalysisService";
 import { collapseExpandedCardOnClick, toggleExpandedCard } from "./services/board/cardExpansion";
 import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder";
 import { createDefaultAppState } from "./data/defaultState";
@@ -39,10 +46,12 @@ import { AlertService, type AlertNotificationCandidate } from "./services/alerts
 import { computeStockCardStatus } from "./services/status/stockStatus";
 import { NotificationService } from "./services/notifications/NotificationService";
 import {
+  AI_PROVIDER_CREDENTIALS_CHANGED_EVENT,
   FLOATING_STOCK_WINDOW_READY_EVENT,
   FLOATING_STOCK_WINDOWS_CHANGED_EVENT,
   StorageService
 } from "./services/storage/StorageService";
+import { formatPrice } from "./utils/format";
 
 type AddStockForm = {
   laneId: string;
@@ -73,9 +82,26 @@ type DeleteDialogState =
       laneId: string;
     };
 
+type AnalysisRunState = {
+  running: boolean;
+  errorMessage: string | null;
+};
+
+type AnalysisHistoryDialogState = {
+  cardId: string;
+  reports: StockAnalysisReport[];
+};
+
+type AnalysisPriceConfirmState = {
+  cardId: string;
+  field: "plannedBuyPrice" | "plannedSellPrice";
+  price: number;
+};
+
 const storage = new StorageService();
 const alertService = new AlertService();
 const notificationService = new NotificationService();
+const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(storage));
 
 export default function App() {
   const uiPreferences = useUiPreferences(storage);
@@ -97,6 +123,13 @@ export default function App() {
   const [renameLaneInput, setRenameLaneInput] = useState("");
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
+  const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
+  const [aiProviderCredentialRevision, setAiProviderCredentialRevision] = useState(0);
+  const [latestAnalysisReports, setLatestAnalysisReports] = useState<Map<string, StockAnalysisReport>>(() => new Map());
+  const [analysisRunStates, setAnalysisRunStates] = useState<Map<string, AnalysisRunState>>(() => new Map());
+  const [analysisReportDialog, setAnalysisReportDialog] = useState<StockAnalysisReport | null>(null);
+  const [analysisHistoryDialog, setAnalysisHistoryDialog] = useState<AnalysisHistoryDialogState | null>(null);
+  const [analysisPriceConfirm, setAnalysisPriceConfirm] = useState<AnalysisPriceConfirmState | null>(null);
   const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString(language, { hour12: false }));
   const [lastRefresh, setLastRefresh] = useState<QuoteRefreshResult>(() => ({
     providerId: appState.settings.activeProviderId,
@@ -122,6 +155,51 @@ export default function App() {
   useEffect(() => {
     serviceRef.current.setSettings(appState.settings);
   }, [appState.settings]);
+
+  useEffect(() => {
+    if (loadStatus !== "ready") {
+      return;
+    }
+
+    let cancelled = false;
+    setAiProviderStatus({
+      providerId: appState.settings.aiAnalysisProviderId,
+      displayName: "OpenAI Compatible",
+      status: "checking",
+      version: null,
+      executablePath: null,
+      lastCheckedAt: null,
+      errorMessage: null
+    });
+    void aiAnalysisService.checkProviderStatus(appState.settings).then((status) => {
+      if (!cancelled) {
+        setAiProviderStatus(status);
+      }
+    }).catch((error) => {
+      if (!cancelled) {
+        setAiProviderStatus({
+          providerId: appState.settings.aiAnalysisProviderId,
+          displayName: "OpenAI Compatible",
+          status: "error",
+          version: null,
+          executablePath: null,
+          lastCheckedAt: new Date().toISOString(),
+          errorMessage: error instanceof Error ? error.message : "AI provider check failed"
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    appState.settings.aiAnalysisProviderId,
+    appState.settings.aiAnalysisTimeoutMs,
+    appState.settings.openaiCompatibleBaseUrl,
+    appState.settings.openaiCompatibleModel,
+    aiProviderCredentialRevision,
+    loadStatus
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -367,7 +445,8 @@ export default function App() {
       return;
     }
 
-    let unlisten: (() => void) | undefined;
+    let unlistenSettings: (() => void) | undefined;
+    let unlistenCredentials: (() => void) | undefined;
     void listen<Partial<AppState["settings"]>>("app-settings-updated", (event) => {
       setAppState((current) => ({
         ...current,
@@ -378,14 +457,25 @@ export default function App() {
       }));
     })
       .then((handler) => {
-        unlisten = handler;
+        unlistenSettings = handler;
       })
       .catch((error) => {
         console.error("failed to listen settings event", error);
       });
 
+    void listen(AI_PROVIDER_CREDENTIALS_CHANGED_EVENT, () => {
+      setAiProviderCredentialRevision((current) => current + 1);
+    })
+      .then((handler) => {
+        unlistenCredentials = handler;
+      })
+      .catch((error) => {
+        console.error("failed to listen AI provider credentials event", error);
+      });
+
     return () => {
-      unlisten?.();
+      unlistenSettings?.();
+      unlistenCredentials?.();
     };
   }, [loadStatus]);
 
@@ -444,6 +534,9 @@ export default function App() {
         setPriceDialog(null);
         setRenameLaneDialog(null);
         setDeleteDialog(null);
+        setAnalysisReportDialog(null);
+        setAnalysisHistoryDialog(null);
+        setAnalysisPriceConfirm(null);
       }
     }
 
@@ -467,6 +560,25 @@ export default function App() {
   const deleteLaneCardCount =
     deleteDialog?.kind === "lane" ? appState.cards.filter((card) => card.laneId === deleteDialog.laneId).length : 0;
   const addStockLane = addStockForm ? appState.lanes.find((lane) => lane.id === addStockForm.laneId) : undefined;
+  const analysisPriceConfirmCard = analysisPriceConfirm
+    ? appState.cards.find((card) => card.id === analysisPriceConfirm.cardId)
+    : undefined;
+  const aiAnalysisByCardId = new Map(
+    appState.cards.map((card) => {
+      const runState = analysisRunStates.get(card.id);
+      return [
+        card.id,
+        {
+          providerStatus: aiProviderStatus,
+          latestReport: latestAnalysisReports.get(card.id) ?? null,
+          running: Boolean(runState?.running),
+          errorMessage: runState?.errorMessage ?? null,
+          defaultAnalysisType: appState.settings.defaultAnalysisType,
+          defaultAnalysisHorizon: appState.settings.defaultAnalysisHorizon
+        }
+      ] as const;
+    })
+  );
 
   function updateAppState(updater: (state: AppState) => AppState) {
     setAppState((current) => updater(current));
@@ -601,7 +713,100 @@ export default function App() {
   }
 
   function handleCardDoubleClick(cardId: string) {
-    setExpandedCardId((current) => toggleExpandedCard(current, cardId));
+    setExpandedCardId((current) => {
+      const next = toggleExpandedCard(current, cardId);
+      if (next === cardId) {
+        void loadLatestAiAnalysis(cardId);
+      }
+      return next;
+    });
+  }
+
+  async function loadLatestAiAnalysis(cardId: string) {
+    try {
+      const report = await aiAnalysisService.loadLatest(cardId, appState.settings);
+      setLatestAnalysisReports((current) => {
+        const next = new Map(current);
+        if (report) {
+          next.set(cardId, report);
+        } else {
+          next.delete(cardId);
+        }
+        return next;
+      });
+    } catch (error) {
+      console.error("failed to load latest AI analysis", error);
+    }
+  }
+
+  async function runAiAnalysis(cardId: string, analysisType: AiAnalysisType, analysisHorizon: AiAnalysisHorizon) {
+    const card = appState.cards.find((item) => item.id === cardId);
+    if (!card) {
+      return;
+    }
+    if (aiProviderStatus?.status !== "available") {
+      setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, {
+        running: false,
+        errorMessage: aiProviderStatus?.errorMessage ?? t("analysis.providerUnavailableDescription")
+      }));
+      return;
+    }
+
+    const quote = quotesRef.current.get(identityKey(card));
+    setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, { running: true, errorMessage: null }));
+    try {
+      const report = await aiAnalysisService.runAnalysis({
+        card,
+        quote,
+        quotes: quotesRef.current,
+        settings: appState.settings,
+        latestReport: latestAnalysisReports.get(cardId) ?? null,
+        analysisType,
+        analysisHorizon
+      });
+
+      if (report.status === "success") {
+        setLatestAnalysisReports((current) => new Map(current).set(cardId, report));
+        setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, { running: false, errorMessage: null }));
+      } else {
+        setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, {
+          running: false,
+          errorMessage: report.errorMessage ?? t("analysis.failed")
+        }));
+      }
+    } catch (error) {
+      setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, {
+        running: false,
+        errorMessage: error instanceof Error ? error.message : t("analysis.failed")
+      }));
+    }
+  }
+
+  async function openAiAnalysis(cardId: string) {
+    const report = latestAnalysisReports.get(cardId);
+    if (report) {
+      setAnalysisReportDialog(report);
+      return;
+    }
+
+    try {
+      const loaded = await aiAnalysisService.loadLatest(cardId, appState.settings);
+      if (loaded) {
+        setLatestAnalysisReports((current) => new Map(current).set(cardId, loaded));
+        setAnalysisReportDialog(loaded);
+      }
+    } catch (error) {
+      console.error("failed to open AI analysis", error);
+    }
+  }
+
+  async function openAiHistory(cardId: string) {
+    try {
+      const reports = await aiAnalysisService.loadHistory(cardId, appState.settings);
+      setAnalysisHistoryDialog({ cardId, reports });
+    } catch (error) {
+      console.error("failed to load AI analysis history", error);
+    }
   }
 
   function openCardContextMenu(event: React.MouseEvent, cardId: string) {
@@ -715,6 +920,22 @@ export default function App() {
 
     const deletedIds = new Set(cardIds);
     setExpandedCardId((current) => (current && deletedIds.has(current) ? null : current));
+    setLatestAnalysisReports((current) => {
+      const next = new Map(current);
+      cardIds.forEach((cardId) => next.delete(cardId));
+      return next;
+    });
+    setAnalysisRunStates((current) => {
+      const next = new Map(current);
+      cardIds.forEach((cardId) => next.delete(cardId));
+      return next;
+    });
+    setAnalysisReportDialog((current) => (current && deletedIds.has(current.stockCardId) ? null : current));
+    setAnalysisHistoryDialog((current) => (current && deletedIds.has(current.cardId) ? null : current));
+    setAnalysisPriceConfirm((current) => (current && deletedIds.has(current.cardId) ? null : current));
+    void storage.deleteStockAnalysisReports(cardIds).catch((error) => {
+      console.error("failed to delete AI analysis reports", error);
+    });
     setAlertStates((current) => {
       const next = current.filter((state) => !deletedIds.has(state.stockCardId));
       alertStatesRef.current = next;
@@ -731,6 +952,35 @@ export default function App() {
     }).finally(() => {
       setFloatingWindows((current) => current.filter((window) => !deletedIds.has(window.stockCardId)));
     });
+  }
+
+  function requestSetAnalysisPlannedPrice(field: AnalysisPriceConfirmState["field"], price: number) {
+    const report = analysisReportDialog;
+    if (!report) {
+      return;
+    }
+
+    setAnalysisPriceConfirm({
+      cardId: report.stockCardId,
+      field,
+      price
+    });
+  }
+
+  function confirmSetAnalysisPlannedPrice() {
+    if (!analysisPriceConfirm) {
+      return;
+    }
+
+    updateAppState((state) => ({
+      ...state,
+      cards: state.cards.map((card) =>
+        card.id === analysisPriceConfirm.cardId
+          ? { ...card, [analysisPriceConfirm.field]: analysisPriceConfirm.price, updatedAt: new Date().toISOString() }
+          : card
+      )
+    }));
+    setAnalysisPriceConfirm(null);
   }
 
   const fixedCardIds = new Set(
@@ -787,6 +1037,7 @@ export default function App() {
           selectedCardId={contextMenu?.cardId}
           fixedCardIds={fixedCardIds}
           expandedCardId={expandedCardId}
+          aiAnalysisByCardId={aiAnalysisByCardId}
           nearPriceThreshold={appState.settings.nearPriceThreshold}
           query={query}
           onAddStock={(laneId, event) =>
@@ -802,6 +1053,9 @@ export default function App() {
           onCardClick={handleCardClick}
           onCardDoubleClick={handleCardDoubleClick}
           onCardContextMenu={openCardContextMenu}
+          onRunAiAnalysis={(cardId, analysisType, analysisHorizon) => void runAiAnalysis(cardId, analysisType, analysisHorizon)}
+          onOpenAiAnalysis={(cardId) => void openAiAnalysis(cardId)}
+          onOpenAiHistory={(cardId) => void openAiHistory(cardId)}
           onReorderLanes={reorderLanes}
           onReorderCard={reorderCard}
         />
@@ -865,6 +1119,36 @@ export default function App() {
         onCancel={() => setDeleteDialog(null)}
         onConfirm={() => void confirmDelete()}
       />
+      <AiAnalysisReportDialog
+        report={analysisReportDialog}
+        onClose={() => setAnalysisReportDialog(null)}
+        onSetPlannedPrice={requestSetAnalysisPlannedPrice}
+      />
+      <AiAnalysisHistoryDialog
+        open={Boolean(analysisHistoryDialog)}
+        reports={analysisHistoryDialog?.reports ?? []}
+        onClose={() => setAnalysisHistoryDialog(null)}
+        onOpenReport={(report) => {
+          setAnalysisHistoryDialog(null);
+          setAnalysisReportDialog(report);
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(analysisPriceConfirm)}
+        title={
+          analysisPriceConfirm?.field === "plannedSellPrice"
+            ? t("analysis.confirmSetSellTitle")
+            : t("analysis.confirmSetBuyTitle")
+        }
+        message={t("analysis.confirmSetPriceMessage", {
+          current: formatAnalysisPrice(analysisPriceConfirmCard?.[analysisPriceConfirm?.field ?? "plannedBuyPrice"] ?? null),
+          next: formatAnalysisPrice(analysisPriceConfirm?.price ?? null)
+        })}
+        confirmText={t("analysis.confirmSetPrice")}
+        destructive={false}
+        onCancel={() => setAnalysisPriceConfirm(null)}
+        onConfirm={confirmSetAnalysisPlannedPrice}
+      />
     </main>
   );
 }
@@ -896,6 +1180,18 @@ function upsertFloatingWindow(windows: FloatingStockWindow[], nextWindow: Floati
   return exists
     ? windows.map((window) => (window.stockCardId === nextWindow.stockCardId ? nextWindow : window))
     : [...windows, nextWindow];
+}
+
+function upsertAnalysisRunState(
+  states: Map<string, AnalysisRunState>,
+  cardId: string,
+  nextState: AnalysisRunState
+): Map<string, AnalysisRunState> {
+  return new Map(states).set(cardId, nextState);
+}
+
+function formatAnalysisPrice(price: number | null): string {
+  return formatPrice(price);
 }
 
 function createFloatingSnapshots(input: {

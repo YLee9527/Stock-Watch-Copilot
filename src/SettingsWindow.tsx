@@ -3,6 +3,8 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { createDefaultAppState } from "./data/defaultState";
+import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
+import { AiAnalysisService } from "./services/analysis/AiAnalysisService";
 import type { TranslationKey } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
 import { toProviderDescriptor } from "./services/market/MarketDataProvider";
@@ -12,19 +14,28 @@ import { applyThemePreference, type UiPreferences, type UiTheme } from "./servic
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import { StorageService, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
-import type { FloatingWindowInitialPosition, MarketProviderId, MarketProviderSettings } from "./types/domain";
+import type {
+  AiAnalysisHorizon,
+  AiAnalysisType,
+  AiProviderStatus,
+  FloatingWindowInitialPosition,
+  MarketProviderId,
+  MarketProviderSettings
+} from "./types/domain";
 
-type SettingsSection = "general" | "market" | "notifications" | "appearance" | "storage" | "advanced";
+type SettingsSection = "general" | "market" | "notifications" | "appearance" | "ai" | "storage" | "advanced";
 type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
 
 const storage = new StorageService();
 const notifications = new NotificationService();
+const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(storage));
 const refreshIntervalOptions = [3000, 5000, 7000];
 const sections: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
   { id: "general", labelKey: "settings.general" },
   { id: "market", labelKey: "settings.market" },
   { id: "notifications", labelKey: "settings.notifications" },
   { id: "appearance", labelKey: "settings.appearance" },
+  { id: "ai", labelKey: "settings.aiAnalysis" },
   { id: "storage", labelKey: "settings.storage" },
   { id: "advanced", labelKey: "settings.advanced" }
 ];
@@ -37,6 +48,9 @@ export function SettingsWindow() {
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
   const [autostartStatus, setAutostartStatus] = useState<AutostartSyncStatus | null>(null);
+  const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
+  const [openAiApiKey, setOpenAiApiKey] = useState("");
+  const [openAiApiKeyConfigured, setOpenAiApiKeyConfigured] = useState(false);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
@@ -72,10 +86,11 @@ export function SettingsWindow() {
     }
 
     async function loadSupplementalSettings(loadedSettings: MarketProviderSettings) {
-      const [loadedOverview, loadedPermission, loadedAutostartEnabled] = await Promise.allSettled([
+      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedApiKeyConfigured] = await Promise.allSettled([
         storage.loadStorageOverview(),
         notifications.getPermissionStatus(),
-        storage.readLaunchAtLoginRuntimeState()
+        storage.readLaunchAtLoginRuntimeState(),
+        storage.isOpenAiCompatibleApiKeyConfigured()
       ]);
       if (cancelled) {
         return;
@@ -96,6 +111,10 @@ export function SettingsWindow() {
               : "failed"
         );
       }
+      if (loadedApiKeyConfigured.status === "fulfilled") {
+        setOpenAiApiKeyConfigured(loadedApiKeyConfigured.value);
+      }
+      void checkAiProviderStatus(loadedSettings);
     }
 
     void loadSettings();
@@ -149,6 +168,58 @@ export function SettingsWindow() {
     try {
       await storage.requestRefresh();
       setSaveStatus("refreshRequested");
+    } catch {
+      setSaveStatus("error");
+    }
+  }
+
+  async function checkAiProviderStatus(nextSettings = settings) {
+    setAiProviderStatus({
+      providerId: nextSettings.aiAnalysisProviderId,
+      displayName: "OpenAI Compatible",
+      status: "checking",
+      version: null,
+      executablePath: null,
+      lastCheckedAt: null,
+      errorMessage: null
+    });
+    try {
+      setAiProviderStatus(await aiAnalysisService.checkProviderStatus(nextSettings));
+    } catch (error) {
+      setAiProviderStatus({
+        providerId: nextSettings.aiAnalysisProviderId,
+        displayName: "OpenAI Compatible",
+        status: "error",
+        version: null,
+        executablePath: null,
+        lastCheckedAt: new Date().toISOString(),
+        errorMessage: error instanceof Error ? error.message : "AI provider check failed"
+      });
+    }
+  }
+
+  async function saveOpenAiApiKey() {
+    try {
+      if (!openAiApiKey.trim()) {
+        return;
+      }
+      const configured = await storage.saveOpenAiCompatibleApiKey(openAiApiKey.trim());
+      setOpenAiApiKeyConfigured(configured);
+      setOpenAiApiKey("");
+      setSaveStatus("saved");
+      void checkAiProviderStatus();
+    } catch {
+      setSaveStatus("error");
+    }
+  }
+
+  async function clearOpenAiApiKey() {
+    try {
+      const configured = await storage.clearOpenAiCompatibleApiKey();
+      setOpenAiApiKeyConfigured(configured);
+      setOpenAiApiKey("");
+      setSaveStatus("saved");
+      void checkAiProviderStatus();
     } catch {
       setSaveStatus("error");
     }
@@ -342,6 +413,79 @@ export function SettingsWindow() {
             />
           </SettingsPanel>
         ) : null}
+        {section === "ai" ? (
+          <SettingsPanel title={t("settings.aiAnalysis")} description={t("settings.aiAnalysisDescription")}>
+            <ReadOnlyGrid
+              items={[
+                [t("settings.aiProvider"), "openai-compatible"],
+                [t("settings.aiProviderStatus"), aiProviderStatus ? t(aiProviderStatusKey(aiProviderStatus.status)) : t("settings.aiStatusUnavailable")],
+                [t("settings.openAiApiKeyStatus"), openAiApiKeyConfigured ? t("settings.openAiApiKeyConfigured") : t("settings.openAiApiKeyMissing")],
+                [t("settings.aiLastCheckedAt"), formatSettingsTime(aiProviderStatus?.lastCheckedAt ?? null)],
+                [t("settings.aiErrorMessage"), aiProviderStatus?.errorMessage ?? "--"]
+              ]}
+            />
+            <TextRow
+              label={t("settings.openAiBaseUrl")}
+              description={t("settings.openAiBaseUrlDescription")}
+              value={settings.openaiCompatibleBaseUrl}
+              placeholder="https://api.openai.com/v1"
+              onChange={(value) => updateSettings((current) => ({ ...current, openaiCompatibleBaseUrl: value }))}
+            />
+            <TextRow
+              label={t("settings.openAiModel")}
+              description={t("settings.openAiModelDescription")}
+              value={settings.openaiCompatibleModel}
+              placeholder="gpt-4o-mini"
+              onChange={(value) => updateSettings((current) => ({ ...current, openaiCompatibleModel: value }))}
+            />
+            <PasswordRow
+              label={t("settings.openAiApiKey")}
+              description={t("settings.openAiApiKeyDescription")}
+              value={openAiApiKey}
+              placeholder={openAiApiKeyConfigured ? t("settings.openAiApiKeyConfiguredPlaceholder") : "sk-..."}
+              onChange={setOpenAiApiKey}
+            />
+            <div className="settings-actions-row">
+              <button className="settings-btn" type="button" onClick={() => void saveOpenAiApiKey()} disabled={!openAiApiKey.trim()}>
+                {t("settings.saveOpenAiApiKey")}
+              </button>
+              <button className="settings-btn" type="button" onClick={() => void clearOpenAiApiKey()} disabled={!openAiApiKeyConfigured}>
+                {t("settings.clearOpenAiApiKey")}
+              </button>
+              <button className="settings-btn" type="button" onClick={() => void checkAiProviderStatus()}>
+                {t("settings.checkAiProvider")}
+              </button>
+            </div>
+            <NumberRow
+              label={t("settings.aiAnalysisTimeout")}
+              suffix="s"
+              min={10}
+              value={toSeconds(settings.aiAnalysisTimeoutMs)}
+              onChange={(value) => updateSettings((current) => ({ ...current, aiAnalysisTimeoutMs: toMillis(value) }))}
+            />
+            <SelectRow
+              label={t("settings.defaultAnalysisType")}
+              value={settings.defaultAnalysisType}
+              onChange={(value) => updateSettings((current) => ({ ...current, defaultAnalysisType: value as AiAnalysisType }))}
+              options={[
+                { value: "quick", label: t("analysis.typeQuick") },
+                { value: "deep", label: t("analysis.typeDeep") }
+              ]}
+            />
+            <SelectRow
+              label={t("settings.defaultAnalysisHorizon")}
+              value={settings.defaultAnalysisHorizon}
+              onChange={(value) =>
+                updateSettings((current) => ({ ...current, defaultAnalysisHorizon: value as AiAnalysisHorizon }))
+              }
+              options={[
+                { value: "short", label: t("analysis.horizonShort") },
+                { value: "medium", label: t("analysis.horizonMedium") },
+                { value: "long", label: t("analysis.horizonLong") }
+              ]}
+            />
+          </SettingsPanel>
+        ) : null}
         {section === "storage" ? (
           <SettingsPanel title={t("settings.storage")} description={t("settings.storageDescription")}>
             <ReadOnlyGrid
@@ -521,6 +665,54 @@ function NumberRow({
   );
 }
 
+function TextRow({
+  label,
+  description,
+  value,
+  placeholder,
+  onChange
+}: {
+  label: string;
+  description?: string;
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="settings-row">
+      <div>
+        <b>{label}</b>
+        {description ? <p>{description}</p> : null}
+      </div>
+      <input type="text" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
+}
+
+function PasswordRow({
+  label,
+  description,
+  value,
+  placeholder,
+  onChange
+}: {
+  label: string;
+  description?: string;
+  value: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="settings-row">
+      <div>
+        <b>{label}</b>
+        {description ? <p>{description}</p> : null}
+      </div>
+      <input type="password" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+    </label>
+  );
+}
+
 function SelectRow({
   label,
   value,
@@ -544,6 +736,33 @@ function SelectRow({
       </select>
     </label>
   );
+}
+
+function aiProviderStatusKey(status: AiProviderStatus["status"]): TranslationKey {
+  if (status === "available") {
+    return "settings.aiStatusAvailable";
+  }
+  if (status === "checking") {
+    return "settings.aiStatusChecking";
+  }
+  if (status === "error") {
+    return "settings.aiStatusError";
+  }
+  return "settings.aiStatusUnavailable";
+}
+
+function formatSettingsTime(iso: string | null): string {
+  if (!iso) {
+    return "--";
+  }
+
+  const timestamp = /^\d+$/.test(iso) ? Number(iso) : iso;
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) {
+    return "--";
+  }
+
+  return date.toLocaleTimeString("zh-CN", { hour12: false });
 }
 
 function CheckboxGroup({

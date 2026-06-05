@@ -4,6 +4,7 @@ import type { DropPlacement } from "../services/board/reorder";
 import { computeStockCardStatus, statusLabel } from "../services/status/stockStatus";
 import { useI18n } from "../services/i18n/useI18n";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
+import { AiObservationPanel, type AiAnalysisCardState } from "./AiAnalysis";
 
 type StockCardProps = {
   card: StockCardModel;
@@ -19,6 +20,10 @@ type StockCardProps = {
   onDoubleClick: (cardId: string) => void;
   onContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
+  aiAnalysis?: AiAnalysisCardState;
+  onRunAiAnalysis?: (cardId: string, analysisType: AiAnalysisCardState["defaultAnalysisType"], analysisHorizon: AiAnalysisCardState["defaultAnalysisHorizon"]) => void;
+  onOpenAiAnalysis?: (cardId: string) => void;
+  onOpenAiHistory?: (cardId: string) => void;
 };
 
 export function StockCard({
@@ -34,13 +39,19 @@ export function StockCard({
   onClick,
   onDoubleClick,
   onContextMenu,
-  onDragPointerDown
+  onDragPointerDown,
+  aiAnalysis,
+  onRunAiAnalysis,
+  onOpenAiAnalysis,
+  onOpenAiHistory
 }: StockCardProps) {
   const { language, t } = useI18n();
   const displayName = quote?.name ?? card.name;
   const status = computeStockCardStatus(card, quote, nearPriceThreshold);
   const changePercent = quote?.changePercent ?? null;
   const changeClass = changePercent === null ? "" : changePercent >= 0 ? "up" : "down";
+  const highClass = getOpenComparedClass(quote?.high ?? null, quote?.open ?? null);
+  const lowClass = getOpenComparedClass(quote?.low ?? null, quote?.open ?? null);
 
   return (
     <article
@@ -77,6 +88,20 @@ export function StockCard({
           ⋮⋮
         </button>
         <span className="stock-name">{displayName}</span>
+        {card.plannedBuyPrice !== null || card.plannedSellPrice !== null ? (
+          <span className="planned-price-icons" aria-label={t("card.plannedPriceSet")}>
+            {card.plannedBuyPrice !== null ? (
+              <span className="planned-price-icon buy" title={t("card.plannedBuySet", { price: formatPrice(card.plannedBuyPrice) })}>
+                B
+              </span>
+            ) : null}
+            {card.plannedSellPrice !== null ? (
+              <span className="planned-price-icon sell" title={t("card.plannedSellSet", { price: formatPrice(card.plannedSellPrice) })}>
+                S
+              </span>
+            ) : null}
+          </span>
+        ) : null}
       </div>
       <div className="stock-value">
         <span className="price">{formatPrice(quote?.price ?? null)}</span>
@@ -91,23 +116,39 @@ export function StockCard({
       {expanded ? (
         <div className="stock-details">
           {[
-            [t("detail.open"), formatPrice(quote?.open ?? null)],
-            [t("detail.previousClose"), formatPrice(quote?.previousClose ?? null)],
-            [t("detail.high"), formatPrice(quote?.high ?? null)],
-            [t("detail.low"), formatPrice(quote?.low ?? null)],
-            [t("detail.provider"), quote?.providerId ?? "--"],
-            [t("detail.updatedAt"), formatTime(quote?.updatedAt)],
-            [t("detail.plannedBuy"), formatPrice(card.plannedBuyPrice)],
-            [t("detail.plannedSell"), formatPrice(card.plannedSellPrice)],
-            [t("detail.status"), statusLabel(status, language)]
-          ].map(([label, value]) => (
+            { label: t("detail.open"), value: formatPrice(quote?.open ?? null) },
+            { label: t("detail.previousClose"), value: formatPrice(quote?.previousClose ?? null) },
+            { label: t("detail.high"), value: formatPrice(quote?.high ?? null), className: highClass },
+            { label: t("detail.low"), value: formatPrice(quote?.low ?? null), className: lowClass },
+            { label: t("detail.provider"), value: quote?.providerId ?? "--" },
+            { label: t("detail.updatedAt"), value: formatTime(quote?.updatedAt) },
+            { label: t("detail.plannedBuy"), value: formatPrice(card.plannedBuyPrice), className: "detail-buy" },
+            { label: t("detail.plannedSell"), value: formatPrice(card.plannedSellPrice), className: "detail-sell" },
+            { label: t("detail.status"), value: statusLabel(status, language) }
+          ].map(({ label, value, className }) => (
             <div className="stock-detail-row" key={label}>
               <span>{label}</span>
-              <b>{value}</b>
+              <b className={className}>{value}</b>
             </div>
           ))}
+          {aiAnalysis ? (
+            <AiObservationPanel
+              state={aiAnalysis}
+              onRun={(analysisType, analysisHorizon) => onRunAiAnalysis?.(card.id, analysisType, analysisHorizon)}
+              onOpenFull={(report) => onOpenAiAnalysis?.(report.stockCardId)}
+              onOpenHistory={() => onOpenAiHistory?.(card.id)}
+            />
+          ) : null}
         </div>
       ) : null}
     </article>
   );
+}
+
+function getOpenComparedClass(value: number | null, open: number | null): string | undefined {
+  if (value === null || open === null || value === open) {
+    return undefined;
+  }
+
+  return value > open ? "detail-up" : "detail-down";
 }

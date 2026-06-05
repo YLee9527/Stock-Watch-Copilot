@@ -19,7 +19,13 @@ export const defaultMarketProviderSettings: MarketProviderSettings = {
   enableCacheFallback: true,
   staleAfterMs: 15000,
   launchAtLoginEnabled: false,
-  floatingWindowInitialPosition: "topRight"
+  floatingWindowInitialPosition: "topRight",
+  aiAnalysisProviderId: "openai-compatible",
+  openaiCompatibleBaseUrl: "",
+  openaiCompatibleModel: "",
+  aiAnalysisTimeoutMs: 90000,
+  defaultAnalysisType: "quick",
+  defaultAnalysisHorizon: "short"
 };
 
 export const defaultLanes: StockLane[] = [

@@ -5,6 +5,7 @@ import type { NormalizedQuote, StockCard as StockCardModel, StockLane } from "..
 import type { DropPlacement } from "../services/board/reorder";
 import { useI18n } from "../services/i18n/useI18n";
 import { verticalOverlayScrollbarOptions } from "../services/scrollbars/overlayScrollbars";
+import type { AiAnalysisCardState } from "./AiAnalysis";
 import { StockCard } from "./StockCard";
 
 type LaneProps = {
@@ -13,6 +14,7 @@ type LaneProps = {
   quotes: Map<string, NormalizedQuote>;
   selectedCardId?: string;
   fixedCardIds: Set<string>;
+  aiAnalysisByCardId: Map<string, AiAnalysisCardState>;
   nearPriceThreshold: number;
   dragging: boolean;
   dropPlacement?: DropPlacement;
@@ -28,6 +30,9 @@ type LaneProps = {
   onCardClick: (cardId: string) => void;
   onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
+  onRunAiAnalysis: (cardId: string, analysisType: AiAnalysisCardState["defaultAnalysisType"], analysisHorizon: AiAnalysisCardState["defaultAnalysisHorizon"]) => void;
+  onOpenAiAnalysis: (cardId: string) => void;
+  onOpenAiHistory: (cardId: string) => void;
   onLaneDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, laneId: string) => void;
   onCardDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
 };
@@ -38,6 +43,7 @@ export function Lane({
   quotes,
   selectedCardId,
   fixedCardIds,
+  aiAnalysisByCardId,
   nearPriceThreshold,
   dragging,
   dropPlacement,
@@ -53,6 +59,9 @@ export function Lane({
   onCardClick,
   onCardDoubleClick,
   onCardContextMenu,
+  onRunAiAnalysis,
+  onOpenAiAnalysis,
+  onOpenAiHistory,
   onLaneDragPointerDown,
   onCardDragPointerDown
 }: LaneProps) {
@@ -157,11 +166,15 @@ export function Lane({
             dragging={draggingCardId === card.id}
             dragDisabled={cardDragDisabled}
             expanded={expandedCardId === card.id}
+            aiAnalysis={expandedCardId === card.id ? aiAnalysisByCardId.get(card.id) : undefined}
             dropPlacement={cardDropTargetId === card.id ? cardDropPlacement : undefined}
             onClick={onCardClick}
             onDoubleClick={onCardDoubleClick}
             onContextMenu={onCardContextMenu}
             onDragPointerDown={onCardDragPointerDown}
+            onRunAiAnalysis={onRunAiAnalysis}
+            onOpenAiAnalysis={onOpenAiAnalysis}
+            onOpenAiHistory={onOpenAiHistory}
           />
         ))}
         <button className="add-card" type="button" onClick={(event) => onAddStock(lane.id, event)}>

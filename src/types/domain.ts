@@ -4,6 +4,22 @@ export type MarketProviderId = "mock" | "sina" | "tencent";
 
 export type FloatingWindowInitialPosition = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 
+export type AiAnalysisProviderId = "openai-compatible";
+
+export type AiAnalysisProviderType = "cli" | "openai-compatible" | "anthropic-compatible";
+
+export type AiProviderStatusValue = "available" | "unavailable" | "checking" | "error";
+
+export type AiAnalysisType = "quick" | "deep";
+
+export type AiAnalysisHorizon = "short" | "medium" | "long";
+
+export type AiAnalysisDepth = "quick" | "deep";
+
+export type AiAnalysisReportStatus = "success" | "failed";
+
+export type AiRiskLevel = "low" | "medium" | "high" | "veryHigh" | "unknown";
+
 export type QuoteStatus = "ok" | "stale" | "not_found" | "error";
 
 export type StockCardStatus = "watching" | "near_buy_price" | "near_sell_price" | "stale" | "error";
@@ -104,6 +120,121 @@ export type MarketProviderSettings = {
   staleAfterMs: number;
   launchAtLoginEnabled: boolean;
   floatingWindowInitialPosition: FloatingWindowInitialPosition;
+  aiAnalysisProviderId: AiAnalysisProviderId;
+  openaiCompatibleBaseUrl: string;
+  openaiCompatibleModel: string;
+  aiAnalysisTimeoutMs: number;
+  defaultAnalysisType: AiAnalysisType;
+  defaultAnalysisHorizon: AiAnalysisHorizon;
+};
+
+export type AiProviderStatus = {
+  providerId: AiAnalysisProviderId;
+  displayName: string;
+  status: AiProviderStatusValue;
+  version: string | null;
+  executablePath: string | null;
+  lastCheckedAt: string | null;
+  errorMessage: string | null;
+};
+
+export type AiProviderConfig = {
+  providerId: AiAnalysisProviderId;
+  providerType: AiAnalysisProviderType;
+  displayName: string;
+  baseUrl?: string;
+  model?: string;
+  apiKeyRef?: string;
+  timeoutMs: number;
+  enabled: boolean;
+};
+
+export type AiNewsItem = {
+  sourceName: string;
+  title: string;
+  url: string | null;
+  publishedAt: string | null;
+  summary: string;
+  relevance: string | null;
+};
+
+export type AiNewsSnapshot = {
+  hasNewsData: boolean;
+  newsDataUpdatedAt: string | null;
+  unavailableReason: string | null;
+  items: AiNewsItem[];
+};
+
+export type AiAnalysisResult = {
+  quoteJudgments: string[];
+  newsJudgments: string[];
+  aiReasoning: string[];
+  referenceBuyRange: {
+    low: number | null;
+    high: number | null;
+  };
+  referenceSellRange: {
+    low: number | null;
+    high: number | null;
+  };
+  riskLevel: AiRiskLevel;
+  summary: string;
+  keyReasons: string[];
+  mainRisks: string[];
+  watchPoints: string[];
+  disclaimer: string;
+  limitations: string[];
+  newsSnapshot: AiNewsSnapshot;
+};
+
+export type StockAnalysisReport = {
+  id: string;
+  stockCardId: string;
+  market: MarketType;
+  symbol: string;
+  stockName: string;
+  analysisProvider: AiAnalysisProviderId;
+  analysisType: AiAnalysisType;
+  analysisHorizon: AiAnalysisHorizon;
+  analysisDepth: AiAnalysisDepth;
+  inputSnapshotJson: string;
+  newsSnapshotJson: string;
+  resultJson: string;
+  summary: string;
+  riskLevel: AiRiskLevel;
+  referenceBuyLow: number | null;
+  referenceBuyHigh: number | null;
+  referenceSellLow: number | null;
+  referenceSellHigh: number | null;
+  hasNewsData: boolean;
+  newsDataUpdatedAt: string | null;
+  quoteUpdatedAt: string | null;
+  analysisStartedAt: string;
+  analysisCompletedAt: string | null;
+  status: AiAnalysisReportStatus;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StockAnalysisRequest = {
+  stockCardId: string;
+  market: MarketType;
+  symbol: string;
+  stockName: string;
+  currentQuote: NormalizedQuote | null;
+  quoteUpdatedAt: string | null;
+  plannedBuyPrice: number | null;
+  plannedSellPrice: number | null;
+  nearPriceThreshold: number;
+  activeProviderId: MarketProviderId;
+  recentQuoteCache: NormalizedQuote[];
+  analysisProviderId: AiAnalysisProviderId;
+  analysisType: AiAnalysisType;
+  analysisHorizon: AiAnalysisHorizon;
+  analysisDepth: AiAnalysisDepth;
+  timeoutMs: number;
+  latestAnalysisResult?: StockAnalysisReport | null;
 };
 
 export type QuoteError = StockIdentity & {

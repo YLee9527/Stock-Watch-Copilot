@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 
@@ -14,6 +14,8 @@ const ALERT_SCHEMA_VERSION: &str = "002_alert_notifications";
 const FLOATING_WINDOW_SCHEMA_VERSION: &str = "003_floating_windows_background";
 const SHARED_FLOATING_WINDOW_SCHEMA_VERSION: &str = "004_shared_floating_window_state";
 const FLOATING_WINDOW_POSITION_SCHEMA_VERSION: &str = "005_floating_window_initial_position";
+const AI_ANALYSIS_SCHEMA_VERSION: &str = "006_ai_analysis";
+const OPENAI_COMPATIBLE_ANALYSIS_SCHEMA_VERSION: &str = "007_openai_compatible_analysis";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
@@ -108,6 +110,20 @@ pub struct AppSettingsPayload {
     pub launch_at_login_enabled: bool,
     #[serde(default = "default_floating_window_initial_position")]
     pub floating_window_initial_position: String,
+    #[serde(default = "default_ai_analysis_provider_id")]
+    pub ai_analysis_provider_id: String,
+    #[serde(default, skip_serializing)]
+    pub codex_cli_path: String,
+    #[serde(default)]
+    pub openai_compatible_base_url: String,
+    #[serde(default)]
+    pub openai_compatible_model: String,
+    #[serde(default = "default_ai_analysis_timeout_ms")]
+    pub ai_analysis_timeout_ms: i64,
+    #[serde(default = "default_analysis_type")]
+    pub default_analysis_type: String,
+    #[serde(default = "default_analysis_horizon")]
+    pub default_analysis_horizon: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,6 +220,50 @@ pub struct StorageOverviewPayload {
     pub floating_window_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiProviderStatusPayload {
+    pub provider_id: String,
+    pub display_name: String,
+    pub status: String,
+    pub version: Option<String>,
+    pub executable_path: Option<String>,
+    pub last_checked_at: Option<String>,
+    pub error_message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StockAnalysisReportPayload {
+    pub id: String,
+    pub stock_card_id: String,
+    pub market: String,
+    pub symbol: String,
+    pub stock_name: String,
+    pub analysis_provider: String,
+    pub analysis_type: String,
+    pub analysis_horizon: String,
+    pub analysis_depth: String,
+    pub input_snapshot_json: String,
+    pub news_snapshot_json: String,
+    pub result_json: String,
+    pub summary: String,
+    pub risk_level: String,
+    pub reference_buy_low: Option<f64>,
+    pub reference_buy_high: Option<f64>,
+    pub reference_sell_low: Option<f64>,
+    pub reference_sell_high: Option<f64>,
+    pub has_news_data: bool,
+    pub news_data_updated_at: Option<String>,
+    pub quote_updated_at: Option<String>,
+    pub analysis_started_at: String,
+    pub analysis_completed_at: Option<String>,
+    pub status: String,
+    pub error_message: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 impl StorageDb {
     pub fn open(path: &Path) -> Result<Self, String> {
         if let Some(parent) = path.parent() {
@@ -293,8 +353,11 @@ impl StorageDb {
                 auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                 notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                 notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                stale_after_ms, launch_at_login_enabled, floating_window_initial_position, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
+                ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
+                openai_compatible_model, ai_analysis_timeout_ms,
+                default_analysis_type, default_analysis_horizon, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
             params![
                 SETTINGS_ID,
                 state.settings.active_provider_id,
@@ -313,6 +376,13 @@ impl StorageDb {
                 state.settings.stale_after_ms,
                 bool_to_int(state.settings.launch_at_login_enabled),
                 normalize_floating_window_initial_position(&state.settings.floating_window_initial_position),
+                normalize_ai_analysis_provider_id(&state.settings.ai_analysis_provider_id),
+                state.settings.codex_cli_path,
+                state.settings.openai_compatible_base_url,
+                state.settings.openai_compatible_model,
+                normalize_ai_analysis_timeout_ms(state.settings.ai_analysis_timeout_ms),
+                normalize_analysis_type(&state.settings.default_analysis_type),
+                normalize_analysis_horizon(&state.settings.default_analysis_horizon),
                 now_iso()
             ],
         )
@@ -336,8 +406,11 @@ impl StorageDb {
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                    stale_after_ms, launch_at_login_enabled, floating_window_initial_position, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+                    stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
+                    ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
+                    openai_compatible_model, ai_analysis_timeout_ms,
+                    default_analysis_type, default_analysis_horizon, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
@@ -355,6 +428,13 @@ impl StorageDb {
                     stale_after_ms = excluded.stale_after_ms,
                     launch_at_login_enabled = excluded.launch_at_login_enabled,
                     floating_window_initial_position = excluded.floating_window_initial_position,
+                    ai_analysis_provider_id = excluded.ai_analysis_provider_id,
+                    codex_cli_path = excluded.codex_cli_path,
+                    openai_compatible_base_url = excluded.openai_compatible_base_url,
+                    openai_compatible_model = excluded.openai_compatible_model,
+                    ai_analysis_timeout_ms = excluded.ai_analysis_timeout_ms,
+                    default_analysis_type = excluded.default_analysis_type,
+                    default_analysis_horizon = excluded.default_analysis_horizon,
                     updated_at = excluded.updated_at",
                 params![
                     SETTINGS_ID,
@@ -374,6 +454,13 @@ impl StorageDb {
                     settings.stale_after_ms,
                     bool_to_int(settings.launch_at_login_enabled),
                     normalize_floating_window_initial_position(&settings.floating_window_initial_position),
+                    normalize_ai_analysis_provider_id(&settings.ai_analysis_provider_id),
+                    settings.codex_cli_path,
+                    settings.openai_compatible_base_url,
+                    settings.openai_compatible_model,
+                    normalize_ai_analysis_timeout_ms(settings.ai_analysis_timeout_ms),
+                    normalize_analysis_type(&settings.default_analysis_type),
+                    normalize_analysis_horizon(&settings.default_analysis_horizon),
                     now_iso()
                 ],
             )
@@ -576,6 +663,180 @@ impl StorageDb {
 
         tx.commit()
             .map_err(|error| format!("failed to commit alert events: {error}"))
+    }
+
+    pub fn save_ai_provider_status(&mut self, status: AiProviderStatusPayload) -> Result<AiProviderStatusPayload, String> {
+        let updated_at = now_iso();
+        self.connection
+            .execute(
+                "INSERT INTO ai_provider_status_cache (
+                    provider_id, display_name, status, version, executable_path,
+                    last_checked_at, error_message, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                ON CONFLICT(provider_id) DO UPDATE SET
+                    display_name = excluded.display_name,
+                    status = excluded.status,
+                    version = excluded.version,
+                    executable_path = excluded.executable_path,
+                    last_checked_at = excluded.last_checked_at,
+                    error_message = excluded.error_message,
+                    updated_at = excluded.updated_at",
+                params![
+                    status.provider_id,
+                    status.display_name,
+                    status.status,
+                    status.version,
+                    status.executable_path,
+                    status.last_checked_at,
+                    status.error_message,
+                    updated_at
+                ],
+            )
+            .map_err(|error| format!("failed to save AI provider status: {error}"))?;
+        self.load_ai_provider_status(&status.provider_id)?
+            .ok_or_else(|| "AI provider status row is missing after save".to_string())
+    }
+
+    pub fn load_ai_provider_status(&self, provider_id: &str) -> Result<Option<AiProviderStatusPayload>, String> {
+        self.connection
+            .query_row(
+                "SELECT provider_id, display_name, status, version, executable_path,
+                    last_checked_at, error_message
+                FROM ai_provider_status_cache
+                WHERE provider_id = ?1",
+                params![provider_id],
+                |row| {
+                    Ok(AiProviderStatusPayload {
+                        provider_id: row.get(0)?,
+                        display_name: row.get(1)?,
+                        status: row.get(2)?,
+                        version: row.get(3)?,
+                        executable_path: row.get(4)?,
+                        last_checked_at: row.get(5)?,
+                        error_message: row.get(6)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|error| format!("failed to load AI provider status: {error}"))
+    }
+
+    pub fn append_stock_analysis_report(
+        &mut self,
+        report: StockAnalysisReportPayload,
+    ) -> Result<StockAnalysisReportPayload, String> {
+        self.connection
+            .execute(
+                "INSERT INTO stock_analysis_reports (
+                    id, stock_card_id, market, symbol, stock_name, analysis_provider,
+                    analysis_type, analysis_horizon, analysis_depth, input_snapshot_json,
+                    news_snapshot_json, result_json, summary, risk_level, reference_buy_low,
+                    reference_buy_high, reference_sell_low, reference_sell_high, has_news_data,
+                    news_data_updated_at, quote_updated_at, analysis_started_at,
+                    analysis_completed_at, status, error_message, created_at, updated_at
+                ) VALUES (
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                    ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27
+                )",
+                params![
+                    report.id,
+                    report.stock_card_id,
+                    report.market,
+                    report.symbol,
+                    report.stock_name,
+                    report.analysis_provider,
+                    report.analysis_type,
+                    report.analysis_horizon,
+                    report.analysis_depth,
+                    report.input_snapshot_json,
+                    report.news_snapshot_json,
+                    report.result_json,
+                    report.summary,
+                    report.risk_level,
+                    report.reference_buy_low,
+                    report.reference_buy_high,
+                    report.reference_sell_low,
+                    report.reference_sell_high,
+                    bool_to_int(report.has_news_data),
+                    report.news_data_updated_at,
+                    report.quote_updated_at,
+                    report.analysis_started_at,
+                    report.analysis_completed_at,
+                    report.status,
+                    report.error_message,
+                    report.created_at,
+                    report.updated_at
+                ],
+            )
+            .map_err(|error| format!("failed to insert stock analysis report: {error}"))?;
+        self.load_stock_analysis_report_required(&report.id)
+    }
+
+    pub fn load_latest_stock_analysis_report(
+        &self,
+        stock_card_id: &str,
+    ) -> Result<Option<StockAnalysisReportPayload>, String> {
+        self.connection
+            .query_row(
+                &stock_analysis_report_select_sql(
+                    "WHERE stock_card_id = ?1 AND status = 'success'
+                    ORDER BY analysis_completed_at DESC
+                    LIMIT 1",
+                ),
+                params![stock_card_id],
+                stock_analysis_report_from_row,
+            )
+            .optional()
+            .map_err(|error| format!("failed to load latest stock analysis report: {error}"))
+    }
+
+    pub fn load_stock_analysis_reports(
+        &self,
+        stock_card_id: &str,
+    ) -> Result<Vec<StockAnalysisReportPayload>, String> {
+        let sql = stock_analysis_report_select_sql(
+            "WHERE stock_card_id = ?1 AND status = 'success'
+            ORDER BY analysis_completed_at DESC",
+        );
+        let mut statement = self
+            .connection
+            .prepare(&sql)
+            .map_err(|error| format!("failed to prepare stock analysis reports query: {error}"))?;
+        let rows = statement
+            .query_map(params![stock_card_id], stock_analysis_report_from_row)
+            .map_err(|error| format!("failed to load stock analysis reports: {error}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("failed to read stock analysis report row: {error}"))
+    }
+
+    pub fn delete_stock_analysis_reports(&mut self, stock_card_ids: Vec<String>) -> Result<(), String> {
+        if stock_card_ids.is_empty() {
+            return Ok(());
+        }
+
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start stock analysis delete transaction: {error}"))?;
+        for stock_card_id in stock_card_ids {
+            tx.execute(
+                "DELETE FROM stock_analysis_reports WHERE stock_card_id = ?1",
+                params![stock_card_id],
+            )
+            .map_err(|error| format!("failed to delete stock analysis reports: {error}"))?;
+        }
+        tx.commit()
+            .map_err(|error| format!("failed to commit stock analysis delete: {error}"))
+    }
+
+    fn load_stock_analysis_report_required(&self, id: &str) -> Result<StockAnalysisReportPayload, String> {
+        self.connection
+            .query_row(
+                &stock_analysis_report_select_sql("WHERE id = ?1"),
+                params![id],
+                stock_analysis_report_from_row,
+            )
+            .map_err(|error| format!("failed to load stock analysis report: {error}"))
     }
 
     pub fn load_floating_stock_windows(&self) -> Result<Vec<FloatingStockWindowPayload>, String> {
@@ -782,6 +1043,12 @@ impl StorageDb {
         if !self.migration_applied(FLOATING_WINDOW_POSITION_SCHEMA_VERSION)? {
             self.apply_floating_window_position_schema()?;
         }
+        if !self.migration_applied(AI_ANALYSIS_SCHEMA_VERSION)? {
+            self.apply_ai_analysis_schema()?;
+        }
+        if !self.migration_applied(OPENAI_COMPATIBLE_ANALYSIS_SCHEMA_VERSION)? {
+            self.apply_openai_compatible_analysis_schema()?;
+        }
 
         Ok(())
     }
@@ -834,6 +1101,13 @@ impl StorageDb {
                 stale_after_ms INTEGER NOT NULL DEFAULT 15000,
                 launch_at_login_enabled INTEGER NOT NULL DEFAULT 0,
                 floating_window_initial_position TEXT NOT NULL DEFAULT 'topRight',
+                ai_analysis_provider_id TEXT NOT NULL DEFAULT 'openai-compatible',
+                codex_cli_path TEXT NOT NULL DEFAULT '',
+                openai_compatible_base_url TEXT NOT NULL DEFAULT '',
+                openai_compatible_model TEXT NOT NULL DEFAULT '',
+                ai_analysis_timeout_ms INTEGER NOT NULL DEFAULT 90000,
+                default_analysis_type TEXT NOT NULL DEFAULT 'quick',
+                default_analysis_horizon TEXT NOT NULL DEFAULT 'short',
                 updated_at TEXT NOT NULL
             );
 
@@ -1039,7 +1313,7 @@ impl StorageDb {
     }
 
     fn apply_floating_window_position_schema(&mut self) -> Result<(), String> {
-        if !self.column_exists("app_settings", "floating_window_initial_position")? {
+        if self.table_exists("app_settings")? && !self.column_exists("app_settings", "floating_window_initial_position")? {
             self.connection
                 .execute(
                     "ALTER TABLE app_settings ADD COLUMN floating_window_initial_position TEXT NOT NULL DEFAULT 'topRight'",
@@ -1049,6 +1323,153 @@ impl StorageDb {
         }
 
         self.record_migration(FLOATING_WINDOW_POSITION_SCHEMA_VERSION)
+    }
+
+    fn apply_ai_analysis_schema(&mut self) -> Result<(), String> {
+        let missing_columns = if self.table_exists("app_settings")? {
+            [
+                ("ai_analysis_provider_id", "TEXT NOT NULL DEFAULT 'openai-compatible'"),
+                ("codex_cli_path", "TEXT NOT NULL DEFAULT ''"),
+                ("openai_compatible_base_url", "TEXT NOT NULL DEFAULT ''"),
+                ("openai_compatible_model", "TEXT NOT NULL DEFAULT ''"),
+                ("ai_analysis_timeout_ms", "INTEGER NOT NULL DEFAULT 90000"),
+                ("default_analysis_type", "TEXT NOT NULL DEFAULT 'quick'"),
+                ("default_analysis_horizon", "TEXT NOT NULL DEFAULT 'short'"),
+            ]
+            .into_iter()
+            .filter_map(|(column, definition)| {
+                match self.column_exists("app_settings", column) {
+                    Ok(true) => None,
+                    Ok(false) => Some(Ok((column, definition))),
+                    Err(error) => Some(Err(error)),
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?
+        } else {
+            Vec::new()
+        };
+
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start AI analysis migration transaction: {error}"))?;
+
+        for (column, definition) in missing_columns {
+            tx.execute(
+                &format!("ALTER TABLE app_settings ADD COLUMN {column} {definition}"),
+                [],
+            )
+            .map_err(|error| format!("failed to add app_settings.{column}: {error}"))?;
+        }
+
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS stock_analysis_reports (
+                id TEXT PRIMARY KEY,
+                stock_card_id TEXT NOT NULL,
+                market TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                stock_name TEXT NOT NULL,
+                analysis_provider TEXT NOT NULL,
+                analysis_type TEXT NOT NULL,
+                analysis_horizon TEXT NOT NULL,
+                analysis_depth TEXT NOT NULL,
+                input_snapshot_json TEXT NOT NULL,
+                news_snapshot_json TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                risk_level TEXT NOT NULL,
+                reference_buy_low REAL,
+                reference_buy_high REAL,
+                reference_sell_low REAL,
+                reference_sell_high REAL,
+                has_news_data INTEGER NOT NULL,
+                news_data_updated_at TEXT,
+                quote_updated_at TEXT,
+                analysis_started_at TEXT NOT NULL,
+                analysis_completed_at TEXT,
+                status TEXT NOT NULL,
+                error_message TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_stock_analysis_reports_card_completed
+                ON stock_analysis_reports(stock_card_id, status, analysis_completed_at DESC);
+
+            CREATE TABLE IF NOT EXISTS ai_provider_status_cache (
+                provider_id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                status TEXT NOT NULL,
+                version TEXT,
+                executable_path TEXT,
+                last_checked_at TEXT,
+                error_message TEXT,
+                updated_at TEXT NOT NULL
+            );
+            ",
+        )
+        .map_err(|error| format!("failed to apply AI analysis schema: {error}"))?;
+
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![AI_ANALYSIS_SCHEMA_VERSION, now_iso()],
+        )
+        .map_err(|error| format!("failed to record AI analysis migration: {error}"))?;
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit AI analysis migration: {error}"))
+    }
+
+    fn apply_openai_compatible_analysis_schema(&mut self) -> Result<(), String> {
+        let has_app_settings = self.table_exists("app_settings")?;
+        let missing_columns = if has_app_settings {
+            [
+                ("openai_compatible_base_url", "TEXT NOT NULL DEFAULT ''"),
+                ("openai_compatible_model", "TEXT NOT NULL DEFAULT ''"),
+            ]
+            .into_iter()
+            .filter_map(|(column, definition)| {
+                match self.column_exists("app_settings", column) {
+                    Ok(true) => None,
+                    Ok(false) => Some(Ok((column, definition))),
+                    Err(error) => Some(Err(error)),
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?
+        } else {
+            Vec::new()
+        };
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start OpenAI-compatible analysis migration transaction: {error}"))?;
+
+        if has_app_settings {
+            for (column, definition) in missing_columns {
+                tx.execute(
+                    &format!("ALTER TABLE app_settings ADD COLUMN {column} {definition}"),
+                    [],
+                )
+                .map_err(|error| format!("failed to add app_settings.{column}: {error}"))?;
+            }
+            tx.execute(
+                "UPDATE app_settings
+                SET ai_analysis_provider_id = 'openai-compatible'
+                WHERE ai_analysis_provider_id IN ('codex-cli', 'claude-cli', 'anthropic-compatible')",
+                [],
+            )
+            .map_err(|error| format!("failed to normalize AI analysis provider setting: {error}"))?;
+        }
+
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![OPENAI_COMPATIBLE_ANALYSIS_SCHEMA_VERSION, now_iso()],
+        )
+        .map_err(|error| format!("failed to record OpenAI-compatible analysis migration: {error}"))?;
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit OpenAI-compatible analysis migration: {error}"))
     }
 
     fn import_legacy_if_eligible(
@@ -1133,7 +1554,10 @@ impl StorageDb {
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                    stale_after_ms, launch_at_login_enabled, floating_window_initial_position
+                    stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
+                    ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
+                    openai_compatible_model, ai_analysis_timeout_ms,
+                    default_analysis_type, default_analysis_horizon
                 FROM app_settings
                 WHERE id = ?1",
                 params![SETTINGS_ID],
@@ -1157,6 +1581,13 @@ impl StorageDb {
                         stale_after_ms: row.get(13)?,
                         launch_at_login_enabled: int_to_bool(row.get::<_, i64>(14)?),
                         floating_window_initial_position: normalize_floating_window_initial_position(&row.get::<_, String>(15)?),
+                        ai_analysis_provider_id: normalize_ai_analysis_provider_id(&row.get::<_, String>(16)?),
+                        codex_cli_path: row.get(17)?,
+                        openai_compatible_base_url: row.get(18)?,
+                        openai_compatible_model: row.get(19)?,
+                        ai_analysis_timeout_ms: normalize_ai_analysis_timeout_ms(row.get(20)?),
+                        default_analysis_type: normalize_analysis_type(&row.get::<_, String>(21)?),
+                        default_analysis_horizon: normalize_analysis_horizon(&row.get::<_, String>(22)?),
                     })
                 },
             )
@@ -1213,6 +1644,18 @@ impl StorageDb {
                 row.get(0)
             })
             .map_err(|error| format!("failed to count {table}: {error}"))
+    }
+
+    fn table_exists(&self, table: &str) -> Result<bool, String> {
+        self.connection
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                params![table],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(|error| format!("failed to check table {table}: {error}"))
+            .map(|value| value.is_some())
     }
 
     fn column_exists(&self, table: &str, column: &str) -> Result<bool, String> {
@@ -1350,6 +1793,74 @@ pub fn load_storage_overview(
     storage.with_db(|db| db.load_storage_overview())
 }
 
+#[tauri::command]
+pub fn load_latest_stock_analysis_report(
+    storage: tauri::State<'_, AppStorage>,
+    stock_card_id: String,
+) -> Result<Option<StockAnalysisReportPayload>, String> {
+    storage.with_db(|db| db.load_latest_stock_analysis_report(&stock_card_id))
+}
+
+#[tauri::command]
+pub fn load_stock_analysis_reports(
+    storage: tauri::State<'_, AppStorage>,
+    stock_card_id: String,
+) -> Result<Vec<StockAnalysisReportPayload>, String> {
+    storage.with_db(|db| db.load_stock_analysis_reports(&stock_card_id))
+}
+
+#[tauri::command]
+pub fn delete_stock_analysis_reports(
+    storage: tauri::State<'_, AppStorage>,
+    stock_card_ids: Vec<String>,
+) -> Result<(), String> {
+    storage.with_db(|db| db.delete_stock_analysis_reports(stock_card_ids))
+}
+
+fn stock_analysis_report_select_sql(where_clause: &str) -> String {
+    format!(
+        "SELECT id, stock_card_id, market, symbol, stock_name, analysis_provider,
+            analysis_type, analysis_horizon, analysis_depth, input_snapshot_json,
+            news_snapshot_json, result_json, summary, risk_level, reference_buy_low,
+            reference_buy_high, reference_sell_low, reference_sell_high, has_news_data,
+            news_data_updated_at, quote_updated_at, analysis_started_at,
+            analysis_completed_at, status, error_message, created_at, updated_at
+        FROM stock_analysis_reports {where_clause}"
+    )
+}
+
+fn stock_analysis_report_from_row(row: &Row<'_>) -> rusqlite::Result<StockAnalysisReportPayload> {
+    Ok(StockAnalysisReportPayload {
+        id: row.get(0)?,
+        stock_card_id: row.get(1)?,
+        market: row.get(2)?,
+        symbol: row.get(3)?,
+        stock_name: row.get(4)?,
+        analysis_provider: row.get(5)?,
+        analysis_type: row.get(6)?,
+        analysis_horizon: row.get(7)?,
+        analysis_depth: row.get(8)?,
+        input_snapshot_json: row.get(9)?,
+        news_snapshot_json: row.get(10)?,
+        result_json: row.get(11)?,
+        summary: row.get(12)?,
+        risk_level: row.get(13)?,
+        reference_buy_low: row.get(14)?,
+        reference_buy_high: row.get(15)?,
+        reference_sell_low: row.get(16)?,
+        reference_sell_high: row.get(17)?,
+        has_news_data: int_to_bool(row.get::<_, i64>(18)?),
+        news_data_updated_at: row.get(19)?,
+        quote_updated_at: row.get(20)?,
+        analysis_started_at: row.get(21)?,
+        analysis_completed_at: row.get(22)?,
+        status: row.get(23)?,
+        error_message: row.get(24)?,
+        created_at: row.get(25)?,
+        updated_at: row.get(26)?,
+    })
+}
+
 fn card_name(card: &StockCardPayload) -> String {
     card.name
         .as_ref()
@@ -1382,6 +1893,49 @@ pub fn normalize_floating_window_initial_position(value: &str) -> String {
     }
 }
 
+fn default_ai_analysis_provider_id() -> String {
+    "openai-compatible".to_string()
+}
+
+fn default_ai_analysis_timeout_ms() -> i64 {
+    90000
+}
+
+fn default_analysis_type() -> String {
+    "quick".to_string()
+}
+
+fn default_analysis_horizon() -> String {
+    "short".to_string()
+}
+
+pub fn normalize_ai_analysis_provider_id(value: &str) -> String {
+    match value {
+        "codex-cli" | "claude-cli" | "openai-compatible" | "anthropic-compatible" => {
+            "openai-compatible".to_string()
+        }
+        _ => default_ai_analysis_provider_id(),
+    }
+}
+
+pub fn normalize_ai_analysis_timeout_ms(value: i64) -> i64 {
+    value.clamp(10000, 300000)
+}
+
+pub fn normalize_analysis_type(value: &str) -> String {
+    match value {
+        "quick" | "deep" => value.to_string(),
+        _ => default_analysis_type(),
+    }
+}
+
+pub fn normalize_analysis_horizon(value: &str) -> String {
+    match value {
+        "short" | "medium" | "long" => value.to_string(),
+        _ => default_analysis_horizon(),
+    }
+}
+
 fn now_iso() -> String {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1410,10 +1964,12 @@ mod tests {
         assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(AI_ANALYSIS_SCHEMA_VERSION).unwrap());
         assert_eq!(db.table_count("stock_lanes").unwrap(), 0);
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
         assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
         assert_eq!(db.table_count("floating_window_state").unwrap(), 0);
+        assert_eq!(db.table_count("stock_analysis_reports").unwrap(), 0);
     }
 
     #[test]
@@ -1453,6 +2009,12 @@ mod tests {
         state.settings.notify_near_sell_enabled = false;
         state.settings.max_batch_size = 25;
         state.settings.floating_window_initial_position = "bottomLeft".to_string();
+        state.settings.ai_analysis_provider_id = "codex-cli".to_string();
+        state.settings.openai_compatible_base_url = "https://api.example.com/v1".to_string();
+        state.settings.openai_compatible_model = "gpt-test".to_string();
+        state.settings.ai_analysis_timeout_ms = 120000;
+        state.settings.default_analysis_type = "deep".to_string();
+        state.settings.default_analysis_horizon = "long".to_string();
         db.save_business_state(state).unwrap();
 
         let loaded = db.load_app_settings().unwrap();
@@ -1463,6 +2025,12 @@ mod tests {
         assert_eq!(loaded.max_batch_size, 25);
         assert!(!loaded.launch_at_login_enabled);
         assert_eq!(loaded.floating_window_initial_position, "bottomLeft");
+        assert_eq!(loaded.ai_analysis_provider_id, "openai-compatible");
+        assert_eq!(loaded.openai_compatible_base_url, "https://api.example.com/v1");
+        assert_eq!(loaded.openai_compatible_model, "gpt-test");
+        assert_eq!(loaded.ai_analysis_timeout_ms, 120000);
+        assert_eq!(loaded.default_analysis_type, "deep");
+        assert_eq!(loaded.default_analysis_horizon, "long");
     }
 
     #[test]
@@ -1500,12 +2068,15 @@ mod tests {
         assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(FLOATING_WINDOW_POSITION_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(AI_ANALYSIS_SCHEMA_VERSION).unwrap());
         assert!(db.column_exists("app_settings", "notifications_enabled").unwrap());
         assert!(db.column_exists("app_settings", "launch_at_login_enabled").unwrap());
         assert!(db.column_exists("app_settings", "floating_window_initial_position").unwrap());
+        assert!(db.column_exists("app_settings", "ai_analysis_provider_id").unwrap());
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
         assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
         assert_eq!(db.table_count("floating_window_state").unwrap(), 0);
+        assert_eq!(db.table_count("stock_analysis_reports").unwrap(), 0);
         assert!(!db.load_settings().unwrap().notifications_enabled);
     }
 
@@ -1629,6 +2200,54 @@ mod tests {
     }
 
     #[test]
+    fn stock_analysis_success_history_appends_and_sorts_desc() {
+        let mut db = test_db();
+        db.append_stock_analysis_report(sample_analysis_report("analysis-old", "100", "success"))
+            .unwrap();
+        db.append_stock_analysis_report(sample_analysis_report("analysis-new", "200", "success"))
+            .unwrap();
+
+        let reports = db.load_stock_analysis_reports("card-a").unwrap();
+        assert_eq!(reports.len(), 2);
+        assert_eq!(reports[0].id, "analysis-new");
+        assert_eq!(reports[1].id, "analysis-old");
+        assert_eq!(db.load_latest_stock_analysis_report("card-a").unwrap().unwrap().id, "analysis-new");
+    }
+
+    #[test]
+    fn stock_analysis_failed_report_does_not_enter_success_history() {
+        let mut db = test_db();
+        db.append_stock_analysis_report(sample_analysis_report("analysis-failed", "300", "failed"))
+            .unwrap();
+
+        assert_eq!(db.table_count("stock_analysis_reports").unwrap(), 1);
+        assert!(db.load_latest_stock_analysis_report("card-a").unwrap().is_none());
+        assert!(db.load_stock_analysis_reports("card-a").unwrap().is_empty());
+    }
+
+    #[test]
+    fn ai_provider_status_round_trip() {
+        let mut db = test_db();
+        let saved = db
+            .save_ai_provider_status(AiProviderStatusPayload {
+                provider_id: "openai-compatible".to_string(),
+                display_name: "OpenAI Compatible".to_string(),
+                status: "available".to_string(),
+                version: None,
+                executable_path: None,
+                last_checked_at: Some("100".to_string()),
+                error_message: None,
+            })
+            .unwrap();
+
+        assert_eq!(saved.status, "available");
+        assert_eq!(
+            db.load_ai_provider_status("openai-compatible").unwrap().unwrap().display_name,
+            "OpenAI Compatible"
+        );
+    }
+
+    #[test]
     fn legacy_import_runs_only_when_business_tables_are_empty() {
         let mut db = test_db();
 
@@ -1716,6 +2335,13 @@ mod tests {
                 stale_after_ms: 15000,
                 launch_at_login_enabled: false,
                 floating_window_initial_position: "topRight".to_string(),
+                ai_analysis_provider_id: "openai-compatible".to_string(),
+                codex_cli_path: String::new(),
+                openai_compatible_base_url: String::new(),
+                openai_compatible_model: String::new(),
+                ai_analysis_timeout_ms: 90000,
+                default_analysis_type: "quick".to_string(),
+                default_analysis_horizon: "short".to_string(),
             },
         }
     }
@@ -1766,6 +2392,38 @@ mod tests {
             message: "比亚迪接近计划买入价".to_string(),
             notified_at: "2026-06-02T10:00:00.000Z".to_string(),
             created_at: "2026-06-02T10:00:00.000Z".to_string(),
+        }
+    }
+
+    fn sample_analysis_report(id: &str, completed_at: &str, status: &str) -> StockAnalysisReportPayload {
+        StockAnalysisReportPayload {
+            id: id.to_string(),
+            stock_card_id: "card-a".to_string(),
+            market: "SZ".to_string(),
+            symbol: "002594".to_string(),
+            stock_name: "比亚迪".to_string(),
+            analysis_provider: "openai-compatible".to_string(),
+            analysis_type: "quick".to_string(),
+            analysis_horizon: "short".to_string(),
+            analysis_depth: "quick".to_string(),
+            input_snapshot_json: "{}".to_string(),
+            news_snapshot_json: "{\"hasNewsData\":false,\"newsDataUpdatedAt\":null,\"unavailableReason\":\"test\",\"items\":[]}".to_string(),
+            result_json: "{}".to_string(),
+            summary: if status == "success" { "summary".to_string() } else { String::new() },
+            risk_level: "unknown".to_string(),
+            reference_buy_low: Some(100.0),
+            reference_buy_high: Some(110.0),
+            reference_sell_low: Some(130.0),
+            reference_sell_high: Some(140.0),
+            has_news_data: false,
+            news_data_updated_at: None,
+            quote_updated_at: Some("90".to_string()),
+            analysis_started_at: "80".to_string(),
+            analysis_completed_at: Some(completed_at.to_string()),
+            status: status.to_string(),
+            error_message: if status == "failed" { Some("failed".to_string()) } else { None },
+            created_at: completed_at.to_string(),
+            updated_at: completed_at.to_string(),
         }
     }
 }

@@ -21,5 +21,11 @@ export function formatTime(iso?: string): string {
     return "--:--:--";
   }
 
-  return new Date(iso).toLocaleTimeString("zh-CN", { hour12: false });
+  const timestamp = /^\d+$/.test(iso) ? Number(iso) : iso;
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) {
+    return "--:--:--";
+  }
+
+  return date.toLocaleTimeString("zh-CN", { hour12: false });
 }

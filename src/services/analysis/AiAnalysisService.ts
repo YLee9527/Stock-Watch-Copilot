@@ -1,0 +1,69 @@
+import type {
+  AiAnalysisHorizon,
+  AiAnalysisType,
+  AiProviderStatus,
+  MarketProviderSettings,
+  NormalizedQuote,
+  StockAnalysisReport,
+  StockAnalysisRequest,
+  StockCard
+} from "../../types/domain";
+import { identityKey } from "../market/MarketDataService";
+import { AiAnalysisProviderRegistry } from "./AiAnalysisProviderRegistry";
+
+export type RunStockAnalysisInput = {
+  card: StockCard;
+  quote?: NormalizedQuote;
+  quotes: Map<string, NormalizedQuote>;
+  settings: MarketProviderSettings;
+  latestReport?: StockAnalysisReport | null;
+  analysisType?: AiAnalysisType;
+  analysisHorizon?: AiAnalysisHorizon;
+};
+
+export class AiAnalysisService {
+  constructor(private readonly registry: AiAnalysisProviderRegistry) {}
+
+  checkProviderStatus(settings: MarketProviderSettings): Promise<AiProviderStatus> {
+    return this.registry.get(settings.aiAnalysisProviderId).checkStatus(settings);
+  }
+
+  runAnalysis(input: RunStockAnalysisInput): Promise<StockAnalysisReport> {
+    const analysisType = input.analysisType ?? input.settings.defaultAnalysisType;
+    const analysisHorizon = input.analysisHorizon ?? input.settings.defaultAnalysisHorizon;
+    const request: StockAnalysisRequest = {
+      stockCardId: input.card.id,
+      market: input.card.market,
+      symbol: input.card.symbol,
+      stockName: input.quote?.name ?? input.card.name,
+      currentQuote: input.quote ?? null,
+      quoteUpdatedAt: input.quote?.updatedAt ?? null,
+      plannedBuyPrice: input.card.plannedBuyPrice,
+      plannedSellPrice: input.card.plannedSellPrice,
+      nearPriceThreshold: input.settings.nearPriceThreshold,
+      activeProviderId: input.settings.activeProviderId,
+      recentQuoteCache: collectRecentQuoteCache(input.card, input.quotes),
+      analysisProviderId: input.settings.aiAnalysisProviderId,
+      analysisType,
+      analysisHorizon,
+      analysisDepth: analysisType,
+      timeoutMs: input.settings.aiAnalysisTimeoutMs,
+      latestAnalysisResult: input.latestReport ?? null
+    };
+
+    return this.registry.get(input.settings.aiAnalysisProviderId).runAnalysis(request);
+  }
+
+  loadLatest(stockCardId: string, settings: MarketProviderSettings): Promise<StockAnalysisReport | null> {
+    return this.registry.get(settings.aiAnalysisProviderId).loadLatest(stockCardId);
+  }
+
+  loadHistory(stockCardId: string, settings: MarketProviderSettings): Promise<StockAnalysisReport[]> {
+    return this.registry.get(settings.aiAnalysisProviderId).loadHistory(stockCardId);
+  }
+}
+
+function collectRecentQuoteCache(card: StockCard, quotes: Map<string, NormalizedQuote>): NormalizedQuote[] {
+  const current = quotes.get(identityKey(card));
+  return current ? [current] : [];
+}

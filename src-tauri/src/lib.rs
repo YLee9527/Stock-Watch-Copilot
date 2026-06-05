@@ -4,6 +4,7 @@ use encoding_rs::GB18030;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, WindowEvent};
 
+mod analysis;
 mod floating;
 mod storage;
 mod tray;
@@ -107,6 +108,9 @@ pub fn run() {
             storage::load_alert_states,
             storage::save_alert_states,
             storage::append_alert_events,
+            storage::load_latest_stock_analysis_report,
+            storage::load_stock_analysis_reports,
+            storage::delete_stock_analysis_reports,
             storage::load_floating_stock_windows,
             storage::save_floating_stock_window_geometry,
             storage::load_storage_overview,
@@ -115,6 +119,11 @@ pub fn run() {
             floating::hide_floating_stock_window,
             floating::show_floating_stock_window,
             floating::restore_floating_stock_windows,
+            analysis::check_ai_provider_status,
+            analysis::save_openai_compatible_api_key,
+            analysis::clear_openai_compatible_api_key,
+            analysis::is_openai_compatible_api_key_configured,
+            analysis::run_stock_analysis,
             tray::apply_theme_icon,
             tray::open_settings_window,
             tray::update_tray_summary
