@@ -12,7 +12,7 @@ import { applyThemePreference, type UiPreferences, type UiTheme } from "./servic
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import { StorageService, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
-import type { MarketProviderId, MarketProviderSettings } from "./types/domain";
+import type { FloatingWindowInitialPosition, MarketProviderId, MarketProviderSettings } from "./types/domain";
 
 type SettingsSection = "general" | "market" | "notifications" | "appearance" | "storage" | "advanced";
 type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
@@ -206,6 +206,22 @@ export function SettingsWindow() {
                   syncLaunchAtLogin: true
                 })
               }
+            />
+            <SelectRow
+              label={t("settings.floatingWindowInitialPosition")}
+              value={settings.floatingWindowInitialPosition}
+              onChange={(value) =>
+                updateSettings((current) => ({
+                  ...current,
+                  floatingWindowInitialPosition: value as FloatingWindowInitialPosition
+                }))
+              }
+              options={[
+                { value: "topLeft", label: t("settings.floatingPositionTopLeft") },
+                { value: "topRight", label: t("settings.floatingPositionTopRight") },
+                { value: "bottomLeft", label: t("settings.floatingPositionBottomLeft") },
+                { value: "bottomRight", label: t("settings.floatingPositionBottomRight") }
+              ]}
             />
             <ActionRow
               label={t("settings.refreshNow")}

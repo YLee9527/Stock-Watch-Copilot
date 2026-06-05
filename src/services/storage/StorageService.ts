@@ -14,6 +14,7 @@ import type {
   AlertEvent,
   AlertState,
   AppState,
+  FloatingWindowInitialPosition,
   FloatingStockSnapshot,
   FloatingStockWindow,
   SharedFloatingWindowState,
@@ -384,12 +385,17 @@ export function normalizeSettings(
   const fallbackProviderIds = Array.isArray(settings?.fallbackProviderIds)
     ? settings.fallbackProviderIds.filter((providerId) => providerId !== "mock")
     : fallback.fallbackProviderIds;
+  const floatingWindowInitialPosition = normalizeFloatingWindowInitialPosition(
+    settings?.floatingWindowInitialPosition,
+    fallback.floatingWindowInitialPosition
+  );
 
   return {
     ...fallback,
     ...settings,
     activeProviderId,
-    fallbackProviderIds
+    fallbackProviderIds,
+    floatingWindowInitialPosition
   };
 }
 
@@ -409,8 +415,18 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     enableFallback: settings.enableFallback,
     enableCacheFallback: settings.enableCacheFallback,
     staleAfterMs: settings.staleAfterMs,
-    launchAtLoginEnabled: settings.launchAtLoginEnabled
+    launchAtLoginEnabled: settings.launchAtLoginEnabled,
+    floatingWindowInitialPosition: settings.floatingWindowInitialPosition
   };
+}
+
+function normalizeFloatingWindowInitialPosition(
+  value: unknown,
+  fallback: FloatingWindowInitialPosition
+): FloatingWindowInitialPosition {
+  return value === "topLeft" || value === "topRight" || value === "bottomLeft" || value === "bottomRight"
+    ? value
+    : fallback;
 }
 
 function normalizeCardName(card: StockCard | (Omit<StockCard, "name"> & { name?: string })): string {

@@ -18,7 +18,8 @@ export const defaultMarketProviderSettings: MarketProviderSettings = {
   enableFallback: true,
   enableCacheFallback: true,
   staleAfterMs: 15000,
-  launchAtLoginEnabled: false
+  launchAtLoginEnabled: false,
+  floatingWindowInitialPosition: "topRight"
 };
 
 export const defaultLanes: StockLane[] = [

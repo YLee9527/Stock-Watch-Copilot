@@ -6,6 +6,7 @@ import { ContextMenu } from "./components/ContextMenu";
 import {
   AddLanePopover,
   AddStockPopover,
+  ConfirmDialog,
   PriceDialog,
   TextInputDialog
 } from "./components/Popover";
@@ -62,6 +63,16 @@ type RenameLaneDialogState = {
   laneId: string;
 };
 
+type DeleteDialogState =
+  | {
+      kind: "card";
+      cardId: string;
+    }
+  | {
+      kind: "lane";
+      laneId: string;
+    };
+
 const storage = new StorageService();
 const alertService = new AlertService();
 const notificationService = new NotificationService();
@@ -84,6 +95,7 @@ export default function App() {
   const [priceInput, setPriceInput] = useState("");
   const [renameLaneDialog, setRenameLaneDialog] = useState<RenameLaneDialogState | null>(null);
   const [renameLaneInput, setRenameLaneInput] = useState("");
+  const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString(language, { hour12: false }));
   const [lastRefresh, setLastRefresh] = useState<QuoteRefreshResult>(() => ({
@@ -431,6 +443,7 @@ export default function App() {
         setShowLanePopover(false);
         setPriceDialog(null);
         setRenameLaneDialog(null);
+        setDeleteDialog(null);
       }
     }
 
@@ -447,6 +460,12 @@ export default function App() {
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
     : undefined;
+  const deleteCardTarget =
+    deleteDialog?.kind === "card" ? appState.cards.find((card) => card.id === deleteDialog.cardId) : undefined;
+  const deleteLaneTarget =
+    deleteDialog?.kind === "lane" ? appState.lanes.find((lane) => lane.id === deleteDialog.laneId) : undefined;
+  const deleteLaneCardCount =
+    deleteDialog?.kind === "lane" ? appState.cards.filter((card) => card.laneId === deleteDialog.laneId).length : 0;
   const addStockLane = addStockForm ? appState.lanes.find((lane) => lane.id === addStockForm.laneId) : undefined;
 
   function updateAppState(updater: (state: AppState) => AppState) {
@@ -485,6 +504,14 @@ export default function App() {
 
     setRenameLaneDialog({ laneId });
     setRenameLaneInput(lane.name);
+  }
+
+  function requestDeleteLane(laneId: string) {
+    if (!appState.lanes.some((lane) => lane.id === laneId)) {
+      return;
+    }
+
+    setDeleteDialog({ kind: "lane", laneId });
   }
 
   function saveLaneRename() {
@@ -597,6 +624,15 @@ export default function App() {
     setContextMenu(null);
   }
 
+  function requestDeleteCard() {
+    if (!selectedCard) {
+      return;
+    }
+
+    setDeleteDialog({ kind: "card", cardId: selectedCard.id });
+    setContextMenu(null);
+  }
+
   function savePlannedPrice() {
     if (!priceDialog) {
       return;
@@ -635,6 +671,66 @@ export default function App() {
       console.error("failed to toggle floating window", error);
     }
     setContextMenu(null);
+  }
+
+  async function confirmDelete() {
+    if (!deleteDialog) {
+      return;
+    }
+
+    if (deleteDialog.kind === "card") {
+      deleteCards([deleteDialog.cardId]);
+    } else {
+      const cardIds = appState.cards
+        .filter((card) => card.laneId === deleteDialog.laneId)
+        .map((card) => card.id);
+      updateAppState((state) => ({
+        ...state,
+        lanes: state.lanes.filter((lane) => lane.id !== deleteDialog.laneId),
+        cards: state.cards.filter((card) => card.laneId !== deleteDialog.laneId)
+      }));
+      cleanupDeletedCards(cardIds);
+    }
+
+    setDeleteDialog(null);
+  }
+
+  function deleteCards(cardIds: string[]) {
+    if (cardIds.length === 0) {
+      return;
+    }
+
+    const deletedIds = new Set(cardIds);
+    updateAppState((state) => ({
+      ...state,
+      cards: state.cards.filter((card) => !deletedIds.has(card.id))
+    }));
+    cleanupDeletedCards(cardIds);
+  }
+
+  function cleanupDeletedCards(cardIds: string[]) {
+    if (cardIds.length === 0) {
+      return;
+    }
+
+    const deletedIds = new Set(cardIds);
+    setExpandedCardId((current) => (current && deletedIds.has(current) ? null : current));
+    setAlertStates((current) => {
+      const next = current.filter((state) => !deletedIds.has(state.stockCardId));
+      alertStatesRef.current = next;
+      void storage.saveAlertStates(next).catch((error) => {
+        console.error("failed to save alert states", error);
+      });
+      return next;
+    });
+    const floatingCardIds = new Set(floatingWindows.map((window) => window.stockCardId));
+    const floatingCardIdsToClose = cardIds.filter((cardId) => floatingCardIds.has(cardId));
+    setFloatingWindows((current) => current.filter((window) => !deletedIds.has(window.stockCardId)));
+    void Promise.all(floatingCardIdsToClose.map((cardId) => storage.closeFloatingStockWindow(cardId))).catch((error) => {
+      console.error("failed to close deleted floating stock windows", error);
+    }).finally(() => {
+      setFloatingWindows((current) => current.filter((window) => !deletedIds.has(window.stockCardId)));
+    });
   }
 
   const fixedCardIds = new Set(
@@ -702,6 +798,7 @@ export default function App() {
             })
           }
           onRenameLane={renameLane}
+          onDeleteLane={requestDeleteLane}
           onCardClick={handleCardClick}
           onCardDoubleClick={handleCardDoubleClick}
           onCardContextMenu={openCardContextMenu}
@@ -716,6 +813,7 @@ export default function App() {
             onSetBuyPrice={() => openPriceDialog("plannedBuyPrice")}
             onSetSellPrice={() => openPriceDialog("plannedSellPrice")}
             onToggleFloatingWindow={() => void toggleFloatingWindow()}
+            onDelete={requestDeleteCard}
           />
         ) : null}
       </section>
@@ -748,6 +846,24 @@ export default function App() {
         onValueChange={setRenameLaneInput}
         onCancel={() => setRenameLaneDialog(null)}
         onSubmit={saveLaneRename}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteDialog)}
+        title={deleteDialog?.kind === "lane" ? t("dialog.deleteLaneTitle") : t("dialog.deleteCardTitle")}
+        message={
+          deleteDialog?.kind === "lane"
+            ? t("dialog.deleteLaneMessage", {
+                lane: deleteLaneTarget?.name ?? "",
+                count: deleteLaneCardCount
+              })
+            : t("dialog.deleteCardMessage", {
+                name: deleteCardTarget?.name ?? "",
+                symbol: deleteCardTarget ? `${deleteCardTarget.market} ${deleteCardTarget.symbol}` : ""
+              })
+        }
+        confirmText={t("dialog.delete")}
+        onCancel={() => setDeleteDialog(null)}
+        onConfirm={() => void confirmDelete()}
       />
     </main>
   );

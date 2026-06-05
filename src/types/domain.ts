@@ -2,6 +2,8 @@ export type MarketType = "SZ" | "SH" | "HK" | "US" | "ETF";
 
 export type MarketProviderId = "mock" | "sina" | "tencent";
 
+export type FloatingWindowInitialPosition = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
+
 export type QuoteStatus = "ok" | "stale" | "not_found" | "error";
 
 export type StockCardStatus = "watching" | "near_buy_price" | "near_sell_price" | "stale" | "error";
@@ -101,6 +103,7 @@ export type MarketProviderSettings = {
   enableCacheFallback: boolean;
   staleAfterMs: number;
   launchAtLoginEnabled: boolean;
+  floatingWindowInitialPosition: FloatingWindowInitialPosition;
 };
 
 export type QuoteError = StockIdentity & {

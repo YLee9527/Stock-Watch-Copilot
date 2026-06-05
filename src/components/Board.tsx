@@ -23,6 +23,7 @@ type BoardProps = {
   query: string;
   onAddStock: (laneId: string, event?: React.MouseEvent) => void;
   onRenameLane: (laneId: string) => void;
+  onDeleteLane: (laneId: string) => void;
   onCardClick: (cardId: string) => void;
   onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
@@ -75,6 +76,7 @@ export function Board({
   query,
   onAddStock,
   onRenameLane,
+  onDeleteLane,
   onCardClick,
   onCardDoubleClick,
   onCardContextMenu,
@@ -372,6 +374,7 @@ export function Board({
               cardDropOnEmpty={Boolean(cardDropState && !cardDropState.overCardId)}
               onAddStock={onAddStock}
               onRenameLane={onRenameLane}
+              onDeleteLane={onDeleteLane}
               onCardClick={onCardClick}
               onCardDoubleClick={onCardDoubleClick}
               onCardContextMenu={onCardContextMenu}

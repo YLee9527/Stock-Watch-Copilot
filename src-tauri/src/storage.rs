@@ -13,6 +13,7 @@ const INITIAL_SCHEMA_VERSION: &str = "001_initial_storage";
 const ALERT_SCHEMA_VERSION: &str = "002_alert_notifications";
 const FLOATING_WINDOW_SCHEMA_VERSION: &str = "003_floating_windows_background";
 const SHARED_FLOATING_WINDOW_SCHEMA_VERSION: &str = "004_shared_floating_window_state";
+const FLOATING_WINDOW_POSITION_SCHEMA_VERSION: &str = "005_floating_window_initial_position";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
@@ -105,6 +106,8 @@ pub struct AppSettingsPayload {
     pub enable_cache_fallback: bool,
     pub stale_after_ms: i64,
     pub launch_at_login_enabled: bool,
+    #[serde(default = "default_floating_window_initial_position")]
+    pub floating_window_initial_position: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -290,8 +293,8 @@ impl StorageDb {
                 auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                 notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                 notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                stale_after_ms, launch_at_login_enabled, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                stale_after_ms, launch_at_login_enabled, floating_window_initial_position, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 SETTINGS_ID,
                 state.settings.active_provider_id,
@@ -309,6 +312,7 @@ impl StorageDb {
                 bool_to_int(state.settings.enable_cache_fallback),
                 state.settings.stale_after_ms,
                 bool_to_int(state.settings.launch_at_login_enabled),
+                normalize_floating_window_initial_position(&state.settings.floating_window_initial_position),
                 now_iso()
             ],
         )
@@ -332,8 +336,8 @@ impl StorageDb {
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                    stale_after_ms, launch_at_login_enabled, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+                    stale_after_ms, launch_at_login_enabled, floating_window_initial_position, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
@@ -350,6 +354,7 @@ impl StorageDb {
                     enable_cache_fallback = excluded.enable_cache_fallback,
                     stale_after_ms = excluded.stale_after_ms,
                     launch_at_login_enabled = excluded.launch_at_login_enabled,
+                    floating_window_initial_position = excluded.floating_window_initial_position,
                     updated_at = excluded.updated_at",
                 params![
                     SETTINGS_ID,
@@ -368,6 +373,7 @@ impl StorageDb {
                     bool_to_int(settings.enable_cache_fallback),
                     settings.stale_after_ms,
                     bool_to_int(settings.launch_at_login_enabled),
+                    normalize_floating_window_initial_position(&settings.floating_window_initial_position),
                     now_iso()
                 ],
             )
@@ -773,6 +779,9 @@ impl StorageDb {
         if !self.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION)? {
             self.apply_shared_floating_window_schema()?;
         }
+        if !self.migration_applied(FLOATING_WINDOW_POSITION_SCHEMA_VERSION)? {
+            self.apply_floating_window_position_schema()?;
+        }
 
         Ok(())
     }
@@ -824,6 +833,7 @@ impl StorageDb {
                 enable_cache_fallback INTEGER NOT NULL DEFAULT 1,
                 stale_after_ms INTEGER NOT NULL DEFAULT 15000,
                 launch_at_login_enabled INTEGER NOT NULL DEFAULT 0,
+                floating_window_initial_position TEXT NOT NULL DEFAULT 'topRight',
                 updated_at TEXT NOT NULL
             );
 
@@ -1028,6 +1038,19 @@ impl StorageDb {
             .map_err(|error| format!("failed to commit shared floating window migration: {error}"))
     }
 
+    fn apply_floating_window_position_schema(&mut self) -> Result<(), String> {
+        if !self.column_exists("app_settings", "floating_window_initial_position")? {
+            self.connection
+                .execute(
+                    "ALTER TABLE app_settings ADD COLUMN floating_window_initial_position TEXT NOT NULL DEFAULT 'topRight'",
+                    [],
+                )
+                .map_err(|error| format!("failed to add app_settings.floating_window_initial_position: {error}"))?;
+        }
+
+        self.record_migration(FLOATING_WINDOW_POSITION_SCHEMA_VERSION)
+    }
+
     fn import_legacy_if_eligible(
         &mut self,
         legacy_state: Option<BusinessStatePayload>,
@@ -1110,7 +1133,7 @@ impl StorageDb {
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
-                    stale_after_ms, launch_at_login_enabled
+                    stale_after_ms, launch_at_login_enabled, floating_window_initial_position
                 FROM app_settings
                 WHERE id = ?1",
                 params![SETTINGS_ID],
@@ -1133,6 +1156,7 @@ impl StorageDb {
                         enable_cache_fallback: int_to_bool(row.get::<_, i64>(12)?),
                         stale_after_ms: row.get(13)?,
                         launch_at_login_enabled: int_to_bool(row.get::<_, i64>(14)?),
+                        floating_window_initial_position: normalize_floating_window_initial_position(&row.get::<_, String>(15)?),
                     })
                 },
             )
@@ -1347,6 +1371,17 @@ fn int_to_bool(value: i64) -> bool {
     value != 0
 }
 
+fn default_floating_window_initial_position() -> String {
+    "topRight".to_string()
+}
+
+pub fn normalize_floating_window_initial_position(value: &str) -> String {
+    match value {
+        "topLeft" | "topRight" | "bottomLeft" | "bottomRight" => value.to_string(),
+        _ => default_floating_window_initial_position(),
+    }
+}
+
 fn now_iso() -> String {
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1417,6 +1452,7 @@ mod tests {
         state.settings.notification_cooldown_ms = 60000;
         state.settings.notify_near_sell_enabled = false;
         state.settings.max_batch_size = 25;
+        state.settings.floating_window_initial_position = "bottomLeft".to_string();
         db.save_business_state(state).unwrap();
 
         let loaded = db.load_app_settings().unwrap();
@@ -1426,6 +1462,7 @@ mod tests {
         assert!(!loaded.notify_near_sell_enabled);
         assert_eq!(loaded.max_batch_size, 25);
         assert!(!loaded.launch_at_login_enabled);
+        assert_eq!(loaded.floating_window_initial_position, "bottomLeft");
     }
 
     #[test]
@@ -1462,8 +1499,10 @@ mod tests {
         assert!(db.migration_applied(ALERT_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(FLOATING_WINDOW_POSITION_SCHEMA_VERSION).unwrap());
         assert!(db.column_exists("app_settings", "notifications_enabled").unwrap());
         assert!(db.column_exists("app_settings", "launch_at_login_enabled").unwrap());
+        assert!(db.column_exists("app_settings", "floating_window_initial_position").unwrap());
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
         assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
         assert_eq!(db.table_count("floating_window_state").unwrap(), 0);
@@ -1676,6 +1715,7 @@ mod tests {
                 enable_cache_fallback: true,
                 stale_after_ms: 15000,
                 launch_at_login_enabled: false,
+                floating_window_initial_position: "topRight".to_string(),
             },
         }
     }

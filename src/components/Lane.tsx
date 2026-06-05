@@ -23,6 +23,7 @@ type LaneProps = {
   expandedCardId: string | null;
   onAddStock: (laneId: string, event?: React.MouseEvent) => void;
   onRenameLane: (laneId: string) => void;
+  onDeleteLane: (laneId: string) => void;
   onCardClick: (cardId: string) => void;
   onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
@@ -47,6 +48,7 @@ export function Lane({
   expandedCardId,
   onAddStock,
   onRenameLane,
+  onDeleteLane,
   onCardClick,
   onCardDoubleClick,
   onCardContextMenu,
@@ -75,6 +77,9 @@ export function Lane({
         </div>
         <button className="lane-action" type="button" aria-label={t("lane.edit", { value: lane.name })} onClick={() => onRenameLane(lane.id)}>
           ✎
+        </button>
+        <button className="lane-action delete" type="button" aria-label={t("lane.delete", { value: lane.name })} onClick={() => onDeleteLane(lane.id)}>
+          ×
         </button>
         <button className="lane-action add" type="button" aria-label={t("lane.addStockAria", { value: lane.name })} onClick={(event) => onAddStock(lane.id, event)}>
           +

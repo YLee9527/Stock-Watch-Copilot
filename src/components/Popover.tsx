@@ -45,6 +45,15 @@ type TextInputDialogProps = {
   onSubmit: () => void;
 };
 
+type ConfirmDialogProps = {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmText: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
 type MoveLaneDialogProps = {
   open: boolean;
   card?: StockCard;
@@ -237,6 +246,31 @@ export function TextInputDialog({
           </button>
           <button className="solid-btn" type="button" onClick={onSubmit}>
             {submitText}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ConfirmDialog({ open, title, message, confirmText, onCancel, onConfirm }: ConfirmDialogProps) {
+  const { t } = useI18n();
+
+  if (!open) {
+    return null;
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onClick={onCancel}>
+      <div className="dialog" role="alertdialog" aria-label={title} onClick={(event) => event.stopPropagation()}>
+        <h3>{title}</h3>
+        <p className="popover-note">{message}</p>
+        <div className="popover-actions">
+          <button className="ghost-btn" type="button" onClick={onCancel}>
+            {t("dialog.cancel")}
+          </button>
+          <button className="solid-btn destructive" type="button" onClick={onConfirm}>
+            {confirmText}
           </button>
         </div>
       </div>

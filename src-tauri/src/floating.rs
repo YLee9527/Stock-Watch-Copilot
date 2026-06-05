@@ -1,6 +1,13 @@
-use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    utils::{WindowEffect, WindowEffectState},
+    window::EffectsBuilder,
+    App, AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 
-use crate::storage::{AppStorage, FloatingStockWindowPayload, SharedFloatingWindowStatePayload};
+use crate::storage::{
+    normalize_floating_window_initial_position, AppStorage, FloatingStockWindowPayload,
+    SharedFloatingWindowStatePayload,
+};
 
 const FLOATING_WINDOW_LABEL: &str = "floating-stocks";
 const DEFAULT_WIDTH: f64 = 260.0;
@@ -20,6 +27,7 @@ pub fn open_floating_stock_window(
     let (config, state) = storage.with_db(|db| {
         let config = db.pin_floating_stock_window(stock_card_id)?;
         let pinned_count = db.pinned_floating_stock_window_count()?;
+        let initial_position = db.load_app_settings()?.floating_window_initial_position;
         let state = db
             .load_shared_floating_window_state()?
             .map(|mut state| {
@@ -27,7 +35,7 @@ pub fn open_floating_stock_window(
                 state.updated_at = current_time();
                 state
             })
-            .unwrap_or_else(|| default_shared_state(&app, pinned_count));
+            .unwrap_or_else(|| default_shared_state(&app, pinned_count, &initial_position));
         let state = db.save_shared_floating_window_state(state)?;
         Ok((config, state))
     })?;
@@ -86,6 +94,7 @@ pub fn show_shared_floating_window(app: &AppHandle) -> Result<Vec<FloatingStockW
             return Ok((windows, None));
         }
 
+        let initial_position = db.load_app_settings()?.floating_window_initial_position;
         let state = db
             .load_shared_floating_window_state()?
             .map(|mut state| {
@@ -93,7 +102,7 @@ pub fn show_shared_floating_window(app: &AppHandle) -> Result<Vec<FloatingStockW
                 state.updated_at = current_time();
                 state
             })
-            .unwrap_or_else(|| default_shared_state(&app, windows.len()));
+            .unwrap_or_else(|| default_shared_state(&app, windows.len(), &initial_position));
         let state = db.save_shared_floating_window_state(state)?;
         Ok((windows, Some(state)))
     })?;
@@ -115,9 +124,18 @@ pub fn restore_floating_stock_windows(
         let state = if windows.is_empty() {
             None
         } else {
+            let initial_position = db.load_app_settings()?.floating_window_initial_position;
             db.load_shared_floating_window_state()?
                 .filter(|state| state.is_visible)
+                .map(|mut state| {
+                    place_shared_state(&app, &mut state, &initial_position);
+                    state.updated_at = current_time();
+                    state
+                })
         };
+        if let Some(state) = &state {
+            let _ = db.save_shared_floating_window_state(state.clone())?;
+        }
         Ok((windows, state))
     })?;
 
@@ -157,6 +175,7 @@ fn open_or_focus_shared_window(app: &AppHandle, state: &SharedFloatingWindowStat
         window
             .show()
             .map_err(|error| format!("failed to show floating window: {error}"))?;
+        apply_floating_window_effects(&window);
         let _ = window.set_always_on_top(true);
         let _ = window.set_visible_on_all_workspaces(true);
         let _ = window.set_shadow(false);
@@ -164,7 +183,7 @@ fn open_or_focus_shared_window(app: &AppHandle, state: &SharedFloatingWindowStat
         return Ok(());
     }
 
-    WebviewWindowBuilder::new(
+    let window = WebviewWindowBuilder::new(
         app,
         FLOATING_WINDOW_LABEL,
         WebviewUrl::App("index.html#/floating".into()),
@@ -182,8 +201,19 @@ fn open_or_focus_shared_window(app: &AppHandle, state: &SharedFloatingWindowStat
     .shadow(false)
     .build()
     .map_err(|error| format!("failed to create floating window: {error}"))?;
+    apply_floating_window_effects(&window);
 
     Ok(())
+}
+
+fn apply_floating_window_effects(window: &WebviewWindow) {
+    let _ = window.set_effects(
+        EffectsBuilder::new()
+            .effect(WindowEffect::HudWindow)
+            .state(WindowEffectState::Active)
+            .radius(14.0)
+            .build(),
+    );
 }
 
 fn hide_shared_window(app: &AppHandle) {
@@ -192,31 +222,54 @@ fn hide_shared_window(app: &AppHandle) {
     }
 }
 
-fn default_shared_state(app: &AppHandle, pinned_count: usize) -> SharedFloatingWindowStatePayload {
+fn default_shared_state(
+    app: &AppHandle,
+    pinned_count: usize,
+    initial_position: &str,
+) -> SharedFloatingWindowStatePayload {
     let width = DEFAULT_WIDTH;
     let height = shared_window_height(pinned_count);
-    let (x, y) = app
+    let mut state = SharedFloatingWindowStatePayload {
+        is_visible: true,
+        x: 80.0,
+        y: 80.0,
+        width,
+        height,
+        updated_at: current_time(),
+    };
+    place_shared_state(app, &mut state, initial_position);
+    state
+}
+
+fn place_shared_state(
+    app: &AppHandle,
+    state: &mut SharedFloatingWindowStatePayload,
+    initial_position: &str,
+) {
+    let Some((x, y)) = app
         .primary_monitor()
         .ok()
         .flatten()
         .map(|monitor| {
             let position = monitor.position();
             let size = monitor.size();
-            (
-                position.x as f64 + size.width as f64 - width - WINDOW_MARGIN,
-                position.y as f64 + WINDOW_MARGIN,
-            )
-        })
-        .unwrap_or((80.0, 80.0));
+            let left = position.x as f64 + WINDOW_MARGIN;
+            let right = position.x as f64 + size.width as f64 - state.width - WINDOW_MARGIN;
+            let top = position.y as f64 + WINDOW_MARGIN;
+            let bottom = position.y as f64 + size.height as f64 - state.height - WINDOW_MARGIN;
 
-    SharedFloatingWindowStatePayload {
-        is_visible: true,
-        x,
-        y,
-        width,
-        height,
-        updated_at: current_time(),
-    }
+            match normalize_floating_window_initial_position(initial_position).as_str() {
+                "topLeft" => (left, top),
+                "bottomLeft" => (left, bottom),
+                "bottomRight" => (right, bottom),
+                _ => (right, top),
+            }
+        }) else {
+            return;
+        };
+
+    state.x = x;
+    state.y = y;
 }
 
 fn shared_window_height(pinned_count: usize) -> f64 {
