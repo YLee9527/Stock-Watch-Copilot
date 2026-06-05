@@ -15,6 +15,7 @@ import type {
   AiAnalysisProviderId,
   AiAnalysisType,
   AiProviderStatus,
+  AnalyzedStock,
   AlertEvent,
   AlertState,
   AppState,
@@ -399,6 +400,14 @@ export class StorageService {
     }
 
     return invoke<StockAnalysisReport[]>("load_stock_analysis_reports", { stockCardId });
+  }
+
+  async loadAnalyzedStocks(): Promise<AnalyzedStock[]> {
+    if (!canUseTauriCommands()) {
+      return [];
+    }
+
+    return invoke<AnalyzedStock[]>("load_analyzed_stocks");
   }
 
   async deleteStockAnalysisReports(stockCardIds: string[]): Promise<void> {

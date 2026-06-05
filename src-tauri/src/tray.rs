@@ -12,6 +12,7 @@ use crate::{floating, storage::AppStorage};
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
+const ANALYSIS_WINDOW_LABEL: &str = "analysis";
 const FLOATING_WINDOW_LABEL: &str = "floating-stocks";
 const TRAY_ICON_ID: &str = "stock-watch-copilot-pro-tray";
 const EVENT_REFRESH_REQUESTED: &str = "tray-refresh-requested";
@@ -28,6 +29,7 @@ struct ThemeIconState {
 pub struct TrayMenuState {
     open_main: MenuItem<tauri::Wry>,
     open_settings: MenuItem<tauri::Wry>,
+    open_analysis: MenuItem<tauri::Wry>,
     show_floating: MenuItem<tauri::Wry>,
     refresh: MenuItem<tauri::Wry>,
     auto_refresh: MenuItem<tauri::Wry>,
@@ -62,6 +64,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     let labels = tray_labels(None);
     let open_main = MenuItem::with_id(app, "open_main", labels.open_main, true, None::<&str>)?;
     let open_settings = MenuItem::with_id(app, "open_settings", labels.open_settings, true, None::<&str>)?;
+    let open_analysis = MenuItem::with_id(app, "open_analysis", labels.open_analysis, true, None::<&str>)?;
     let show_floating = MenuItem::with_id(app, "show_floating", labels.show_floating, false, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh_now", labels.refresh, true, None::<&str>)?;
     let auto_refresh = MenuItem::with_id(
@@ -93,6 +96,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         &[
             &open_main,
             &open_settings,
+            &open_analysis,
             &show_floating,
             &separator_a,
             &refresh,
@@ -112,6 +116,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     app.manage(TrayMenuState {
         open_main,
         open_settings,
+        open_analysis,
         show_floating,
         refresh,
         auto_refresh,
@@ -190,7 +195,12 @@ fn apply_theme_icon_to_windows(app: &AppHandle, icon: Image<'static>) -> Result<
             .map_err(|error| format!("failed to update tray icon: {error}"))?;
     }
 
-    for label in [MAIN_WINDOW_LABEL, SETTINGS_WINDOW_LABEL, FLOATING_WINDOW_LABEL] {
+    for label in [
+        MAIN_WINDOW_LABEL,
+        SETTINGS_WINDOW_LABEL,
+        ANALYSIS_WINDOW_LABEL,
+        FLOATING_WINDOW_LABEL,
+    ] {
         if let Some(window) = app.get_webview_window(label) {
             window
                 .set_icon(icon.clone())
@@ -230,6 +240,10 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .open_settings
         .set_text(labels.open_settings)
         .map_err(|error| format!("failed to update open-settings menu: {error}"))?;
+    state
+        .open_analysis
+        .set_text(labels.open_analysis)
+        .map_err(|error| format!("failed to update open-analysis menu: {error}"))?;
     state
         .show_floating
         .set_text(labels.show_floating)
@@ -297,6 +311,7 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
 struct TrayLabels {
     open_main: &'static str,
     open_settings: &'static str,
+    open_analysis: &'static str,
     show_floating: &'static str,
     refresh: &'static str,
     auto_refresh: &'static str,
@@ -316,6 +331,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
         return TrayLabels {
             open_main: "Open Stock Watch Copilot",
             open_settings: "Open Settings",
+            open_analysis: "Open AI Analysis Center",
             show_floating: "Show Topmost Window",
             refresh: "Refresh Now",
             auto_refresh: "Auto refresh: ",
@@ -334,6 +350,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
     TrayLabels {
         open_main: "打开 Stock Watch Copilot",
         open_settings: "打开设置",
+        open_analysis: "打开 AI 分析中心",
         show_floating: "显示置顶浮窗",
         refresh: "立即刷新",
         auto_refresh: "自动刷新：",
@@ -355,6 +372,11 @@ pub fn open_settings_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn open_analysis_window(app: AppHandle) -> Result<(), String> {
+    open_or_focus_analysis_window(&app)
+}
+
+#[tauri::command]
 pub fn update_tray_summary(app: AppHandle, summary: TraySummaryPayload) -> Result<(), String> {
     apply_tray_summary(&app, &summary)
 }
@@ -364,6 +386,9 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
         "open_main" => focus_main_window(app),
         "open_settings" => {
             let _ = open_or_focus_settings_window(app);
+        }
+        "open_analysis" => {
+            let _ = open_or_focus_analysis_window(app);
         }
         "show_floating" => {
             let _ = floating::show_shared_floating_window(app);
@@ -390,6 +415,36 @@ fn focus_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+fn open_or_focus_analysis_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(ANALYSIS_WINDOW_LABEL) {
+        window
+            .unminimize()
+            .map_err(|error| format!("failed to unminimize analysis window: {error}"))?;
+        window
+            .show()
+            .map_err(|error| format!("failed to show analysis window: {error}"))?;
+        window
+            .set_focus()
+            .map_err(|error| format!("failed to focus analysis window: {error}"))?;
+        return Ok(());
+    }
+
+    WebviewWindowBuilder::new(
+        app,
+        ANALYSIS_WINDOW_LABEL,
+        WebviewUrl::App("index.html#/analysis".into()),
+    )
+    .title("AI Analysis Center")
+    .inner_size(1040.0, 720.0)
+    .min_inner_size(860.0, 560.0)
+    .decorations(true)
+    .resizable(true)
+    .build()
+    .map_err(|error| format!("failed to create analysis window: {error}"))?;
+
+    Ok(())
 }
 
 fn open_or_focus_settings_window(app: &AppHandle) -> Result<(), String> {

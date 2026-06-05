@@ -217,6 +217,18 @@ export type StockAnalysisReport = {
   updatedAt: string;
 };
 
+export type AnalyzedStock = {
+  stockCardId: string;
+  market: MarketType;
+  symbol: string;
+  stockName: string;
+  latestReportId: string;
+  latestAnalysisCompletedAt: string | null;
+  riskLevel: AiRiskLevel;
+  hasNewsData: boolean;
+  reportCount: number;
+};
+
 export type StockAnalysisRequest = {
   stockCardId: string;
   market: MarketType;

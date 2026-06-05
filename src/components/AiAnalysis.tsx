@@ -29,7 +29,7 @@ type AiObservationPanelProps = {
 type AiAnalysisReportDialogProps = {
   report: StockAnalysisReport | null;
   onClose: () => void;
-  onSetPlannedPrice: (field: "plannedBuyPrice" | "plannedSellPrice", price: number) => void;
+  onSetPlannedPrice?: (field: "plannedBuyPrice" | "plannedSellPrice", price: number) => void;
 };
 
 type AiAnalysisHistoryDialogProps = {
@@ -153,7 +153,6 @@ export function AiAnalysisReportDialog({ report, onClose, onSetPlannedPrice }: A
     return null;
   }
 
-  const result = parseAiAnalysisResult(report);
   const input = parseInputSnapshot(report.inputSnapshotJson);
   const buyPrice = report.referenceBuyHigh ?? report.referenceBuyLow;
   const sellPrice = report.referenceSellLow ?? report.referenceSellHigh;
@@ -172,47 +171,68 @@ export function AiAnalysisReportDialog({ report, onClose, onSetPlannedPrice }: A
             x
           </button>
         </header>
-        <div className="analysis-meta-grid">
-          <Meta label={t("detail.price")} value={formatPrice(input.currentPrice)} />
-          <Meta label={t("analysis.analysisTime")} value={formatOptionalTime(report.analysisCompletedAt)} />
-          <Meta label={t("analysis.quoteTime")} value={formatOptionalTime(report.quoteUpdatedAt)} />
-          <Meta label={t("analysis.includesNews")} value={report.hasNewsData ? t("analysis.newsIncluded") : t("analysis.newsNotIncluded")} />
-          <Meta label={t("analysis.newsUpdatedAt")} value={formatOptionalTime(report.newsDataUpdatedAt)} />
-          <Meta label={t("analysis.riskLevel")} value={riskLabel(report.riskLevel, t)} />
-        </div>
-        <div className="analysis-section compact">
-          <div>
-            <span>{t("analysis.referenceBuyRange")}</span>
-            <b className="detail-buy">{formatRange(report.referenceBuyLow, report.referenceBuyHigh)}</b>
-          </div>
-          <div>
-            <span>{t("analysis.referenceSellRange")}</span>
-            <b className="detail-sell">{formatRange(report.referenceSellLow, report.referenceSellHigh)}</b>
-          </div>
-        </div>
-        <AnalysisBlock title={t("analysis.summary")} items={[report.summary]} />
-        <AnalysisBlock title={t("analysis.newsSnapshot")} items={formatNews(result, t("analysis.newsUnavailable"))} />
-        <AnalysisBlock title={t("analysis.quoteJudgments")} items={result?.quoteJudgments ?? []} />
-        <AnalysisBlock title={t("analysis.newsJudgments")} items={result?.newsJudgments ?? []} />
-        <AnalysisBlock title={t("analysis.aiReasoning")} items={result?.aiReasoning ?? []} />
-        <AnalysisBlock title={t("analysis.keyReasons")} items={result?.keyReasons ?? []} />
-        <AnalysisBlock title={t("analysis.mainRisks")} items={result?.mainRisks ?? []} />
-        <AnalysisBlock title={t("analysis.watchPoints")} items={result?.watchPoints ?? []} />
-        <AnalysisBlock title={t("analysis.limitations")} items={result?.limitations ?? []} />
-        <p className="analysis-disclaimer">{result?.disclaimer || t("analysis.defaultDisclaimer")}</p>
+        <AiAnalysisDetailContent report={report} currentPrice={input.currentPrice} />
         <div className="popover-actions">
-          <button className="ghost-btn" type="button" disabled={buyPrice === null} onClick={() => buyPrice !== null && onSetPlannedPrice("plannedBuyPrice", buyPrice)}>
-            {t("analysis.setPlannedBuy")}
-          </button>
-          <button className="ghost-btn" type="button" disabled={sellPrice === null} onClick={() => sellPrice !== null && onSetPlannedPrice("plannedSellPrice", sellPrice)}>
-            {t("analysis.setPlannedSell")}
-          </button>
+          {onSetPlannedPrice ? (
+            <>
+              <button className="ghost-btn" type="button" disabled={buyPrice === null} onClick={() => buyPrice !== null && onSetPlannedPrice("plannedBuyPrice", buyPrice)}>
+                {t("analysis.setPlannedBuy")}
+              </button>
+              <button className="ghost-btn" type="button" disabled={sellPrice === null} onClick={() => sellPrice !== null && onSetPlannedPrice("plannedSellPrice", sellPrice)}>
+                {t("analysis.setPlannedSell")}
+              </button>
+            </>
+          ) : null}
           <button className="solid-btn" type="button" onClick={onClose}>
             {t("dialog.close")}
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+export function AiAnalysisDetailContent({
+  report,
+  currentPrice
+}: {
+  report: StockAnalysisReport;
+  currentPrice?: number | null;
+}) {
+  const { t } = useI18n();
+  const result = parseAiAnalysisResult(report);
+
+  return (
+    <>
+      <div className="analysis-meta-grid">
+        {currentPrice !== undefined ? <Meta label={t("detail.price")} value={formatPrice(currentPrice)} /> : null}
+        <Meta label={t("analysis.analysisTime")} value={formatOptionalTime(report.analysisCompletedAt)} />
+        <Meta label={t("analysis.quoteTime")} value={formatOptionalTime(report.quoteUpdatedAt)} />
+        <Meta label={t("analysis.includesNews")} value={report.hasNewsData ? t("analysis.newsIncluded") : t("analysis.newsNotIncluded")} />
+        <Meta label={t("analysis.newsUpdatedAt")} value={formatOptionalTime(report.newsDataUpdatedAt)} />
+        <Meta label={t("analysis.riskLevel")} value={riskLabel(report.riskLevel, t)} />
+      </div>
+      <div className="analysis-section compact">
+        <div>
+          <span>{t("analysis.referenceBuyRange")}</span>
+          <b className="detail-buy">{formatRange(report.referenceBuyLow, report.referenceBuyHigh)}</b>
+        </div>
+        <div>
+          <span>{t("analysis.referenceSellRange")}</span>
+          <b className="detail-sell">{formatRange(report.referenceSellLow, report.referenceSellHigh)}</b>
+        </div>
+      </div>
+      <AnalysisBlock title={t("analysis.summary")} items={[report.summary]} />
+      <AnalysisBlock title={t("analysis.newsSnapshot")} items={formatNews(result, t("analysis.newsUnavailable"))} />
+      <AnalysisBlock title={t("analysis.quoteJudgments")} items={result?.quoteJudgments ?? []} />
+      <AnalysisBlock title={t("analysis.newsJudgments")} items={result?.newsJudgments ?? []} />
+      <AnalysisBlock title={t("analysis.aiReasoning")} items={result?.aiReasoning ?? []} />
+      <AnalysisBlock title={t("analysis.keyReasons")} items={result?.keyReasons ?? []} />
+      <AnalysisBlock title={t("analysis.mainRisks")} items={result?.mainRisks ?? []} />
+      <AnalysisBlock title={t("analysis.watchPoints")} items={result?.watchPoints ?? []} />
+      <AnalysisBlock title={t("analysis.limitations")} items={result?.limitations ?? []} />
+      <p className="analysis-disclaimer">{result?.disclaimer || t("analysis.defaultDisclaimer")}</p>
+    </>
   );
 }
 

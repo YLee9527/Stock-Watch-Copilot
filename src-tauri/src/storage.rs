@@ -264,6 +264,20 @@ pub struct StockAnalysisReportPayload {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyzedStockPayload {
+    pub stock_card_id: String,
+    pub market: String,
+    pub symbol: String,
+    pub stock_name: String,
+    pub latest_report_id: String,
+    pub latest_analysis_completed_at: Option<String>,
+    pub risk_level: String,
+    pub has_news_data: bool,
+    pub report_count: i64,
+}
+
 impl StorageDb {
     pub fn open(path: &Path) -> Result<Self, String> {
         if let Some(parent) = path.parent() {
@@ -807,6 +821,64 @@ impl StorageDb {
             .map_err(|error| format!("failed to load stock analysis reports: {error}"))?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("failed to read stock analysis report row: {error}"))
+    }
+
+    pub fn load_analyzed_stocks(&self) -> Result<Vec<AnalyzedStockPayload>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "
+                WITH ranked AS (
+                    SELECT
+                        stock_card_id,
+                        market,
+                        symbol,
+                        stock_name,
+                        id AS latest_report_id,
+                        analysis_completed_at AS latest_analysis_completed_at,
+                        risk_level,
+                        has_news_data,
+                        COUNT(*) OVER (PARTITION BY stock_card_id) AS report_count,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY stock_card_id
+                            ORDER BY analysis_completed_at DESC, created_at DESC, id DESC
+                        ) AS row_number
+                    FROM stock_analysis_reports
+                    WHERE status = 'success'
+                )
+                SELECT
+                    stock_card_id,
+                    market,
+                    symbol,
+                    stock_name,
+                    latest_report_id,
+                    latest_analysis_completed_at,
+                    risk_level,
+                    has_news_data,
+                    report_count
+                FROM ranked
+                WHERE row_number = 1
+                ORDER BY latest_analysis_completed_at DESC, stock_name ASC
+                ",
+            )
+            .map_err(|error| format!("failed to prepare analyzed stocks query: {error}"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(AnalyzedStockPayload {
+                    stock_card_id: row.get(0)?,
+                    market: row.get(1)?,
+                    symbol: row.get(2)?,
+                    stock_name: row.get(3)?,
+                    latest_report_id: row.get(4)?,
+                    latest_analysis_completed_at: row.get(5)?,
+                    risk_level: row.get(6)?,
+                    has_news_data: int_to_bool(row.get::<_, i64>(7)?),
+                    report_count: row.get(8)?,
+                })
+            })
+            .map_err(|error| format!("failed to load analyzed stocks: {error}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("failed to read analyzed stock row: {error}"))
     }
 
     pub fn delete_stock_analysis_reports(&mut self, stock_card_ids: Vec<String>) -> Result<(), String> {
@@ -1810,6 +1882,13 @@ pub fn load_stock_analysis_reports(
 }
 
 #[tauri::command]
+pub fn load_analyzed_stocks(
+    storage: tauri::State<'_, AppStorage>,
+) -> Result<Vec<AnalyzedStockPayload>, String> {
+    storage.with_db(|db| db.load_analyzed_stocks())
+}
+
+#[tauri::command]
 pub fn delete_stock_analysis_reports(
     storage: tauri::State<'_, AppStorage>,
     stock_card_ids: Vec<String>,
@@ -2223,6 +2302,34 @@ mod tests {
         assert_eq!(db.table_count("stock_analysis_reports").unwrap(), 1);
         assert!(db.load_latest_stock_analysis_report("card-a").unwrap().is_none());
         assert!(db.load_stock_analysis_reports("card-a").unwrap().is_empty());
+    }
+
+    #[test]
+    fn analyzed_stocks_lists_success_cards_by_latest_analysis_desc() {
+        let mut db = test_db();
+        db.append_stock_analysis_report(sample_analysis_report("analysis-a-old", "100", "success"))
+            .unwrap();
+        db.append_stock_analysis_report(sample_analysis_report("analysis-a-new", "300", "success"))
+            .unwrap();
+
+        let mut stock_b = sample_analysis_report("analysis-b", "200", "success");
+        stock_b.stock_card_id = "card-b".to_string();
+        stock_b.symbol = "300750".to_string();
+        stock_b.stock_name = "宁德时代".to_string();
+        stock_b.has_news_data = true;
+        db.append_stock_analysis_report(stock_b).unwrap();
+
+        let mut failed = sample_analysis_report("analysis-c-failed", "400", "failed");
+        failed.stock_card_id = "card-c".to_string();
+        db.append_stock_analysis_report(failed).unwrap();
+
+        let stocks = db.load_analyzed_stocks().unwrap();
+        assert_eq!(stocks.len(), 2);
+        assert_eq!(stocks[0].stock_card_id, "card-a");
+        assert_eq!(stocks[0].latest_report_id, "analysis-a-new");
+        assert_eq!(stocks[0].report_count, 2);
+        assert_eq!(stocks[1].stock_card_id, "card-b");
+        assert!(stocks[1].has_news_data);
     }
 
     #[test]

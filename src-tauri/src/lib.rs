@@ -110,6 +110,7 @@ pub fn run() {
             storage::append_alert_events,
             storage::load_latest_stock_analysis_report,
             storage::load_stock_analysis_reports,
+            storage::load_analyzed_stocks,
             storage::delete_stock_analysis_reports,
             storage::load_floating_stock_windows,
             storage::save_floating_stock_window_geometry,
@@ -126,6 +127,7 @@ pub fn run() {
             analysis::run_stock_analysis,
             tray::apply_theme_icon,
             tray::open_settings_window,
+            tray::open_analysis_window,
             tray::update_tray_summary
         ])
         .run(tauri::generate_context!())
