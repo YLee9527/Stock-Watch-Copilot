@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import type { NormalizedQuote, StockCard as StockCardModel, StockLane } from "../types/domain";
@@ -56,6 +57,46 @@ export function Lane({
   onCardDragPointerDown
 }: LaneProps) {
   const { t } = useI18n();
+  const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!menuPosition) {
+      return;
+    }
+
+    function closeMenu() {
+      setMenuPosition(null);
+    }
+
+    function closeMenuOnEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuPosition(null);
+      }
+    }
+
+    document.addEventListener("click", closeMenu);
+    document.addEventListener("keydown", closeMenuOnEscape);
+    return () => {
+      document.removeEventListener("click", closeMenu);
+      document.removeEventListener("keydown", closeMenuOnEscape);
+    };
+  }, [menuPosition]);
+
+  function openLaneMenu(event: React.MouseEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = 158;
+    setMenuPosition({
+      x: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+      y: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 120))
+    });
+  }
+
+  function closeMenuAndRun(callback: () => void) {
+    setMenuPosition(null);
+    callback();
+  }
 
   return (
     <article
@@ -75,15 +116,29 @@ export function Lane({
           <span className="lane-name">{lane.name}</span>
           <span className="count">{cards.length}</span>
         </div>
-        <button className="lane-action" type="button" aria-label={t("lane.edit", { value: lane.name })} onClick={() => onRenameLane(lane.id)}>
-          ✎
+        <button className="lane-action menu-trigger" type="button" aria-label={t("lane.menu", { value: lane.name })} onClick={openLaneMenu}>
+          ⚙
         </button>
-        <button className="lane-action delete" type="button" aria-label={t("lane.delete", { value: lane.name })} onClick={() => onDeleteLane(lane.id)}>
-          ×
-        </button>
-        <button className="lane-action add" type="button" aria-label={t("lane.addStockAria", { value: lane.name })} onClick={(event) => onAddStock(lane.id, event)}>
-          +
-        </button>
+        {menuPosition ? (
+          <div
+            className="context-menu lane-action-menu"
+            role="menu"
+            aria-label={t("lane.menu", { value: lane.name })}
+            style={{ left: menuPosition.x, top: menuPosition.y }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button className="menu-item" type="button" role="menuitem" onClick={() => closeMenuAndRun(() => onRenameLane(lane.id))}>
+              {t("lane.editMenu")}
+            </button>
+            <button className="menu-item" type="button" role="menuitem" onClick={(event) => closeMenuAndRun(() => onAddStock(lane.id, event))}>
+              {t("lane.addCardMenu")}
+            </button>
+            <div className="menu-separator" role="separator" />
+            <button className="menu-item destructive" type="button" role="menuitem" onClick={() => closeMenuAndRun(() => onDeleteLane(lane.id))}>
+              {t("lane.deleteMenu")}
+            </button>
+          </div>
+        ) : null}
       </div>
       <OverlayScrollbarsComponent
         className={`lane-body ${cardDropOnEmpty ? "card-drop-empty" : ""}`}
