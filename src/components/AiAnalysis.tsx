@@ -35,8 +35,16 @@ type AiAnalysisReportDialogProps = {
 type AiAnalysisHistoryDialogProps = {
   open: boolean;
   reports: StockAnalysisReport[];
+  latestReport: StockAnalysisReport | null;
   onClose: () => void;
   onOpenReport: (report: StockAnalysisReport) => void;
+  onCompareReport: (report: StockAnalysisReport) => void;
+};
+
+type AiAnalysisCompareDialogProps = {
+  latestReport: StockAnalysisReport | null;
+  comparisonReport: StockAnalysisReport | null;
+  onClose: () => void;
 };
 
 export function AiObservationPanel({ state, onRun, onOpenFull, onOpenHistory }: AiObservationPanelProps) {
@@ -208,7 +216,14 @@ export function AiAnalysisReportDialog({ report, onClose, onSetPlannedPrice }: A
   );
 }
 
-export function AiAnalysisHistoryDialog({ open, reports, onClose, onOpenReport }: AiAnalysisHistoryDialogProps) {
+export function AiAnalysisHistoryDialog({
+  open,
+  reports,
+  latestReport,
+  onClose,
+  onOpenReport,
+  onCompareReport
+}: AiAnalysisHistoryDialogProps) {
   const { t } = useI18n();
   if (!open) {
     return null;
@@ -220,16 +235,35 @@ export function AiAnalysisHistoryDialog({ open, reports, onClose, onOpenReport }
         <h3>{t("analysis.historyTitle")}</h3>
         <div className="analysis-history-list">
           {reports.length === 0 ? <p className="ai-note">{t("analysis.noHistory")}</p> : null}
-          {reports.map((report) => (
-            <button className="analysis-history-item" key={report.id} type="button" onClick={() => onOpenReport(report)}>
-              <span>{formatOptionalTime(report.analysisCompletedAt)}</span>
-              <b>{riskLabel(report.riskLevel, t)}</b>
-              <span>{analysisTypeLabel(report.analysisType, t)} / {analysisHorizonLabel(report.analysisHorizon, t)}</span>
-              <span>{formatRange(report.referenceBuyLow, report.referenceBuyHigh)} · {formatRange(report.referenceSellLow, report.referenceSellHigh)}</span>
-              <span>{report.hasNewsData ? t("analysis.newsIncluded") : t("analysis.newsNotIncluded")}</span>
-              <p>{report.summary}</p>
-            </button>
-          ))}
+          {reports.map((report) => {
+            const isLatest = latestReport?.id === report.id;
+            return (
+              <article className="analysis-history-item" key={report.id}>
+                <div className="analysis-history-head">
+                  <b>{formatOptionalTime(report.analysisCompletedAt)}</b>
+                  <span>{riskLabel(report.riskLevel, t)}</span>
+                </div>
+                <div className="analysis-history-meta">
+                  <span>{analysisTypeLabel(report.analysisType, t)} / {analysisHorizonLabel(report.analysisHorizon, t)}</span>
+                  <span>{t("analysis.quoteTime")}: {formatOptionalTime(report.quoteUpdatedAt)}</span>
+                  <span>{t("analysis.referenceBuyRange")}: {formatRange(report.referenceBuyLow, report.referenceBuyHigh)}</span>
+                  <span>{t("analysis.referenceSellRange")}: {formatRange(report.referenceSellLow, report.referenceSellHigh)}</span>
+                  <span>{t("analysis.includesNews")}: {report.hasNewsData ? t("analysis.newsIncluded") : t("analysis.newsNotIncluded")}</span>
+                </div>
+                <p>{report.summary}</p>
+                <div className="analysis-history-actions">
+                  <button className="ghost-btn" type="button" onClick={() => onOpenReport(report)}>
+                    {t("analysis.viewReport")}
+                  </button>
+                  {!isLatest ? (
+                    <button className="ghost-btn" type="button" onClick={() => onCompareReport(report)}>
+                      {t("analysis.compare")}
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
         </div>
         <div className="popover-actions">
           <button className="solid-btn" type="button" onClick={onClose}>
@@ -238,6 +272,64 @@ export function AiAnalysisHistoryDialog({ open, reports, onClose, onOpenReport }
         </div>
       </div>
     </div>
+  );
+}
+
+export function AiAnalysisCompareDialog({ latestReport, comparisonReport, onClose }: AiAnalysisCompareDialogProps) {
+  const { t } = useI18n();
+  if (!latestReport || !comparisonReport) {
+    return null;
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
+      <div className="dialog analysis-dialog analysis-compare-dialog" role="dialog" aria-label={t("analysis.compareTitle")} onClick={(event) => event.stopPropagation()}>
+        <header className="analysis-dialog-header">
+          <div>
+            <h3>{t("analysis.compareTitle")}</h3>
+            <p className="popover-note">
+              {latestReport.stockName} · {latestReport.market} {latestReport.symbol}
+            </p>
+          </div>
+          <button className="ghost-btn icon-only" type="button" onClick={onClose} aria-label={t("dialog.close")}>
+            x
+          </button>
+        </header>
+        <div className="analysis-compare-grid">
+          <AnalysisCompareColumn title={t("analysis.compareLatest")} report={latestReport} />
+          <AnalysisCompareColumn title={t("analysis.compareSelected")} report={comparisonReport} />
+        </div>
+        <div className="popover-actions">
+          <button className="solid-btn" type="button" onClick={onClose}>
+            {t("dialog.close")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AnalysisCompareColumn({ title, report }: { title: string; report: StockAnalysisReport }) {
+  const { t } = useI18n();
+  const result = parseAiAnalysisResult(report);
+
+  return (
+    <section className="analysis-compare-column">
+      <h4>{title}</h4>
+      <div className="analysis-meta-grid compact-compare">
+        <Meta label={t("analysis.parameters")} value={`${analysisTypeLabel(report.analysisType, t)} / ${analysisHorizonLabel(report.analysisHorizon, t)}`} />
+        <Meta label={t("analysis.analysisTime")} value={formatOptionalTime(report.analysisCompletedAt)} />
+        <Meta label={t("analysis.quoteTime")} value={formatOptionalTime(report.quoteUpdatedAt)} />
+        <Meta label={t("analysis.riskLevel")} value={riskLabel(report.riskLevel, t)} />
+        <Meta label={t("analysis.includesNews")} value={report.hasNewsData ? t("analysis.newsIncluded") : t("analysis.newsNotIncluded")} />
+        <Meta label={t("analysis.referenceBuyRange")} value={formatRange(report.referenceBuyLow, report.referenceBuyHigh)} />
+        <Meta label={t("analysis.referenceSellRange")} value={formatRange(report.referenceSellLow, report.referenceSellHigh)} />
+      </div>
+      <AnalysisBlock title={t("analysis.summary")} items={[report.summary]} />
+      <AnalysisBlock title={t("analysis.keyReasons")} items={result?.keyReasons ?? []} />
+      <AnalysisBlock title={t("analysis.mainRisks")} items={result?.mainRisks ?? []} />
+      <AnalysisBlock title={t("analysis.watchPoints")} items={result?.watchPoints ?? []} />
+    </section>
   );
 }
 

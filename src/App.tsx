@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Board } from "./components/Board";
-import { AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
+import { AiAnalysisCompareDialog, AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
 import { ContextMenu } from "./components/ContextMenu";
 import {
   AddLanePopover,
@@ -37,6 +37,7 @@ import type {
 import type { DropPlacement } from "./services/board/reorder";
 import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
 import { AiAnalysisService } from "./services/analysis/AiAnalysisService";
+import { shouldConfirmRepeatAnalysis } from "./services/analysis/analysisWorkflow";
 import { collapseExpandedCardOnClick, toggleExpandedCard } from "./services/board/cardExpansion";
 import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder";
 import { createDefaultAppState } from "./data/defaultState";
@@ -98,6 +99,18 @@ type AnalysisPriceConfirmState = {
   price: number;
 };
 
+type AnalysisRepeatConfirmState = {
+  cardId: string;
+  analysisType: AiAnalysisType;
+  analysisHorizon: AiAnalysisHorizon;
+  latestReport: StockAnalysisReport;
+};
+
+type AnalysisCompareDialogState = {
+  latestReport: StockAnalysisReport;
+  comparisonReport: StockAnalysisReport;
+};
+
 const storage = new StorageService();
 const alertService = new AlertService();
 const notificationService = new NotificationService();
@@ -130,6 +143,8 @@ export default function App() {
   const [analysisReportDialog, setAnalysisReportDialog] = useState<StockAnalysisReport | null>(null);
   const [analysisHistoryDialog, setAnalysisHistoryDialog] = useState<AnalysisHistoryDialogState | null>(null);
   const [analysisPriceConfirm, setAnalysisPriceConfirm] = useState<AnalysisPriceConfirmState | null>(null);
+  const [analysisRepeatConfirm, setAnalysisRepeatConfirm] = useState<AnalysisRepeatConfirmState | null>(null);
+  const [analysisCompareDialog, setAnalysisCompareDialog] = useState<AnalysisCompareDialogState | null>(null);
   const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString(language, { hour12: false }));
   const [lastRefresh, setLastRefresh] = useState<QuoteRefreshResult>(() => ({
     providerId: appState.settings.activeProviderId,
@@ -392,6 +407,29 @@ export default function App() {
     [appState.cards, appState.settings, floatingWindows, language]
   );
 
+  const recalculateAlertStateOnly = useCallback(
+    (cards: StockCard[], settings = appState.settings) => {
+      const evaluation = alertService.evaluateStateOnly({
+        cards,
+        quotes: quotesRef.current,
+        settings,
+        alertStates: alertStatesRef.current,
+        refreshResult: lastRefresh,
+        language
+      });
+
+      alertStatesRef.current = evaluation.states;
+      setAlertStates(evaluation.states);
+      void storage.saveAlertStates(evaluation.states).catch((error) => {
+        console.error("failed to save alert states", error);
+      });
+      void storage.updateTraySummary(withFloatingPinnedCount(evaluation.summary, floatingWindows), language).catch((error) => {
+        console.error("failed to update tray summary", error);
+      });
+    },
+    [appState.settings, floatingWindows, language, lastRefresh]
+  );
+
   const refreshQuotes = useCallback(async () => {
     const inputs = appState.cards.map((card) => ({
       market: card.market,
@@ -537,6 +575,8 @@ export default function App() {
         setAnalysisReportDialog(null);
         setAnalysisHistoryDialog(null);
         setAnalysisPriceConfirm(null);
+        setAnalysisRepeatConfirm(null);
+        setAnalysisCompareDialog(null);
       }
     }
 
@@ -562,6 +602,9 @@ export default function App() {
   const addStockLane = addStockForm ? appState.lanes.find((lane) => lane.id === addStockForm.laneId) : undefined;
   const analysisPriceConfirmCard = analysisPriceConfirm
     ? appState.cards.find((card) => card.id === analysisPriceConfirm.cardId)
+    : undefined;
+  const analysisRepeatConfirmCard = analysisRepeatConfirm
+    ? appState.cards.find((card) => card.id === analysisRepeatConfirm.cardId)
     : undefined;
   const aiAnalysisByCardId = new Map(
     appState.cards.map((card) => {
@@ -722,7 +765,7 @@ export default function App() {
     });
   }
 
-  async function loadLatestAiAnalysis(cardId: string) {
+  async function loadLatestAiAnalysis(cardId: string): Promise<StockAnalysisReport | null> {
     try {
       const report = await aiAnalysisService.loadLatest(cardId, appState.settings);
       setLatestAnalysisReports((current) => {
@@ -734,21 +777,44 @@ export default function App() {
         }
         return next;
       });
+      return report;
     } catch (error) {
       console.error("failed to load latest AI analysis", error);
+      return null;
     }
   }
 
   async function runAiAnalysis(cardId: string, analysisType: AiAnalysisType, analysisHorizon: AiAnalysisHorizon) {
-    const card = appState.cards.find((item) => item.id === cardId);
-    if (!card) {
-      return;
-    }
     if (aiProviderStatus?.status !== "available") {
       setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, {
         running: false,
         errorMessage: aiProviderStatus?.errorMessage ?? t("analysis.providerUnavailableDescription")
       }));
+      return;
+    }
+
+    const latestReport = await loadLatestAiAnalysis(cardId);
+    if (latestReport && shouldConfirmRepeatAnalysis(latestReport, analysisType, analysisHorizon)) {
+      setAnalysisRepeatConfirm({
+        cardId,
+        analysisType,
+        analysisHorizon,
+        latestReport
+      });
+      return;
+    }
+
+    await executeAiAnalysis(cardId, analysisType, analysisHorizon, latestReport);
+  }
+
+  async function executeAiAnalysis(
+    cardId: string,
+    analysisType: AiAnalysisType,
+    analysisHorizon: AiAnalysisHorizon,
+    latestReport: StockAnalysisReport | null
+  ) {
+    const card = appState.cards.find((item) => item.id === cardId);
+    if (!card) {
       return;
     }
 
@@ -760,7 +826,7 @@ export default function App() {
         quote,
         quotes: quotesRef.current,
         settings: appState.settings,
-        latestReport: latestAnalysisReports.get(cardId) ?? null,
+        latestReport,
         analysisType,
         analysisHorizon
       });
@@ -780,6 +846,16 @@ export default function App() {
         errorMessage: error instanceof Error ? error.message : t("analysis.failed")
       }));
     }
+  }
+
+  function confirmRepeatAiAnalysis() {
+    if (!analysisRepeatConfirm) {
+      return;
+    }
+
+    const pending = analysisRepeatConfirm;
+    setAnalysisRepeatConfirm(null);
+    void executeAiAnalysis(pending.cardId, pending.analysisType, pending.analysisHorizon, pending.latestReport);
   }
 
   async function openAiAnalysis(cardId: string) {
@@ -803,10 +879,26 @@ export default function App() {
   async function openAiHistory(cardId: string) {
     try {
       const reports = await aiAnalysisService.loadHistory(cardId, appState.settings);
+      if (reports[0]) {
+        setLatestAnalysisReports((current) => new Map(current).set(cardId, reports[0]));
+      }
       setAnalysisHistoryDialog({ cardId, reports });
     } catch (error) {
       console.error("failed to load AI analysis history", error);
     }
+  }
+
+  function compareAiHistoryReport(report: StockAnalysisReport) {
+    const latestReport = latestAnalysisReports.get(report.stockCardId) ?? analysisHistoryDialog?.reports[0] ?? null;
+    if (!latestReport || latestReport.id === report.id) {
+      return;
+    }
+
+    setAnalysisHistoryDialog(null);
+    setAnalysisCompareDialog({
+      latestReport,
+      comparisonReport: report
+    });
   }
 
   function openCardContextMenu(event: React.MouseEvent, cardId: string) {
@@ -829,6 +921,25 @@ export default function App() {
     setContextMenu(null);
   }
 
+  function updatePlannedPrice(
+    cardId: string,
+    field: "plannedBuyPrice" | "plannedSellPrice",
+    value: number | null,
+    syncAlertState: boolean
+  ) {
+    const nextState = {
+      ...appState,
+      cards: appState.cards.map((card) =>
+        card.id === cardId ? { ...card, [field]: value, updatedAt: new Date().toISOString() } : card
+      )
+    };
+
+    setAppState(nextState);
+    if (syncAlertState) {
+      recalculateAlertStateOnly(nextState.cards, nextState.settings);
+    }
+  }
+
   function requestDeleteCard() {
     if (!selectedCard) {
       return;
@@ -849,14 +960,7 @@ export default function App() {
       return;
     }
 
-    updateAppState((state) => ({
-      ...state,
-      cards: state.cards.map((card) =>
-        card.id === priceDialog.cardId
-          ? { ...card, [priceDialog.field]: nextValue, updatedAt: new Date().toISOString() }
-          : card
-      )
-    }));
+    updatePlannedPrice(priceDialog.cardId, priceDialog.field, nextValue, true);
     setPriceDialog(null);
     setPriceInput("");
   }
@@ -933,6 +1037,12 @@ export default function App() {
     setAnalysisReportDialog((current) => (current && deletedIds.has(current.stockCardId) ? null : current));
     setAnalysisHistoryDialog((current) => (current && deletedIds.has(current.cardId) ? null : current));
     setAnalysisPriceConfirm((current) => (current && deletedIds.has(current.cardId) ? null : current));
+    setAnalysisRepeatConfirm((current) => (current && deletedIds.has(current.cardId) ? null : current));
+    setAnalysisCompareDialog((current) =>
+      current && (deletedIds.has(current.latestReport.stockCardId) || deletedIds.has(current.comparisonReport.stockCardId))
+        ? null
+        : current
+    );
     void storage.deleteStockAnalysisReports(cardIds).catch((error) => {
       console.error("failed to delete AI analysis reports", error);
     });
@@ -972,14 +1082,7 @@ export default function App() {
       return;
     }
 
-    updateAppState((state) => ({
-      ...state,
-      cards: state.cards.map((card) =>
-        card.id === analysisPriceConfirm.cardId
-          ? { ...card, [analysisPriceConfirm.field]: analysisPriceConfirm.price, updatedAt: new Date().toISOString() }
-          : card
-      )
-    }));
+    updatePlannedPrice(analysisPriceConfirm.cardId, analysisPriceConfirm.field, analysisPriceConfirm.price, true);
     setAnalysisPriceConfirm(null);
   }
 
@@ -1127,11 +1230,22 @@ export default function App() {
       <AiAnalysisHistoryDialog
         open={Boolean(analysisHistoryDialog)}
         reports={analysisHistoryDialog?.reports ?? []}
+        latestReport={
+          analysisHistoryDialog
+            ? latestAnalysisReports.get(analysisHistoryDialog.cardId) ?? analysisHistoryDialog.reports[0] ?? null
+            : null
+        }
         onClose={() => setAnalysisHistoryDialog(null)}
         onOpenReport={(report) => {
           setAnalysisHistoryDialog(null);
           setAnalysisReportDialog(report);
         }}
+        onCompareReport={compareAiHistoryReport}
+      />
+      <AiAnalysisCompareDialog
+        latestReport={analysisCompareDialog?.latestReport ?? null}
+        comparisonReport={analysisCompareDialog?.comparisonReport ?? null}
+        onClose={() => setAnalysisCompareDialog(null)}
       />
       <ConfirmDialog
         open={Boolean(analysisPriceConfirm)}
@@ -1148,6 +1262,20 @@ export default function App() {
         destructive={false}
         onCancel={() => setAnalysisPriceConfirm(null)}
         onConfirm={confirmSetAnalysisPlannedPrice}
+      />
+      <ConfirmDialog
+        open={Boolean(analysisRepeatConfirm)}
+        title={t("analysis.repeatConfirmTitle")}
+        message={t("analysis.repeatConfirmMessage", {
+          name: analysisRepeatConfirmCard?.name ?? "",
+          analysisType: analysisTypeText(analysisRepeatConfirm?.analysisType ?? "quick", t),
+          analysisHorizon: analysisHorizonText(analysisRepeatConfirm?.analysisHorizon ?? "short", t),
+          time: formatAnalysisDateTime(analysisRepeatConfirm?.latestReport.analysisCompletedAt ?? null, language)
+        })}
+        confirmText={t("analysis.repeatConfirm")}
+        destructive={false}
+        onCancel={() => setAnalysisRepeatConfirm(null)}
+        onConfirm={confirmRepeatAiAnalysis}
       />
     </main>
   );
@@ -1192,6 +1320,24 @@ function upsertAnalysisRunState(
 
 function formatAnalysisPrice(price: number | null): string {
   return formatPrice(price);
+}
+
+function analysisTypeText(analysisType: AiAnalysisType, t: (key: any) => string): string {
+  return analysisType === "deep" ? t("analysis.typeDeep") : t("analysis.typeQuick");
+}
+
+function analysisHorizonText(analysisHorizon: AiAnalysisHorizon, t: (key: any) => string): string {
+  if (analysisHorizon === "medium") {
+    return t("analysis.horizonMedium");
+  }
+  if (analysisHorizon === "long") {
+    return t("analysis.horizonLong");
+  }
+  return t("analysis.horizonShort");
+}
+
+function formatAnalysisDateTime(iso: string | null, language: string): string {
+  return iso ? new Date(iso).toLocaleString(language) : "--";
 }
 
 function createFloatingSnapshots(input: {

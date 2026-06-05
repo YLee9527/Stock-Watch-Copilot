@@ -35,6 +35,11 @@ export type AlertEvaluationResult = {
   summary: TraySummary;
 };
 
+export type AlertStateEvaluationResult = {
+  states: AlertState[];
+  summary: TraySummary;
+};
+
 type EvaluateInput = {
   cards: StockCard[];
   quotes: Map<string, NormalizedQuote>;
@@ -115,6 +120,14 @@ export class AlertService {
         lastUpdatedAt: input.refreshResult.finishedAt,
         floatingPinnedCount: 0
       }
+    };
+  }
+
+  evaluateStateOnly(input: EvaluateInput): AlertStateEvaluationResult {
+    const evaluation = this.evaluate(input);
+    return {
+      states: evaluation.states,
+      summary: evaluation.summary
     };
   }
 

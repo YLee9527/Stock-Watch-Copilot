@@ -107,6 +107,27 @@ describe("AlertService", () => {
     expect(result.candidates[0]?.body).toBe("您的‘比亚迪’目前已接近设置的买入价格 100.00，请注意！");
     expect(result.candidates[0]?.message).toBe(result.candidates[0]?.body);
   });
+
+  it("can recalculate alert state without marking a system notification as sent", () => {
+    const service = new AlertService();
+    const result = service.evaluateStateOnly({
+      cards: [stockCard({ plannedBuyPrice: 100 })],
+      quotes: quoteMap(normalizedQuote({ price: 100 })),
+      settings: { ...defaultMarketProviderSettings, notificationsEnabled: true },
+      alertStates: [],
+      refreshResult: refreshResult(),
+      language: "zh-CN",
+      now: new Date("2026-06-02T10:00:00.000Z")
+    });
+
+    expect(result.summary.nearBuyCount).toBe(1);
+    expect(result.states).toHaveLength(1);
+    expect(result.states[0]).toMatchObject({
+      alertKind: "near_buy",
+      lastState: "near",
+      lastNotifiedAt: null
+    });
+  });
 });
 
 function stockCard(overrides: Partial<StockCard> = {}): StockCard {

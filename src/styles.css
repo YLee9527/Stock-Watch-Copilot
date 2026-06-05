@@ -1472,6 +1472,10 @@ button {
   width: min(560px, calc(100vw - 40px));
 }
 
+.analysis-compare-dialog {
+  width: min(920px, calc(100vw - 40px));
+}
+
 .analysis-dialog-header {
   display: flex;
   align-items: flex-start;
@@ -1553,7 +1557,7 @@ button {
 
 .analysis-history-item {
   display: grid;
-  gap: 5px;
+  gap: 8px;
   width: 100%;
   padding: 10px;
   border: 1px solid var(--border);
@@ -1569,6 +1573,55 @@ button {
 
 .analysis-history-item b {
   color: var(--fg);
+}
+
+.analysis-history-head,
+.analysis-history-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.analysis-history-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  font-size: 12px;
+}
+
+.analysis-history-actions {
+  justify-content: flex-end;
+}
+
+.analysis-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.analysis-compare-column {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+}
+
+.analysis-compare-column h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.analysis-meta-grid.compact-compare {
+  grid-template-columns: 1fr;
+  margin-top: 0;
+}
+
+@media (max-width: 720px) {
+  .analysis-history-meta,
+  .analysis-compare-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .statusbar {
