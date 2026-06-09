@@ -3,6 +3,7 @@ import type { NormalizedQuote, StockCard as StockCardModel } from "../types/doma
 import type { DropPlacement } from "../services/board/reorder";
 import { computeStockCardStatus, statusLabel } from "../services/status/stockStatus";
 import { useI18n } from "../services/i18n/useI18n";
+import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 import { AiObservationPanel, type AiAnalysisCardState } from "./AiAnalysis";
 
@@ -120,7 +121,7 @@ export function StockCard({
             { label: t("detail.previousClose"), value: formatPrice(quote?.previousClose ?? null) },
             { label: t("detail.high"), value: formatPrice(quote?.high ?? null), className: highClass },
             { label: t("detail.low"), value: formatPrice(quote?.low ?? null), className: lowClass },
-            { label: t("detail.provider"), value: quote?.providerId ?? "--" },
+            { label: t("detail.provider"), value: formatMarketProviderName(quote?.providerId) },
             { label: t("detail.updatedAt"), value: formatTime(quote?.updatedAt) },
             { label: t("detail.plannedBuy"), value: formatPrice(card.plannedBuyPrice), className: "detail-buy" },
             { label: t("detail.plannedSell"), value: formatPrice(card.plannedSellPrice), className: "detail-sell" },

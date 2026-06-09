@@ -12,6 +12,7 @@ export class MockProvider implements MarketDataProvider {
     supportsETF: true,
     supportsHK: true,
     supportsUS: true,
+    supportsFutures: true,
     supportsRealtime: false,
     requiresApiKey: false,
     unofficial: false

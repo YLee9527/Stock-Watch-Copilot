@@ -15,8 +15,12 @@ export function parseSinaQuotes(text: string, inputs: StockIdentity[]): Normaliz
     }
 
     const fields = rows.get(providerSymbol);
-    if (!fields || fields.length < 32 || !fields[0]) {
-      return createErrorQuote(input, "sina", `Sina quote not found for ${providerSymbol}`, "not_found");
+    if (!fields || !fields[0]) {
+      return createErrorQuote(input, "sina", `行情源S quote not found for ${providerSymbol}`, "not_found");
+    }
+
+    if (input.market === "FUTURES") {
+      return parseSinaFuturesQuote(input, providerSymbol, fields, updatedAt);
     }
 
     const price = parseNumber(fields[3]);
@@ -44,9 +48,44 @@ export function parseSinaQuotes(text: string, inputs: StockIdentity[]): Normaliz
       updatedAt,
       status: price === null ? "error" : "ok",
       raw: fields.join(","),
-      errorMessage: price === null ? "Sina quote price is unavailable" : undefined
+      errorMessage: price === null ? "行情源S quote price is unavailable" : undefined
     };
   });
+}
+
+function parseSinaFuturesQuote(
+  input: StockIdentity,
+  providerSymbol: string,
+  fields: string[],
+  updatedAt: string
+): NormalizedQuote {
+  const price = parseNumber(fields[8]);
+  const previousClose = parseNumber(fields[10]);
+  const change = computeChange(price, previousClose);
+
+  return {
+    market: input.market,
+    symbol: input.symbol.trim().toUpperCase(),
+    providerSymbol,
+    providerId: "sina",
+    name: fields[0],
+    price,
+    previousClose,
+    open: parseNumber(fields[2]),
+    high: parseNumber(fields[3]),
+    low: parseNumber(fields[4]),
+    changeAmount: change.changeAmount,
+    changePercent: change.changePercent,
+    volume: parseNumber(fields[13]),
+    turnoverAmount: null,
+    currency: "CNY",
+    tradingDate: fields[17],
+    tradingTime: fields[1],
+    updatedAt,
+    status: price === null ? "error" : "ok",
+    raw: fields.join(","),
+    errorMessage: price === null ? "行情源S futures quote price is unavailable" : undefined
+  };
 }
 
 function parseSinaRows(text: string): Map<string, string[]> {

@@ -4,8 +4,8 @@ import { isAnyMarketTrading } from "../services/market/tradingHours";
 const now = "2026-06-02T00:00:00.000Z";
 
 export const defaultMarketProviderSettings: MarketProviderSettings = {
-  activeProviderId: "tencent",
-  fallbackProviderIds: ["sina"],
+  activeProviderId: "sina",
+  fallbackProviderIds: ["tencent"],
   autoRefreshEnabled: false,
   refreshIntervalMs: 3000,
   requestTimeoutMs: 5000,

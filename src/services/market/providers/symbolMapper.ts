@@ -22,9 +22,11 @@ function toSinaSymbol(market: StockIdentity["market"], symbol: string): string {
       return `sz${symbol}`;
     case "ETF":
       return `${inferAStockExchange(symbol)}${symbol}`;
+    case "FUTURES":
+      return `nf_${symbol}`;
     case "HK":
     case "US":
-      throw new Error(`Sina provider does not support ${market} in this MVP`);
+      throw new Error(`行情源S does not support ${market} in this MVP`);
     default:
       return symbol;
   }
@@ -42,6 +44,8 @@ function toTencentSymbol(market: StockIdentity["market"], symbol: string): strin
       return `hk${symbol.padStart(5, "0")}`;
     case "US":
       return `us${symbol}`;
+    case "FUTURES":
+      return symbol;
     default:
       return symbol;
   }

@@ -25,7 +25,8 @@ export const mockQuoteSeeds: Record<string, MockQuoteSeed> = {
   "HK:03690": { name: "美团", basePrice: 112.6, previousClose: 111.62, currency: "HKD" },
   "US:AAPL": { name: "Apple", basePrice: 192.4, previousClose: 191.43, currency: "USD" },
   "US:NVDA": { name: "NVIDIA", basePrice: 905.2, previousClose: 880.9, currency: "USD" },
-  "US:MSFT": { name: "Microsoft", basePrice: 428.7, previousClose: 430.34, currency: "USD" }
+  "US:MSFT": { name: "Microsoft", basePrice: 428.7, previousClose: 430.34, currency: "USD" },
+  "FUTURES:AU0": { name: "黄金连续", basePrice: 949.5, previousClose: 951.42 }
 };
 
 export function quoteKey(market: MarketType, symbol: string): string {

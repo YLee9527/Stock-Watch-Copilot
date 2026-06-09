@@ -227,9 +227,13 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .ok_or_else(|| "tray menu state is missing".to_string())?;
 
     let source = if summary.active_provider_id == summary.effective_provider_id {
-        summary.active_provider_id.clone()
+        provider_label(&summary.active_provider_id)
     } else {
-        format!("{} -> {}", summary.active_provider_id, summary.effective_provider_id)
+        format!(
+            "{} -> {}",
+            provider_label(&summary.active_provider_id),
+            provider_label(&summary.effective_provider_id)
+        )
     };
     let labels = tray_labels(summary.language.as_deref());
     state
@@ -306,6 +310,15 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .map_err(|error| format!("failed to update updated-at menu: {error}"))?;
 
     Ok(())
+}
+
+fn provider_label(provider_id: &str) -> String {
+    match provider_id {
+        "sina" => "行情源S".to_string(),
+        "tencent" => "行情源T".to_string(),
+        "mock" => "模拟".to_string(),
+        _ => provider_id.to_string(),
+    }
 }
 
 struct TrayLabels {

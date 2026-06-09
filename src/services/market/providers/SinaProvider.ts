@@ -13,8 +13,8 @@ import { toProviderSymbol } from "./symbolMapper";
 
 export class SinaProvider implements MarketDataProvider {
   id = "sina" as const;
-  name = "Sina";
-  description = "新浪 HTTP 行情源";
+  name = "行情源S";
+  description = "行情源S HTTP 行情源";
   private requestTimeoutMs = 5000;
   capability: ProviderCapability = {
     supportsBatch: true,
@@ -22,6 +22,7 @@ export class SinaProvider implements MarketDataProvider {
     supportsETF: true,
     supportsHK: false,
     supportsUS: false,
+    supportsFutures: true,
     supportsRealtime: true,
     requiresApiKey: false,
     unofficial: true
@@ -71,13 +72,13 @@ export class SinaProvider implements MarketDataProvider {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         return mergeInputOrder(inputs, [
           ...unsupportedQuotes,
-          ...supportedInputs.map((input) => createErrorQuote(input, this.id, `Sina HTTP ${response.statusCode}`))
+          ...supportedInputs.map((input) => createErrorQuote(input, this.id, `行情源S HTTP ${response.statusCode}`))
         ]);
       }
 
       return mergeInputOrder(inputs, [...parseSinaQuotes(response.text, supportedInputs), ...unsupportedQuotes]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Sina request failed";
+      const message = error instanceof Error ? error.message : "行情源S request failed";
       return mergeInputOrder(inputs, [
         ...supportedInputs.map((input) => createErrorQuote(input, this.id, message)),
         ...unsupportedQuotes
@@ -104,6 +105,6 @@ function mergeInputOrder(inputs: StockIdentity[], quotes: NormalizedQuote[]): No
 
   return inputs.map((input) => {
     const key = `${input.market}:${input.symbol.toUpperCase()}`;
-    return byIdentity.get(key) ?? createErrorQuote(input, "sina", "Sina quote unavailable");
+    return byIdentity.get(key) ?? createErrorQuote(input, "sina", "行情源S quote unavailable");
   });
 }

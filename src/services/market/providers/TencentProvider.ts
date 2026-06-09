@@ -13,8 +13,8 @@ import { toProviderSymbol } from "./symbolMapper";
 
 export class TencentProvider implements MarketDataProvider {
   id = "tencent" as const;
-  name = "Tencent";
-  description = "腾讯 HTTP 行情源";
+  name = "行情源T";
+  description = "行情源T HTTP 行情源";
   private requestTimeoutMs = 5000;
   capability: ProviderCapability = {
     supportsBatch: true,
@@ -22,6 +22,7 @@ export class TencentProvider implements MarketDataProvider {
     supportsETF: true,
     supportsHK: true,
     supportsUS: true,
+    supportsFutures: false,
     supportsRealtime: true,
     requiresApiKey: false,
     unofficial: true
@@ -48,12 +49,12 @@ export class TencentProvider implements MarketDataProvider {
       });
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return inputs.map((input) => createErrorQuote(input, this.id, `Tencent HTTP ${response.statusCode}`));
+        return inputs.map((input) => createErrorQuote(input, this.id, `行情源T HTTP ${response.statusCode}`));
       }
 
       return parseTencentQuotes(response.text, inputs);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Tencent request failed";
+      const message = error instanceof Error ? error.message : "行情源T request failed";
       return inputs.map((input) => createErrorQuote(input, this.id, message));
     }
   }

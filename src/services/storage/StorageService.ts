@@ -477,10 +477,14 @@ export function normalizeSettings(
   settings: Partial<MarketProviderSettings> | undefined,
   fallback: MarketProviderSettings
 ): MarketProviderSettings {
-  const activeProviderId = settings?.activeProviderId === "mock" ? "tencent" : settings?.activeProviderId ?? fallback.activeProviderId;
-  const fallbackProviderIds = Array.isArray(settings?.fallbackProviderIds)
+  let activeProviderId = settings?.activeProviderId === "mock" ? fallback.activeProviderId : settings?.activeProviderId ?? fallback.activeProviderId;
+  let fallbackProviderIds = Array.isArray(settings?.fallbackProviderIds)
     ? settings.fallbackProviderIds.filter((providerId) => providerId !== "mock")
     : fallback.fallbackProviderIds;
+  if (activeProviderId === "tencent" && fallbackProviderIds.length === 1 && fallbackProviderIds[0] === "sina") {
+    activeProviderId = "sina";
+    fallbackProviderIds = ["tencent"];
+  }
   const floatingWindowInitialPosition = normalizeFloatingWindowInitialPosition(
     settings?.floatingWindowInitialPosition,
     fallback.floatingWindowInitialPosition
@@ -512,7 +516,7 @@ export function normalizeSettings(
 
 function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSettings {
   return {
-    activeProviderId: settings.activeProviderId === "mock" ? "tencent" : settings.activeProviderId,
+    activeProviderId: settings.activeProviderId === "mock" ? "sina" : settings.activeProviderId,
     fallbackProviderIds: settings.fallbackProviderIds.filter((providerId) => providerId !== "mock"),
     refreshIntervalMs: settings.refreshIntervalMs,
     autoRefreshEnabled: settings.autoRefreshEnabled,

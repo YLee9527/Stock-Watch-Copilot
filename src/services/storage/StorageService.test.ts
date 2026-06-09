@@ -12,10 +12,20 @@ describe("StorageService settings normalization", () => {
     expect(settings.fallbackProviderIds).toEqual(["sina", "tencent"]);
   });
 
-  it("falls back to tencent when legacy active provider is mock", () => {
+  it("migrates the old Tencent primary default to Sina primary", () => {
+    const settings = normalizeSettings(
+      { activeProviderId: "tencent", fallbackProviderIds: ["sina"] },
+      defaultMarketProviderSettings
+    );
+
+    expect(settings.activeProviderId).toBe("sina");
+    expect(settings.fallbackProviderIds).toEqual(["tencent"]);
+  });
+
+  it("falls back to the default provider when legacy active provider is mock", () => {
     const settings = normalizeSettings({ activeProviderId: "mock" }, defaultMarketProviderSettings);
 
-    expect(settings.activeProviderId).toBe("tencent");
+    expect(settings.activeProviderId).toBe("sina");
   });
 
   it("preserves launch at login settings", () => {

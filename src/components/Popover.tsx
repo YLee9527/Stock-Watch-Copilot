@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { MarketType, NormalizedQuote, StockCard, StockLane } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
+import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 
 type AddLanePopoverProps = {
@@ -72,7 +73,8 @@ type QuoteDetailsDialogProps = {
   onClose: () => void;
 };
 
-const markets: MarketType[] = ["SZ", "SH", "HK", "US", "ETF"];
+const markets: MarketType[] = ["SZ", "SH", "HK", "US", "ETF", "FUTURES"];
+const futuresInstruments = [{ symbol: "AU0", labelKey: "dialog.futuresGold" }] as const;
 
 export function AddLanePopover({ open, name, onNameChange, onCancel, onSubmit }: AddLanePopoverProps) {
   const { t } = useI18n();
@@ -126,14 +128,24 @@ export function AddStockPopover({
         <select value={market} onChange={(event) => onMarketChange(event.target.value as MarketType)}>
           {markets.map((item) => (
             <option key={item} value={item}>
-              {item}
+              {item === "FUTURES" ? t("dialog.marketFutures") : item}
             </option>
           ))}
         </select>
       </label>
       <label className="form-row">
         {t("dialog.symbol")}
-        <input value={symbol} placeholder={t("dialog.symbolPlaceholder")} onChange={(event) => onSymbolChange(event.target.value)} />
+        {market === "FUTURES" ? (
+          <select value={symbol || "AU0"} onChange={(event) => onSymbolChange(event.target.value)}>
+            {futuresInstruments.map((item) => (
+              <option key={item.symbol} value={item.symbol}>
+                {t(item.labelKey)} ({item.symbol})
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input value={symbol} placeholder={t("dialog.symbolPlaceholder")} onChange={(event) => onSymbolChange(event.target.value)} />
+        )}
       </label>
       <div className="popover-actions">
         <button className="ghost-btn" type="button" onClick={onCancel}>
@@ -341,7 +353,7 @@ export function QuoteDetailsDialog({ open, card, quote, onClose }: QuoteDetailsD
     [t("detail.previousClose"), formatPrice(quote?.previousClose ?? null)],
     [t("detail.high"), formatPrice(quote?.high ?? null)],
     [t("detail.low"), formatPrice(quote?.low ?? null)],
-    [t("detail.provider"), quote?.providerId ?? "--"],
+    [t("detail.provider"), formatMarketProviderName(quote?.providerId)],
     [t("detail.status"), quote?.status ?? "stale"],
     [t("detail.updatedAt"), formatTime(quote?.updatedAt)]
   ];

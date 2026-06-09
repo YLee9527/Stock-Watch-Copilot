@@ -1,4 +1,4 @@
-export type MarketType = "SZ" | "SH" | "HK" | "US" | "ETF";
+export type MarketType = "SZ" | "SH" | "HK" | "US" | "ETF" | "FUTURES";
 
 export type MarketProviderId = "mock" | "sina" | "tencent";
 
@@ -80,6 +80,7 @@ export type ProviderCapability = {
   supportsETF: boolean;
   supportsHK: boolean;
   supportsUS: boolean;
+  supportsFutures: boolean;
   supportsRealtime: boolean;
   requiresApiKey: boolean;
   unofficial: boolean;

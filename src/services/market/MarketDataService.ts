@@ -68,16 +68,37 @@ export class MarketDataService {
           continue;
         }
 
-        const fallbackProvider = this.registry.get(fallbackProviderId);
-        const fallbackQuotes = await this.getProviderQuotes(fallbackProvider, inputs);
-        const fallbackErrors = collectErrors(fallbackQuotes);
-        if (fallbackErrors.length < errors.length) {
-          quotes = fallbackQuotes;
-          errors = fallbackErrors;
-          effectiveProviderId = fallbackProvider.id;
+        const currentQuotes = quotesByIdentity(quotes);
+        const failedInputs = inputs.filter((input) => currentQuotes.get(identityKey(input))?.status !== "ok");
+        if (failedInputs.length === 0) {
+          break;
         }
 
-        if (fallbackErrors.length === 0) {
+        const fallbackProvider = this.registry.get(fallbackProviderId);
+        const fallbackQuotes = await this.getProviderQuotes(fallbackProvider, failedInputs);
+        const replacements = quotesByIdentity(fallbackQuotes);
+        let replaced = false;
+
+        quotes = quotes.map((quote) => {
+          if (quote.status === "ok") {
+            return quote;
+          }
+
+          const replacement = replacements.get(identityKey(quote));
+          if (replacement?.status === "ok") {
+            replaced = true;
+            return replacement;
+          }
+
+          return quote;
+        });
+
+        if (replaced) {
+          effectiveProviderId = fallbackProvider.id;
+          errors = collectErrors(quotes);
+        }
+
+        if (errors.length === 0) {
           break;
         }
       }
@@ -157,6 +178,10 @@ function collectErrors(quotes: NormalizedQuote[]): QuoteError[] {
       code: quote.status === "not_found" ? "not_found" : "unknown",
       message: quote.errorMessage ?? "Quote unavailable"
     }));
+}
+
+function quotesByIdentity(quotes: NormalizedQuote[]): Map<string, NormalizedQuote> {
+  return new Map(quotes.map((quote) => [identityKey(quote), quote]));
 }
 
 function isStale(updatedAt: string, staleAfterMs: number): boolean {

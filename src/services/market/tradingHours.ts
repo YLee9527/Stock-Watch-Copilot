@@ -42,6 +42,15 @@ const tradingHoursByMarket: Record<MarketType, MarketTradingHours> = {
   US: {
     timeZone: "America/New_York",
     sessions: [{ start: "09:30", end: "16:00" }]
+  },
+  FUTURES: {
+    timeZone: "Asia/Shanghai",
+    sessions: [
+      { start: "09:00", end: "10:15" },
+      { start: "10:30", end: "11:30" },
+      { start: "13:30", end: "15:00" },
+      { start: "21:00", end: "23:59" }
+    ]
   }
 };
 

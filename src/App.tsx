@@ -1128,7 +1128,17 @@ export default function App() {
           symbol={addStockForm?.symbol ?? ""}
           laneName={addStockLane?.name ?? ""}
           anchor={addStockForm?.anchor}
-          onMarketChange={(market) => setAddStockForm((form) => (form ? { ...form, market } : form))}
+          onMarketChange={(market) =>
+            setAddStockForm((form) =>
+              form
+                ? {
+                    ...form,
+                    market,
+                    symbol: market === "FUTURES" ? "AU0" : form.market === "FUTURES" ? "" : form.symbol
+                  }
+                : form
+            )
+          }
           onSymbolChange={(symbol) => setAddStockForm((form) => (form ? { ...form, symbol } : form))}
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}

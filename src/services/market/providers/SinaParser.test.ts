@@ -21,6 +21,30 @@ describe("parseSinaQuotes", () => {
   it("returns unsupported errors for markets outside Sina MVP support", () => {
     const [quote] = parseSinaQuotes("", [{ market: "US", symbol: "AAPL" }]);
     expect(quote.status).toBe("error");
-    expect(quote.errorMessage).toContain("does not support US");
+    expect(quote.errorMessage).toContain("行情源S does not support US");
+  });
+
+  it("normalizes Sina futures quotes", () => {
+    const text =
+      'var hq_str_nf_AU0="黄金连续,113000,947.480,952.620,945.620,0.000,949.420,949.520,949.500,0.000,951.420,2,2,181499.000,157819,沪,黄金,2026-06-09,1,,,,,,,,,948.978,0.000,0,0.000,0,0.000,0,0.000,0,0.000,0,0.000,0,0.000,0,0.000,0";';
+
+    const [quote] = parseSinaQuotes(text, [{ market: "FUTURES", symbol: "AU0" }]);
+
+    expect(quote).toMatchObject({
+      market: "FUTURES",
+      symbol: "AU0",
+      providerSymbol: "nf_AU0",
+      name: "黄金连续",
+      price: 949.5,
+      previousClose: 951.42,
+      open: 947.48,
+      high: 952.62,
+      low: 945.62,
+      volume: 181499,
+      tradingDate: "2026-06-09",
+      tradingTime: "113000",
+      status: "ok"
+    });
+    expect(quote.changePercent).toBeCloseTo(-0.2018, 3);
   });
 });
