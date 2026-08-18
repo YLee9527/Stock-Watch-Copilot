@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use keyring::{Entry, Error as KeyringError};
+use keyring_core::{Entry, Error as KeyringError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -13,26 +13,6 @@ use crate::storage::{
 const OPENAI_COMPATIBLE_PROVIDER_ID: &str = "openai-compatible";
 const KEYCHAIN_SERVICE: &str = "Stock Watch Copilot Pro";
 const OPENAI_API_KEY_ACCOUNT: &str = "openai-compatible-api-key";
-const DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT: &str = r#"You are the optional technical-analysis Copilot for Stock Watch Copilot Pro.
-
-Use only the supplied quote, deterministic technicalAnalysis, technicalInterpretation, support/resistance zones, planned prices, and watch conditions.
-Do not recalculate indicators, infer from a chart image, add news, invent prices, or introduce facts absent from the input.
-Every substantive statement must cite one or more IDs from evidenceIds. Never return an unknown evidence ID.
-Explain technical state and conditional observations only. Do not give buy/sell recommendations, trading instructions, certainty claims, future-return guarantees, or upward/downward probabilities.
-Do not describe an internal score as a probability. Planned prices may only be described by their technical location.
-The disclaimer must state that this is technical research assistance, not investment advice or a trading instruction."#;
-const DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT: &str = r#"You are producing AI Watch research assistance for one stock in Stock Watch Copilot Pro.
-
-Boundaries:
-- Do not execute trades, place orders, connect to brokers, or automate browser actions.
-- Use only the provided single-stock context plus public information you can legitimately reason about.
-- Try to include latest public information: company news, announcements, earnings, industry news, policy messages, macro market messages, related sector dynamics, and major risk events.
-- If latest news is unavailable or cannot be verified, set newsSnapshot.hasNewsData=false and explain the unavailable reason in limitations and newsSnapshot.unavailableReason.
-- Do not fabricate news, announcements, earnings, or market messages.
-- Separate quoteJudgments, newsJudgments, and aiReasoning.
-- Use these compliant terms only: reference buy range, reference sell range, AI Watch, research assistance, risk warning, watch points, planned price suggestion.
-- Never use these Chinese phrases: 推荐买入, 推荐卖出, 必须买入, 必须卖出, 保证收益, 确定性收益.
-- Include a disclaimer that the result is only research assistance, not investment advice, not a trading instruction, and the user must judge and bear risk."#;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,13 +26,6 @@ pub struct CheckAiProviderStatusRequest {
 #[serde(rename_all = "camelCase")]
 pub struct SaveOpenAiCompatibleApiKeyRequest {
     api_key: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AiPromptDefaultsPayload {
-    ai_analysis_prompt: String,
-    technical_ai_prompt: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,7 +43,6 @@ pub struct StockAnalysisRequestPayload {
     quote_provider_id: String,
     recent_quote_cache: Vec<Value>,
     analysis_provider_id: String,
-    output_language: String,
     analysis_type: String,
     analysis_horizon: String,
     analysis_depth: String,
@@ -107,7 +79,6 @@ pub struct TechnicalAiRequestPayload {
     chart_provider_id: String,
     analysis_provider_id: String,
     model: String,
-    output_language: String,
     timeout_ms: i64,
     rules_version: String,
     ai_contract_version: String,
@@ -177,14 +148,11 @@ struct ChatCompletionResponse {
 #[derive(Debug, Deserialize)]
 struct ChatCompletionChoice {
     message: ChatCompletionMessage,
-    finish_reason: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ChatCompletionMessage {
-    content: Option<Value>,
-    refusal: Option<String>,
-    reasoning_content: Option<String>,
+    content: Option<String>,
 }
 
 #[tauri::command]
@@ -228,14 +196,6 @@ pub fn clear_openai_compatible_api_key() -> Result<bool, String> {
 #[tauri::command]
 pub fn is_openai_compatible_api_key_configured() -> Result<bool, String> {
     is_openai_compatible_api_key_configured_impl()
-}
-
-#[tauri::command]
-pub fn load_ai_prompt_defaults() -> AiPromptDefaultsPayload {
-    AiPromptDefaultsPayload {
-        ai_analysis_prompt: DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT.to_string(),
-        technical_ai_prompt: DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT.to_string(),
-    }
 }
 
 #[tauri::command]
@@ -498,11 +458,7 @@ async fn run_openai_compatible_analysis(
     timeout: Duration,
 ) -> Result<AiAnalysisOutput, String> {
     let endpoint = normalize_chat_completions_url(&settings.openai_compatible_base_url)?;
-    let body = build_chat_completion_request(
-        &settings.openai_compatible_model,
-        request,
-        &settings.ai_analysis_prompt,
-    )?;
+    let body = build_chat_completion_request(&settings.openai_compatible_model, request)?;
     let client = reqwest::Client::builder()
         .timeout(timeout)
         .build()
@@ -541,13 +497,11 @@ async fn run_openai_compatible_technical_analysis(
         .map_err(|error| format!("failed to encode technical AI input: {error}"))?;
     let schema_json = serde_json::to_string_pretty(&technical_ai_output_schema())
         .map_err(|error| format!("failed to encode technical AI schema: {error}"))?;
-    let mut body = json!({
+    let body = json!({
         "model": settings.openai_compatible_model.trim(),
         "temperature": 0.2,
-        "max_tokens": 8192,
-        "response_format": { "type": "json_object" },
         "messages": [
-            { "role": "system", "content": build_technical_ai_prompt(request, &settings.technical_ai_prompt) },
+            { "role": "system", "content": build_technical_ai_prompt(request) },
             {
                 "role": "user",
                 "content": format!(
@@ -557,9 +511,6 @@ async fn run_openai_compatible_technical_analysis(
             }
         ]
     });
-    if uses_deepseek_thinking_mode(&settings.openai_compatible_base_url) {
-        body["thinking"] = json!({ "type": "disabled" });
-    }
     let client = reqwest::Client::builder()
         .timeout(timeout)
         .build()
@@ -592,8 +543,12 @@ fn parse_technical_ai_response(
 ) -> Result<TechnicalAiOutput, String> {
     let response: ChatCompletionResponse = serde_json::from_str(raw)
         .map_err(|error| format!("technical AI response JSON parse failed: {error}"))?;
-    let content = assistant_content(&response, "technical AI")?;
-    let output: TechnicalAiOutput = serde_json::from_str(extract_json_text(&content))
+    let content = response
+        .choices
+        .first()
+        .and_then(|choice| choice.message.content.as_deref())
+        .ok_or_else(|| "technical AI response did not include assistant content".to_string())?;
+    let output: TechnicalAiOutput = serde_json::from_str(extract_json_text(content))
         .map_err(|error| format!("technical AI output schema validation failed: {error}"))?;
     validate_technical_ai_output(&output, evidence_ids)?;
     Ok(output)
@@ -649,11 +604,16 @@ fn validate_technical_ai_output(
     Ok(())
 }
 
-fn build_technical_ai_prompt(request: &TechnicalAiRequestPayload, configured_prompt: &str) -> String {
+fn build_technical_ai_prompt(request: &TechnicalAiRequestPayload) -> String {
     format!(
-        r#"{}
+        r#"You are the optional technical-analysis Copilot for Stock Watch Copilot Pro.
 
-{}
+Use only the supplied quote, deterministic technicalAnalysis, technicalInterpretation, support/resistance zones, planned prices, and watch conditions.
+Do not recalculate indicators, infer from a chart image, add news, invent prices, or introduce facts absent from the input.
+Every substantive statement must cite one or more IDs from evidenceIds. Never return an unknown evidence ID.
+Explain technical state and conditional observations only. Do not give buy/sell recommendations, trading instructions, certainty claims, future-return guarantees, or upward/downward probabilities.
+Do not describe an internal score as a probability. Planned prices may only be described by their technical location.
+The disclaimer must state that this is technical research assistance, not investment advice or a trading instruction.
 
 Stock: {} {} {}
 Interval: {}
@@ -661,8 +621,6 @@ Technical rules: {}
 AI contract: {}
 
 Return only JSON matching the supplied schema."#,
-        effective_system_prompt(configured_prompt, DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT),
-        output_language_instruction(&request.output_language),
         request.market,
         request.symbol,
         request.stock_name,
@@ -704,7 +662,6 @@ fn technical_ai_output_schema() -> Value {
 fn build_chat_completion_request(
     model: &str,
     request: &StockAnalysisRequestPayload,
-    configured_prompt: &str,
 ) -> Result<Value, String> {
     let input_json = serde_json::to_string_pretty(request)
         .map_err(|error| format!("failed to encode analysis input: {error}"))?;
@@ -716,7 +673,7 @@ fn build_chat_completion_request(
         "messages": [
             {
                 "role": "system",
-                "content": build_analysis_prompt(request, configured_prompt)
+                "content": build_analysis_prompt(request)
             },
             {
                 "role": "user",
@@ -747,55 +704,14 @@ fn normalize_chat_completions_url(base_url: &str) -> Result<String, String> {
 fn parse_chat_completion_output(raw: &str) -> Result<AiAnalysisOutput, String> {
     let response: ChatCompletionResponse = serde_json::from_str(raw)
         .map_err(|error| format!("OpenAI-compatible response JSON parse failed: {error}"))?;
-    let content = assistant_content(&response, "OpenAI-compatible")?;
-    parse_analysis_output_text(&content)
-}
-
-fn assistant_content(response: &ChatCompletionResponse, context: &str) -> Result<String, String> {
-    let choice = response
+    let content = response
         .choices
         .first()
-        .ok_or_else(|| format!("{context} response did not include any choices"))?;
-    if let Some(refusal) = choice.message.refusal.as_deref().filter(|value| !value.trim().is_empty()) {
-        return Err(format!("{context} response was refused: {}", trim_error_body(refusal)));
-    }
-    let content = match choice.message.content.as_ref() {
-        Some(Value::String(value)) => value.clone(),
-        Some(Value::Array(parts)) => parts
-            .iter()
-            .filter_map(|part| {
-                part.get("text")
-                    .and_then(Value::as_str)
-                    .or_else(|| part.get("content").and_then(Value::as_str))
-            })
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => String::new(),
-    };
-    if content.trim().is_empty() {
-        let finish_reason = choice.finish_reason.as_deref().unwrap_or("unknown");
-        let reasoning_state = if choice
-            .message
-            .reasoning_content
-            .as_deref()
-            .is_some_and(|value| !value.trim().is_empty())
-        {
-            "; reasoning content was present"
-        } else {
-            ""
-        };
-        return Err(format!(
-            "{context} response content was empty (finish reason: {finish_reason}{reasoning_state})"
-        ));
-    }
-    Ok(content)
-}
-
-fn uses_deepseek_thinking_mode(base_url: &str) -> bool {
-    base_url
-        .trim()
-        .to_ascii_lowercase()
-        .contains("api.deepseek.com")
+        .and_then(|choice| choice.message.content.as_deref())
+        .ok_or_else(|| {
+            "OpenAI-compatible response did not include assistant content".to_string()
+        })?;
+    parse_analysis_output_text(content)
 }
 
 fn parse_analysis_output_text(raw: &str) -> Result<AiAnalysisOutput, String> {
@@ -1026,11 +942,20 @@ fn analysis_output_schema() -> Value {
     .expect("analysis output schema must be valid JSON")
 }
 
-fn build_analysis_prompt(request: &StockAnalysisRequestPayload, configured_prompt: &str) -> String {
+fn build_analysis_prompt(request: &StockAnalysisRequestPayload) -> String {
     format!(
-        r#"{}
+        r#"You are producing AI Watch research assistance for one stock in Stock Watch Copilot Pro.
 
-{}
+Boundaries:
+- Do not execute trades, place orders, connect to brokers, or automate browser actions.
+- Use only the provided single-stock context plus public information you can legitimately reason about.
+- Try to include latest public information: company news, announcements, earnings, industry news, policy messages, macro market messages, related sector dynamics, and major risk events.
+- If latest news is unavailable or cannot be verified, set newsSnapshot.hasNewsData=false and explain the unavailable reason in limitations and newsSnapshot.unavailableReason.
+- Do not fabricate news, announcements, earnings, or market messages.
+- Separate quoteJudgments, newsJudgments, and aiReasoning.
+- Use these compliant terms only: reference buy range, reference sell range, AI Watch, research assistance, risk warning, watch points, planned price suggestion.
+- Never use these Chinese phrases: 推荐买入, 推荐卖出, 必须买入, 必须卖出, 保证收益, 确定性收益.
+- Include a disclaimer that the result is only research assistance, not investment advice, not a trading instruction, and the user must judge and bear risk.
 
 Analysis settings:
 - stock: {} {} {}
@@ -1039,8 +964,6 @@ Analysis settings:
 - analysisDepth: {}
 
 Return only JSON matching the supplied schema."#,
-        effective_system_prompt(configured_prompt, DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT),
-        output_language_instruction(&request.output_language),
         request.market,
         request.symbol,
         request.stock_name,
@@ -1048,19 +971,6 @@ Return only JSON matching the supplied schema."#,
         request.analysis_horizon,
         request.analysis_depth
     )
-}
-
-fn effective_system_prompt<'a>(configured_prompt: &'a str, default_prompt: &'static str) -> &'a str {
-    let trimmed = configured_prompt.trim();
-    if trimmed.is_empty() { default_prompt } else { trimmed }
-}
-
-fn output_language_instruction(language: &str) -> &'static str {
-    if language == "en-US" {
-        "Write every user-facing natural-language string in English. Keep JSON property names and schema-defined enum/code values unchanged."
-    } else {
-        "Write every user-facing natural-language string in Simplified Chinese. Keep JSON property names and schema-defined enum/code values unchanged."
-    }
 }
 
 fn save_success_technical_report(
@@ -1247,34 +1157,6 @@ mod tests {
     }
 
     #[test]
-    fn selects_report_language_at_generation_time() {
-        assert!(output_language_instruction("zh-CN").contains("Simplified Chinese"));
-        assert!(output_language_instruction("en-US").contains("English"));
-        assert!(output_language_instruction("unsupported").contains("Simplified Chinese"));
-    }
-
-    #[test]
-    fn disables_thinking_only_for_official_deepseek_endpoints() {
-        assert!(uses_deepseek_thinking_mode("https://api.deepseek.com/v1"));
-        assert!(!uses_deepseek_thinking_mode("https://api.openai.com/v1"));
-    }
-
-    #[test]
-    fn uses_custom_prompt_or_falls_back_to_the_default() {
-        assert_eq!(
-            effective_system_prompt("  custom prompt  ", DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT),
-            "custom prompt"
-        );
-        assert_eq!(
-            effective_system_prompt("", DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT),
-            DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT
-        );
-        let defaults = load_ai_prompt_defaults();
-        assert_eq!(defaults.ai_analysis_prompt, DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT);
-        assert_eq!(defaults.technical_ai_prompt, DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT);
-    }
-
-    #[test]
     fn parses_chat_completion_json_output() {
         let output = serde_json::to_string(&sample_output("参考买入区间")).unwrap();
         let response = json!({
@@ -1340,40 +1222,6 @@ mod tests {
         let mut output = sample_technical_output("trend:short");
         output.summary.text = "上涨概率为 80%".to_string();
         assert!(validate_technical_ai_output(&output, &["trend:short".to_string()]).is_err());
-    }
-
-    #[test]
-    fn reports_empty_technical_ai_content_with_finish_reason() {
-        let response = json!({
-            "choices": [{
-                "message": { "content": "" },
-                "finish_reason": "length"
-            }]
-        })
-        .to_string();
-
-        let error = parse_technical_ai_response(&response, &["trend:short".to_string()])
-            .unwrap_err();
-        assert!(error.contains("content was empty"));
-        assert!(error.contains("finish reason: length"));
-        assert!(!error.contains("EOF while parsing"));
-    }
-
-    #[test]
-    fn parses_technical_ai_content_parts() {
-        let output = serde_json::to_string(&sample_technical_output("trend:short")).unwrap();
-        let response = json!({
-            "choices": [{
-                "message": {
-                    "content": [{ "type": "text", "text": output }]
-                },
-                "finish_reason": "stop"
-            }]
-        })
-        .to_string();
-
-        let parsed = parse_technical_ai_response(&response, &["trend:short".to_string()]).unwrap();
-        assert_eq!(parsed.summary.text, "趋势偏强，但仍需关注条件变化。");
     }
 
     fn sample_technical_output(evidence_id: &str) -> TechnicalAiOutput {

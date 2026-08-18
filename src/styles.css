@@ -578,36 +578,6 @@ button {
   padding: 0 8px;
 }
 
-.settings-prompt-editor {
-  display: grid;
-  gap: 8px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.settings-prompt-editor b {
-  display: block;
-  margin-bottom: 3px;
-  font-weight: 650;
-}
-
-.settings-prompt-editor p,
-.settings-prompt-loading {
-  margin: 0;
-  color: var(--muted);
-}
-
-.settings-prompt-editor textarea {
-  min-height: 220px;
-  resize: vertical;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--control-bg);
-  color: var(--fg);
-  padding: 8px;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
 .settings-row input[type="checkbox"] {
   justify-self: end;
   width: 18px;
@@ -631,15 +601,6 @@ button {
   align-items: center;
   gap: 8px;
   color: var(--subtle);
-}
-
-.settings-configured-model span {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--fg);
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .settings-check-list {

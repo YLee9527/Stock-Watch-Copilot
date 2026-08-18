@@ -108,11 +108,6 @@ export type StorageOverview = {
 
 export type AutostartSyncStatus = "synced" | "failed" | "unsupported";
 
-export type AiPromptDefaults = {
-  aiAnalysisPrompt: string;
-  technicalAiPrompt: string;
-};
-
 export class StorageService {
   async loadBusinessState(): Promise<AppState> {
     const fallback = createDefaultAppState();
@@ -150,13 +145,6 @@ export class StorageService {
     } catch {
       return fallback;
     }
-  }
-
-  async loadAiPromptDefaults(): Promise<AiPromptDefaults> {
-    if (!canUseTauriCommands()) {
-      return { aiAnalysisPrompt: "", technicalAiPrompt: "" };
-    }
-    return invoke<AiPromptDefaults>("load_ai_prompt_defaults");
   }
 
   async saveAppSettings(settings: MarketProviderSettings): Promise<MarketProviderSettings> {
@@ -640,8 +628,6 @@ export function normalizeSettings(
     aiAnalysisProviderId,
     openaiCompatibleBaseUrl: typeof settings?.openaiCompatibleBaseUrl === "string" ? settings.openaiCompatibleBaseUrl : fallback.openaiCompatibleBaseUrl,
     openaiCompatibleModel: typeof settings?.openaiCompatibleModel === "string" ? settings.openaiCompatibleModel : fallback.openaiCompatibleModel,
-    aiAnalysisPrompt: typeof settings?.aiAnalysisPrompt === "string" ? settings.aiAnalysisPrompt : fallback.aiAnalysisPrompt,
-    technicalAiPrompt: typeof settings?.technicalAiPrompt === "string" ? settings.technicalAiPrompt : fallback.technicalAiPrompt,
     aiAnalysisTimeoutMs: normalizePositiveInt(settings?.aiAnalysisTimeoutMs, fallback.aiAnalysisTimeoutMs),
     defaultAnalysisType,
     defaultAnalysisHorizon
@@ -672,8 +658,6 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     aiAnalysisProviderId: settings.aiAnalysisProviderId,
     openaiCompatibleBaseUrl: settings.openaiCompatibleBaseUrl,
     openaiCompatibleModel: settings.openaiCompatibleModel,
-    aiAnalysisPrompt: settings.aiAnalysisPrompt,
-    technicalAiPrompt: settings.technicalAiPrompt,
     aiAnalysisTimeoutMs: settings.aiAnalysisTimeoutMs,
     defaultAnalysisType: settings.defaultAnalysisType,
     defaultAnalysisHorizon: settings.defaultAnalysisHorizon

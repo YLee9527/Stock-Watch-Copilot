@@ -678,8 +678,7 @@ export default function App() {
         quote: detailQuote,
         analysis: detailTechnicalAnalysis,
         interpretation: detailTechnicalInterpretation,
-        settings: appState.settings,
-        language
+        settings: appState.settings
       })
     : null;
 
@@ -945,7 +944,6 @@ export default function App() {
         quote,
         quotes: quotesRef.current,
         settings: appState.settings,
-        language,
         latestReport,
         analysisType,
         analysisHorizon

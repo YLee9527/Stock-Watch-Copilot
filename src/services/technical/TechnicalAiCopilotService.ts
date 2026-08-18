@@ -10,7 +10,6 @@ import type {
   TechnicalReportStaleReason,
   TechnicalReportStaleness
 } from "../../types/domain";
-import type { SupportedLanguage } from "../i18n/I18nService";
 import { TECHNICAL_AI_CONTRACT_VERSION } from "./TechnicalAnalysisConfig";
 import type { TechnicalAiProvider } from "./TechnicalAiProvider";
 import { createAiInputFingerprint, toTechnicalAiQuoteSnapshot } from "./fingerprint";
@@ -24,7 +23,6 @@ export class TechnicalAiCopilotService {
     analysis: TechnicalAnalysisResult;
     interpretation: TechnicalInterpretationResult;
     settings: MarketProviderSettings;
-    language: SupportedLanguage;
   }): TechnicalAiRequest {
     const quote = toTechnicalAiQuoteSnapshot(input.quote, input.settings.quoteProviderId);
     const aiInputFingerprint = createAiInputFingerprint({
@@ -43,7 +41,6 @@ export class TechnicalAiCopilotService {
       chartProviderId: input.analysis.chartProviderId,
       analysisProviderId: input.settings.aiAnalysisProviderId,
       model: input.settings.openaiCompatibleModel,
-      outputLanguage: input.language,
       timeoutMs: input.settings.aiAnalysisTimeoutMs,
       rulesVersion: input.analysis.rulesVersion,
       aiContractVersion: TECHNICAL_AI_CONTRACT_VERSION,

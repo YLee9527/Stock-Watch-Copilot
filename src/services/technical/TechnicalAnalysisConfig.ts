@@ -69,4 +69,4 @@ export const DEFAULT_TECHNICAL_RULE_SET: Readonly<TechnicalRuleSet> = Object.fre
 
 export const DETAIL_ANALYSIS_HISTORY_LIMIT = 240;
 export const DETAIL_CHART_VISIBLE_POINTS = 60;
-export const TECHNICAL_AI_CONTRACT_VERSION = "technical-ai-contract-v2";
+export const TECHNICAL_AI_CONTRACT_VERSION = "technical-ai-contract-v1";
