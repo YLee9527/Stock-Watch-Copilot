@@ -35,4 +35,14 @@ describe("StorageService settings normalization", () => {
 
     expect(settings.launchAtLoginEnabled).toBe(true);
   });
+
+  it("preserves AI prompt overrides", () => {
+    const settings = normalizeSettings(
+      { aiAnalysisPrompt: "custom analysis", technicalAiPrompt: "custom technical" },
+      defaultMarketProviderSettings
+    );
+
+    expect(settings.aiAnalysisPrompt).toBe("custom analysis");
+    expect(settings.technicalAiPrompt).toBe("custom technical");
+  });
 });

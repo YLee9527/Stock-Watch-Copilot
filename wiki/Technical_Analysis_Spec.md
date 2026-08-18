@@ -35,3 +35,5 @@ Technical AI reports store all three values. History is isolated by stock and in
 AI statements must cite known evidence IDs. Unknown evidence, certainty claims, probability language and direct trading recommendations are rejected.
 
 The application language is captured when a report is generated and controls all user-facing AI text. Changing the application language does not translate existing reports or make them stale; regenerating uses the language active at that time.
+
+Both standard AI analysis and technical AI interpretation support a stored system-prompt override. Clearing the override restores the application default; prompt changes apply only to reports generated afterwards.

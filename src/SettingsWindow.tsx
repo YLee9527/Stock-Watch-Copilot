@@ -13,7 +13,7 @@ import { NotificationService, type NotificationPermissionStatus } from "./servic
 import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
-import { StorageService, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
+import { StorageService, type AiPromptDefaults, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
 import type {
   AiAnalysisHorizon,
   AiAnalysisType,
@@ -53,6 +53,7 @@ export function SettingsWindow() {
   const [openAiApiKeyConfigured, setOpenAiApiKeyConfigured] = useState(false);
   const [openAiCredentialError, setOpenAiCredentialError] = useState<string | null>(null);
   const [openAiModelDraft, setOpenAiModelDraft] = useState("");
+  const [aiPromptDefaults, setAiPromptDefaults] = useState<AiPromptDefaults | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
@@ -90,11 +91,12 @@ export function SettingsWindow() {
     }
 
     async function loadSupplementalSettings(loadedSettings: MarketProviderSettings) {
-      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedApiKeyConfigured] = await Promise.allSettled([
+      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedApiKeyConfigured, loadedPromptDefaults] = await Promise.allSettled([
         storage.loadStorageOverview(),
         notifications.getPermissionStatus(),
         storage.readLaunchAtLoginRuntimeState(),
-        storage.isOpenAiCompatibleApiKeyConfigured()
+        storage.isOpenAiCompatibleApiKeyConfigured(),
+        storage.loadAiPromptDefaults()
       ]);
       if (cancelled) {
         return;
@@ -117,6 +119,9 @@ export function SettingsWindow() {
       }
       if (loadedApiKeyConfigured.status === "fulfilled") {
         setOpenAiApiKeyConfigured(loadedApiKeyConfigured.value);
+      }
+      if (loadedPromptDefaults.status === "fulfilled") {
+        setAiPromptDefaults(loadedPromptDefaults.value);
       }
       void checkAiProviderStatus(loadedSettings);
     }
@@ -522,6 +527,30 @@ export function SettingsWindow() {
                 {t("settings.checkAiProvider")}
               </button>
             </div>
+            {aiPromptDefaults ? (
+              <>
+                <AiPromptEditor
+                  label={t("settings.aiAnalysisPrompt")}
+                  description={t("settings.aiAnalysisPromptDescription")}
+                  prompt={settings.aiAnalysisPrompt || aiPromptDefaults.aiAnalysisPrompt}
+                  saveText={t("settings.saveAiPrompt")}
+                  restoreText={t("settings.restoreDefaultAiPrompt")}
+                  onSave={(prompt) => updateSettings((current) => ({ ...current, aiAnalysisPrompt: prompt }))}
+                  onRestore={() => updateSettings((current) => ({ ...current, aiAnalysisPrompt: "" }))}
+                />
+                <AiPromptEditor
+                  label={t("settings.technicalAiPrompt")}
+                  description={t("settings.technicalAiPromptDescription")}
+                  prompt={settings.technicalAiPrompt || aiPromptDefaults.technicalAiPrompt}
+                  saveText={t("settings.saveAiPrompt")}
+                  restoreText={t("settings.restoreDefaultAiPrompt")}
+                  onSave={(prompt) => updateSettings((current) => ({ ...current, technicalAiPrompt: prompt }))}
+                  onRestore={() => updateSettings((current) => ({ ...current, technicalAiPrompt: "" }))}
+                />
+              </>
+            ) : (
+              <p className="settings-prompt-loading">{t("settings.aiPromptLoading")}</p>
+            )}
             <NumberRow
               label={t("settings.aiAnalysisTimeout")}
               suffix="s"
@@ -747,6 +776,46 @@ function TextRow({
       </div>
       <input type="text" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
     </label>
+  );
+}
+
+export function AiPromptEditor({
+  label,
+  description,
+  prompt,
+  saveText,
+  restoreText,
+  onSave,
+  onRestore
+}: {
+  label: string;
+  description: string;
+  prompt: string;
+  saveText: string;
+  restoreText: string;
+  onSave: (prompt: string) => void;
+  onRestore: () => void;
+}) {
+  const [draft, setDraft] = useState(prompt);
+
+  useEffect(() => setDraft(prompt), [prompt]);
+
+  return (
+    <section className="settings-prompt-editor">
+      <div>
+        <b>{label}</b>
+        <p>{description}</p>
+      </div>
+      <textarea aria-label={label} value={draft} onChange={(event) => setDraft(event.target.value)} />
+      <div className="settings-actions-row">
+        <button className="settings-btn" type="button" onClick={onRestore}>
+          {restoreText}
+        </button>
+        <button className="settings-btn" type="button" onClick={() => onSave(draft)} disabled={!draft.trim() || draft === prompt}>
+          {saveText}
+        </button>
+      </div>
+    </section>
   );
 }
 

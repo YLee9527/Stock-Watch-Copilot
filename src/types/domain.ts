@@ -515,6 +515,8 @@ export type MarketProviderSettings = {
   aiAnalysisProviderId: AiAnalysisProviderId;
   openaiCompatibleBaseUrl: string;
   openaiCompatibleModel: string;
+  aiAnalysisPrompt: string;
+  technicalAiPrompt: string;
   aiAnalysisTimeoutMs: number;
   defaultAnalysisType: AiAnalysisType;
   defaultAnalysisHorizon: AiAnalysisHorizon;

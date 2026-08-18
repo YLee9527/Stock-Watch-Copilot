@@ -130,6 +130,7 @@ pub fn run() {
             analysis::save_openai_compatible_api_key,
             analysis::clear_openai_compatible_api_key,
             analysis::is_openai_compatible_api_key_configured,
+            analysis::load_ai_prompt_defaults,
             analysis::run_stock_analysis,
             analysis::run_technical_ai_analysis,
             tray::apply_theme_icon,
