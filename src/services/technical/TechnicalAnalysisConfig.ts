@@ -67,6 +67,21 @@ export const DEFAULT_TECHNICAL_RULE_SET: Readonly<TechnicalRuleSet> = Object.fre
   }
 });
 
+const TECHNICAL_RULE_SETS = new Map<string, Readonly<TechnicalRuleSet>>([
+  [DEFAULT_TECHNICAL_RULE_SET.version, DEFAULT_TECHNICAL_RULE_SET]
+]);
+
+export class TechnicalRuleSetRegistry {
+  static resolve(version: string): Readonly<TechnicalRuleSet> | null {
+    return TECHNICAL_RULE_SETS.get(version) ?? null;
+  }
+
+  static versions(): string[] {
+    return [...TECHNICAL_RULE_SETS.keys()];
+  }
+}
+
 export const DETAIL_ANALYSIS_HISTORY_LIMIT = 240;
 export const DETAIL_CHART_VISIBLE_POINTS = 60;
-export const TECHNICAL_AI_CONTRACT_VERSION = "technical-ai-contract-v1";
+export const TECHNICAL_AI_CONTRACT_VERSION = "technical-ai-contract-v2";
+export const DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION = "technical-alert-contract-v1";

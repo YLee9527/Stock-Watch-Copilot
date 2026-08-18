@@ -1,11 +1,11 @@
 import type { MarketType } from "../../types/domain";
 
-type TradingSession = {
+export type TradingSession = {
   start: string;
   end: string;
 };
 
-type MarketTradingHours = {
+export type MarketTradingHours = {
   timeZone: string;
   sessions: TradingSession[];
 };
@@ -53,6 +53,14 @@ const tradingHoursByMarket: Record<MarketType, MarketTradingHours> = {
     ]
   }
 };
+
+export function getMarketTradingHours(market: MarketType): MarketTradingHours {
+  return tradingHoursByMarket[market];
+}
+
+export function getMarketTimeZone(market: MarketType): string {
+  return tradingHoursByMarket[market].timeZone;
+}
 
 export function isAnyMarketTrading(markets: MarketType[], date = new Date()): boolean {
   return [...new Set(markets)].some((market) => isMarketTrading(market, date));

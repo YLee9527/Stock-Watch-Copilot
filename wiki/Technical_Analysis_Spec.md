@@ -33,3 +33,16 @@ Support/resistance candidates use confirmed two-bar pivots, range extremes and M
 Technical AI reports store all three values. History is isolated by stock and interval and is marked stale when chart data, quote data, planned prices, technical rules, AI contract or AI provider configuration changes.
 
 AI statements must cite known evidence IDs. Unknown evidence, certainty claims, probability language and direct trading recommendations are rejected.
+
+The application language is captured when a report is generated and controls all user-facing AI text. Changing the application language does not translate existing reports or make them stale; regenerating uses the language active at that time.
+
+Both standard AI analysis and technical AI interpretation support a stored system-prompt override. Clearing the override restores the application default; prompt changes apply only to reports generated afterwards.
+
+## Technical alerts and review
+
+- `KLinePoint.time` is the ISO UTC bar-end instant. Provider adapters own conversion from provider timestamps.
+- K-line alerts evaluate only bars accepted by `CompletedBarResolver`. Existing planned-price proximity alerts remain quote-driven.
+- A subscription points to an immutable revision that locks both the technical rules version and alert evaluator contract version. Version registries never silently substitute the current default.
+- The persisted `armed/matched` edge state prevents repeated events while a condition remains true. Event idempotency is enforced by a database unique key containing subscription, revision, match key and completed bar time.
+- Startup recovery evaluates at most 60 completed bars in order and records a recovery gap when older history cannot be checked.
+- Timeline identity is `sourceType + sourceId`; ordering is `occurredAt`, fixed `sourceRank`, then `sourceId`, all descending.

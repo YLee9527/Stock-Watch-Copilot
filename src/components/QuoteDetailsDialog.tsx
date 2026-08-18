@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type {
   ChartInterval,
   ChartLoadResult,
@@ -5,6 +6,8 @@ import type {
   MetricResult,
   NormalizedQuote,
   StockCard,
+  TechnicalAlertCondition,
+  TechnicalAlertSubscription,
   TechnicalAiReport,
   TechnicalAiRequest,
   TechnicalAnalysisResult,
@@ -17,6 +20,9 @@ import { DETAIL_CHART_VISIBLE_POINTS } from "../services/technical/TechnicalAnal
 import { presentPlanAssessment, presentStrength, presentTechnicalMessage } from "../services/technical/TechnicalAnalysisPresenter";
 import { evaluateTechnicalReportStaleness, parseTechnicalAiResult } from "../services/technical/TechnicalAiCopilotService";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
+import { TechnicalKLineChart } from "./TechnicalKLineChart";
+import { TechnicalAlertPanel } from "./TechnicalAlertPanel";
+import { StockReviewTimeline } from "./StockReviewTimeline";
 
 const intervals: ChartInterval[] = ["5m", "15m", "30m", "60m", "1d"];
 
@@ -36,6 +42,11 @@ type QuoteDetailsDialogProps = {
   technicalAiError: string | null;
   technicalAiHistoryOpen: boolean;
   aiProviderAvailable: boolean;
+  technicalAlertSubscriptions?: TechnicalAlertSubscription[];
+  onCreateTechnicalAlert?: (condition: TechnicalAlertCondition) => void;
+  onToggleTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
+  onUpdateTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
+  onDeleteTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
   onRunTechnicalAi: () => void;
   onToggleTechnicalAiHistory: () => void;
   onIntervalChange: (interval: ChartInterval) => void;
@@ -58,12 +69,19 @@ export function QuoteDetailsDialog({
   technicalAiError,
   technicalAiHistoryOpen,
   aiProviderAvailable,
+  technicalAlertSubscriptions = [],
+  onCreateTechnicalAlert = () => {},
+  onToggleTechnicalAlert = () => {},
+  onUpdateTechnicalAlert = () => {},
+  onDeleteTechnicalAlert = () => {},
   onRunTechnicalAi,
   onToggleTechnicalAiHistory,
   onIntervalChange,
   onClose
 }: QuoteDetailsDialogProps) {
   const { language, t } = useI18n();
+  const [activeTab, setActiveTab] = useState<"analysis" | "review">("analysis");
+  useEffect(() => { if (open) setActiveTab("analysis"); }, [open, card?.id]);
   if (!open || !card) return null;
 
   const rows = [
@@ -100,6 +118,13 @@ export function QuoteDetailsDialog({
           <button className="ghost-btn detail-close" type="button" onClick={onClose} aria-label={t("dialog.close")}>×</button>
         </header>
 
+        <div className="detail-tabs" role="tablist">
+          <button className={activeTab === "analysis" ? "active" : ""} type="button" onClick={() => setActiveTab("analysis")}>{language === "zh-CN" ? "图表与分析" : "Chart & analysis"}</button>
+          <button className={activeTab === "review" ? "active" : ""} type="button" onClick={() => setActiveTab("review")}>{language === "zh-CN" ? "复盘" : "Review"}</button>
+        </div>
+
+        {activeTab === "analysis" ? <>
+
         <section className="detail-chart-section" aria-label={t("detail.klineChart")}>
           <div className="detail-chart-toolbar">
             <div className="chart-intervals" role="group" aria-label={t("detail.chartInterval")}>
@@ -120,7 +145,7 @@ export function QuoteDetailsDialog({
             {chartLoading ? <div className="chart-state">{t("detail.chartLoading")}</div> : null}
             {!chartLoading && chartResult?.error ? <div className="chart-state error">{chartResult.error.message}</div> : null}
             {!chartLoading && !chartResult?.error && !series?.points.length ? <div className="chart-state">{t("detail.chartEmpty")}</div> : null}
-            {!chartLoading && series?.points.length ? <KLineChart points={series.points.slice(-DETAIL_CHART_VISIBLE_POINTS)} /> : null}
+            {!chartLoading && series?.points.length ? <TechnicalKLineChart points={series.points} analysis={technicalAnalysis} card={card} language={language} /> : null}
           </div>
         </section>
 
@@ -138,6 +163,11 @@ export function QuoteDetailsDialog({
             aiProviderAvailable={aiProviderAvailable}
             onRunTechnicalAi={onRunTechnicalAi}
             onToggleTechnicalAiHistory={onToggleTechnicalAiHistory}
+            subscriptions={technicalAlertSubscriptions}
+            onCreateTechnicalAlert={onCreateTechnicalAlert}
+            onToggleTechnicalAlert={onToggleTechnicalAlert}
+            onUpdateTechnicalAlert={onUpdateTechnicalAlert}
+            onDeleteTechnicalAlert={onDeleteTechnicalAlert}
           />
         ) : null}
 
@@ -152,6 +182,7 @@ export function QuoteDetailsDialog({
             ))}
           </div>
         </section>
+        </> : <StockReviewTimeline stockCardId={card.id} language={language} />}
       </div>
     </div>
   );
@@ -169,7 +200,12 @@ function TechnicalAnalysisPanel({
   technicalAiHistoryOpen,
   aiProviderAvailable,
   onRunTechnicalAi,
-  onToggleTechnicalAiHistory
+  onToggleTechnicalAiHistory,
+  subscriptions,
+  onCreateTechnicalAlert,
+  onToggleTechnicalAlert,
+  onUpdateTechnicalAlert,
+  onDeleteTechnicalAlert
 }: {
   analysis: TechnicalAnalysisResult;
   interpretation: TechnicalInterpretationResult;
@@ -183,6 +219,11 @@ function TechnicalAnalysisPanel({
   aiProviderAvailable: boolean;
   onRunTechnicalAi: () => void;
   onToggleTechnicalAiHistory: () => void;
+  subscriptions: TechnicalAlertSubscription[];
+  onCreateTechnicalAlert: (condition: TechnicalAlertCondition) => void;
+  onToggleTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
+  onUpdateTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
+  onDeleteTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
 }) {
   const { t } = useI18n();
   const overall = interpretation.overall.status === "available"
@@ -228,6 +269,15 @@ function TechnicalAnalysisPanel({
       <TechnicalMessageList title={t("detail.technicalSignals")} items={interpretation.signals} language={language} />
       <TechnicalMessageList title={t("detail.technicalRisks")} items={interpretation.risks} language={language} />
       <TechnicalMessageList title={t("detail.watchConditions")} items={interpretation.watchConditions.map((condition) => condition.message)} language={language} />
+      <TechnicalAlertPanel
+        analysis={analysis}
+        subscriptions={subscriptions}
+        language={language}
+        onCreate={onCreateTechnicalAlert}
+        onToggle={onToggleTechnicalAlert}
+        onUpdate={onUpdateTechnicalAlert}
+        onDelete={onDeleteTechnicalAlert}
+      />
       {interpretation.limitations.length ? <p className="technical-limitations">{language === "zh-CN" ? "部分指标因历史数据不足暂不可用。" : "Some indicators are unavailable because history is limited."}</p> : null}
       <TechnicalAiSection
         request={technicalAiRequest}

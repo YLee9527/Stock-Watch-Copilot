@@ -7,6 +7,7 @@ use tauri::{Manager, WindowEvent};
 mod analysis;
 mod floating;
 mod storage;
+mod technical_alerts;
 mod trading;
 mod tray;
 
@@ -118,6 +119,19 @@ pub fn run() {
             storage::load_latest_technical_ai_report,
             storage::load_technical_ai_reports,
             storage::delete_technical_ai_reports,
+            technical_alerts::load_technical_alert_subscriptions,
+            technical_alerts::switch_technical_alert_revision,
+            technical_alerts::apply_technical_alert_evaluation,
+            technical_alerts::set_technical_alert_enabled,
+            technical_alerts::delete_technical_alert_subscription,
+            technical_alerts::delete_stock_technical_data,
+            technical_alerts::update_technical_alert_notification,
+            technical_alerts::update_stock_plan_prices,
+            technical_alerts::save_stock_review_note,
+            technical_alerts::delete_stock_review_note,
+            technical_alerts::load_stock_timeline,
+            technical_alerts::load_chart_display_preferences,
+            technical_alerts::save_chart_display_preferences,
             storage::load_floating_stock_windows,
             storage::save_floating_stock_window_geometry,
             storage::load_storage_overview,
@@ -130,6 +144,7 @@ pub fn run() {
             analysis::save_openai_compatible_api_key,
             analysis::clear_openai_compatible_api_key,
             analysis::is_openai_compatible_api_key_configured,
+            analysis::load_ai_prompt_defaults,
             analysis::run_stock_analysis,
             analysis::run_technical_ai_analysis,
             tray::apply_theme_icon,

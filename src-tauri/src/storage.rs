@@ -19,6 +19,7 @@ const OPENAI_COMPATIBLE_ANALYSIS_SCHEMA_VERSION: &str = "007_openai_compatible_a
 const TRADING_SCHEMA_VERSION: &str = "008_stock_trading";
 const CHART_PROVIDER_SCHEMA_VERSION: &str = "009_chart_provider_settings";
 const TECHNICAL_AI_SCHEMA_VERSION: &str = "010_technical_ai_reports";
+const AI_PROMPT_SETTINGS_SCHEMA_VERSION: &str = "011_ai_prompt_settings";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
@@ -124,6 +125,10 @@ pub struct AppSettingsPayload {
     pub openai_compatible_base_url: String,
     #[serde(default)]
     pub openai_compatible_model: String,
+    #[serde(default)]
+    pub ai_analysis_prompt: String,
+    #[serde(default)]
+    pub technical_ai_prompt: String,
     #[serde(default = "default_ai_analysis_timeout_ms")]
     pub ai_analysis_timeout_ms: i64,
     #[serde(default = "default_analysis_type")]
@@ -415,9 +420,9 @@ impl StorageDb {
                 notify_near_sell_enabled, max_batch_size, enable_fallback, enable_chart_fallback, enable_cache_fallback,
                 stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                 ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
-                openai_compatible_model, ai_analysis_timeout_ms,
+                openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
                 default_analysis_type, default_analysis_horizon, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)",
             params![
                 SETTINGS_ID,
                 state.settings.quote_provider_id,
@@ -443,6 +448,8 @@ impl StorageDb {
                 state.settings.codex_cli_path,
                 state.settings.openai_compatible_base_url,
                 state.settings.openai_compatible_model,
+                state.settings.ai_analysis_prompt,
+                state.settings.technical_ai_prompt,
                 normalize_ai_analysis_timeout_ms(state.settings.ai_analysis_timeout_ms),
                 normalize_analysis_type(&state.settings.default_analysis_type),
                 normalize_analysis_horizon(&state.settings.default_analysis_horizon),
@@ -478,9 +485,9 @@ impl StorageDb {
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_chart_fallback, enable_cache_fallback,
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
-                    openai_compatible_model, ai_analysis_timeout_ms,
+                    openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
                     default_analysis_type, default_analysis_horizon, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
@@ -505,6 +512,8 @@ impl StorageDb {
                     codex_cli_path = excluded.codex_cli_path,
                     openai_compatible_base_url = excluded.openai_compatible_base_url,
                     openai_compatible_model = excluded.openai_compatible_model,
+                    ai_analysis_prompt = excluded.ai_analysis_prompt,
+                    technical_ai_prompt = excluded.technical_ai_prompt,
                     ai_analysis_timeout_ms = excluded.ai_analysis_timeout_ms,
                     default_analysis_type = excluded.default_analysis_type,
                     default_analysis_horizon = excluded.default_analysis_horizon,
@@ -534,6 +543,8 @@ impl StorageDb {
                     settings.codex_cli_path,
                     settings.openai_compatible_base_url,
                     settings.openai_compatible_model,
+                    settings.ai_analysis_prompt,
+                    settings.technical_ai_prompt,
                     normalize_ai_analysis_timeout_ms(settings.ai_analysis_timeout_ms),
                     normalize_analysis_type(&settings.default_analysis_type),
                     normalize_analysis_horizon(&settings.default_analysis_horizon),
@@ -1361,6 +1372,10 @@ impl StorageDb {
         if !self.migration_applied(TECHNICAL_AI_SCHEMA_VERSION)? {
             self.apply_technical_ai_schema()?;
         }
+        if !self.migration_applied(AI_PROMPT_SETTINGS_SCHEMA_VERSION)? {
+            self.apply_ai_prompt_settings_schema()?;
+        }
+        crate::technical_alerts::apply_schema(&mut self.connection)?;
 
         Ok(())
     }
@@ -1420,6 +1435,8 @@ impl StorageDb {
                 codex_cli_path TEXT NOT NULL DEFAULT '',
                 openai_compatible_base_url TEXT NOT NULL DEFAULT '',
                 openai_compatible_model TEXT NOT NULL DEFAULT '',
+                ai_analysis_prompt TEXT NOT NULL DEFAULT '',
+                technical_ai_prompt TEXT NOT NULL DEFAULT '',
                 ai_analysis_timeout_ms INTEGER NOT NULL DEFAULT 90000,
                 default_analysis_type TEXT NOT NULL DEFAULT 'quick',
                 default_analysis_horizon TEXT NOT NULL DEFAULT 'short',
@@ -1794,6 +1811,26 @@ impl StorageDb {
         })
     }
 
+    fn apply_ai_prompt_settings_schema(&mut self) -> Result<(), String> {
+        let columns = [
+            ("ai_analysis_prompt", "TEXT NOT NULL DEFAULT ''"),
+            ("technical_ai_prompt", "TEXT NOT NULL DEFAULT ''"),
+        ];
+        if self.table_exists("app_settings")? {
+            for (column, definition) in columns {
+                if !self.column_exists("app_settings", column)? {
+                    self.connection
+                        .execute(
+                            &format!("ALTER TABLE app_settings ADD COLUMN {column} {definition}"),
+                            [],
+                        )
+                        .map_err(|error| format!("failed to add app_settings.{column}: {error}"))?;
+                }
+            }
+        }
+        self.record_migration(AI_PROMPT_SETTINGS_SCHEMA_VERSION)
+    }
+
     fn apply_chart_provider_schema(&mut self) -> Result<(), String> {
         let columns = [
             ("chart_provider_id", "TEXT NOT NULL DEFAULT 'sina'"),
@@ -1985,7 +2022,7 @@ impl StorageDb {
                     notify_near_sell_enabled, max_batch_size, enable_fallback, enable_chart_fallback, enable_cache_fallback,
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
-                    openai_compatible_model, ai_analysis_timeout_ms,
+                    openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
                     default_analysis_type, default_analysis_horizon
                 FROM app_settings
                 WHERE id = ?1",
@@ -2018,9 +2055,11 @@ impl StorageDb {
                         codex_cli_path: row.get(20)?,
                         openai_compatible_base_url: row.get(21)?,
                         openai_compatible_model: row.get(22)?,
-                        ai_analysis_timeout_ms: normalize_ai_analysis_timeout_ms(row.get(23)?),
-                        default_analysis_type: normalize_analysis_type(&row.get::<_, String>(24)?),
-                        default_analysis_horizon: normalize_analysis_horizon(&row.get::<_, String>(25)?),
+                        ai_analysis_prompt: row.get(23)?,
+                        technical_ai_prompt: row.get(24)?,
+                        ai_analysis_timeout_ms: normalize_ai_analysis_timeout_ms(row.get(25)?),
+                        default_analysis_type: normalize_analysis_type(&row.get::<_, String>(26)?),
+                        default_analysis_horizon: normalize_analysis_horizon(&row.get::<_, String>(27)?),
                     })
                 },
             )
@@ -2553,6 +2592,8 @@ mod tests {
         state.settings.ai_analysis_provider_id = "codex-cli".to_string();
         state.settings.openai_compatible_base_url = "https://api.example.com/v1".to_string();
         state.settings.openai_compatible_model = "gpt-test".to_string();
+        state.settings.ai_analysis_prompt = "custom analysis".to_string();
+        state.settings.technical_ai_prompt = "custom technical".to_string();
         state.settings.ai_analysis_timeout_ms = 120000;
         state.settings.default_analysis_type = "deep".to_string();
         state.settings.default_analysis_horizon = "long".to_string();
@@ -2572,6 +2613,8 @@ mod tests {
             "https://api.example.com/v1"
         );
         assert_eq!(loaded.openai_compatible_model, "gpt-test");
+        assert_eq!(loaded.ai_analysis_prompt, "custom analysis");
+        assert_eq!(loaded.technical_ai_prompt, "custom technical");
         assert_eq!(loaded.ai_analysis_timeout_ms, 120000);
         assert_eq!(loaded.default_analysis_type, "deep");
         assert_eq!(loaded.default_analysis_horizon, "long");
@@ -3010,6 +3053,8 @@ mod tests {
                 codex_cli_path: String::new(),
                 openai_compatible_base_url: String::new(),
                 openai_compatible_model: String::new(),
+                ai_analysis_prompt: String::new(),
+                technical_ai_prompt: String::new(),
                 ai_analysis_timeout_ms: 90000,
                 default_analysis_type: "quick".to_string(),
                 default_analysis_horizon: "short".to_string(),

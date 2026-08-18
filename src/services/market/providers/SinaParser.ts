@@ -8,6 +8,7 @@ import type {
 } from "../../../types/domain";
 import { computeChange, createErrorQuote, createProviderError, failure, parseNumber, success } from "./providerUtils";
 import { toProviderSymbol } from "./symbolMapper";
+import { normalizeBarEndTime } from "../barTime";
 
 export function parseSinaQuotes(text: string, inputs: StockIdentity[]): NormalizedQuote[] {
   const rows = parseSinaRows(text);
@@ -77,7 +78,7 @@ export function parseSinaKLines(
     return failure(createProviderError(input, "sina", "chart", "parse_error", "行情源S K line response is unavailable"));
   }
 
-  const points = rows.map(parseKLinePoint).filter((point): point is KLinePoint => point !== null);
+  const points = rows.map((row) => parseKLinePoint(row, input, interval)).filter((point): point is KLinePoint => point !== null);
   if (points.length === 0) {
     return failure(createProviderError(input, "sina", "chart", "not_found", `行情源S K line not found for ${providerSymbol}`));
   }
@@ -94,13 +95,14 @@ export function parseSinaKLines(
   });
 }
 
-function parseKLinePoint(row: unknown): KLinePoint | null {
+function parseKLinePoint(row: unknown, input: StockIdentity, interval: ChartInterval): KLinePoint | null {
   if (!row || typeof row !== "object") {
     return null;
   }
 
   const record = row as Record<string, unknown>;
-  const time = typeof record.day === "string" ? record.day.trim() : "";
+  const rawTime = typeof record.day === "string" ? record.day.trim() : "";
+  const time = normalizeBarEndTime(rawTime, input.market, interval);
   const open = parseNumber(String(record.open ?? ""));
   const high = parseNumber(String(record.high ?? ""));
   const low = parseNumber(String(record.low ?? ""));

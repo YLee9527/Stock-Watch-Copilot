@@ -37,6 +37,8 @@ import type {
   StockCard,
   StockAnalysisReport,
   StockPositionSummary,
+  TechnicalAlertCondition,
+  TechnicalAlertSubscription,
   TechnicalAiReport,
   TechnicalAiRequest,
   TechnicalAnalysisResult,
@@ -66,9 +68,13 @@ import {
 import { formatPrice } from "./utils/format";
 import { TechnicalAnalysisEngine } from "./services/technical/TechnicalAnalysisEngine";
 import { TechnicalInterpretationEngine } from "./services/technical/TechnicalInterpretationEngine";
-import { DETAIL_ANALYSIS_HISTORY_LIMIT } from "./services/technical/TechnicalAnalysisConfig";
+import { DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION, DEFAULT_TECHNICAL_RULE_SET, DETAIL_ANALYSIS_HISTORY_LIMIT } from "./services/technical/TechnicalAnalysisConfig";
 import { TechnicalAiCopilotService } from "./services/technical/TechnicalAiCopilotService";
 import { OpenAiCompatibleTechnicalProvider } from "./services/technical/OpenAiCompatibleTechnicalProvider";
+import { CompletedBarResolver } from "./services/technical/CompletedBarResolver";
+import { buildTechnicalIndicatorSeries } from "./services/technical/TechnicalIndicatorSeries";
+import { conditionMatches } from "./services/technical/TechnicalAlertEvaluator";
+import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
 
 type AddStockForm = {
   laneId: string;
@@ -134,6 +140,8 @@ const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(s
 const technicalAnalysisEngine = new TechnicalAnalysisEngine();
 const technicalInterpretationEngine = new TechnicalInterpretationEngine();
 const technicalAiCopilotService = new TechnicalAiCopilotService(new OpenAiCompatibleTechnicalProvider(storage));
+const completedBarResolver = new CompletedBarResolver();
+const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificationService);
 
 export default function App() {
   const uiPreferences = useUiPreferences(storage);
@@ -143,6 +151,7 @@ export default function App() {
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
   const [alertStates, setAlertStates] = useState<AlertState[]>([]);
+  const [technicalAlertSubscriptions, setTechnicalAlertSubscriptions] = useState<TechnicalAlertSubscription[]>([]);
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
   const [positionSummaries, setPositionSummaries] = useState<Map<string, StockPositionSummary>>(() => new Map());
   const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
@@ -191,6 +200,7 @@ export default function App() {
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), appState.settings));
   const quotesRef = useRef(new Map<string, NormalizedQuote>());
   const alertStatesRef = useRef<AlertState[]>([]);
+  const technicalAlertSubscriptionsRef = useRef<TechnicalAlertSubscription[]>([]);
   const detailChartRequestRef = useRef(0);
   const detailTechnicalAiRequestRef = useRef(0);
 
@@ -254,10 +264,11 @@ export default function App() {
 
     async function loadPersistedState() {
       try {
-        const [loadedState, cachedQuotes, loadedAlertStates] = await Promise.all([
+        const [loadedState, cachedQuotes, loadedAlertStates, loadedTechnicalSubscriptions] = await Promise.all([
           storage.loadBusinessState(),
           storage.loadQuoteCache(),
-          storage.loadAlertStates()
+          storage.loadAlertStates(),
+          storage.loadTechnicalAlertSubscriptions()
         ]);
         const [loadedFloatingWindows, loadedPositionSummaries] = await Promise.all([
           storage.loadFloatingStockWindows(),
@@ -274,8 +285,10 @@ export default function App() {
         const cachedRefresh = createRefreshStateFromQuotes(loadedState.settings.quoteProviderId, cachedQuotes);
         quotesRef.current = cachedQuoteMap;
         alertStatesRef.current = loadedAlertStates;
+        technicalAlertSubscriptionsRef.current = loadedTechnicalSubscriptions;
         setQuotes(cachedQuoteMap);
         setAlertStates(loadedAlertStates);
+        setTechnicalAlertSubscriptions(loadedTechnicalSubscriptions);
         setFloatingWindows(loadedFloatingWindows);
         setPositionSummaries(new Map(loadedPositionSummaries.map((summary) => [summary.stockCardId, summary])));
         setLastRefresh(cachedRefresh);
@@ -634,6 +647,42 @@ export default function App() {
   }, [appState.settings.autoRefreshEnabled, appState.settings.refreshIntervalMs, loadStatus, refreshQuotes]);
 
   useEffect(() => {
+    technicalAlertSubscriptionsRef.current = technicalAlertSubscriptions;
+  }, [technicalAlertSubscriptions]);
+
+  useEffect(() => {
+    if (loadStatus !== "ready") return;
+    let cancelled = false;
+    const run = async (force = false) => {
+      try {
+        const loaded = await technicalAlertScheduler.run({
+          subscriptions: technicalAlertSubscriptionsRef.current,
+          cards: appState.cards,
+          marketData: serviceRef.current,
+          settings: appState.settings,
+          language,
+          force
+        });
+        if (!cancelled) {
+          technicalAlertSubscriptionsRef.current = loaded;
+          setTechnicalAlertSubscriptions(loaded);
+        }
+      } catch (error) {
+        console.error("failed to evaluate technical alerts", error);
+      }
+    };
+    void run(true);
+    const timer = window.setInterval(() => void run(false), 30_000);
+    const onVisible = () => { if (document.visibilityState === "visible") void run(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [appState.cards, appState.settings, language, loadStatus]);
+
+  useEffect(() => {
     function closeFloatingUi() {
       setContextMenu(null);
     }
@@ -678,7 +727,8 @@ export default function App() {
         quote: detailQuote,
         analysis: detailTechnicalAnalysis,
         interpretation: detailTechnicalInterpretation,
-        settings: appState.settings
+        settings: appState.settings,
+        language
       })
     : null;
 
@@ -944,6 +994,7 @@ export default function App() {
         quote,
         quotes: quotesRef.current,
         settings: appState.settings,
+        language,
         latestReport,
         analysisType,
         analysisHorizon
@@ -1079,6 +1130,90 @@ export default function App() {
     void loadDetailChart(detailCard, interval);
   }
 
+  async function createTechnicalAlert(condition: TechnicalAlertCondition) {
+    await switchTechnicalAlertRevision(null, condition);
+  }
+
+  async function updateTechnicalAlert(subscription: TechnicalAlertSubscription) {
+    const current = subscription.currentRevision.condition;
+    let next: TechnicalAlertCondition = current;
+    if (current.kind === "resistance_breakout") {
+      const zone = detailTechnicalAnalysis?.resistances[0];
+      if (!zone) return;
+      next = { ...current, zone };
+    } else if (current.kind === "support_hold" || current.kind === "support_breakdown") {
+      const zone = detailTechnicalAnalysis?.supports[0];
+      if (!zone) return;
+      next = { ...current, zone };
+    }
+    await switchTechnicalAlertRevision(subscription, next);
+  }
+
+  async function switchTechnicalAlertRevision(
+    existing: TechnicalAlertSubscription | null,
+    condition: TechnicalAlertCondition
+  ) {
+    const card = detailCard;
+    const series = detailChartResult?.series?.kind === "kline" ? detailChartResult.series : null;
+    if (!card || !series) return;
+    const completed = completedBarResolver.resolve(series);
+    const latestIndex = completed.length - 1;
+    if (latestIndex < 0) return;
+    const indicators = buildTechnicalIndicatorSeries(completed).points;
+    const baselineMatchState = latestIndex > 0 && conditionMatches(condition, completed, indicators, latestIndex) ? "matched" : "armed";
+    const now = new Date().toISOString();
+    const subscriptionId = existing?.id ?? createId("technical-subscription");
+    const revision = {
+      id: createId("technical-revision"),
+      subscriptionId,
+      revisionNumber: (existing?.currentRevision.revisionNumber ?? 0) + 1,
+      interval: detailChartInterval,
+      condition,
+      technicalRulesVersion: DEFAULT_TECHNICAL_RULE_SET.version,
+      alertEvaluatorContractVersion: DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION,
+      createdAt: now
+    };
+    try {
+      const saved = await storage.switchTechnicalAlertRevision({
+        subscriptionId,
+        stockCardId: card.id,
+        market: card.market,
+        symbol: card.symbol,
+        enabled: existing?.enabled ?? true,
+        expectedCurrentRevisionId: existing?.currentRevisionId ?? null,
+        revision,
+        baselineMatchState,
+        baselineBarTime: completed[latestIndex].time,
+        updatedAt: now
+      });
+      setTechnicalAlertSubscriptions((current) => {
+        const next = [...current.filter((item) => item.id !== saved.id), saved];
+        technicalAlertSubscriptionsRef.current = next;
+        return next;
+      });
+    } catch (error) {
+      console.error("failed to switch technical alert revision", error);
+    }
+  }
+
+  async function toggleTechnicalAlert(subscription: TechnicalAlertSubscription) {
+    try {
+      await storage.setTechnicalAlertEnabled(subscription.id, !subscription.enabled);
+      setTechnicalAlertSubscriptions((current) => current.map((item) => item.id === subscription.id ? { ...item, enabled: !item.enabled, updatedAt: new Date().toISOString() } : item));
+    } catch (error) {
+      console.error("failed to toggle technical alert", error);
+    }
+  }
+
+  async function deleteTechnicalAlert(subscription: TechnicalAlertSubscription) {
+    try {
+      await storage.deleteTechnicalAlertSubscription(subscription.id);
+      setTechnicalAlertSubscriptions((current) => current.filter((item) => item.id !== subscription.id));
+    } catch (error) {
+      console.error("failed to delete technical alert", error);
+    }
+  }
+
   function closeDetails() {
     detailChartRequestRef.current += 1;
     detailTechnicalAiRequestRef.current += 1;
@@ -1155,22 +1290,29 @@ export default function App() {
     setMoveTargetLaneId("");
   }
 
-  function updatePlannedPrice(
+  async function updatePlannedPrice(
     cardId: string,
     field: "plannedBuyPrice" | "plannedSellPrice",
     value: number | null,
     syncAlertState: boolean
   ) {
-    const nextState = {
-      ...appState,
-      cards: appState.cards.map((card) =>
-        card.id === cardId ? { ...card, [field]: value, updatedAt: new Date().toISOString() } : card
-      )
-    };
-
-    setAppState(nextState);
-    if (syncAlertState) {
-      recalculateAlertStateOnly(nextState.cards, nextState.settings);
+    const card = appState.cards.find((item) => item.id === cardId);
+    if (!card) return;
+    const plannedBuyPrice = field === "plannedBuyPrice" ? value : card.plannedBuyPrice;
+    const plannedSellPrice = field === "plannedSellPrice" ? value : card.plannedSellPrice;
+    try {
+      await storage.saveBusinessState(appState);
+      await storage.updateStockPlanPrices(card, plannedBuyPrice, plannedSellPrice);
+      const nextState = {
+        ...appState,
+        cards: appState.cards.map((item) =>
+          item.id === cardId ? { ...item, plannedBuyPrice, plannedSellPrice, updatedAt: new Date().toISOString() } : item
+        )
+      };
+      setAppState(nextState);
+      if (syncAlertState) recalculateAlertStateOnly(nextState.cards, nextState.settings);
+    } catch (error) {
+      console.error("failed to update planned price", error);
     }
   }
 
@@ -1183,7 +1325,7 @@ export default function App() {
     setContextMenu(null);
   }
 
-  function savePlannedPrice() {
+  async function savePlannedPrice() {
     if (!priceDialog) {
       return;
     }
@@ -1194,7 +1336,7 @@ export default function App() {
       return;
     }
 
-    updatePlannedPrice(priceDialog.cardId, priceDialog.field, nextValue, true);
+    await updatePlannedPrice(priceDialog.cardId, priceDialog.field, nextValue, true);
     setPriceDialog(null);
     setPriceInput("");
   }
@@ -1298,6 +1440,10 @@ export default function App() {
     void storage.deleteTechnicalAiReports(cardIds).catch((error) => {
       console.error("failed to delete technical AI reports", error);
     });
+    setTechnicalAlertSubscriptions((current) => current.filter((item) => !deletedIds.has(item.stockCardId)));
+    void storage.deleteStockTechnicalData(cardIds).catch((error) => {
+      console.error("failed to delete technical alert and review data", error);
+    });
     setAlertStates((current) => {
       const next = current.filter((state) => !deletedIds.has(state.stockCardId));
       alertStatesRef.current = next;
@@ -1329,12 +1475,12 @@ export default function App() {
     });
   }
 
-  function confirmSetAnalysisPlannedPrice() {
+  async function confirmSetAnalysisPlannedPrice() {
     if (!analysisPriceConfirm) {
       return;
     }
 
-    updatePlannedPrice(analysisPriceConfirm.cardId, analysisPriceConfirm.field, analysisPriceConfirm.price, true);
+    await updatePlannedPrice(analysisPriceConfirm.cardId, analysisPriceConfirm.field, analysisPriceConfirm.price, true);
     setAnalysisPriceConfirm(null);
   }
 
@@ -1466,6 +1612,11 @@ export default function App() {
         technicalAiError={technicalAiError}
         technicalAiHistoryOpen={technicalAiHistoryOpen}
         aiProviderAvailable={aiProviderStatus?.status === "available"}
+        technicalAlertSubscriptions={technicalAlertSubscriptions.filter((item) => item.stockCardId === detailCard?.id && item.currentRevision.interval === detailChartInterval)}
+        onCreateTechnicalAlert={(condition) => void createTechnicalAlert(condition)}
+        onToggleTechnicalAlert={(subscription) => void toggleTechnicalAlert(subscription)}
+        onUpdateTechnicalAlert={(subscription) => void updateTechnicalAlert(subscription)}
+        onDeleteTechnicalAlert={(subscription) => void deleteTechnicalAlert(subscription)}
         onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
         onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
         onIntervalChange={changeDetailChartInterval}

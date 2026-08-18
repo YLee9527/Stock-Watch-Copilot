@@ -346,6 +346,162 @@ export type TechnicalWatchCondition = {
   message: TechnicalMessage;
 };
 
+export type TechnicalAlertMatchState = "armed" | "matched";
+export type TechnicalAlertEvaluationStatus = "ready" | "unsupported_version" | "data_unavailable";
+export type TechnicalAlertCrossDirection = "golden" | "death" | "both";
+export type TechnicalMovingAveragePeriod = 5 | 10 | 20 | 60;
+
+export type TechnicalAlertCondition =
+  | { kind: "resistance_breakout"; zone: PriceZone; minimumVolumeRatio: number }
+  | { kind: "support_hold"; zone: PriceZone; confirmationBars: number }
+  | { kind: "support_breakdown"; zone: PriceZone; minimumVolumeRatio: number }
+  | { kind: "volume_expansion"; minimumVolumeRatio: number }
+  | { kind: "macd_cross"; direction: TechnicalAlertCrossDirection }
+  | {
+      kind: "ma_cross";
+      fastPeriod: TechnicalMovingAveragePeriod;
+      slowPeriod: TechnicalMovingAveragePeriod;
+      direction: TechnicalAlertCrossDirection;
+    };
+
+export type TechnicalAlertSubscriptionRevision = {
+  id: string;
+  subscriptionId: string;
+  revisionNumber: number;
+  interval: ChartInterval;
+  condition: TechnicalAlertCondition;
+  technicalRulesVersion: string;
+  alertEvaluatorContractVersion: string;
+  createdAt: string;
+};
+
+export type TechnicalAlertSubscription = StockIdentity & {
+  id: string;
+  stockCardId: string;
+  enabled: boolean;
+  currentRevisionId: string;
+  currentRevision: TechnicalAlertSubscriptionRevision;
+  matchState: TechnicalAlertMatchState;
+  evaluationStatus: TechnicalAlertEvaluationStatus;
+  lastEvaluatedBarTime: string | null;
+  lastTriggeredAt: string | null;
+  lastNotifiedAt: string | null;
+  recoveryGapFrom: string | null;
+  recoveryGapTo: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TechnicalAlertEvidence = {
+  previousClose: number | null;
+  close: number;
+  low: number;
+  volumeRatio: number | null;
+  macdDif: number | null;
+  macdDea: number | null;
+  fastMa: number | null;
+  slowMa: number | null;
+};
+
+export type TechnicalAlertEvent = StockIdentity & {
+  id: string;
+  idempotencyKey: string;
+  subscriptionId: string;
+  revisionId: string;
+  stockCardId: string;
+  interval: ChartInterval;
+  conditionMatchKey: string;
+  condition: TechnicalAlertCondition;
+  technicalRulesVersion: string;
+  alertEvaluatorContractVersion: string;
+  completedBarTime: string;
+  evidence: TechnicalAlertEvidence;
+  messageCode: string;
+  messageParams: Record<string, string | number>;
+  evaluationMode: "live" | "catch_up";
+  notificationStatus: "not_requested" | "pending" | "sent" | "suppressed" | "failed";
+  notificationError: string | null;
+  triggeredAt: string;
+  createdAt: string;
+};
+
+export type TechnicalIndicatorPoint = {
+  time: string;
+  ma5: number | null;
+  ma10: number | null;
+  ma20: number | null;
+  ma60: number | null;
+  macdDif: number | null;
+  macdDea: number | null;
+  macdHistogram: number | null;
+  rsi14: number | null;
+  volumeAverage20: number | null;
+  volumeRatio: number | null;
+};
+
+export type TechnicalIndicatorSeries = {
+  points: TechnicalIndicatorPoint[];
+};
+
+export type ChartDisplayPreferences = {
+  stockCardId: string;
+  interval: ChartInterval;
+  ma5: boolean;
+  ma10: boolean;
+  ma20: boolean;
+  ma60: boolean;
+  priceLevels: boolean;
+  plannedPrices: boolean;
+  volume: boolean;
+  macd: boolean;
+  rsi: boolean;
+  updatedAt: string;
+};
+
+export type StockTimelineSourceType =
+  | "trade"
+  | "plan_price_change"
+  | "technical_alert"
+  | "price_alert"
+  | "technical_ai_report"
+  | "ai_report"
+  | "review_note";
+
+export type StockTimelineCursor = {
+  occurredAt: string;
+  sourceRank: number;
+  sourceId: string;
+};
+
+export type StockTimelineItem = {
+  stockCardId: string;
+  sourceType: StockTimelineSourceType;
+  sourceId: string;
+  sourceRank: number;
+  occurredAt: string;
+  titleCode: string;
+  titleParams: Record<string, string | number>;
+  detailCode: string;
+  detailParams: Record<string, string | number>;
+  payloadJson: string;
+  tags: string[];
+};
+
+export type StockTimelinePage = {
+  items: StockTimelineItem[];
+  nextCursor: StockTimelineCursor | null;
+};
+
+export type StockReviewNote = {
+  id: string;
+  stockCardId: string;
+  content: string;
+  tags: string[];
+  occurredAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type TechnicalInterpretationResult = StockIdentity & {
   version: 1;
   rulesVersion: string;
@@ -406,6 +562,7 @@ export type TechnicalAiRequest = StockIdentity & {
   chartProviderId: MarketProviderId;
   analysisProviderId: AiAnalysisProviderId;
   model: string;
+  outputLanguage: "zh-CN" | "en-US";
   timeoutMs: number;
   rulesVersion: string;
   aiContractVersion: string;
@@ -514,6 +671,8 @@ export type MarketProviderSettings = {
   aiAnalysisProviderId: AiAnalysisProviderId;
   openaiCompatibleBaseUrl: string;
   openaiCompatibleModel: string;
+  aiAnalysisPrompt: string;
+  technicalAiPrompt: string;
   aiAnalysisTimeoutMs: number;
   defaultAnalysisType: AiAnalysisType;
   defaultAnalysisHorizon: AiAnalysisHorizon;
@@ -633,6 +792,7 @@ export type StockAnalysisRequest = {
   quoteProviderId: MarketProviderId;
   recentQuoteCache: NormalizedQuote[];
   analysisProviderId: AiAnalysisProviderId;
+  outputLanguage: "zh-CN" | "en-US";
   analysisType: AiAnalysisType;
   analysisHorizon: AiAnalysisHorizon;
   analysisDepth: AiAnalysisDepth;

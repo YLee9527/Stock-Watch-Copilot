@@ -59,7 +59,7 @@ describe("parseSinaQuotes", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.points[0]).toEqual({
-        time: "2026-06-02 10:00:00",
+        time: "2026-06-02T02:00:00.000Z",
         open: 10,
         high: 10.2,
         low: 9.9,

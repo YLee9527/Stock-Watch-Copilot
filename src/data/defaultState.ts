@@ -26,6 +26,8 @@ export const defaultMarketProviderSettings: MarketProviderSettings = {
   aiAnalysisProviderId: "openai-compatible",
   openaiCompatibleBaseUrl: "",
   openaiCompatibleModel: "",
+  aiAnalysisPrompt: "",
+  technicalAiPrompt: "",
   aiAnalysisTimeoutMs: 90000,
   defaultAnalysisType: "quick",
   defaultAnalysisHorizon: "short"

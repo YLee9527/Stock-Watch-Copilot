@@ -36,7 +36,7 @@ describe("TechnicalInterpretationEngine", () => {
     const base = { analysisInputFingerprint: "analysis", quote, analysisProviderId: "openai-compatible", model: "gpt-test", aiContractVersion: TECHNICAL_AI_CONTRACT_VERSION };
     const fingerprint = createAiInputFingerprint(base);
     expect(createAiInputFingerprint({ ...base, model: "gpt-next" })).not.toBe(fingerprint);
-    expect(createAiInputFingerprint({ ...base, aiContractVersion: "technical-ai-contract-v2" })).not.toBe(fingerprint);
+    expect(createAiInputFingerprint({ ...base, aiContractVersion: "technical-ai-contract-v3" })).not.toBe(fingerprint);
     expect(createAiInputFingerprint({ ...base, quote: { ...quote, price: 101 } })).not.toBe(fingerprint);
   });
 

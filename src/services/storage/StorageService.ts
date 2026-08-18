@@ -33,6 +33,14 @@ import type {
   StockTradeMutation,
   StockTradingContext,
   StockLane,
+  ChartDisplayPreferences,
+  StockReviewNote,
+  StockTimelineCursor,
+  StockTimelinePage,
+  TechnicalAlertEvent,
+  TechnicalAlertMatchState,
+  TechnicalAlertSubscription,
+  TechnicalAlertSubscriptionRevision,
   TechnicalAiReport,
   TechnicalAiRequest,
   TraySummary
@@ -97,6 +105,31 @@ type SaveOpenAiCompatibleApiKeyRequest = {
   apiKey: string;
 };
 
+export type SwitchTechnicalAlertRevisionRequest = {
+  subscriptionId: string;
+  stockCardId: string;
+  market: StockCard["market"];
+  symbol: string;
+  enabled: boolean;
+  expectedCurrentRevisionId: string | null;
+  revision: TechnicalAlertSubscriptionRevision;
+  baselineMatchState: TechnicalAlertMatchState;
+  baselineBarTime: string;
+  updatedAt: string;
+};
+
+export type ApplyTechnicalAlertEvaluationRequest = {
+  subscriptionId: string;
+  expectedRevisionId: string;
+  matchState: TechnicalAlertMatchState;
+  lastEvaluatedBarTime: string | null;
+  lastTriggeredAt: string | null;
+  recoveryGapFrom: string | null;
+  recoveryGapTo: string | null;
+  events: TechnicalAlertEvent[];
+  updatedAt: string;
+};
+
 export type StorageOverview = {
   laneCount: number;
   cardCount: number;
@@ -107,6 +140,11 @@ export type StorageOverview = {
 };
 
 export type AutostartSyncStatus = "synced" | "failed" | "unsupported";
+
+export type AiPromptDefaults = {
+  aiAnalysisPrompt: string;
+  technicalAiPrompt: string;
+};
 
 export class StorageService {
   async loadBusinessState(): Promise<AppState> {
@@ -145,6 +183,13 @@ export class StorageService {
     } catch {
       return fallback;
     }
+  }
+
+  async loadAiPromptDefaults(): Promise<AiPromptDefaults> {
+    if (!canUseTauriCommands()) {
+      return { aiAnalysisPrompt: "", technicalAiPrompt: "" };
+    }
+    return invoke<AiPromptDefaults>("load_ai_prompt_defaults");
   }
 
   async saveAppSettings(settings: MarketProviderSettings): Promise<MarketProviderSettings> {
@@ -523,6 +568,92 @@ export class StorageService {
     await invoke("delete_technical_ai_reports", { stockCardIds });
   }
 
+  async loadTechnicalAlertSubscriptions(stockCardId?: string, enabledOnly = false): Promise<TechnicalAlertSubscription[]> {
+    if (!canUseTauriCommands()) return [];
+    return invoke<TechnicalAlertSubscription[]>("load_technical_alert_subscriptions", { stockCardId, enabledOnly });
+  }
+
+  async switchTechnicalAlertRevision(request: SwitchTechnicalAlertRevisionRequest): Promise<TechnicalAlertSubscription> {
+    if (!canUseTauriCommands()) throw new Error("Technical alerts are unavailable outside Tauri");
+    return invoke<TechnicalAlertSubscription>("switch_technical_alert_revision", { request });
+  }
+
+  async applyTechnicalAlertEvaluation(request: ApplyTechnicalAlertEvaluationRequest): Promise<TechnicalAlertEvent[]> {
+    if (!canUseTauriCommands()) return request.events;
+    return invoke<TechnicalAlertEvent[]>("apply_technical_alert_evaluation", { request });
+  }
+
+  async setTechnicalAlertEnabled(subscriptionId: string, enabled: boolean): Promise<void> {
+    if (!canUseTauriCommands()) return;
+    await invoke("set_technical_alert_enabled", { subscriptionId, enabled, updatedAt: new Date().toISOString() });
+  }
+
+  async deleteTechnicalAlertSubscription(subscriptionId: string): Promise<void> {
+    if (!canUseTauriCommands()) return;
+    await invoke("delete_technical_alert_subscription", { subscriptionId });
+  }
+
+  async deleteStockTechnicalData(stockCardIds: string[]): Promise<void> {
+    if (!canUseTauriCommands() || stockCardIds.length === 0) return;
+    await invoke("delete_stock_technical_data", { stockCardIds });
+  }
+
+  async updateTechnicalAlertNotification(
+    eventId: string,
+    subscriptionId: string,
+    status: TechnicalAlertEvent["notificationStatus"],
+    error: string | null,
+    notifiedAt: string | null
+  ): Promise<void> {
+    if (!canUseTauriCommands()) return;
+    await invoke("update_technical_alert_notification", { eventId, subscriptionId, status, error, notifiedAt });
+  }
+
+  async updateStockPlanPrices(card: StockCard, plannedBuyPrice: number | null, plannedSellPrice: number | null): Promise<boolean> {
+    if (!canUseTauriCommands()) return card.plannedBuyPrice !== plannedBuyPrice || card.plannedSellPrice !== plannedSellPrice;
+    const updatedAt = new Date().toISOString();
+    const result = await invoke<{ changed: boolean }>("update_stock_plan_prices", {
+      request: {
+        stockCardId: card.id,
+        plannedBuyPrice,
+        plannedSellPrice,
+        updatedAt,
+        auditEventId: createStorageId("plan-price")
+      }
+    });
+    return result.changed;
+  }
+
+  async loadStockTimeline(
+    stockCardId: string,
+    sourceTypes: string[] = [],
+    cursor: StockTimelineCursor | null = null,
+    limit = 50
+  ): Promise<StockTimelinePage> {
+    if (!canUseTauriCommands()) return { items: [], nextCursor: null };
+    return invoke<StockTimelinePage>("load_stock_timeline", { stockCardId, sourceTypes, cursor, limit });
+  }
+
+  async saveStockReviewNote(note: StockReviewNote): Promise<StockReviewNote> {
+    if (!canUseTauriCommands()) return note;
+    return invoke<StockReviewNote>("save_stock_review_note", { note });
+  }
+
+  async deleteStockReviewNote(noteId: string): Promise<void> {
+    if (!canUseTauriCommands()) return;
+    await invoke("delete_stock_review_note", { noteId });
+  }
+
+  async loadChartDisplayPreferences(stockCardId: string, interval: ChartDisplayPreferences["interval"]): Promise<ChartDisplayPreferences | null> {
+    if (!canUseTauriCommands()) return null;
+    return invoke<ChartDisplayPreferences | null>("load_chart_display_preferences", { stockCardId, interval });
+  }
+
+  async saveChartDisplayPreferences(preferences: ChartDisplayPreferences): Promise<ChartDisplayPreferences> {
+    if (!canUseTauriCommands()) return preferences;
+    return invoke<ChartDisplayPreferences>("save_chart_display_preferences", { preferences });
+  }
+
   loadUiPreferences(): UiPreferencesModel {
     return readUiPreferencesFromLocalStorage();
   }
@@ -555,6 +686,10 @@ export class StorageService {
       return null;
     }
   }
+}
+
+function createStorageId(prefix: string): string {
+  return `${prefix}-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
 }
 
 function normalizeBusinessState(state: PersistedBusinessState, fallback: AppState): AppState {
@@ -628,6 +763,8 @@ export function normalizeSettings(
     aiAnalysisProviderId,
     openaiCompatibleBaseUrl: typeof settings?.openaiCompatibleBaseUrl === "string" ? settings.openaiCompatibleBaseUrl : fallback.openaiCompatibleBaseUrl,
     openaiCompatibleModel: typeof settings?.openaiCompatibleModel === "string" ? settings.openaiCompatibleModel : fallback.openaiCompatibleModel,
+    aiAnalysisPrompt: typeof settings?.aiAnalysisPrompt === "string" ? settings.aiAnalysisPrompt : fallback.aiAnalysisPrompt,
+    technicalAiPrompt: typeof settings?.technicalAiPrompt === "string" ? settings.technicalAiPrompt : fallback.technicalAiPrompt,
     aiAnalysisTimeoutMs: normalizePositiveInt(settings?.aiAnalysisTimeoutMs, fallback.aiAnalysisTimeoutMs),
     defaultAnalysisType,
     defaultAnalysisHorizon
@@ -658,6 +795,8 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     aiAnalysisProviderId: settings.aiAnalysisProviderId,
     openaiCompatibleBaseUrl: settings.openaiCompatibleBaseUrl,
     openaiCompatibleModel: settings.openaiCompatibleModel,
+    aiAnalysisPrompt: settings.aiAnalysisPrompt,
+    technicalAiPrompt: settings.technicalAiPrompt,
     aiAnalysisTimeoutMs: settings.aiAnalysisTimeoutMs,
     defaultAnalysisType: settings.defaultAnalysisType,
     defaultAnalysisHorizon: settings.defaultAnalysisHorizon

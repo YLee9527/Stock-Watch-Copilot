@@ -578,6 +578,36 @@ button {
   padding: 0 8px;
 }
 
+.settings-prompt-editor {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-prompt-editor b {
+  display: block;
+  margin-bottom: 3px;
+  font-weight: 650;
+}
+
+.settings-prompt-editor p,
+.settings-prompt-loading {
+  margin: 0;
+  color: var(--muted);
+}
+
+.settings-prompt-editor textarea {
+  min-height: 220px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--control-bg);
+  color: var(--fg);
+  padding: 8px;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .settings-row input[type="checkbox"] {
   justify-self: end;
   width: 18px;
@@ -601,6 +631,15 @@ button {
   align-items: center;
   gap: 8px;
   color: var(--subtle);
+}
+
+.settings-configured-model span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-check-list {
@@ -1594,6 +1633,33 @@ button {
   line-height: 1;
 }
 
+.detail-tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 3px;
+  width: fit-content;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--soft-bg);
+}
+
+.detail-tabs button,
+.timeline-filters button,
+.chart-indicator-legend button {
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.detail-tabs button.active,
+.timeline-filters button.active,
+.chart-indicator-legend button.active {
+  background: var(--hover-bg);
+  color: var(--fg);
+}
+
 .detail-chart-section {
   margin-top: 16px;
 }
@@ -1638,6 +1704,66 @@ button {
   width: 100%;
   height: auto;
 }
+
+.technical-chart-wrap {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.chart-indicator-legend,
+.timeline-filters,
+.technical-alert-actions,
+.ma-alert-builder,
+.technical-subscription-buttons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.chart-indicator-legend {
+  padding: 0 8px;
+}
+
+.chart-indicator-legend button {
+  padding: 3px 7px;
+  font-size: 10px;
+}
+
+.indicator-line {
+  fill: none;
+  stroke-width: 1.35;
+  vector-effect: non-scaling-stroke;
+}
+
+.indicator-line.ma5 { stroke: #f59e0b; }
+.indicator-line.ma10 { stroke: #38bdf8; }
+.indicator-line.ma20 { stroke: #c084fc; }
+.indicator-line.ma60 { stroke: #f472b6; }
+.indicator-line.macd-dif { stroke: #38bdf8; }
+.indicator-line.macd-dea { stroke: #f59e0b; }
+.indicator-line.rsi-line { stroke: #c084fc; }
+
+.price-zone { opacity: 0.12; }
+.support-zone { fill: #22c55e; }
+.resistance-zone { fill: #ef4444; }
+.planned-buy-line line { stroke: #22c55e; stroke-dasharray: 5 3; }
+.planned-sell-line line { stroke: #ef4444; stroke-dasharray: 5 3; }
+.planned-buy-line text,
+.planned-sell-line text { fill: var(--fg); font-size: 9px; }
+.volume-panel-bar,
+.macd-bar { opacity: 0.48; }
+.volume-panel-bar.up,
+.macd-bar.up { fill: #ef4444; }
+.volume-panel-bar.down,
+.macd-bar.down { fill: #22c55e; }
+.panel-zero-line,
+.rsi-guide { stroke: color-mix(in oklch, var(--border) 80%, transparent); stroke-width: 1; }
+.rsi-guide { stroke-dasharray: 3 3; }
+.chart-crosshair { stroke: color-mix(in oklch, var(--fg) 45%, transparent); stroke-dasharray: 3 3; }
+.chart-tooltip rect { fill: color-mix(in oklch, var(--overlay-bg) 94%, transparent); stroke: var(--border-strong); }
+.chart-tooltip text { fill: var(--fg); font: 9px "SF Mono", ui-monospace, monospace; }
 
 .chart-state {
   position: absolute;
@@ -1763,6 +1889,66 @@ button {
 .technical-limitations {
   color: var(--muted);
 }
+
+.technical-alert-panel {
+  display: grid;
+  gap: 9px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.technical-alert-heading h5,
+.technical-alert-heading p {
+  margin: 0;
+}
+
+.technical-alert-heading p,
+.empty-copy,
+.technical-subscription-row small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.technical-alert-actions button,
+.ma-alert-builder button,
+.technical-subscription-buttons button,
+.timeline-item button,
+.timeline-load-more,
+.review-note-editor button {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--control-bg);
+  color: var(--fg);
+}
+
+.ma-alert-builder select,
+.review-note-editor input,
+.review-note-editor textarea {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--control-bg);
+  color: var(--fg);
+}
+
+.ma-alert-builder select { height: 28px; }
+.technical-subscription-list { display: grid; gap: 7px; }
+.technical-subscription-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: color-mix(in oklch, var(--surface) 75%, transparent); }
+.technical-subscription-row > div:first-child { display: grid; gap: 3px; }
+.danger-link { color: var(--up) !important; }
+
+.review-timeline-section { display: grid; gap: 12px; margin-top: 16px; }
+.review-note-editor { display: grid; gap: 7px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--soft-bg); }
+.review-note-editor textarea { min-height: 84px; padding: 8px; resize: vertical; }
+.review-note-editor > div { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
+.review-note-editor input { min-width: 0; padding: 0 8px; }
+.timeline-list { display: grid; gap: 8px; }
+.timeline-item { display: grid; grid-template-columns: 130px 1fr auto; gap: 12px; padding: 11px; border-left: 2px solid var(--border-strong); background: var(--soft-bg); }
+.timeline-item time { color: var(--muted); font-size: 10px; }
+.timeline-item p { margin: 4px 0 0; color: var(--muted); line-height: 1.45; }
+.timeline-tags { display: flex; gap: 4px; margin-top: 6px; }
+.timeline-tags span { padding: 2px 6px; border-radius: 999px; background: var(--hover-bg); font-size: 10px; }
+.timeline-load-more { justify-self: center; }
 
 .technical-level-grid b,
 .technical-indicator-grid b {

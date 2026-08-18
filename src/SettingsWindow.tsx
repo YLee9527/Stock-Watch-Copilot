@@ -13,7 +13,7 @@ import { NotificationService, type NotificationPermissionStatus } from "./servic
 import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
-import { StorageService, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
+import { StorageService, type AiPromptDefaults, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
 import type {
   AiAnalysisHorizon,
   AiAnalysisType,
@@ -51,6 +51,9 @@ export function SettingsWindow() {
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
   const [openAiApiKey, setOpenAiApiKey] = useState("");
   const [openAiApiKeyConfigured, setOpenAiApiKeyConfigured] = useState(false);
+  const [openAiCredentialError, setOpenAiCredentialError] = useState<string | null>(null);
+  const [openAiModelDraft, setOpenAiModelDraft] = useState("");
+  const [aiPromptDefaults, setAiPromptDefaults] = useState<AiPromptDefaults | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
@@ -88,11 +91,12 @@ export function SettingsWindow() {
     }
 
     async function loadSupplementalSettings(loadedSettings: MarketProviderSettings) {
-      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedApiKeyConfigured] = await Promise.allSettled([
+      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedApiKeyConfigured, loadedPromptDefaults] = await Promise.allSettled([
         storage.loadStorageOverview(),
         notifications.getPermissionStatus(),
         storage.readLaunchAtLoginRuntimeState(),
-        storage.isOpenAiCompatibleApiKeyConfigured()
+        storage.isOpenAiCompatibleApiKeyConfigured(),
+        storage.loadAiPromptDefaults()
       ]);
       if (cancelled) {
         return;
@@ -115,6 +119,9 @@ export function SettingsWindow() {
       }
       if (loadedApiKeyConfigured.status === "fulfilled") {
         setOpenAiApiKeyConfigured(loadedApiKeyConfigured.value);
+      }
+      if (loadedPromptDefaults.status === "fulfilled") {
+        setAiPromptDefaults(loadedPromptDefaults.value);
       }
       void checkAiProviderStatus(loadedSettings);
     }
@@ -205,26 +212,49 @@ export function SettingsWindow() {
       if (!openAiApiKey.trim()) {
         return;
       }
+      setOpenAiCredentialError(null);
       const configured = await storage.saveOpenAiCompatibleApiKey(openAiApiKey.trim());
+      if (!configured) {
+        throw new Error("API key was not saved");
+      }
       setOpenAiApiKeyConfigured(configured);
       setOpenAiApiKey("");
       setSaveStatus("saved");
       void checkAiProviderStatus();
-    } catch {
+    } catch (error) {
+      setOpenAiCredentialError(error instanceof Error ? error.message : "Failed to save API key");
       setSaveStatus("error");
     }
   }
 
   async function clearOpenAiApiKey() {
     try {
+      setOpenAiCredentialError(null);
       const configured = await storage.clearOpenAiCompatibleApiKey();
       setOpenAiApiKeyConfigured(configured);
       setOpenAiApiKey("");
       setSaveStatus("saved");
       void checkAiProviderStatus();
-    } catch {
+    } catch (error) {
+      setOpenAiCredentialError(error instanceof Error ? error.message : "Failed to clear API key");
       setSaveStatus("error");
     }
+  }
+
+  function addOpenAiModel() {
+    const model = openAiModelDraft.trim();
+    if (!model) {
+      return;
+    }
+    setOpenAiModelDraft("");
+    setAiProviderStatus(null);
+    updateSettings((current) => ({ ...current, openaiCompatibleModel: model }));
+  }
+
+  function removeOpenAiModel() {
+    setOpenAiModelDraft("");
+    setAiProviderStatus(null);
+    updateSettings((current) => ({ ...current, openaiCompatibleModel: "" }));
   }
 
   const saveStatusText =
@@ -457,7 +487,7 @@ export function SettingsWindow() {
                 [t("settings.aiProviderStatus"), aiProviderStatus ? t(aiProviderStatusKey(aiProviderStatus.status)) : t("settings.aiStatusUnavailable")],
                 [t("settings.openAiApiKeyStatus"), openAiApiKeyConfigured ? t("settings.openAiApiKeyConfigured") : t("settings.openAiApiKeyMissing")],
                 [t("settings.aiLastCheckedAt"), formatSettingsTime(aiProviderStatus?.lastCheckedAt ?? null)],
-                [t("settings.aiErrorMessage"), aiProviderStatus?.errorMessage ?? "--"]
+                [t("settings.aiErrorMessage"), openAiCredentialError ?? aiProviderStatus?.errorMessage ?? "--"]
               ]}
             />
             <TextRow
@@ -467,12 +497,17 @@ export function SettingsWindow() {
               placeholder="https://api.openai.com/v1"
               onChange={(value) => updateSettings((current) => ({ ...current, openaiCompatibleBaseUrl: value }))}
             />
-            <TextRow
+            <AiModelRow
               label={t("settings.openAiModel")}
               description={t("settings.openAiModelDescription")}
-              value={settings.openaiCompatibleModel}
+              model={settings.openaiCompatibleModel}
+              draft={openAiModelDraft}
               placeholder="gpt-4o-mini"
-              onChange={(value) => updateSettings((current) => ({ ...current, openaiCompatibleModel: value }))}
+              addText={t("settings.addOpenAiModel")}
+              removeText={t("settings.removeOpenAiModel")}
+              onDraftChange={setOpenAiModelDraft}
+              onAdd={addOpenAiModel}
+              onRemove={removeOpenAiModel}
             />
             <PasswordRow
               label={t("settings.openAiApiKey")}
@@ -492,6 +527,30 @@ export function SettingsWindow() {
                 {t("settings.checkAiProvider")}
               </button>
             </div>
+            {aiPromptDefaults ? (
+              <>
+                <AiPromptEditor
+                  label={t("settings.aiAnalysisPrompt")}
+                  description={t("settings.aiAnalysisPromptDescription")}
+                  prompt={settings.aiAnalysisPrompt || aiPromptDefaults.aiAnalysisPrompt}
+                  saveText={t("settings.saveAiPrompt")}
+                  restoreText={t("settings.restoreDefaultAiPrompt")}
+                  onSave={(prompt) => updateSettings((current) => ({ ...current, aiAnalysisPrompt: prompt }))}
+                  onRestore={() => updateSettings((current) => ({ ...current, aiAnalysisPrompt: "" }))}
+                />
+                <AiPromptEditor
+                  label={t("settings.technicalAiPrompt")}
+                  description={t("settings.technicalAiPromptDescription")}
+                  prompt={settings.technicalAiPrompt || aiPromptDefaults.technicalAiPrompt}
+                  saveText={t("settings.saveAiPrompt")}
+                  restoreText={t("settings.restoreDefaultAiPrompt")}
+                  onSave={(prompt) => updateSettings((current) => ({ ...current, technicalAiPrompt: prompt }))}
+                  onRestore={() => updateSettings((current) => ({ ...current, technicalAiPrompt: "" }))}
+                />
+              </>
+            ) : (
+              <p className="settings-prompt-loading">{t("settings.aiPromptLoading")}</p>
+            )}
             <NumberRow
               label={t("settings.aiAnalysisTimeout")}
               suffix="s"
@@ -717,6 +776,106 @@ function TextRow({
       </div>
       <input type="text" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
     </label>
+  );
+}
+
+export function AiPromptEditor({
+  label,
+  description,
+  prompt,
+  saveText,
+  restoreText,
+  onSave,
+  onRestore
+}: {
+  label: string;
+  description: string;
+  prompt: string;
+  saveText: string;
+  restoreText: string;
+  onSave: (prompt: string) => void;
+  onRestore: () => void;
+}) {
+  const [draft, setDraft] = useState(prompt);
+
+  useEffect(() => setDraft(prompt), [prompt]);
+
+  return (
+    <section className="settings-prompt-editor">
+      <div>
+        <b>{label}</b>
+        <p>{description}</p>
+      </div>
+      <textarea aria-label={label} value={draft} onChange={(event) => setDraft(event.target.value)} />
+      <div className="settings-actions-row">
+        <button className="settings-btn" type="button" onClick={onRestore}>
+          {restoreText}
+        </button>
+        <button className="settings-btn" type="button" onClick={() => onSave(draft)} disabled={!draft.trim() || draft === prompt}>
+          {saveText}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function AiModelRow({
+  label,
+  description,
+  model,
+  draft,
+  placeholder,
+  addText,
+  removeText,
+  onDraftChange,
+  onAdd,
+  onRemove
+}: {
+  label: string;
+  description: string;
+  model: string;
+  draft: string;
+  placeholder: string;
+  addText: string;
+  removeText: string;
+  onDraftChange: (value: string) => void;
+  onAdd: () => void;
+  onRemove: () => void;
+}) {
+  const configuredModel = model.trim();
+  return (
+    <div className="settings-row">
+      <div>
+        <b>{label}</b>
+        <p>{description}</p>
+      </div>
+      {configuredModel ? (
+        <div className="settings-inline-control settings-configured-model">
+          <span title={configuredModel}>{configuredModel}</span>
+          <button className="settings-btn" type="button" onClick={onRemove}>
+            {removeText}
+          </button>
+        </div>
+      ) : (
+        <div className="settings-inline-control">
+          <input
+            type="text"
+            aria-label={label}
+            value={draft}
+            placeholder={placeholder}
+            onChange={(event) => onDraftChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && draft.trim()) {
+                onAdd();
+              }
+            }}
+          />
+          <button className="settings-btn" type="button" onClick={onAdd} disabled={!draft.trim()}>
+            {addText}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

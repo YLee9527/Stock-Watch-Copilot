@@ -11,6 +11,7 @@ import type {
 } from "../../../types/domain";
 import { mockQuoteSeeds, quoteKey } from "./mockQuotes";
 import { createProviderError, failure, success } from "./providerUtils";
+import { isExpectedBarEnd } from "../../technical/CompletedBarResolver";
 
 export class MockProvider implements MarketDataProvider {
   id = "mock" as const;
@@ -45,15 +46,14 @@ export class MockProvider implements MarketDataProvider {
     }
     const quote = this.makeQuote(input);
     const count = Math.max(1, Math.min(240, Math.round(request.limit)));
-    const intervalMs = intervalMilliseconds(request.interval);
     const seed = symbolHash(input.symbol);
-    const points = Array.from({ length: count }, (_, index) => {
-      const time = Date.now() - (count - index - 1) * intervalMs;
+    const barEnds = createMockBarEnds(input.market, request.interval, count);
+    const points = barEnds.map((time, index) => {
       const center = (quote.previousClose ?? quote.price ?? 10) * (1 + Math.sin(index / 4 + seed) * 0.012);
       const open = roundByMarket(input.market, center * (1 + Math.sin(index + seed) * 0.002));
       const close = roundByMarket(input.market, center * (1 + Math.cos(index + seed) * 0.002));
       return {
-        time: new Date(time).toISOString(),
+        time: time.toISOString(),
         open,
         high: roundByMarket(input.market, Math.max(open, close) * 1.003),
         low: roundByMarket(input.market, Math.min(open, close) * 0.997),
@@ -118,14 +118,19 @@ export class MockProvider implements MarketDataProvider {
   }
 }
 
-function intervalMilliseconds(interval: ChartInterval): number {
-  switch (interval) {
-    case "5m": return 5 * 60_000;
-    case "15m": return 15 * 60_000;
-    case "30m": return 30 * 60_000;
-    case "60m": return 60 * 60_000;
-    case "1d": return 24 * 60 * 60_000;
+function createMockBarEnds(market: StockIdentity["market"], interval: ChartInterval, count: number): Date[] {
+  const result: Date[] = [];
+  const cursor = new Date();
+  cursor.setUTCSeconds(0, 0);
+  const step = interval === "1d" ? 60 * 60_000 : 60_000;
+  const grace = interval === "1d" ? 120_000 : 30_000;
+  while (result.length < count) {
+    if (cursor.getTime() + grace <= Date.now() && isExpectedBarEnd(cursor, market, interval)) {
+      result.push(new Date(cursor));
+    }
+    cursor.setTime(cursor.getTime() - step);
   }
+  return result.reverse();
 }
 
 function createFallbackPrice(symbol: string): number {

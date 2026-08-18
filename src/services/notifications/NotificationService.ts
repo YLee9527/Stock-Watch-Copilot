@@ -34,6 +34,10 @@ export class NotificationService {
   }
 
   async sendAlert(candidate: AlertNotificationCandidate): Promise<boolean> {
+    return this.send(candidate.title, candidate.body);
+  }
+
+  async send(title: string, body: string): Promise<boolean> {
     if (!canUseNotifications()) {
       return false;
     }
@@ -45,8 +49,8 @@ export class NotificationService {
 
       await Promise.resolve(
         sendNotification({
-          title: candidate.title,
-          body: candidate.body
+          title,
+          body
         })
       );
       return true;

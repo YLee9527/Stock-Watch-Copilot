@@ -15,10 +15,21 @@ describe("TechnicalAiCopilotService", () => {
     const analysis = new TechnicalAnalysisEngine().analyze(series);
     const card = { id: "card", laneId: "lane", market: "SH" as const, symbol: "600000", name: "测试", plannedBuyPrice: 98, plannedSellPrice: 115, sortOrder: 0, createdAt: "", updatedAt: "" };
     const interpretation = new TechnicalInterpretationEngine().interpret({ analysis, card });
-    const request = service.createRequest({ card, analysis, interpretation, settings: defaultMarketProviderSettings });
+    const request = service.createRequest({ card, analysis, interpretation, settings: defaultMarketProviderSettings, language: "zh-CN" });
     expect(request.evidenceIds.length).toBeGreaterThan(0);
     expect(JSON.stringify(request)).not.toContain('"points"');
     expect(request.sourceFingerprint).toBe(analysis.sourceFingerprint);
+    expect(request.outputLanguage).toBe("zh-CN");
+  });
+
+  it("applies language only to the generated request without changing staleness fingerprints", () => {
+    const request = makeRequest("zh-CN");
+    const englishRequest = makeRequest("en-US");
+
+    expect(request.outputLanguage).toBe("zh-CN");
+    expect(englishRequest.outputLanguage).toBe("en-US");
+    expect(englishRequest.aiInputFingerprint).toBe(request.aiInputFingerprint);
+    expect(evaluateTechnicalReportStaleness(makeReport(request), englishRequest)).toEqual({ status: "current" });
   });
 
   it("classifies stale reasons independently", () => {
@@ -30,7 +41,7 @@ describe("TechnicalAiCopilotService", () => {
       ...request,
       sourceFingerprint: "source-next",
       rulesVersion: "technical-rules-v2",
-      aiContractVersion: "technical-ai-contract-v2",
+      aiContractVersion: "technical-ai-contract-v3",
       model: "next-model",
       plannedBuyPrice: 99,
       quote: { ...request.quote, price: 102 },
@@ -58,13 +69,13 @@ class MockTechnicalProvider implements TechnicalAiProvider {
   loadHistory(_stockCardId: string, _interval: ChartInterval): Promise<TechnicalAiReport[]> { return Promise.resolve([]); }
 }
 
-function makeRequest(): TechnicalAiRequest {
+function makeRequest(language: "zh-CN" | "en-US" = "zh-CN"): TechnicalAiRequest {
   const provider = new MockTechnicalProvider();
   const service = new TechnicalAiCopilotService(provider);
   const analysis = new TechnicalAnalysisEngine().analyze(makeSeries(100));
   const card = { id: "card", laneId: "lane", market: "SH" as const, symbol: "600000", name: "测试", plannedBuyPrice: 98, plannedSellPrice: 115, sortOrder: 0, createdAt: "", updatedAt: "" };
   const interpretation = new TechnicalInterpretationEngine().interpret({ analysis, card });
-  return service.createRequest({ card, analysis, interpretation, settings: { ...defaultMarketProviderSettings, openaiCompatibleModel: "test-model" } });
+  return service.createRequest({ card, analysis, interpretation, settings: { ...defaultMarketProviderSettings, openaiCompatibleModel: "test-model" }, language });
 }
 
 function makeReport(request: TechnicalAiRequest): TechnicalAiReport {
