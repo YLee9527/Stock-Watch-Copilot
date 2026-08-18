@@ -31,7 +31,6 @@ import type {
   FloatingStockSnapshot,
   FloatingStockWindow,
   MarketProviderId,
-  MarketProviderSettings,
   MarketType,
   NormalizedQuote,
   QuoteRefreshResult,
@@ -56,6 +55,7 @@ import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder
 import { createDefaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
+import { runtimeMarketSettings } from "./services/market/runtimeMarketSettings";
 import { AlertService, type AlertNotificationCandidate } from "./services/alerts/AlertService";
 import { computeStockCardStatus } from "./services/status/stockStatus";
 import { NotificationService } from "./services/notifications/NotificationService";
@@ -70,15 +70,12 @@ import {
 import { formatPrice } from "./utils/format";
 import { TechnicalAnalysisEngine } from "./services/technical/TechnicalAnalysisEngine";
 import { TechnicalInterpretationEngine } from "./services/technical/TechnicalInterpretationEngine";
-import { DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION, DEFAULT_TECHNICAL_RULE_SET, DETAIL_ANALYSIS_HISTORY_LIMIT } from "./services/technical/TechnicalAnalysisConfig";
+import { DETAIL_ANALYSIS_HISTORY_LIMIT } from "./services/technical/TechnicalAnalysisConfig";
 import { TechnicalAiCopilotService } from "./services/technical/TechnicalAiCopilotService";
 import { OpenAiCompatibleTechnicalProvider } from "./services/technical/OpenAiCompatibleTechnicalProvider";
-import { CompletedBarResolver } from "./services/technical/CompletedBarResolver";
-import { buildTechnicalIndicatorSeries } from "./services/technical/TechnicalIndicatorSeries";
-import { conditionMatches } from "./services/technical/TechnicalAlertEvaluator";
 import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
 import { showToast, ToastViewport } from "./components/ToastViewport";
-import { createTechnicalConditionSignature } from "./services/technical/TechnicalConditionSignature";
+import { TechnicalAlertSubscriptionService } from "./services/technical/TechnicalAlertSubscriptionService";
 
 type AddStockForm = {
   laneId: string;
@@ -145,12 +142,7 @@ const technicalAnalysisEngine = new TechnicalAnalysisEngine();
 const technicalInterpretationEngine = new TechnicalInterpretationEngine();
 const technicalAiCopilotService = new TechnicalAiCopilotService(new OpenAiCompatibleTechnicalProvider(storage));
 
-function runtimeMarketSettings(settings: MarketProviderSettings): MarketProviderSettings {
-  return import.meta.env.VITE_E2E === "1"
-    ? { ...settings, quoteProviderId: "mock", quoteFallbackProviderIds: [], chartProviderId: "mock", chartFallbackProviderIds: [] }
-    : settings;
-}
-const completedBarResolver = new CompletedBarResolver();
+const technicalAlertSubscriptionService = new TechnicalAlertSubscriptionService(storage);
 const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificationService);
 
 export default function App() {
@@ -1164,49 +1156,13 @@ export default function App() {
       series = loaded.series?.kind === "kline" ? loaded.series : null;
     }
     if (!card || !series) return;
-    const completedResolution = completedBarResolver.resolveWithStatus(series);
-    if (completedResolution.status !== "ready") return;
-    const completed = completedResolution.points;
-    const latestIndex = completed.length - 1;
-    if (latestIndex < 0) return;
-    const indicators = buildTechnicalIndicatorSeries(completed).points;
-    const baselineMatchState = latestIndex > 0 && conditionMatches(condition, completed, indicators, latestIndex) ? "matched" : "armed";
-    const now = new Date().toISOString();
-    const subscriptionId = existing?.id ?? createId("technical-subscription");
-    const signature = createTechnicalConditionSignature({
-      stockCardId: card.id,
-      market: card.market,
-      symbol: card.symbol,
-      interval: targetInterval,
-      condition,
-      technicalRulesVersion: locked?.technicalRulesVersion ?? DEFAULT_TECHNICAL_RULE_SET.version,
-      alertEvaluatorContractVersion: locked?.alertEvaluatorContractVersion ?? DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION
-    });
-    const revision = {
-      id: createId("technical-revision"),
-      subscriptionId,
-      revisionNumber: (existing?.currentRevision.revisionNumber ?? 0) + 1,
-      interval: targetInterval,
-      condition,
-      technicalRulesVersion: locked?.technicalRulesVersion ?? DEFAULT_TECHNICAL_RULE_SET.version,
-      alertEvaluatorContractVersion: locked?.alertEvaluatorContractVersion ?? DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION,
-      createdAt: now
-    };
     try {
-      const saved = await storage.switchTechnicalAlertRevision({
-        subscriptionId,
-        stockCardId: card.id,
-        market: card.market,
-        symbol: card.symbol,
-        enabled: existing?.enabled ?? true,
-        expectedCurrentRevisionId: existing?.currentRevisionId ?? null,
-        revision,
-        baselineMatchState,
-        baselineBarTime: completed[latestIndex].time,
-        signatureVersion: signature.signatureVersion,
-        conditionSignature: signature.conditionSignature,
-        marketCalendarVersion: completedResolution.calendarVersion,
-        updatedAt: now
+      const saved = await technicalAlertSubscriptionService.switchRevision({
+        card,
+        series,
+        existing,
+        condition,
+        locked
       });
       setTechnicalAlertSubscriptions((current) => {
         const next = [...current.filter((item) => item.id !== saved.id), saved];

@@ -12,6 +12,7 @@ import { StorageService } from "../storage/StorageService";
 import { CompletedBarResolver, isExpectedBarEnd } from "./CompletedBarResolver";
 import { AlertEvaluatorRegistry, selectFreshestEventsBySubscription } from "./TechnicalAlertEvaluator";
 import { TechnicalRuleSetRegistry } from "./TechnicalAnalysisConfig";
+import { technicalConditionName } from "./TechnicalAlertPresenter";
 
 export class TechnicalAlertScheduler {
   private running = false;
@@ -169,13 +170,6 @@ export class TechnicalAlertScheduler {
       sent ? now.toISOString() : null
     );
   }
-}
-
-export function technicalConditionName(kind: TechnicalAlertEvent["condition"]["kind"], language: SupportedLanguage): string {
-  const names = language === "zh-CN"
-    ? { resistance_breakout: "放量突破压力", support_hold: "支撑企稳", support_breakdown: "放量跌破支撑", volume_expansion: "成交量放大", macd_cross: "MACD 交叉", ma_cross: "均线交叉" }
-    : { resistance_breakout: "Resistance breakout", support_hold: "Support hold", support_breakdown: "Support breakdown", volume_expansion: "Volume expansion", macd_cross: "MACD cross", ma_cross: "MA cross" };
-  return names[kind];
 }
 
 function groupSubscriptions(subscriptions: TechnicalAlertSubscription[]): TechnicalAlertSubscription[][] {

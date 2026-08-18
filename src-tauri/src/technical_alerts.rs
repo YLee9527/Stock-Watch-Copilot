@@ -5,8 +5,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::storage::{AppStorage, StorageDb};
 
+mod timeline;
+use timeline::build_timeline_sql;
+
 const SCHEMA_VERSION: &str = "012_technical_alerts_and_review";
-const RELIABILITY_SCHEMA_VERSION: &str = "013_reliability_performance";
+mod reliability_schema;
+use reliability_schema::apply as apply_reliability_schema;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -221,7 +225,7 @@ pub(crate) fn apply_schema(connection: &mut Connection) -> Result<(), String> {
         .map_err(|error| format!("failed to check technical alert migration: {error}"))?
         .is_some();
     if applied {
-        return apply_reliability_schema(connection);
+        return apply_reliability_schema(connection, &now_iso());
     }
     let tx = connection
         .transaction()
@@ -327,87 +331,7 @@ pub(crate) fn apply_schema(connection: &mut Connection) -> Result<(), String> {
     .map_err(|error| format!("failed to record technical alert migration: {error}"))?;
     tx.commit()
         .map_err(|error| format!("failed to commit technical alert migration: {error}"))?;
-    apply_reliability_schema(connection)
-}
-
-fn apply_reliability_schema(connection: &mut Connection) -> Result<(), String> {
-    let applied = connection.query_row(
-        "SELECT 1 FROM schema_migrations WHERE version=?1",
-        params![RELIABILITY_SCHEMA_VERSION],
-        |_| Ok(()),
-    ).optional().map_err(|error| error.to_string())?.is_some();
-    if applied { return Ok(()); }
-    let tx = connection.transaction().map_err(|error| format!("failed to start reliability migration: {error}"))?;
-    tx.execute_batch(
-        "ALTER TABLE technical_alert_subscriptions ADD COLUMN signature_version TEXT NOT NULL DEFAULT 'technical-condition-signature-v1';
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN condition_signature TEXT NOT NULL DEFAULT '';
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN market_calendar_version TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN last_evaluation_attempt_at TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN last_evaluation_error_code TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN last_evaluation_error_message TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN next_evaluation_at TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_reason TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_provider_id TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_first_detected_at TEXT;
-         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_last_attempted_at TEXT;
-         ALTER TABLE technical_alert_events ADD COLUMN market_calendar_version TEXT;
-         ALTER TABLE chart_display_preferences ADD COLUMN include_far_planned_prices INTEGER NOT NULL DEFAULT 0;
-         CREATE INDEX idx_technical_alert_subscription_signature ON technical_alert_subscriptions(stock_card_id,signature_version,condition_signature);
-         CREATE INDEX idx_technical_alert_events_card_cursor ON technical_alert_events(stock_card_id,triggered_at DESC,id DESC);
-         CREATE INDEX idx_stock_review_entries_card_cursor ON stock_review_entries(stock_card_id,occurred_at DESC,id DESC);
-         CREATE TABLE technical_notification_outbox(
-           event_id TEXT PRIMARY KEY,
-           subscription_id TEXT NOT NULL,
-           status TEXT NOT NULL,
-           attempt_count INTEGER NOT NULL DEFAULT 0,
-           next_attempt_at TEXT NOT NULL,
-           lease_until TEXT,
-           last_error TEXT,
-           created_at TEXT NOT NULL,
-           updated_at TEXT NOT NULL
-         );
-         CREATE INDEX idx_technical_notification_outbox_due ON technical_notification_outbox(status,next_attempt_at);"
-    ).map_err(|error| format!("failed to apply reliability schema: {error}"))?;
-    for table in ["stock_lanes", "stock_cards"] {
-        let exists = tx.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",params![table],|_|Ok(())).optional().map_err(|error| error.to_string())?.is_some();
-        if exists {
-            tx.execute(&format!("ALTER TABLE {table} ADD COLUMN row_version INTEGER NOT NULL DEFAULT 1"),[]).map_err(|error| format!("failed to add {table} row version: {error}"))?;
-        }
-    }
-    for (table, index, columns) in [
-        ("stock_trades", "idx_stock_trades_timeline_cursor", "stock_card_id,executed_at DESC,id DESC"),
-        ("alert_events", "idx_alert_events_timeline_cursor", "stock_card_id,created_at DESC,id DESC"),
-        ("stock_analysis_reports", "idx_stock_analysis_timeline_cursor", "stock_card_id,status,analysis_completed_at DESC,id DESC"),
-        ("technical_ai_reports", "idx_technical_ai_timeline_cursor", "stock_card_id,status,analysis_completed_at DESC,id DESC"),
-    ] {
-        let exists = tx.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",params![table],|_|Ok(())).optional().map_err(|error| error.to_string())?.is_some();
-        if exists { tx.execute(&format!("CREATE INDEX IF NOT EXISTS {index} ON {table}({columns})"),[]).map_err(|error| error.to_string())?; }
-    }
-
-    let rows = {
-        let mut statement = tx.prepare(
-            "SELECT s.id,s.stock_card_id,s.market,s.symbol,r.interval,r.condition_json,r.technical_rules_version,r.alert_evaluator_contract_version
-             FROM technical_alert_subscriptions s JOIN technical_alert_subscription_revisions r ON r.id=s.current_revision_id"
-        ).map_err(|error| error.to_string())?;
-        let mapped = statement.query_map([], |row| Ok((
-            row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?,
-            row.get::<_, String>(4)?, row.get::<_, String>(5)?, row.get::<_, String>(6)?, row.get::<_, String>(7)?
-        ))).map_err(|error| error.to_string())?;
-        mapped.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?
-    };
-    for (id, card, market, symbol, interval, condition_json, rules, evaluator) in rows {
-        let condition: serde_json::Value = serde_json::from_str(&condition_json).unwrap_or(serde_json::Value::Null);
-        let signature = serde_json::to_string(&serde_json::json!({
-            "stockCardId": card, "market": market, "symbol": symbol, "interval": interval,
-            "condition": condition, "technicalRulesVersion": rules, "alertEvaluatorContractVersion": evaluator
-        })).map_err(|error| error.to_string())?;
-        tx.execute("UPDATE technical_alert_subscriptions SET condition_signature=?2 WHERE id=?1", params![id, signature])
-            .map_err(|error| error.to_string())?;
-    }
-    tx.execute("INSERT INTO schema_migrations(version,applied_at) VALUES(?1,?2)", params![RELIABILITY_SCHEMA_VERSION, now_iso()])
-        .map_err(|error| error.to_string())?;
-    tx.commit().map_err(|error| format!("failed to commit reliability migration: {error}"))
+    apply_reliability_schema(connection, &now_iso())
 }
 
 impl StorageDb {
@@ -695,45 +619,56 @@ impl StorageDb {
         limit: usize,
     ) -> Result<StockTimelinePagePayload, String> {
         let safe_limit = limit.clamp(1, 100);
-        let selected = |source: &str| source_types.is_empty() || source_types.iter().any(|item| item == source);
-        let mut branches = Vec::new();
-        let cursor_filter = |time: &str, rank: &str, id: &str| format!(
-            "(?2 IS NULL OR {time}<?2 OR ({time}=?2 AND {rank}<?3) OR ({time}=?2 AND {rank}=?3 AND {id}<?4))"
-        );
-        if selected("review_note") {
-            branches.push(format!("SELECT * FROM (SELECT 'review_note' source_type,id source_id,10 source_rank,occurred_at,'timeline.review_note.title' title_code,'{{}}' title_params_json,'timeline.review_note.detail' detail_code,json_object('content',content) detail_params_json,payload_json,tags_json FROM stock_review_entries WHERE stock_card_id=?1 AND entry_kind='review_note' AND {} ORDER BY occurred_at DESC,id DESC LIMIT ?5)", cursor_filter("occurred_at","10","id")));
-        }
-        if selected("plan_price_change") {
-            branches.push(format!("SELECT * FROM (SELECT 'plan_price_change' source_type,id source_id,60 source_rank,occurred_at,'timeline.plan_price_change.title' title_code,'{{}}' title_params_json,'timeline.plan_price_change.detail' detail_code,json_object('content',content) detail_params_json,payload_json,tags_json FROM stock_review_entries WHERE stock_card_id=?1 AND entry_kind='plan_price_change' AND {} ORDER BY occurred_at DESC,id DESC LIMIT ?5)", cursor_filter("occurred_at","60","id")));
-        }
-        if selected("trade") {
-            branches.push(format!("SELECT * FROM (SELECT 'trade' source_type,id source_id,70 source_rank,executed_at occurred_at,'timeline.trade.title' title_code,json_object('side',side) title_params_json,'timeline.trade.detail' detail_code,json_object('quantity',quantity,'unitPrice',unit_price,'amount',amount,'note',note) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM stock_trades WHERE stock_card_id=?1 AND {} ORDER BY executed_at DESC,id DESC LIMIT ?5)", cursor_filter("executed_at","70","id")));
-        }
-        if selected("price_alert") {
-            branches.push(format!("SELECT * FROM (SELECT 'price_alert' source_type,id source_id,40 source_rank,created_at occurred_at,'timeline.price_alert.title' title_code,json_object('kind',alert_kind) title_params_json,'timeline.price_alert.detail' detail_code,json_object('targetPrice',target_price,'currentPrice',current_price,'message',message) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM alert_events WHERE stock_card_id=?1 AND {} ORDER BY created_at DESC,id DESC LIMIT ?5)", cursor_filter("created_at","40","id")));
-        }
-        if selected("technical_alert") {
-            branches.push(format!("SELECT * FROM (SELECT 'technical_alert' source_type,id source_id,50 source_rank,triggered_at occurred_at,message_code title_code,message_params_json title_params_json,'timeline.technical_alert.detail' detail_code,'{{}}' detail_params_json,json_object('condition',json(condition_json),'evidence',json(evidence_json)) payload_json,'[]' tags_json FROM technical_alert_events WHERE stock_card_id=?1 AND {} ORDER BY triggered_at DESC,id DESC LIMIT ?5)", cursor_filter("triggered_at","50","id")));
-        }
-        if selected("technical_ai_report") {
-            branches.push(format!("SELECT * FROM (SELECT 'technical_ai_report' source_type,id source_id,30 source_rank,analysis_completed_at occurred_at,'timeline.technical_ai_report.title' title_code,'{{}}' title_params_json,'timeline.technical_ai_report.detail' detail_code,json_object('summary',summary) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM technical_ai_reports WHERE stock_card_id=?1 AND status='success' AND analysis_completed_at IS NOT NULL AND {} ORDER BY analysis_completed_at DESC,id DESC LIMIT ?5)", cursor_filter("analysis_completed_at","30","id")));
-        }
-        if selected("ai_report") {
-            branches.push(format!("SELECT * FROM (SELECT 'ai_report' source_type,id source_id,20 source_rank,analysis_completed_at occurred_at,'timeline.ai_report.title' title_code,'{{}}' title_params_json,'timeline.ai_report.detail' detail_code,json_object('summary',summary) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM stock_analysis_reports WHERE stock_card_id=?1 AND status='success' AND analysis_completed_at IS NOT NULL AND {} ORDER BY analysis_completed_at DESC,id DESC LIMIT ?5)", cursor_filter("analysis_completed_at","20","id")));
-        }
-        if branches.is_empty() { return Ok(StockTimelinePagePayload { items: vec![], next_cursor: None }); }
-        let sql = format!("SELECT source_type,source_id,source_rank,occurred_at,title_code,title_params_json,detail_code,detail_params_json,payload_json,tags_json FROM ({}) ORDER BY occurred_at DESC,source_rank DESC,source_id DESC LIMIT ?6", branches.join(" UNION ALL "));
-        let mut statement = self.connection.prepare(&sql).map_err(|error| format!("failed to prepare timeline page: {error}"))?;
+        let Some(sql) = build_timeline_sql(source_types) else {
+            return Ok(StockTimelinePagePayload {
+                items: vec![],
+                next_cursor: None,
+            });
+        };
+        let mut statement = self
+            .connection
+            .prepare(&sql)
+            .map_err(|error| format!("failed to prepare timeline page: {error}"))?;
         let cursor_time = cursor.map(|item| item.occurred_at.as_str());
         let cursor_rank = cursor.map(|item| item.source_rank).unwrap_or(0);
         let cursor_id = cursor.map(|item| item.source_id.as_str());
-        let rows = statement.query_map(params![stock_card_id,cursor_time,cursor_rank,cursor_id,(safe_limit+1) as i64,(safe_limit+1) as i64], |row| {
-            let title_params: String = row.get(5)?; let detail_params: String = row.get(7)?; let tags: String = row.get(9)?;
-            Ok(StockTimelineItemPayload { stock_card_id:stock_card_id.into(),source_type:row.get(0)?,source_id:row.get(1)?,source_rank:row.get(2)?,occurred_at:row.get(3)?,title_code:row.get(4)?,title_params:serde_json::from_str(&title_params).unwrap_or_default(),detail_code:row.get(6)?,detail_params:serde_json::from_str(&detail_params).unwrap_or_default(),payload_json:row.get(8)?,tags:serde_json::from_str(&tags).unwrap_or_default() })
-        }).map_err(|error| format!("failed to query timeline page: {error}"))?;
-        let mut items = rows.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
+        let rows = statement
+            .query_map(
+                params![
+                    stock_card_id,
+                    cursor_time,
+                    cursor_rank,
+                    cursor_id,
+                    (safe_limit + 1) as i64,
+                    (safe_limit + 1) as i64
+                ],
+                |row| {
+                    let title_params: String = row.get(5)?;
+                    let detail_params: String = row.get(7)?;
+                    let tags: String = row.get(9)?;
+                    Ok(StockTimelineItemPayload {
+                        stock_card_id: stock_card_id.into(),
+                        source_type: row.get(0)?,
+                        source_id: row.get(1)?,
+                        source_rank: row.get(2)?,
+                        occurred_at: row.get(3)?,
+                        title_code: row.get(4)?,
+                        title_params: serde_json::from_str(&title_params).unwrap_or_default(),
+                        detail_code: row.get(6)?,
+                        detail_params: serde_json::from_str(&detail_params).unwrap_or_default(),
+                        payload_json: row.get(8)?,
+                        tags: serde_json::from_str(&tags).unwrap_or_default(),
+                    })
+                },
+            )
+            .map_err(|error| format!("failed to query timeline page: {error}"))?;
+        let mut items = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())?;
         let has_more = items.len() > safe_limit;
-        if has_more { items.truncate(safe_limit); }
+        if has_more {
+            items.truncate(safe_limit);
+        }
         let next_cursor = if has_more {
             items.last().map(|item| StockTimelineCursorPayload {
                 occurred_at: item.occurred_at.clone(),
@@ -746,6 +681,47 @@ impl StorageDb {
         Ok(StockTimelinePagePayload { items, next_cursor })
     }
 
+    pub(crate) fn delete_stock_entities(
+        &mut self,
+        stock_card_ids: &[String],
+        lane_id: Option<&str>,
+    ) -> Result<(), String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
+        for card_id in stock_card_ids {
+            tx.execute("DELETE FROM technical_notification_outbox WHERE event_id IN (SELECT id FROM technical_alert_events WHERE stock_card_id=?1)",params![card_id]).map_err(|error| error.to_string())?;
+            tx.execute(
+                "DELETE FROM technical_alert_events WHERE stock_card_id=?1",
+                params![card_id],
+            )
+            .map_err(|error| error.to_string())?;
+            tx.execute("DELETE FROM technical_alert_subscription_revisions WHERE subscription_id IN (SELECT id FROM technical_alert_subscriptions WHERE stock_card_id=?1)",params![card_id]).map_err(|error| error.to_string())?;
+            for table in [
+                "technical_alert_subscriptions",
+                "stock_review_entries",
+                "chart_display_preferences",
+                "stock_trades",
+                "alert_events",
+                "alert_states",
+                "stock_analysis_reports",
+                "technical_ai_reports",
+                "floating_stock_windows",
+            ] {
+                let sql = format!("DELETE FROM {table} WHERE stock_card_id=?1");
+                tx.execute(&sql, params![card_id])
+                    .map_err(|error| format!("failed to delete {table}: {error}"))?;
+            }
+            tx.execute("DELETE FROM stock_cards WHERE id=?1", params![card_id])
+                .map_err(|error| error.to_string())?;
+        }
+        if let Some(id) = lane_id {
+            tx.execute("DELETE FROM stock_lanes WHERE id=?1", params![id])
+                .map_err(|error| error.to_string())?;
+        }
+        tx.commit().map_err(|error| error.to_string())
+    }
 }
 
 fn validate_match_state(value: &str) -> Result<(), String> {
@@ -897,34 +873,12 @@ pub fn delete_technical_alert_subscription(
     })
 }
 #[tauri::command]
-pub fn delete_stock_technical_data(
-    storage: tauri::State<'_, AppStorage>,
-    stock_card_ids: Vec<String>,
-) -> Result<(), String> {
-    storage.with_db(|db|{let tx=db.connection.transaction().map_err(|e|e.to_string())?;for card_id in stock_card_ids{tx.execute("DELETE FROM technical_alert_events WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM technical_alert_subscription_revisions WHERE subscription_id IN (SELECT id FROM technical_alert_subscriptions WHERE stock_card_id=?1)",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM technical_alert_subscriptions WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM stock_review_entries WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM chart_display_preferences WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;}tx.commit().map_err(|e|e.to_string())})
-}
-
-#[tauri::command]
 pub fn delete_stock_entities(
     storage: tauri::State<'_, AppStorage>,
     lane_id: Option<String>,
     stock_card_ids: Vec<String>,
 ) -> Result<(), String> {
-    storage.with_db(|db| {
-        let tx = db.connection.transaction().map_err(|error| error.to_string())?;
-        for card_id in &stock_card_ids {
-            tx.execute("DELETE FROM technical_notification_outbox WHERE event_id IN (SELECT id FROM technical_alert_events WHERE stock_card_id=?1)",params![card_id]).map_err(|error| error.to_string())?;
-            tx.execute("DELETE FROM technical_alert_events WHERE stock_card_id=?1",params![card_id]).map_err(|error| error.to_string())?;
-            tx.execute("DELETE FROM technical_alert_subscription_revisions WHERE subscription_id IN (SELECT id FROM technical_alert_subscriptions WHERE stock_card_id=?1)",params![card_id]).map_err(|error| error.to_string())?;
-            for table in ["technical_alert_subscriptions","stock_review_entries","chart_display_preferences","stock_trades","alert_events","alert_states","stock_analysis_reports","technical_ai_reports","floating_stock_windows"] {
-                let sql = format!("DELETE FROM {table} WHERE stock_card_id=?1");
-                tx.execute(&sql,params![card_id]).map_err(|error| format!("failed to delete {table}: {error}"))?;
-            }
-            tx.execute("DELETE FROM stock_cards WHERE id=?1",params![card_id]).map_err(|error| error.to_string())?;
-        }
-        if let Some(id)=lane_id { tx.execute("DELETE FROM stock_lanes WHERE id=?1",params![id]).map_err(|error| error.to_string())?; }
-        tx.commit().map_err(|error| error.to_string())
-    })
+    storage.with_db(|db| db.delete_stock_entities(&stock_card_ids, lane_id.as_deref()))
 }
 #[tauri::command]
 pub fn update_technical_alert_notification(
@@ -1207,7 +1161,7 @@ mod tests {
     #[test]
     fn reliability_migration_adds_versioned_signature_and_outbox() {
         let db = database();
-        assert!(db.connection.query_row("SELECT 1 FROM schema_migrations WHERE version=?1",params![RELIABILITY_SCHEMA_VERSION],|_|Ok(())).optional().unwrap().is_some());
+        assert!(db.connection.query_row("SELECT 1 FROM schema_migrations WHERE version=?1",params![reliability_schema::VERSION],|_|Ok(())).optional().unwrap().is_some());
         assert!(db.connection.prepare("SELECT signature_version,condition_signature,market_calendar_version,next_evaluation_at FROM technical_alert_subscriptions").is_ok());
         assert!(db.connection.prepare("SELECT event_id,status,lease_until FROM technical_notification_outbox").is_ok());
     }

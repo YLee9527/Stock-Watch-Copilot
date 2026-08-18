@@ -182,14 +182,6 @@ export class StorageService {
     return response.state ? normalizeBusinessState(response.state, fallback) : fallback;
   }
 
-  async saveBusinessState(state: AppState): Promise<void> {
-    if (!canUseTauriCommands()) {
-      return;
-    }
-
-    await invoke("save_business_state", { state: toPersistedBusinessState(state) });
-  }
-
   async saveStockLanes(lanes: AppState["lanes"]): Promise<AppState["lanes"]> {
     if (!canUseTauriCommands()) return lanes.map((lane) => ({ ...lane, rowVersion: (lane.rowVersion ?? 0) + 1 }));
     return invoke<AppState["lanes"]>("save_stock_lanes", { lanes });
@@ -569,14 +561,6 @@ export class StorageService {
     return invoke<AnalyzedStock[]>("load_analyzed_stocks");
   }
 
-  async deleteStockAnalysisReports(stockCardIds: string[]): Promise<void> {
-    if (!canUseTauriCommands() || stockCardIds.length === 0) {
-      return;
-    }
-
-    await invoke("delete_stock_analysis_reports", { stockCardIds });
-  }
-
   async runTechnicalAiAnalysis(request: TechnicalAiRequest): Promise<TechnicalAiReport> {
     if (!canUseTauriCommands()) throw new Error("Technical AI analysis is unavailable outside Tauri");
     return invoke<TechnicalAiReport>("run_technical_ai_analysis", { request });
@@ -590,11 +574,6 @@ export class StorageService {
   async loadTechnicalAiReports(stockCardId: string, interval: TechnicalAiRequest["interval"]): Promise<TechnicalAiReport[]> {
     if (!canUseTauriCommands()) return [];
     return invoke<TechnicalAiReport[]>("load_technical_ai_reports", { stockCardId, interval });
-  }
-
-  async deleteTechnicalAiReports(stockCardIds: string[]): Promise<void> {
-    if (!canUseTauriCommands() || stockCardIds.length === 0) return;
-    await invoke("delete_technical_ai_reports", { stockCardIds });
   }
 
   async loadTechnicalAlertSubscriptions(stockCardId?: string, enabledOnly = false): Promise<TechnicalAlertSubscription[]> {
@@ -630,11 +609,6 @@ export class StorageService {
   async deleteTechnicalAlertSubscription(subscriptionId: string): Promise<void> {
     if (!canUseTauriCommands()) return;
     await invoke("delete_technical_alert_subscription", { subscriptionId });
-  }
-
-  async deleteStockTechnicalData(stockCardIds: string[]): Promise<void> {
-    if (!canUseTauriCommands() || stockCardIds.length === 0) return;
-    await invoke("delete_stock_technical_data", { stockCardIds });
   }
 
   async deleteStockEntities(stockCardIds: string[], laneId: string | null = null): Promise<void> {

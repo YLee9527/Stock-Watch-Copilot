@@ -2,24 +2,6 @@ import type { MarketType } from "../../types/domain";
 import { TradingSessionCalendarRegistry, type TradingSessionSegment } from "./TradingSessionCalendar";
 import { getLocalDate, getMarketLocalParts } from "./barTime";
 
-export type TradingSession = Pick<TradingSessionSegment, "start" | "end">;
-export type MarketTradingHours = { timeZone: string; sessions: TradingSession[] };
-
-export function getMarketTradingHours(market: MarketType, symbol = "", date = new Date()): MarketTradingHours {
-  const timeZone = TradingSessionCalendarRegistry.getTimeZone(market, symbol) ?? "UTC";
-  const resolution = TradingSessionCalendarRegistry.resolve(market, symbol, getLocalDate(date, timeZone));
-  return {
-    timeZone,
-    sessions: resolution.status === "open"
-      ? resolution.sessions.filter((session) => session.phase === "continuous").map(({ start, end }) => ({ start, end }))
-      : []
-  };
-}
-
-export function getMarketTimeZone(market: MarketType, symbol = ""): string {
-  return TradingSessionCalendarRegistry.getTimeZone(market, symbol) ?? "UTC";
-}
-
 export function isAnyMarketTrading(markets: MarketType[], date = new Date()): boolean {
   return [...new Set(markets)].some((market) => isMarketTrading(market, date));
 }

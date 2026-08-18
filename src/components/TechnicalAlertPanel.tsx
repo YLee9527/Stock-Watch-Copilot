@@ -7,7 +7,7 @@ import type {
   TechnicalMovingAveragePeriod
 } from "../types/domain";
 import type { SupportedLanguage } from "../services/i18n/I18nService";
-import { technicalConditionName } from "../services/technical/TechnicalAlertScheduler";
+import { technicalConditionName } from "../services/technical/TechnicalAlertPresenter";
 import { AlertEvaluatorRegistry } from "../services/technical/TechnicalAlertEvaluator";
 import { TechnicalRuleSetRegistry } from "../services/technical/TechnicalAnalysisConfig";
 import { StorageService } from "../services/storage/StorageService";

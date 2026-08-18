@@ -1000,28 +1000,6 @@ impl StorageDb {
             .map_err(|error| format!("failed to read analyzed stock row: {error}"))
     }
 
-    pub fn delete_stock_analysis_reports(
-        &mut self,
-        stock_card_ids: Vec<String>,
-    ) -> Result<(), String> {
-        if stock_card_ids.is_empty() {
-            return Ok(());
-        }
-
-        let tx = self.connection.transaction().map_err(|error| {
-            format!("failed to start stock analysis delete transaction: {error}")
-        })?;
-        for stock_card_id in stock_card_ids {
-            tx.execute(
-                "DELETE FROM stock_analysis_reports WHERE stock_card_id = ?1",
-                params![stock_card_id],
-            )
-            .map_err(|error| format!("failed to delete stock analysis reports: {error}"))?;
-        }
-        tx.commit()
-            .map_err(|error| format!("failed to commit stock analysis delete: {error}"))
-    }
-
     pub fn append_technical_ai_report(
         &mut self,
         report: TechnicalAiReportPayload,
@@ -1109,28 +1087,6 @@ impl StorageDb {
             .map_err(|error| format!("failed to load technical AI reports: {error}"))?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("failed to read technical AI report: {error}"))
-    }
-
-    pub fn delete_technical_ai_reports(
-        &mut self,
-        stock_card_ids: Vec<String>,
-    ) -> Result<(), String> {
-        if stock_card_ids.is_empty() {
-            return Ok(());
-        }
-        let tx = self
-            .connection
-            .transaction()
-            .map_err(|error| format!("failed to start technical AI report delete: {error}"))?;
-        for stock_card_id in stock_card_ids {
-            tx.execute(
-                "DELETE FROM technical_ai_reports WHERE stock_card_id = ?1",
-                params![stock_card_id],
-            )
-            .map_err(|error| format!("failed to delete technical AI reports: {error}"))?;
-        }
-        tx.commit()
-            .map_err(|error| format!("failed to commit technical AI report delete: {error}"))
     }
 
     fn load_technical_ai_report_required(
@@ -2222,14 +2178,6 @@ pub fn load_business_state(
 }
 
 #[tauri::command]
-pub fn save_business_state(
-    storage: tauri::State<'_, AppStorage>,
-    state: BusinessStatePayload,
-) -> Result<(), String> {
-    storage.with_db(|db| db.save_business_state(state))
-}
-
-#[tauri::command]
 pub fn save_stock_lanes(storage: tauri::State<'_, AppStorage>, lanes: Vec<StockLanePayload>) -> Result<Vec<StockLanePayload>, String> {
     storage.with_db(|db| db.save_stock_lanes(lanes))
 }
@@ -2341,14 +2289,6 @@ pub fn load_analyzed_stocks(
 }
 
 #[tauri::command]
-pub fn delete_stock_analysis_reports(
-    storage: tauri::State<'_, AppStorage>,
-    stock_card_ids: Vec<String>,
-) -> Result<(), String> {
-    storage.with_db(|db| db.delete_stock_analysis_reports(stock_card_ids))
-}
-
-#[tauri::command]
 pub fn load_latest_technical_ai_report(
     storage: tauri::State<'_, AppStorage>,
     stock_card_id: String,
@@ -2364,14 +2304,6 @@ pub fn load_technical_ai_reports(
     interval: String,
 ) -> Result<Vec<TechnicalAiReportPayload>, String> {
     storage.with_db(|db| db.load_technical_ai_reports(&stock_card_id, &interval))
-}
-
-#[tauri::command]
-pub fn delete_technical_ai_reports(
-    storage: tauri::State<'_, AppStorage>,
-    stock_card_ids: Vec<String>,
-) -> Result<(), String> {
-    storage.with_db(|db| db.delete_technical_ai_reports(stock_card_ids))
 }
 
 fn technical_ai_report_select_sql(where_clause: &str) -> String {
@@ -2954,7 +2886,7 @@ mod tests {
             "tech-day"
         );
 
-        db.delete_technical_ai_reports(vec!["card-a".to_string()])
+        db.delete_stock_entities(&["card-a".to_string()], None)
             .unwrap();
         assert_eq!(db.table_count("technical_ai_reports").unwrap(), 0);
     }
