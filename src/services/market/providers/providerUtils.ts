@@ -1,4 +1,10 @@
-import type { MarketProviderId, NormalizedQuote, StockIdentity } from "../../../types/domain";
+import type {
+  KLineInterval,
+  MarketProviderId,
+  NormalizedKLineSeries,
+  NormalizedQuote,
+  StockIdentity
+} from "../../../types/domain";
 
 export function createErrorQuote(
   input: StockIdentity,
@@ -26,6 +32,25 @@ export function createErrorQuote(
     updatedAt: new Date().toISOString(),
     status,
     errorMessage: message
+  };
+}
+
+export function createErrorKLineSeries(
+  input: StockIdentity,
+  providerId: MarketProviderId,
+  interval: KLineInterval,
+  errorMessage: string
+): NormalizedKLineSeries {
+  return {
+    market: input.market,
+    symbol: input.symbol.trim().toUpperCase(),
+    providerSymbol: `${providerId}:${input.market}:${input.symbol.trim().toUpperCase()}`,
+    providerId,
+    interval,
+    points: [],
+    updatedAt: new Date().toISOString(),
+    status: "error",
+    errorMessage
   };
 }
 

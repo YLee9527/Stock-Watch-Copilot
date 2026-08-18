@@ -2,6 +2,8 @@ import type {
   MarketProviderDescriptor,
   MarketProviderId,
   MarketProviderSettings,
+  KLineRequest,
+  NormalizedKLineSeries,
   NormalizedQuote,
   ProviderCapability,
   ProviderHealth,
@@ -15,6 +17,7 @@ export interface MarketDataProvider {
   capability: ProviderCapability;
   getQuote(input: StockIdentity): Promise<NormalizedQuote>;
   getQuotes(inputs: StockIdentity[]): Promise<NormalizedQuote[]>;
+  getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries>;
   healthCheck(): Promise<ProviderHealth>;
   configure?(settings: MarketProviderSettings): void;
 }

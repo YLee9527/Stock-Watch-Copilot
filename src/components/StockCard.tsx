@@ -1,5 +1,5 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { NormalizedQuote, StockCard as StockCardModel } from "../types/domain";
+import type { NormalizedQuote, StockCard as StockCardModel, StockPositionSummary } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import { computeStockCardStatus, statusLabel } from "../services/status/stockStatus";
 import { useI18n } from "../services/i18n/useI18n";
@@ -10,6 +10,7 @@ import { AiObservationPanel, type AiAnalysisCardState } from "./AiAnalysis";
 type StockCardProps = {
   card: StockCardModel;
   quote?: NormalizedQuote;
+  positionSummary?: StockPositionSummary;
   selected: boolean;
   fixedToScreen: boolean;
   dragging: boolean;
@@ -30,6 +31,7 @@ type StockCardProps = {
 export function StockCard({
   card,
   quote,
+  positionSummary,
   selected,
   fixedToScreen,
   dragging,
@@ -114,6 +116,9 @@ export function StockCard({
         </span>
         <span className={`badge ${status}`}>{statusLabel(status, language)}</span>
       </div>
+      {positionSummary?.hasTransactions ? (
+        <PositionSummary card={card} quote={quote} summary={positionSummary} />
+      ) : null}
       {expanded ? (
         <div className="stock-details">
           {[
@@ -144,6 +149,61 @@ export function StockCard({
       ) : null}
     </article>
   );
+}
+
+function PositionSummary({
+  card,
+  quote,
+  summary
+}: {
+  card: StockCardModel;
+  quote?: NormalizedQuote;
+  summary: StockPositionSummary;
+}) {
+  const { t } = useI18n();
+  const currency = quote?.currency === "HKD" || card.market === "HK" ? "HK$" : quote?.currency === "USD" || card.market === "US" ? "US$" : "¥";
+  if (summary.isClosed) {
+    return (
+      <div className="stock-position-summary closed">
+        <span>{t("card.positionClosed")}</span>
+        <b className={profitClass(summary.realizedProfit)}>{t("card.positionTotalProfit")} {formatMoney(summary.realizedProfit, currency, true)}</b>
+      </div>
+    );
+  }
+
+  const validQuote = quote?.status === "ok" && quote.price !== null;
+  const remainingCost = Number(summary.remainingCost);
+  const profit = validQuote ? Number(summary.positionQuantity) * quote.price! - remainingCost : null;
+  const returnRate = profit === null || remainingCost === 0 ? null : profit / remainingCost * 100;
+  return (
+    <div className="stock-position-summary">
+      <span>{t("card.positionHolding", { quantity: formatQuantity(summary.positionQuantity) })}</span>
+      <span>{t("card.positionCost")} {formatMoney(summary.averageCost, currency)}</span>
+      <b className={profitClass(profit)}>{t("card.positionProfit")} {formatMoney(profit, currency, true)}</b>
+      <b className={profitClass(returnRate)}>{t("card.positionReturn")} {formatPercent(returnRate)}</b>
+    </div>
+  );
+}
+
+function formatMoney(value: string | number | null, currency: string, signed = false): string {
+  if (value === null || !Number.isFinite(Number(value))) return "--";
+  const number = Number(value);
+  const sign = number < 0 ? "-" : signed && number > 0 ? "+" : "";
+  return `${sign}${currency}${Math.abs(number).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function formatQuantity(value: string): string {
+  return Number(value).toLocaleString(undefined, { maximumFractionDigits: 8 });
+}
+
+function formatPercent(value: number | null): string {
+  if (value === null) return "--";
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function profitClass(value: string | number | null): string {
+  const number = Number(value);
+  return value === null || number === 0 ? "neutral" : number > 0 ? "profit" : "loss";
 }
 
 function getOpenComparedClass(value: number | null, open: number | null): string | undefined {

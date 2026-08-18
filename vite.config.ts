@@ -6,7 +6,10 @@ export default defineConfig({
   clearScreen: false,
   server: {
     port: 1420,
-    strictPort: false
+    strictPort: false,
+    watch: {
+      ignored: ["**/src-tauri/target/**"]
+    }
   },
   envPrefix: ["VITE_", "TAURI_"],
   build: {

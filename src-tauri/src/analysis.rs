@@ -262,8 +262,6 @@ fn openai_status(status: &str, error_message: Option<String>, checked_at: String
 }
 
 fn openai_api_key_entry() -> Result<Entry, String> {
-    keyring::use_native_store(false)
-        .map_err(|error| format!("failed to initialize native keychain store: {error}"))?;
     Entry::new(KEYCHAIN_SERVICE, OPENAI_API_KEY_ACCOUNT)
         .map_err(|error| format!("failed to open API key keychain entry: {error}"))
 }

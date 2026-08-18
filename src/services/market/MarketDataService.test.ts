@@ -70,6 +70,9 @@ function createProvider(
     async getQuotes(inputs) {
       return inputs.map(makeQuote);
     },
+    async getKLines() {
+      throw new Error("K-line data is not available in this test provider");
+    },
     async healthCheck(): Promise<ProviderHealth> {
       return { providerId: id, status: "healthy", checkedAt: new Date().toISOString() };
     },
@@ -110,6 +113,7 @@ function capability(): ProviderCapability {
     supportsUS: true,
     supportsFutures: true,
     supportsRealtime: true,
+    supportsKLine: false,
     requiresApiKey: false,
     unofficial: true
   };

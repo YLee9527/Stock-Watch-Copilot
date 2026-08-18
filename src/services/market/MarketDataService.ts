@@ -2,6 +2,8 @@ import type {
   MarketProviderDescriptor,
   MarketProviderId,
   MarketProviderSettings,
+  KLineRequest,
+  NormalizedKLineSeries,
   NormalizedQuote,
   ProviderHealth,
   QuoteError,
@@ -11,7 +13,7 @@ import type {
 import { toProviderDescriptor } from "./MarketDataProvider";
 import type { MarketDataProvider } from "./MarketDataProvider";
 import { ProviderRegistry } from "./ProviderRegistry";
-import { createErrorQuote } from "./providers/providerUtils";
+import { createErrorKLineSeries, createErrorQuote } from "./providers/providerUtils";
 
 export class MarketDataService {
   private cache = new Map<string, NormalizedQuote>();
@@ -119,6 +121,42 @@ export class MarketDataService {
       startedAt,
       finishedAt: new Date().toISOString()
     };
+  }
+
+  async getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries> {
+    const providers = [
+      this.getActiveProvider(),
+      ...(this.settings.enableFallback
+        ? this.settings.fallbackProviderIds
+            .filter((providerId) => providerId !== this.settings.activeProviderId)
+            .map((providerId) => this.registry.get(providerId))
+        : [])
+    ];
+    let lastResult: NormalizedKLineSeries | undefined;
+
+    for (const provider of providers) {
+      if (!provider.capability.supportsKLine) {
+        lastResult = createErrorKLineSeries(input, provider.id, request.interval, `${provider.name} does not support K lines`);
+        continue;
+      }
+
+      try {
+        const result = await provider.getKLines(input, request);
+        lastResult = result;
+        if (result.status === "ok" && result.points.length > 0) {
+          return result;
+        }
+      } catch (error) {
+        lastResult = createErrorKLineSeries(
+          input,
+          provider.id,
+          request.interval,
+          error instanceof Error ? error.message : "K line request failed"
+        );
+      }
+    }
+
+    return lastResult ?? createErrorKLineSeries(input, this.settings.activeProviderId, request.interval, "K line unavailable");
   }
 
   private mergeWithCache(quote: NormalizedQuote): NormalizedQuote {

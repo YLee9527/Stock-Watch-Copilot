@@ -8,6 +8,7 @@ mod analysis;
 mod floating;
 mod storage;
 mod tray;
+mod trading;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +84,7 @@ pub fn run() {
             let storage = storage::AppStorage::new(&db_path)
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
             app.manage(storage);
+            app.manage(trading::TradingWindowState::default());
             tray::setup_tray(app)?;
             floating::hide_main_when_background_launch(app);
             Ok(())
@@ -95,6 +97,7 @@ pub fn run() {
                 }
             } else {
                 floating::close_requested(window.app_handle(), event, window.label());
+                trading::close_requested(window.app_handle(), event, window.label());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -128,7 +131,16 @@ pub fn run() {
             tray::apply_theme_icon,
             tray::open_settings_window,
             tray::open_analysis_window,
-            tray::update_tray_summary
+            tray::update_tray_summary,
+            trading::open_stock_trading_window,
+            trading::load_stock_trading_context,
+            trading::load_stock_position_summaries,
+            trading::create_stock_trade,
+            trading::update_stock_trade,
+            trading::delete_stock_trade,
+            trading::delete_stock_trading_data,
+            trading::set_stock_trading_window_dirty,
+            trading::force_close_stock_trading_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

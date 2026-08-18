@@ -4,6 +4,7 @@ import { AnalysisCenterWindow } from "./AnalysisCenterWindow";
 import App from "./App";
 import { FloatingStockWindow } from "./FloatingStockWindow";
 import { SettingsWindow } from "./SettingsWindow";
+import { TradingWindow } from "./TradingWindow";
 import { applyThemePreference, readUiPreferencesFromLocalStorage } from "./services/preferences/UiPreferences";
 import "overlayscrollbars/overlayscrollbars.css";
 import "./styles.css";
@@ -15,7 +16,9 @@ const Root =
     ? SettingsWindow
     : window.location.hash === "#/analysis"
       ? AnalysisCenterWindow
-      : window.location.hash.startsWith("#/floating")
+      : window.location.hash.startsWith("#/trading/")
+        ? TradingWindow
+        : window.location.hash.startsWith("#/floating")
         ? FloatingStockWindow
         : App;
 

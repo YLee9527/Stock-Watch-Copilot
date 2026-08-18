@@ -30,7 +30,7 @@ describe("ContextMenu", () => {
   it("uses screen floating labels instead of the legacy pinned label", () => {
     const t = createTranslator("zh-CN");
 
-    expect(getFloatingWindowMenuLabel(false, t)).toBe("固定到屏幕最上层");
-    expect(getFloatingWindowMenuLabel(true, t)).toBe("取消屏幕置顶");
+    expect(getFloatingWindowMenuLabel(false, t)).toBe("置顶窗口");
+    expect(getFloatingWindowMenuLabel(true, t)).toBe("取消置顶窗口");
   });
 });

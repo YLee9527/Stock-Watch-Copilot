@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
-import type { NormalizedQuote, StockCard as StockCardModel, StockLane } from "../types/domain";
+import type { NormalizedQuote, StockCard as StockCardModel, StockLane, StockPositionSummary } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import { useI18n } from "../services/i18n/useI18n";
 import { verticalOverlayScrollbarOptions } from "../services/scrollbars/overlayScrollbars";
@@ -12,6 +12,7 @@ type LaneProps = {
   lane: StockLane;
   cards: StockCardModel[];
   quotes: Map<string, NormalizedQuote>;
+  positionSummaries: Map<string, StockPositionSummary>;
   selectedCardId?: string;
   fixedCardIds: Set<string>;
   aiAnalysisByCardId: Map<string, AiAnalysisCardState>;
@@ -41,6 +42,7 @@ export function Lane({
   lane,
   cards,
   quotes,
+  positionSummaries,
   selectedCardId,
   fixedCardIds,
   aiAnalysisByCardId,
@@ -160,6 +162,7 @@ export function Lane({
             key={card.id}
             card={card}
             quote={quotes.get(`${card.market}:${card.symbol.toUpperCase()}`)}
+            positionSummary={positionSummaries.get(card.id)}
             selected={selectedCardId === card.id}
             fixedToScreen={fixedCardIds.has(card.id)}
             nearPriceThreshold={nearPriceThreshold}

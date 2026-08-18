@@ -1,5 +1,12 @@
 import type { MarketDataProvider } from "../MarketDataProvider";
-import type { NormalizedQuote, ProviderCapability, ProviderHealth, StockIdentity } from "../../../types/domain";
+import type {
+  KLineRequest,
+  NormalizedKLineSeries,
+  NormalizedQuote,
+  ProviderCapability,
+  ProviderHealth,
+  StockIdentity
+} from "../../../types/domain";
 import { mockQuoteSeeds, quoteKey } from "./mockQuotes";
 
 export class MockProvider implements MarketDataProvider {
@@ -8,6 +15,7 @@ export class MockProvider implements MarketDataProvider {
   description = "离线 mock 行情源";
   capability: ProviderCapability = {
     supportsBatch: true,
+    supportsKLine: true,
     supportsAStock: true,
     supportsETF: true,
     supportsHK: true,
@@ -24,6 +32,37 @@ export class MockProvider implements MarketDataProvider {
 
   async getQuotes(inputs: StockIdentity[]): Promise<NormalizedQuote[]> {
     return inputs.map((input) => this.makeQuote(input));
+  }
+
+  async getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries> {
+    const quote = this.makeQuote(input);
+    const count = Math.max(1, Math.min(240, Math.round(request.limit)));
+    const intervalMs = request.interval * 60_000;
+    const seed = symbolHash(input.symbol);
+    const points = Array.from({ length: count }, (_, index) => {
+      const time = Date.now() - (count - index - 1) * intervalMs;
+      const center = (quote.previousClose ?? quote.price ?? 10) * (1 + Math.sin(index / 4 + seed) * 0.012);
+      const open = roundByMarket(input.market, center * (1 + Math.sin(index + seed) * 0.002));
+      const close = roundByMarket(input.market, center * (1 + Math.cos(index + seed) * 0.002));
+      return {
+        time: new Date(time).toISOString(),
+        open,
+        high: roundByMarket(input.market, Math.max(open, close) * 1.003),
+        low: roundByMarket(input.market, Math.min(open, close) * 0.997),
+        close,
+        volume: Math.round(100_000 + (index + seed) % 17 * 35_000)
+      };
+    });
+    return {
+      market: input.market,
+      symbol: input.symbol.trim().toUpperCase(),
+      providerSymbol: quote.providerSymbol,
+      providerId: this.id,
+      interval: request.interval,
+      points,
+      updatedAt: new Date().toISOString(),
+      status: "ok"
+    };
   }
 
   async healthCheck(): Promise<ProviderHealth> {

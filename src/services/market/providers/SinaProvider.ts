@@ -1,14 +1,16 @@
 import type { MarketDataProvider } from "../MarketDataProvider";
 import type {
   MarketProviderSettings,
+  KLineRequest,
+  NormalizedKLineSeries,
   NormalizedQuote,
   ProviderCapability,
   ProviderHealth,
   StockIdentity
 } from "../../../types/domain";
 import { fetchMarketText } from "../marketTransport";
-import { createErrorQuote } from "./providerUtils";
-import { parseSinaQuotes } from "./SinaParser";
+import { createErrorKLineSeries, createErrorQuote } from "./providerUtils";
+import { parseSinaKLines, parseSinaQuotes } from "./SinaParser";
 import { toProviderSymbol } from "./symbolMapper";
 
 export class SinaProvider implements MarketDataProvider {
@@ -18,6 +20,7 @@ export class SinaProvider implements MarketDataProvider {
   private requestTimeoutMs = 5000;
   capability: ProviderCapability = {
     supportsBatch: true,
+    supportsKLine: true,
     supportsAStock: true,
     supportsETF: true,
     supportsHK: false,
@@ -83,6 +86,38 @@ export class SinaProvider implements MarketDataProvider {
         ...supportedInputs.map((input) => createErrorQuote(input, this.id, message)),
         ...unsupportedQuotes
       ]);
+    }
+  }
+
+  async getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries> {
+    if (input.market !== "SH" && input.market !== "SZ" && input.market !== "ETF") {
+      return createErrorKLineSeries(input, this.id, request.interval, `行情源S K line does not support ${input.market}`);
+    }
+
+    const providerSymbol = toProviderSymbol(input, this.id);
+    const limit = Math.max(1, Math.min(240, Math.round(request.limit)));
+    const url = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${providerSymbol}&scale=${request.interval}&ma=no&datalen=${limit}`;
+
+    try {
+      const response = await fetchMarketText({
+        url,
+        timeoutMs: this.requestTimeoutMs,
+        headers: [
+          { name: "Referer", value: "https://finance.sina.com.cn/" },
+          { name: "User-Agent", value: "Mozilla/5.0" }
+        ]
+      });
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return createErrorKLineSeries(input, this.id, request.interval, `行情源S K line HTTP ${response.statusCode}`);
+      }
+      return parseSinaKLines(response.text, input, request.interval);
+    } catch (error) {
+      return createErrorKLineSeries(
+        input,
+        this.id,
+        request.interval,
+        error instanceof Error ? error.message : "行情源S K line request failed"
+      );
     }
   }
 

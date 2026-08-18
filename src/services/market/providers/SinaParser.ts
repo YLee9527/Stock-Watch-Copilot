@@ -1,5 +1,11 @@
-import type { NormalizedQuote, StockIdentity } from "../../../types/domain";
-import { computeChange, createErrorQuote, parseNumber } from "./providerUtils";
+import type {
+  KLineInterval,
+  KLinePoint,
+  NormalizedKLineSeries,
+  NormalizedQuote,
+  StockIdentity
+} from "../../../types/domain";
+import { computeChange, createErrorKLineSeries, createErrorQuote, parseNumber } from "./providerUtils";
 import { toProviderSymbol } from "./symbolMapper";
 
 export function parseSinaQuotes(text: string, inputs: StockIdentity[]): NormalizedQuote[] {
@@ -51,6 +57,59 @@ export function parseSinaQuotes(text: string, inputs: StockIdentity[]): Normaliz
       errorMessage: price === null ? "行情源S quote price is unavailable" : undefined
     };
   });
+}
+
+export function parseSinaKLines(
+  text: string,
+  input: StockIdentity,
+  interval: KLineInterval
+): NormalizedKLineSeries {
+  const providerSymbol = toProviderSymbol(input, "sina");
+  let rows: unknown;
+  try {
+    rows = JSON.parse(text);
+  } catch {
+    return createErrorKLineSeries(input, "sina", interval, "行情源S K line response is invalid JSON");
+  }
+
+  if (!Array.isArray(rows)) {
+    return createErrorKLineSeries(input, "sina", interval, "行情源S K line response is unavailable");
+  }
+
+  const points = rows.map(parseKLinePoint).filter((point): point is KLinePoint => point !== null);
+  if (points.length === 0) {
+    return createErrorKLineSeries(input, "sina", interval, `行情源S K line not found for ${providerSymbol}`);
+  }
+
+  return {
+    market: input.market,
+    symbol: input.symbol.trim().toUpperCase(),
+    providerSymbol,
+    providerId: "sina",
+    interval,
+    points,
+    updatedAt: new Date().toISOString(),
+    status: "ok"
+  };
+}
+
+function parseKLinePoint(row: unknown): KLinePoint | null {
+  if (!row || typeof row !== "object") {
+    return null;
+  }
+
+  const record = row as Record<string, unknown>;
+  const time = typeof record.day === "string" ? record.day.trim() : "";
+  const open = parseNumber(String(record.open ?? ""));
+  const high = parseNumber(String(record.high ?? ""));
+  const low = parseNumber(String(record.low ?? ""));
+  const close = parseNumber(String(record.close ?? ""));
+  const volume = parseNumber(String(record.volume ?? ""));
+  if (!time || open === null || high === null || low === null || close === null) {
+    return null;
+  }
+
+  return { time, open, high, low, close, volume };
 }
 
 function parseSinaFuturesQuote(

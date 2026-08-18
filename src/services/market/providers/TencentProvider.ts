@@ -1,13 +1,15 @@
 import type { MarketDataProvider } from "../MarketDataProvider";
 import type {
   MarketProviderSettings,
+  KLineRequest,
+  NormalizedKLineSeries,
   NormalizedQuote,
   ProviderCapability,
   ProviderHealth,
   StockIdentity
 } from "../../../types/domain";
 import { fetchMarketText } from "../marketTransport";
-import { createErrorQuote } from "./providerUtils";
+import { createErrorKLineSeries, createErrorQuote } from "./providerUtils";
 import { parseTencentQuotes } from "./TencentParser";
 import { toProviderSymbol } from "./symbolMapper";
 
@@ -18,6 +20,7 @@ export class TencentProvider implements MarketDataProvider {
   private requestTimeoutMs = 5000;
   capability: ProviderCapability = {
     supportsBatch: true,
+    supportsKLine: false,
     supportsAStock: true,
     supportsETF: true,
     supportsHK: true,
@@ -57,6 +60,10 @@ export class TencentProvider implements MarketDataProvider {
       const message = error instanceof Error ? error.message : "行情源T request failed";
       return inputs.map((input) => createErrorQuote(input, this.id, message));
     }
+  }
+
+  async getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries> {
+    return createErrorKLineSeries(input, this.id, request.interval, "行情源T暂不支持 K 线数据");
   }
 
   async healthCheck(): Promise<ProviderHealth> {

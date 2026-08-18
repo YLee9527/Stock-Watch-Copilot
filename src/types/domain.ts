@@ -52,6 +52,43 @@ export type StockCard = StockIdentity & {
   updatedAt: string;
 };
 
+export type StockTradeSide = "buy" | "sell";
+
+export type StockTrade = {
+  id: string;
+  stockCardId: string;
+  side: StockTradeSide;
+  quantity: string;
+  unitPrice: string;
+  amount: string;
+  executedAt: string;
+  note: string;
+  realizedProfit: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StockTradeMutation = Omit<StockTrade, "realizedProfit">;
+
+export type StockPositionSummary = {
+  stockCardId: string;
+  hasTransactions: boolean;
+  isClosed: boolean;
+  positionQuantity: string;
+  remainingCost: string;
+  averageCost: string | null;
+  realizedProfit: string;
+  totalBuyAmount: string;
+  totalSellAmount: string;
+};
+
+export type StockTradingContext = {
+  card: StockCard;
+  quote?: NormalizedQuote;
+  trades: StockTrade[];
+  summary: StockPositionSummary;
+};
+
 export type NormalizedQuote = StockIdentity & {
   providerSymbol: string;
   providerId: MarketProviderId;
@@ -74,8 +111,35 @@ export type NormalizedQuote = StockIdentity & {
   errorMessage?: string;
 };
 
+export type KLineInterval = 5 | 15 | 30 | 60 | 240;
+
+export type KLineRequest = {
+  interval: KLineInterval;
+  limit: number;
+};
+
+export type KLinePoint = {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number | null;
+};
+
+export type NormalizedKLineSeries = StockIdentity & {
+  providerSymbol: string;
+  providerId: MarketProviderId;
+  interval: KLineInterval;
+  points: KLinePoint[];
+  updatedAt: string;
+  status: QuoteStatus;
+  errorMessage?: string;
+};
+
 export type ProviderCapability = {
   supportsBatch: boolean;
+  supportsKLine: boolean;
   supportsAStock: boolean;
   supportsETF: boolean;
   supportsHK: boolean;

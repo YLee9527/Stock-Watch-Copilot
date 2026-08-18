@@ -28,6 +28,9 @@ import type {
   StockCard,
   StockAnalysisReport,
   StockAnalysisRequest,
+  StockPositionSummary,
+  StockTradeMutation,
+  StockTradingContext,
   StockLane,
   TraySummary
 } from "../../types/domain";
@@ -38,6 +41,10 @@ export const FLOATING_STOCK_SNAPSHOTS_EVENT = "floating-stock-snapshots-updated"
 export const FLOATING_STOCK_WINDOW_READY_EVENT = "floating-stock-window-ready";
 export const FLOATING_STOCK_WINDOWS_CHANGED_EVENT = "floating-stock-windows-changed";
 export const AI_PROVIDER_CREDENTIALS_CHANGED_EVENT = "ai-provider-credentials-changed";
+export const STOCK_TRADES_UPDATED_EVENT = "stock-trades-updated";
+export const STOCK_TRADING_WINDOW_READY_EVENT = "stock-trading-window-ready";
+export const STOCK_TRADING_QUOTE_UPDATED_EVENT = "stock-trading-quote-updated";
+export const STOCK_TRADING_CLOSE_REQUESTED_EVENT = "stock-trading-close-requested";
 
 export type { UiPreferences } from "../preferences/UiPreferences";
 
@@ -71,6 +78,10 @@ type QuoteCacheRow = {
   cachedAt: string;
   stale: boolean;
   error: string | null;
+};
+
+type PersistedStockTradingContext = Omit<StockTradingContext, "quote"> & {
+  quote: QuoteCacheRow | null;
 };
 
 type CheckAiProviderStatusRequest = {
@@ -270,6 +281,77 @@ export class StorageService {
     }
 
     await emit(FLOATING_STOCK_WINDOW_READY_EVENT, { stockCardId });
+  }
+
+  async openStockTradingWindow(stockCardId: string): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+    await invoke("open_stock_trading_window", { stockCardId });
+  }
+
+  async loadStockTradingContext(stockCardId: string): Promise<StockTradingContext> {
+    if (!canUseTauriCommands()) {
+      throw new Error("交易与收益仅在桌面应用中可用");
+    }
+    const context = await invoke<PersistedStockTradingContext>("load_stock_trading_context", { stockCardId });
+    return {
+      ...context,
+      quote: context.quote ? quoteFromCacheRow(context.quote) : undefined
+    };
+  }
+
+  async loadStockPositionSummaries(stockCardIds: string[]): Promise<StockPositionSummary[]> {
+    if (!canUseTauriCommands() || stockCardIds.length === 0) {
+      return [];
+    }
+    return invoke<StockPositionSummary[]>("load_stock_position_summaries", { stockCardIds });
+  }
+
+  async createStockTrade(trade: StockTradeMutation): Promise<StockTradingContext> {
+    const context = await invoke<PersistedStockTradingContext>("create_stock_trade", { trade });
+    return { ...context, quote: context.quote ? quoteFromCacheRow(context.quote) : undefined };
+  }
+
+  async updateStockTrade(trade: StockTradeMutation): Promise<StockTradingContext> {
+    const context = await invoke<PersistedStockTradingContext>("update_stock_trade", { trade });
+    return { ...context, quote: context.quote ? quoteFromCacheRow(context.quote) : undefined };
+  }
+
+  async deleteStockTrade(stockCardId: string, tradeId: string): Promise<StockTradingContext> {
+    const context = await invoke<PersistedStockTradingContext>("delete_stock_trade", { stockCardId, tradeId });
+    return { ...context, quote: context.quote ? quoteFromCacheRow(context.quote) : undefined };
+  }
+
+  async deleteStockTradingData(stockCardIds: string[]): Promise<void> {
+    if (!canUseTauriCommands() || stockCardIds.length === 0) {
+      return;
+    }
+    await invoke("delete_stock_trading_data", { stockCardIds });
+  }
+
+  async notifyStockTradingWindowReady(stockCardId: string): Promise<void> {
+    if (canUseTauriCommands()) {
+      await emit(STOCK_TRADING_WINDOW_READY_EVENT, { stockCardId });
+    }
+  }
+
+  async emitStockTradingQuote(stockCardId: string, quote?: NormalizedQuote): Promise<void> {
+    if (canUseTauriCommands()) {
+      await emit(STOCK_TRADING_QUOTE_UPDATED_EVENT, { stockCardId, quote });
+    }
+  }
+
+  async setStockTradingWindowDirty(stockCardId: string, dirty: boolean): Promise<void> {
+    if (canUseTauriCommands()) {
+      await invoke("set_stock_trading_window_dirty", { stockCardId, dirty });
+    }
+  }
+
+  async forceCloseStockTradingWindow(stockCardId: string): Promise<void> {
+    if (canUseTauriCommands()) {
+      await invoke("force_close_stock_trading_window", { stockCardId });
+    }
   }
 
   async syncLaunchAtLogin(enabled: boolean): Promise<AutostartSyncStatus> {

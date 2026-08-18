@@ -9,7 +9,9 @@ type ContextMenuProps = {
   fixedToScreen: boolean;
   onSetBuyPrice: () => void;
   onSetSellPrice: () => void;
+  onOpenTrading: () => void;
   onToggleFloatingWindow: () => void;
+  onMove: () => void;
   onDelete: () => void;
 };
 
@@ -19,7 +21,9 @@ export function ContextMenu({
   fixedToScreen,
   onSetBuyPrice,
   onSetSellPrice,
+  onOpenTrading,
   onToggleFloatingWindow,
+  onMove,
   onDelete
 }: ContextMenuProps) {
   const { t } = useI18n();
@@ -40,12 +44,20 @@ export function ContextMenu({
       <button className={`menu-item ${sellItem.className}`} type="button" role="menuitem" onClick={onSetSellPrice}>
         {sellItem.label}
       </button>
+      <div className="menu-separator" role="separator" />
+      <button className="menu-item" type="button" role="menuitem" onClick={onOpenTrading}>
+        {t("context.trading")}
+      </button>
+      <div className="menu-separator" role="separator" />
       <button className="menu-item" type="button" role="menuitem" onClick={onToggleFloatingWindow}>
         {getFloatingWindowMenuLabel(fixedToScreen, t)}
       </button>
+      <button className="menu-item" type="button" role="menuitem" onClick={onMove}>
+        {t("context.move")}
+      </button>
       <div className="menu-separator" role="separator" />
       <button className="menu-item destructive" type="button" role="menuitem" onClick={onDelete}>
-        {t("context.delete")}
+        {t("context.deleteStock")}
       </button>
     </div>
   );

@@ -16,6 +16,7 @@ const SHARED_FLOATING_WINDOW_SCHEMA_VERSION: &str = "004_shared_floating_window_
 const FLOATING_WINDOW_POSITION_SCHEMA_VERSION: &str = "005_floating_window_initial_position";
 const AI_ANALYSIS_SCHEMA_VERSION: &str = "006_ai_analysis";
 const OPENAI_COMPATIBLE_ANALYSIS_SCHEMA_VERSION: &str = "007_openai_compatible_analysis";
+const TRADING_SCHEMA_VERSION: &str = "008_stock_trading";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
@@ -44,7 +45,7 @@ impl AppStorage {
 }
 
 pub struct StorageDb {
-    connection: Connection,
+    pub(crate) connection: Connection,
 }
 
 #[derive(Debug, Serialize)]
@@ -358,6 +359,13 @@ impl StorageDb {
             )
             .map_err(|error| format!("failed to insert stock card: {error}"))?;
         }
+
+        tx.execute(
+            "DELETE FROM stock_trades
+             WHERE stock_card_id NOT IN (SELECT id FROM stock_cards)",
+            [],
+        )
+        .map_err(|error| format!("failed to remove orphaned stock trades: {error}"))?;
 
         let fallback_provider_ids = serde_json::to_string(&state.settings.fallback_provider_ids)
             .map_err(|error| format!("failed to encode fallback providers: {error}"))?;
@@ -1121,6 +1129,9 @@ impl StorageDb {
         if !self.migration_applied(OPENAI_COMPATIBLE_ANALYSIS_SCHEMA_VERSION)? {
             self.apply_openai_compatible_analysis_schema()?;
         }
+        if !self.migration_applied(TRADING_SCHEMA_VERSION)? {
+            self.apply_trading_schema()?;
+        }
 
         Ok(())
     }
@@ -1542,6 +1553,39 @@ impl StorageDb {
 
         tx.commit()
             .map_err(|error| format!("failed to commit OpenAI-compatible analysis migration: {error}"))
+    }
+
+    fn apply_trading_schema(&mut self) -> Result<(), String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start trading migration transaction: {error}"))?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS stock_trades (
+                id TEXT PRIMARY KEY,
+                stock_card_id TEXT NOT NULL,
+                side TEXT NOT NULL CHECK(side IN ('buy', 'sell')),
+                quantity TEXT NOT NULL,
+                unit_price TEXT NOT NULL,
+                amount TEXT NOT NULL,
+                executed_at TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_stock_trades_card_time
+                ON stock_trades(stock_card_id, executed_at, created_at, id);
+            ",
+        )
+        .map_err(|error| format!("failed to apply trading schema: {error}"))?;
+        tx.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+            params![TRADING_SCHEMA_VERSION, now_iso()],
+        )
+        .map_err(|error| format!("failed to record trading migration: {error}"))?;
+        tx.commit()
+            .map_err(|error| format!("failed to commit trading migration: {error}"))
     }
 
     fn import_legacy_if_eligible(
@@ -2044,11 +2088,36 @@ mod tests {
         assert!(db.migration_applied(FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(SHARED_FLOATING_WINDOW_SCHEMA_VERSION).unwrap());
         assert!(db.migration_applied(AI_ANALYSIS_SCHEMA_VERSION).unwrap());
+        assert!(db.migration_applied(TRADING_SCHEMA_VERSION).unwrap());
         assert_eq!(db.table_count("stock_lanes").unwrap(), 0);
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
         assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
         assert_eq!(db.table_count("floating_window_state").unwrap(), 0);
         assert_eq!(db.table_count("stock_analysis_reports").unwrap(), 0);
+        assert_eq!(db.table_count("stock_trades").unwrap(), 0);
+    }
+
+    #[test]
+    fn business_state_save_preserves_existing_card_trades_and_prunes_deleted_cards() {
+        let mut db = test_db();
+        let state = sample_state();
+        db.save_business_state(state.clone()).unwrap();
+        db.connection.execute(
+            "INSERT INTO stock_trades (
+                id, stock_card_id, side, quantity, unit_price, amount,
+                executed_at, note, created_at, updated_at
+             ) VALUES ('trade-a', 'card-a', 'buy', '10', '20', '200',
+                '2026-06-02T10:00:00.000Z', '', '1', '1')",
+            [],
+        ).unwrap();
+
+        db.save_business_state(state.clone()).unwrap();
+        assert_eq!(db.table_count("stock_trades").unwrap(), 1);
+
+        let mut without_card = state;
+        without_card.cards.clear();
+        db.save_business_state(without_card).unwrap();
+        assert_eq!(db.table_count("stock_trades").unwrap(), 0);
     }
 
     #[test]

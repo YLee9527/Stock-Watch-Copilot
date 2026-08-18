@@ -8,6 +8,7 @@ import {
   AddLanePopover,
   AddStockPopover,
   ConfirmDialog,
+  MoveLaneDialog,
   PriceDialog,
   TextInputDialog
 } from "./components/Popover";
@@ -32,6 +33,7 @@ import type {
   QuoteRefreshResult,
   StockCard,
   StockAnalysisReport,
+  StockPositionSummary,
   TraySummary
 } from "./types/domain";
 import type { DropPlacement } from "./services/board/reorder";
@@ -50,6 +52,8 @@ import {
   AI_PROVIDER_CREDENTIALS_CHANGED_EVENT,
   FLOATING_STOCK_WINDOW_READY_EVENT,
   FLOATING_STOCK_WINDOWS_CHANGED_EVENT,
+  STOCK_TRADES_UPDATED_EVENT,
+  STOCK_TRADING_WINDOW_READY_EVENT,
   StorageService
 } from "./services/storage/StorageService";
 import { formatPrice } from "./utils/format";
@@ -125,6 +129,7 @@ export default function App() {
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
   const [alertStates, setAlertStates] = useState<AlertState[]>([]);
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
+  const [positionSummaries, setPositionSummaries] = useState<Map<string, StockPositionSummary>>(() => new Map());
   const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
   const [laneName, setLaneName] = useState("");
   const [showLanePopover, setShowLanePopover] = useState(false);
@@ -134,6 +139,8 @@ export default function App() {
   const [priceInput, setPriceInput] = useState("");
   const [renameLaneDialog, setRenameLaneDialog] = useState<RenameLaneDialogState | null>(null);
   const [renameLaneInput, setRenameLaneInput] = useState("");
+  const [moveCardId, setMoveCardId] = useState<string | null>(null);
+  const [moveTargetLaneId, setMoveTargetLaneId] = useState("");
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
@@ -226,7 +233,10 @@ export default function App() {
           storage.loadQuoteCache(),
           storage.loadAlertStates()
         ]);
-        const loadedFloatingWindows = await storage.loadFloatingStockWindows();
+        const [loadedFloatingWindows, loadedPositionSummaries] = await Promise.all([
+          storage.loadFloatingStockWindows(),
+          storage.loadStockPositionSummaries(loadedState.cards.map((card) => card.id))
+        ]);
         if (cancelled) {
           return;
         }
@@ -241,6 +251,7 @@ export default function App() {
         setQuotes(cachedQuoteMap);
         setAlertStates(loadedAlertStates);
         setFloatingWindows(loadedFloatingWindows);
+        setPositionSummaries(new Map(loadedPositionSummaries.map((summary) => [summary.stockCardId, summary])));
         setLastRefresh(cachedRefresh);
         void storage.syncLaunchAtLogin(loadedState.settings.launchAtLoginEnabled);
         void storage.restoreFloatingStockWindows().then(setFloatingWindows).catch((error) => {
@@ -365,6 +376,38 @@ export default function App() {
     };
   }, [loadStatus]);
 
+  useEffect(() => {
+    if (loadStatus !== "ready" || !canUseTauriEvents()) {
+      return;
+    }
+
+    let unlistenReady: (() => void) | undefined;
+    let unlistenUpdated: (() => void) | undefined;
+    void listen<{ stockCardId: string }>(STOCK_TRADING_WINDOW_READY_EVENT, (event) => {
+      const card = appState.cards.find((item) => item.id === event.payload.stockCardId);
+      if (card) {
+        void storage.emitStockTradingQuote(card.id, quotesRef.current.get(identityKey(card)));
+      }
+    }).then((handler) => {
+      unlistenReady = handler;
+    }).catch((error) => console.error("failed to listen trading window ready event", error));
+
+    void listen<{ stockCardId: string }>(STOCK_TRADES_UPDATED_EVENT, (event) => {
+      void storage.loadStockPositionSummaries([event.payload.stockCardId]).then(([summary]) => {
+        if (summary) {
+          setPositionSummaries((current) => new Map(current).set(summary.stockCardId, summary));
+        }
+      }).catch((error) => console.error("failed to refresh stock position summary", error));
+    }).then((handler) => {
+      unlistenUpdated = handler;
+    }).catch((error) => console.error("failed to listen stock trade updates", error));
+
+    return () => {
+      unlistenReady?.();
+      unlistenUpdated?.();
+    };
+  }, [appState.cards, loadStatus]);
+
   const evaluateAlerts = useCallback(
     async (result: QuoteRefreshResult, quoteMap: Map<string, NormalizedQuote>) => {
       const evaluation = alertService.evaluate({
@@ -444,6 +487,11 @@ export default function App() {
     setLastRefresh(result);
     void storage.saveQuoteCache(result.quotes).catch((error) => {
       console.error("failed to save quote cache", error);
+    });
+    appState.cards.forEach((card) => {
+      void storage.emitStockTradingQuote(card.id, nextQuotes.get(identityKey(card))).catch((error) => {
+        console.error("failed to emit stock trading quote", error);
+      });
     });
 
     await evaluateAlerts(result, nextQuotes);
@@ -593,12 +641,18 @@ export default function App() {
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
     : undefined;
+  const moveCardTarget = moveCardId ? appState.cards.find((card) => card.id === moveCardId) : undefined;
   const deleteCardTarget =
     deleteDialog?.kind === "card" ? appState.cards.find((card) => card.id === deleteDialog.cardId) : undefined;
   const deleteLaneTarget =
     deleteDialog?.kind === "lane" ? appState.lanes.find((lane) => lane.id === deleteDialog.laneId) : undefined;
   const deleteLaneCardCount =
     deleteDialog?.kind === "lane" ? appState.cards.filter((card) => card.laneId === deleteDialog.laneId).length : 0;
+  const deleteContainsTrades = deleteDialog?.kind === "card"
+    ? Boolean(positionSummaries.get(deleteDialog.cardId)?.hasTransactions)
+    : deleteDialog?.kind === "lane"
+      ? appState.cards.some((card) => card.laneId === deleteDialog.laneId && positionSummaries.get(card.id)?.hasTransactions)
+      : false;
   const addStockLane = addStockForm ? appState.lanes.find((lane) => lane.id === addStockForm.laneId) : undefined;
   const analysisPriceConfirmCard = analysisPriceConfirm
     ? appState.cards.find((card) => card.id === analysisPriceConfirm.cardId)
@@ -907,7 +961,7 @@ export default function App() {
     setContextMenu({
       cardId,
       x: Math.min(event.clientX, window.innerWidth - 220),
-      y: Math.min(event.clientY, window.innerHeight - 240)
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 330))
     });
   }
 
@@ -919,6 +973,47 @@ export default function App() {
     setPriceDialog({ cardId: selectedCard.id, field });
     setPriceInput(String(selectedCard[field] ?? ""));
     setContextMenu(null);
+  }
+
+  async function openTradingWindow() {
+    const card = selectedCard;
+    if (!card) {
+      return;
+    }
+    setContextMenu(null);
+    try {
+      await storage.saveBusinessState(appState);
+      await storage.openStockTradingWindow(card.id);
+      await storage.emitStockTradingQuote(card.id, quotesRef.current.get(identityKey(card)));
+    } catch (error) {
+      console.error("failed to open stock trading window", error);
+    }
+  }
+
+  function requestMoveCard() {
+    if (!selectedCard) {
+      return;
+    }
+    const targetLane = appState.lanes.find((lane) => lane.id !== selectedCard.laneId);
+    setMoveCardId(selectedCard.id);
+    setMoveTargetLaneId(targetLane?.id ?? "");
+    setContextMenu(null);
+  }
+
+  function moveCardToLane() {
+    if (!moveCardId || !moveTargetLaneId) {
+      return;
+    }
+    updateAppState((state) => ({
+      ...state,
+      cards: reorderCardsByDrop(state.cards, {
+        activeCardId: moveCardId,
+        targetLaneId: moveTargetLaneId,
+        updatedAt: new Date().toISOString()
+      })
+    }));
+    setMoveCardId(null);
+    setMoveTargetLaneId("");
   }
 
   function updatePlannedPrice(
@@ -988,11 +1083,13 @@ export default function App() {
     }
 
     if (deleteDialog.kind === "card") {
+      await storage.deleteStockTradingData([deleteDialog.cardId]);
       deleteCards([deleteDialog.cardId]);
     } else {
       const cardIds = appState.cards
         .filter((card) => card.laneId === deleteDialog.laneId)
         .map((card) => card.id);
+      await storage.deleteStockTradingData(cardIds);
       updateAppState((state) => ({
         ...state,
         lanes: state.lanes.filter((lane) => lane.id !== deleteDialog.laneId),
@@ -1043,6 +1140,11 @@ export default function App() {
         ? null
         : current
     );
+    setPositionSummaries((current) => {
+      const next = new Map(current);
+      cardIds.forEach((cardId) => next.delete(cardId));
+      return next;
+    });
     void storage.deleteStockAnalysisReports(cardIds).catch((error) => {
       console.error("failed to delete AI analysis reports", error);
     });
@@ -1147,6 +1249,7 @@ export default function App() {
           lanes={appState.lanes}
           cards={appState.cards}
           quotes={quotes}
+          positionSummaries={positionSummaries}
           selectedCardId={contextMenu?.cardId}
           fixedCardIds={fixedCardIds}
           expandedCardId={expandedCardId}
@@ -1179,7 +1282,9 @@ export default function App() {
             fixedToScreen={floatingWindows.some((window) => window.stockCardId === selectedCard.id && window.isPinned)}
             onSetBuyPrice={() => openPriceDialog("plannedBuyPrice")}
             onSetSellPrice={() => openPriceDialog("plannedSellPrice")}
+            onOpenTrading={() => void openTradingWindow()}
             onToggleFloatingWindow={() => void toggleFloatingWindow()}
+            onMove={requestMoveCard}
             onDelete={requestDeleteCard}
           />
         ) : null}
@@ -1214,16 +1319,28 @@ export default function App() {
         onCancel={() => setRenameLaneDialog(null)}
         onSubmit={saveLaneRename}
       />
+      <MoveLaneDialog
+        open={Boolean(moveCardId)}
+        card={moveCardTarget}
+        lanes={appState.lanes}
+        selectedLaneId={moveTargetLaneId}
+        onSelectedLaneIdChange={setMoveTargetLaneId}
+        onCancel={() => {
+          setMoveCardId(null);
+          setMoveTargetLaneId("");
+        }}
+        onSubmit={moveCardToLane}
+      />
       <ConfirmDialog
         open={Boolean(deleteDialog)}
         title={deleteDialog?.kind === "lane" ? t("dialog.deleteLaneTitle") : t("dialog.deleteCardTitle")}
         message={
           deleteDialog?.kind === "lane"
-            ? t("dialog.deleteLaneMessage", {
+            ? t(deleteContainsTrades ? "dialog.deleteLaneWithTradesMessage" : "dialog.deleteLaneMessage", {
                 lane: deleteLaneTarget?.name ?? "",
                 count: deleteLaneCardCount
               })
-            : t("dialog.deleteCardMessage", {
+            : t(deleteContainsTrades ? "dialog.deleteCardWithTradesMessage" : "dialog.deleteCardMessage", {
                 name: deleteCardTarget?.name ?? "",
                 symbol: deleteCardTarget ? `${deleteCardTarget.market} ${deleteCardTarget.symbol}` : ""
               })

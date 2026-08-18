@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { OverlayScrollbarsComponent, type OverlayScrollbarsComponentRef } from "overlayscrollbars-react";
-import type { NormalizedQuote, StockCard, StockLane } from "../types/domain";
+import type { NormalizedQuote, StockCard, StockLane, StockPositionSummary } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import type { AiAnalysisCardState } from "./AiAnalysis";
 import { sortBySortOrder } from "../services/board/reorder";
@@ -17,6 +17,7 @@ type BoardProps = {
   lanes: StockLane[];
   cards: StockCard[];
   quotes: Map<string, NormalizedQuote>;
+  positionSummaries: Map<string, StockPositionSummary>;
   selectedCardId?: string;
   fixedCardIds: Set<string>;
   expandedCardId: string | null;
@@ -74,6 +75,7 @@ export function Board({
   lanes,
   cards,
   quotes,
+  positionSummaries,
   selectedCardId,
   fixedCardIds,
   expandedCardId,
@@ -370,6 +372,7 @@ export function Board({
               lane={lane}
               cards={laneCards}
               quotes={quotes}
+              positionSummaries={positionSummaries}
               selectedCardId={selectedCardId}
               fixedCardIds={fixedCardIds}
               aiAnalysisByCardId={aiAnalysisByCardId}
