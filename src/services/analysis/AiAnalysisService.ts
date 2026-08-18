@@ -8,6 +8,7 @@ import type {
   StockAnalysisRequest,
   StockCard
 } from "../../types/domain";
+import type { SupportedLanguage } from "../i18n/I18nService";
 import { identityKey } from "../market/MarketDataService";
 import { AiAnalysisProviderRegistry } from "./AiAnalysisProviderRegistry";
 
@@ -16,6 +17,7 @@ export type RunStockAnalysisInput = {
   quote?: NormalizedQuote;
   quotes: Map<string, NormalizedQuote>;
   settings: MarketProviderSettings;
+  language: SupportedLanguage;
   latestReport?: StockAnalysisReport | null;
   analysisType?: AiAnalysisType;
   analysisHorizon?: AiAnalysisHorizon;
@@ -44,6 +46,7 @@ export class AiAnalysisService {
       quoteProviderId: input.settings.quoteProviderId,
       recentQuoteCache: collectRecentQuoteCache(input.card, input.quotes),
       analysisProviderId: input.settings.aiAnalysisProviderId,
+      outputLanguage: input.language,
       analysisType,
       analysisHorizon,
       analysisDepth: analysisType,

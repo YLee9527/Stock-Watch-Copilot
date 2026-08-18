@@ -33,3 +33,5 @@ Support/resistance candidates use confirmed two-bar pivots, range extremes and M
 Technical AI reports store all three values. History is isolated by stock and interval and is marked stale when chart data, quote data, planned prices, technical rules, AI contract or AI provider configuration changes.
 
 AI statements must cite known evidence IDs. Unknown evidence, certainty claims, probability language and direct trading recommendations are rejected.
+
+The application language is captured when a report is generated and controls all user-facing AI text. Changing the application language does not translate existing reports or make them stale; regenerating uses the language active at that time.

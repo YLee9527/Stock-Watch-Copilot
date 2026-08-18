@@ -39,13 +39,15 @@ describe("AiAnalysisService", () => {
         updatedAt: "1"
       },
       quotes: new Map(),
-      settings
+      settings,
+      language: "en-US"
     });
 
     expect(report.id).toBe("report-card-a");
     const request = capturedRequests[0];
     expect(request).toBeDefined();
     expect(request.analysisProviderId).toBe("openai-compatible");
+    expect(request.outputLanguage).toBe("en-US");
     expect(request.analysisType).toBe("deep");
     expect(request.analysisHorizon).toBe("long");
     expect(request.plannedBuyPrice).toBe(180);

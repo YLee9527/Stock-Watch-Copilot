@@ -603,6 +603,15 @@ button {
   color: var(--subtle);
 }
 
+.settings-configured-model span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .settings-check-list {
   display: grid;
   gap: 8px;

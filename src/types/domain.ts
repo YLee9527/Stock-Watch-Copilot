@@ -406,6 +406,7 @@ export type TechnicalAiRequest = StockIdentity & {
   chartProviderId: MarketProviderId;
   analysisProviderId: AiAnalysisProviderId;
   model: string;
+  outputLanguage: "zh-CN" | "en-US";
   timeoutMs: number;
   rulesVersion: string;
   aiContractVersion: string;
@@ -633,6 +634,7 @@ export type StockAnalysisRequest = {
   quoteProviderId: MarketProviderId;
   recentQuoteCache: NormalizedQuote[];
   analysisProviderId: AiAnalysisProviderId;
+  outputLanguage: "zh-CN" | "en-US";
   analysisType: AiAnalysisType;
   analysisHorizon: AiAnalysisHorizon;
   analysisDepth: AiAnalysisDepth;
