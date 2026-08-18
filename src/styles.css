@@ -1764,6 +1764,19 @@ button {
 .chart-crosshair { stroke: color-mix(in oklch, var(--fg) 45%, transparent); stroke-dasharray: 3 3; }
 .chart-tooltip rect { fill: color-mix(in oklch, var(--overlay-bg) 94%, transparent); stroke: var(--border-strong); }
 .chart-tooltip text { fill: var(--fg); font: 9px "SF Mono", ui-monospace, monospace; }
+.chart-tooltip .tooltip-key { fill: var(--muted); font-weight: 750; }
+.chart-tooltip .tooltip-value { fill: var(--fg); }
+.chart-tooltip .tooltip-value.up,
+.chart-tooltip .tooltip-value.macd-up { fill: #ef4444; }
+.chart-tooltip .tooltip-value.down,
+.chart-tooltip .tooltip-value.macd-down { fill: #22c55e; }
+.chart-tooltip .tooltip-value.ma5,
+.chart-tooltip .tooltip-value.dea { fill: #f59e0b; }
+.chart-tooltip .tooltip-value.ma10,
+.chart-tooltip .tooltip-value.dif { fill: #38bdf8; }
+.chart-tooltip .tooltip-value.ma20,
+.chart-tooltip .tooltip-value.rsi { fill: #c084fc; }
+.chart-tooltip .tooltip-value.ma60 { fill: #f472b6; }
 
 .chart-state {
   position: absolute;

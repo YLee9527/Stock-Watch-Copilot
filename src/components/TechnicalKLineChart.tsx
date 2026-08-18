@@ -128,17 +128,59 @@ function ChartSvg({ points, indicators, preferences, analysis, card, hovered, on
         {[30,70].map((value)=><line className="rsi-guide" key={value} x1={left} x2={width-right} y1={rsiY(value)} y2={rsiY(value)}/>) }
         <path className="indicator-line rsi-line" d={linePath(indicators.map((item)=>item.rsi14),x,rsiY)}/>
       </> : null}
-      {hover ? <><line className="chart-crosshair" x1={hover.x} x2={hover.x} y1={mainTop} y2={rsiBottom}/><ChartTooltip point={hover.point} metric={hover.metric} x={hover.x > width/2 ? left+8 : width-right-238} y={mainTop+8} language={language}/></> : null}
+      {hover ? <><line className="chart-crosshair" x1={hover.x} x2={hover.x} y1={mainTop} y2={rsiBottom}/><ChartTooltip point={hover.point} metric={hover.metric} x={hover.x > width/2 ? left+8 : width-right-292} y={mainTop+8} language={language}/></> : null}
       {[0,Math.floor((points.length-1)/2),points.length-1].map((index)=><text className="chart-axis-label chart-time-label" key={index} x={x(index)} y={height-6} textAnchor="middle">{formatTime(points[index]?.time)}</text>)}
     </svg>
   );
 }
 
 function HorizontalLine({value,y,left,right,className,label}:{value:number;y:number;left:number;right:number;className:string;label:string}) { return <g className={className}><line x1={left} x2={right} y1={y} y2={y}/><text x={left+4} y={y-3}>{label} {axisPrice(value)}</text></g>; }
-function ChartTooltip({point,metric,x,y,language}:{point:KLinePoint;metric:TechnicalIndicatorPoint;x:number;y:number;language:SupportedLanguage}) { const rows=[formatTime(point.time),`O ${axisPrice(point.open)} H ${axisPrice(point.high)} L ${axisPrice(point.low)} C ${axisPrice(point.close)}`,`V ${point.volume??"--"}`,`MA5 ${fmt(metric.ma5)} · MA20 ${fmt(metric.ma20)}`,`MACD ${fmt(metric.macdHistogram)} · RSI ${fmt(metric.rsi14)}`];return <g className="chart-tooltip"><rect x={x} y={y} width={230} height={82} rx={5}/>{rows.map((row,index)=><text key={row} x={x+8} y={y+15+index*14}>{row}{index===0&&language==="zh-CN"?"":""}</text>)}</g>; }
+type TooltipValueColor = "default" | "up" | "down" | "ma5" | "ma10" | "ma20" | "ma60" | "dif" | "dea" | "macd-up" | "macd-down" | "rsi";
+type ChartTooltipRow = { key: string; label: string; value: string; color: TooltipValueColor };
+
+export function buildChartTooltipRows(point: KLinePoint, metric: TechnicalIndicatorPoint, language: SupportedLanguage): ChartTooltipRow[] {
+  const candleColor: TooltipValueColor = point.close >= point.open ? "up" : "down";
+  const labels = language === "zh-CN" ? {
+    time: "时间（Time）", open: "开盘（O）", high: "最高（H）", low: "最低（L）", close: "收盘（C）", volume: "成交量（V）",
+    ma5: "5日均线（MA5）", ma10: "10日均线（MA10）", ma20: "20日均线（MA20）", ma60: "60日均线（MA60）",
+    dif: "快线（DIF）", dea: "慢线（DEA）", macd: "柱值（MACD）", rsi: "强弱（RSI14）"
+  } : {
+    time: "Time", open: "Open (O)", high: "High (H)", low: "Low (L)", close: "Close (C)", volume: "Volume (V)",
+    ma5: "Average (MA5)", ma10: "Average (MA10)", ma20: "Average (MA20)", ma60: "Average (MA60)",
+    dif: "Fast line (DIF)", dea: "Signal line (DEA)", macd: "Histogram (MACD)", rsi: "Strength (RSI14)"
+  };
+  return [
+    { key: "time", label: labels.time, value: formatTooltipTime(point.time, language), color: "default" },
+    { key: "open", label: labels.open, value: axisPrice(point.open), color: candleColor },
+    { key: "high", label: labels.high, value: axisPrice(point.high), color: candleColor },
+    { key: "low", label: labels.low, value: axisPrice(point.low), color: candleColor },
+    { key: "close", label: labels.close, value: axisPrice(point.close), color: candleColor },
+    { key: "volume", label: labels.volume, value: point.volume === null ? "--" : new Intl.NumberFormat(language).format(point.volume), color: candleColor },
+    { key: "ma5", label: labels.ma5, value: fmt(metric.ma5), color: "ma5" },
+    { key: "ma10", label: labels.ma10, value: fmt(metric.ma10), color: "ma10" },
+    { key: "ma20", label: labels.ma20, value: fmt(metric.ma20), color: "ma20" },
+    { key: "ma60", label: labels.ma60, value: fmt(metric.ma60), color: "ma60" },
+    { key: "dif", label: labels.dif, value: fmt(metric.macdDif), color: "dif" },
+    { key: "dea", label: labels.dea, value: fmt(metric.macdDea), color: "dea" },
+    { key: "macd", label: labels.macd, value: fmt(metric.macdHistogram), color: (metric.macdHistogram ?? 0) >= 0 ? "macd-up" : "macd-down" },
+    { key: "rsi", label: labels.rsi, value: fmt(metric.rsi14), color: "rsi" }
+  ];
+}
+
+function ChartTooltip({point,metric,x,y,language}:{point:KLinePoint;metric:TechnicalIndicatorPoint;x:number;y:number;language:SupportedLanguage}) {
+  const rows = buildChartTooltipRows(point, metric, language);
+  return <g className="chart-tooltip">
+    <rect x={x} y={y} width={284} height={rows.length * 14 + 12} rx={5}/>
+    {rows.map((row,index)=><text key={row.key} x={x+8} y={y+15+index*14}>
+      <tspan className="tooltip-key">{row.label}</tspan>
+      <tspan className={`tooltip-value ${row.color}`} x={x+190}>{row.value}</tspan>
+    </text>)}
+  </g>;
+}
 function linePath(values:Array<number|null>,x:(index:number)=>number,y:(value:number)=>number):string { let open=false;return values.map((value,index)=>{if(value===null){open=false;return "";}const command=open?"L":"M";open=true;return `${command}${x(index).toFixed(2)},${y(value).toFixed(2)}`;}).filter(Boolean).join(" "); }
 function defaultPreferences(stockCardId:string,interval:ChartDisplayPreferences["interval"]):ChartDisplayPreferences{return{stockCardId,interval,ma5:true,ma10:true,ma20:true,ma60:true,priceLevels:true,plannedPrices:true,volume:true,macd:true,rsi:true,updatedAt:new Date().toISOString()};}
 function legendItems(language:SupportedLanguage):Array<[PreferenceKey,string]>{return [["ma5","MA5"],["ma10","MA10"],["ma20","MA20"],["ma60","MA60"],["priceLevels",language==="zh-CN"?"支撑/压力":"Levels"],["plannedPrices",language==="zh-CN"?"计划价":"Plans"],["volume",language==="zh-CN"?"成交量":"Volume"],["macd","MACD"],["rsi","RSI"]];}
 function axisPrice(value:number):string{return value<10?value.toFixed(3):value.toFixed(2);}
 function fmt(value:number|null):string{return value===null?"--":value.toFixed(2);}
 function formatTime(value:string):string{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString(undefined,{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):value;}
+function formatTooltipTime(value:string,language:SupportedLanguage):string{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString(language,{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):value;}
