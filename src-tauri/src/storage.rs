@@ -75,6 +75,8 @@ pub struct StockLanePayload {
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default = "default_row_version")]
+    pub row_version: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,6 +94,8 @@ pub struct StockCardPayload {
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default = "default_row_version")]
+    pub row_version: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -460,6 +464,42 @@ impl StorageDb {
 
         tx.commit()
             .map_err(|error| format!("failed to commit business state: {error}"))
+    }
+
+    pub fn save_stock_lanes(&mut self, mut lanes: Vec<StockLanePayload>) -> Result<Vec<StockLanePayload>, String> {
+        let tx = self.connection.transaction().map_err(|error| error.to_string())?;
+        for lane in &mut lanes {
+            let current: Option<i64> = tx.query_row("SELECT row_version FROM stock_lanes WHERE id=?1", params![lane.id], |row| row.get(0)).optional().map_err(|error| error.to_string())?;
+            if let Some(version) = current {
+                if lane.row_version != version { return Err(format!("row_version_conflict:lane:{}", lane.id)); }
+                let changed = tx.execute("UPDATE stock_lanes SET name=?2,sort_order=?3,updated_at=?4,row_version=row_version+1 WHERE id=?1 AND row_version=?5",params![lane.id,lane.name,lane.sort_order,lane.updated_at,version]).map_err(|error| error.to_string())?;
+                if changed == 0 { return Err(format!("row_version_conflict:lane:{}", lane.id)); }
+                lane.row_version = version + 1;
+            } else {
+                lane.row_version = 1;
+                tx.execute("INSERT INTO stock_lanes(id,name,sort_order,created_at,updated_at,row_version) VALUES(?1,?2,?3,?4,?5,1)",params![lane.id,lane.name,lane.sort_order,lane.created_at,lane.updated_at]).map_err(|error| error.to_string())?;
+            }
+        }
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(lanes)
+    }
+
+    pub fn save_stock_cards(&mut self, mut cards: Vec<StockCardPayload>) -> Result<Vec<StockCardPayload>, String> {
+        let tx = self.connection.transaction().map_err(|error| error.to_string())?;
+        for card in &mut cards {
+            let current: Option<i64> = tx.query_row("SELECT row_version FROM stock_cards WHERE id=?1",params![card.id],|row|row.get(0)).optional().map_err(|error| error.to_string())?;
+            if let Some(version) = current {
+                if card.row_version != version { return Err(format!("row_version_conflict:card:{}", card.id)); }
+                let changed = tx.execute("UPDATE stock_cards SET lane_id=?2,market=?3,symbol=?4,name=?5,sort_order=?6,updated_at=?7,row_version=row_version+1 WHERE id=?1 AND row_version=?8",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.sort_order,card.updated_at,version]).map_err(|error| error.to_string())?;
+                if changed == 0 { return Err(format!("row_version_conflict:card:{}", card.id)); }
+                card.row_version = version + 1;
+            } else {
+                card.row_version = 1;
+                tx.execute("INSERT INTO stock_cards(id,lane_id,market,symbol,name,planned_buy_price,planned_sell_price,pinned,sort_order,created_at,updated_at,row_version) VALUES(?1,?2,?3,?4,?5,?6,?7,0,?8,?9,?10,1)",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.planned_buy_price,card.planned_sell_price,card.sort_order,card.created_at,card.updated_at]).map_err(|error| error.to_string())?;
+            }
+        }
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(cards)
     }
 
     pub fn load_app_settings(&self) -> Result<AppSettingsPayload, String> {
@@ -1958,7 +1998,7 @@ impl StorageDb {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT id, name, sort_order, created_at, updated_at
+                "SELECT id, name, sort_order, created_at, updated_at, row_version
                 FROM stock_lanes
                 ORDER BY sort_order ASC",
             )
@@ -1972,6 +2012,7 @@ impl StorageDb {
                     sort_order: row.get(2)?,
                     created_at: row.get(3)?,
                     updated_at: row.get(4)?,
+                    row_version: row.get(5)?,
                 })
             })
             .map_err(|error| format!("failed to load stock lanes: {error}"))?;
@@ -1985,7 +2026,7 @@ impl StorageDb {
             .connection
             .prepare(
                 "SELECT id, lane_id, market, symbol, name, planned_buy_price, planned_sell_price,
-                    pinned, sort_order, created_at, updated_at
+                    pinned, sort_order, created_at, updated_at, row_version
                 FROM stock_cards
                 ORDER BY lane_id ASC, sort_order ASC",
             )
@@ -2005,6 +2046,7 @@ impl StorageDb {
                     sort_order: row.get(8)?,
                     created_at: row.get(9)?,
                     updated_at: row.get(10)?,
+                    row_version: row.get(11)?,
                 })
             })
             .map_err(|error| format!("failed to load stock cards: {error}"))?;
@@ -2185,6 +2227,16 @@ pub fn save_business_state(
     state: BusinessStatePayload,
 ) -> Result<(), String> {
     storage.with_db(|db| db.save_business_state(state))
+}
+
+#[tauri::command]
+pub fn save_stock_lanes(storage: tauri::State<'_, AppStorage>, lanes: Vec<StockLanePayload>) -> Result<Vec<StockLanePayload>, String> {
+    storage.with_db(|db| db.save_stock_lanes(lanes))
+}
+
+#[tauri::command]
+pub fn save_stock_cards(storage: tauri::State<'_, AppStorage>, cards: Vec<StockCardPayload>) -> Result<Vec<StockCardPayload>, String> {
+    storage.with_db(|db| db.save_stock_cards(cards))
 }
 
 #[tauri::command]
@@ -2431,6 +2483,8 @@ fn int_to_bool(value: i64) -> bool {
 fn default_floating_window_initial_position() -> String {
     "topRight".to_string()
 }
+
+fn default_row_version() -> i64 { 1 }
 
 pub fn normalize_floating_window_initial_position(value: &str) -> String {
     match value {
@@ -2973,6 +3027,17 @@ mod tests {
     }
 
     #[test]
+    fn targeted_lane_save_uses_row_version_conflicts() {
+        let mut db = test_db();
+        db.save_business_state(sample_state()).unwrap();
+        let mut lane = db.load_lanes().unwrap().remove(0);
+        lane.name = "新版分栏".into();
+        let saved = db.save_stock_lanes(vec![lane.clone()]).unwrap();
+        assert_eq!(saved[0].row_version, 2);
+        assert!(db.save_stock_lanes(vec![lane]).unwrap_err().contains("row_version_conflict"));
+    }
+
+    #[test]
     fn legacy_import_is_skipped_when_sqlite_has_business_data() {
         let mut db = test_db();
         db.save_business_state(sample_state_with_lane("sqlite-lane"))
@@ -3015,6 +3080,7 @@ mod tests {
                 sort_order: 0,
                 created_at: "2026-06-02T00:00:00.000Z".to_string(),
                 updated_at: "2026-06-02T00:00:00.000Z".to_string(),
+                row_version: 1,
             }],
             cards: vec![StockCardPayload {
                 id: "card-a".to_string(),
@@ -3028,6 +3094,7 @@ mod tests {
                 sort_order: 0,
                 created_at: "2026-06-02T00:00:00.000Z".to_string(),
                 updated_at: "2026-06-02T00:00:00.000Z".to_string(),
+                row_version: 1,
             }],
             settings: AppSettingsPayload {
                 quote_provider_id: "tencent".to_string(),

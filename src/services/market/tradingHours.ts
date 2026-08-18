@@ -1,114 +1,57 @@
 import type { MarketType } from "../../types/domain";
+import { TradingSessionCalendarRegistry, type TradingSessionSegment } from "./TradingSessionCalendar";
+import { getLocalDate, getMarketLocalParts } from "./barTime";
 
-export type TradingSession = {
-  start: string;
-  end: string;
-};
+export type TradingSession = Pick<TradingSessionSegment, "start" | "end">;
+export type MarketTradingHours = { timeZone: string; sessions: TradingSession[] };
 
-export type MarketTradingHours = {
-  timeZone: string;
-  sessions: TradingSession[];
-};
-
-const tradingHoursByMarket: Record<MarketType, MarketTradingHours> = {
-  SH: {
-    timeZone: "Asia/Shanghai",
-    sessions: [
-      { start: "09:30", end: "11:30" },
-      { start: "13:00", end: "15:00" }
-    ]
-  },
-  SZ: {
-    timeZone: "Asia/Shanghai",
-    sessions: [
-      { start: "09:30", end: "11:30" },
-      { start: "13:00", end: "15:00" }
-    ]
-  },
-  ETF: {
-    timeZone: "Asia/Shanghai",
-    sessions: [
-      { start: "09:30", end: "11:30" },
-      { start: "13:00", end: "15:00" }
-    ]
-  },
-  HK: {
-    timeZone: "Asia/Hong_Kong",
-    sessions: [
-      { start: "09:30", end: "12:00" },
-      { start: "13:00", end: "16:00" }
-    ]
-  },
-  US: {
-    timeZone: "America/New_York",
-    sessions: [{ start: "09:30", end: "16:00" }]
-  },
-  FUTURES: {
-    timeZone: "Asia/Shanghai",
-    sessions: [
-      { start: "09:00", end: "10:15" },
-      { start: "10:30", end: "11:30" },
-      { start: "13:30", end: "15:00" },
-      { start: "21:00", end: "23:59" }
-    ]
-  }
-};
-
-export function getMarketTradingHours(market: MarketType): MarketTradingHours {
-  return tradingHoursByMarket[market];
+export function getMarketTradingHours(market: MarketType, symbol = "", date = new Date()): MarketTradingHours {
+  const timeZone = TradingSessionCalendarRegistry.getTimeZone(market, symbol) ?? "UTC";
+  const resolution = TradingSessionCalendarRegistry.resolve(market, symbol, getLocalDate(date, timeZone));
+  return {
+    timeZone,
+    sessions: resolution.status === "open"
+      ? resolution.sessions.filter((session) => session.phase === "continuous").map(({ start, end }) => ({ start, end }))
+      : []
+  };
 }
 
-export function getMarketTimeZone(market: MarketType): string {
-  return tradingHoursByMarket[market].timeZone;
+export function getMarketTimeZone(market: MarketType, symbol = ""): string {
+  return TradingSessionCalendarRegistry.getTimeZone(market, symbol) ?? "UTC";
 }
 
 export function isAnyMarketTrading(markets: MarketType[], date = new Date()): boolean {
   return [...new Set(markets)].some((market) => isMarketTrading(market, date));
 }
 
-export function isMarketTrading(market: MarketType, date = new Date()): boolean {
-  const hours = tradingHoursByMarket[market];
-  const localTime = getLocalMarketTime(date, hours.timeZone);
-
-  if (localTime.weekday > 5) {
-    return false;
-  }
-
-  return hours.sessions.some((session) => isTimeInSession(localTime.minutes, session));
+export function isMarketTrading(market: MarketType, date = new Date(), symbol = ""): boolean {
+  const timeZone = TradingSessionCalendarRegistry.getTimeZone(market, symbol);
+  if (!timeZone) return false;
+  const localDate = getLocalDate(date, timeZone);
+  const local = getMarketLocalParts(date, market, symbol);
+  const minute = local.hour * 60 + local.minute;
+  return [addIsoDays(localDate, -1), localDate, addIsoDays(localDate, 1)].some((tradingDate) => {
+    const resolution = TradingSessionCalendarRegistry.resolve(market, symbol, tradingDate);
+    if (resolution.status !== "open") return false;
+    const localMinute = dayDifference(tradingDate, localDate) * 1440 + minute;
+    return resolution.sessions.some((session) => session.phase === "continuous" && isTimeInSession(localMinute, session));
+  });
 }
 
-function getLocalMarketTime(date: Date, timeZone: string): { weekday: number; minutes: number } {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  }).formatToParts(date);
-
-  const weekday = weekdayToNumber(getPart(parts, "weekday"));
-  const hour = Number(getPart(parts, "hour"));
-  const minute = Number(getPart(parts, "minute"));
-
-  return {
-    weekday,
-    minutes: hour * 60 + minute
-  };
-}
-
-function getPart(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
-  return parts.find((part) => part.type === type)?.value ?? "";
-}
-
-function weekdayToNumber(weekday: string): number {
-  return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(weekday) + 1;
-}
-
-function isTimeInSession(minutes: number, session: TradingSession): boolean {
-  return minutes >= toMinutes(session.start) && minutes < toMinutes(session.end);
+function isTimeInSession(minutes: number, session: TradingSessionSegment): boolean {
+  const start = toMinutes(session.start) + session.startDayOffset * 1440;
+  const end = toMinutes(session.end) + session.endDayOffset * 1440;
+  return minutes >= start && minutes < end;
 }
 
 function toMinutes(value: string): number {
   const [hour, minute] = value.split(":").map(Number);
   return hour * 60 + minute;
+}
+
+function addIsoDays(value: string, offset: number): string {
+  const date = new Date(`${value}T12:00:00.000Z`); date.setUTCDate(date.getUTCDate() + offset); return date.toISOString().slice(0,10);
+}
+function dayDifference(base: string, value: string): number {
+  return Math.round((Date.parse(`${value}T12:00:00.000Z`) - Date.parse(`${base}T12:00:00.000Z`)) / 86_400_000);
 }

@@ -206,6 +206,7 @@ function createEvent(
     condition: revision.condition,
     technicalRulesVersion: revision.technicalRulesVersion,
     alertEvaluatorContractVersion: revision.alertEvaluatorContractVersion,
+    marketCalendarVersion: null,
     completedBarTime: point.time,
     evidence,
     messageCode: `technicalAlert.${revision.condition.kind}`,

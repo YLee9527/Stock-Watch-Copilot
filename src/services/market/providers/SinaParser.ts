@@ -102,7 +102,7 @@ function parseKLinePoint(row: unknown, input: StockIdentity, interval: ChartInte
 
   const record = row as Record<string, unknown>;
   const rawTime = typeof record.day === "string" ? record.day.trim() : "";
-  const time = normalizeBarEndTime(rawTime, input.market, interval);
+  const time = normalizeBarEndTime(rawTime, input.market, interval, input.symbol);
   const open = parseNumber(String(record.open ?? ""));
   const high = parseNumber(String(record.high ?? ""));
   const low = parseNumber(String(record.low ?? ""));

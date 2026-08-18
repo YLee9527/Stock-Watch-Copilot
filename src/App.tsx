@@ -31,6 +31,7 @@ import type {
   FloatingStockSnapshot,
   FloatingStockWindow,
   MarketProviderId,
+  MarketProviderSettings,
   MarketType,
   NormalizedQuote,
   QuoteRefreshResult,
@@ -39,6 +40,7 @@ import type {
   StockPositionSummary,
   TechnicalAlertCondition,
   TechnicalAlertSubscription,
+  TechnicalAlertSubscriptionRevision,
   TechnicalAiReport,
   TechnicalAiRequest,
   TechnicalAnalysisResult,
@@ -75,6 +77,8 @@ import { CompletedBarResolver } from "./services/technical/CompletedBarResolver"
 import { buildTechnicalIndicatorSeries } from "./services/technical/TechnicalIndicatorSeries";
 import { conditionMatches } from "./services/technical/TechnicalAlertEvaluator";
 import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
+import { showToast, ToastViewport } from "./components/ToastViewport";
+import { createTechnicalConditionSignature } from "./services/technical/TechnicalConditionSignature";
 
 type AddStockForm = {
   laneId: string;
@@ -140,6 +144,12 @@ const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(s
 const technicalAnalysisEngine = new TechnicalAnalysisEngine();
 const technicalInterpretationEngine = new TechnicalInterpretationEngine();
 const technicalAiCopilotService = new TechnicalAiCopilotService(new OpenAiCompatibleTechnicalProvider(storage));
+
+function runtimeMarketSettings(settings: MarketProviderSettings): MarketProviderSettings {
+  return import.meta.env.VITE_E2E === "1"
+    ? { ...settings, quoteProviderId: "mock", quoteFallbackProviderIds: [], chartProviderId: "mock", chartFallbackProviderIds: [] }
+    : settings;
+}
 const completedBarResolver = new CompletedBarResolver();
 const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificationService);
 
@@ -197,7 +207,7 @@ export default function App() {
     startedAt: new Date().toISOString(),
     finishedAt: ""
   }));
-  const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), appState.settings));
+  const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), runtimeMarketSettings(appState.settings)));
   const quotesRef = useRef(new Map<string, NormalizedQuote>());
   const alertStatesRef = useRef<AlertState[]>([]);
   const technicalAlertSubscriptionsRef = useRef<TechnicalAlertSubscription[]>([]);
@@ -211,7 +221,7 @@ export default function App() {
   }, [language]);
 
   useEffect(() => {
-    serviceRef.current.setSettings(appState.settings);
+    serviceRef.current.setSettings(runtimeMarketSettings(appState.settings));
   }, [appState.settings]);
 
   useEffect(() => {
@@ -279,7 +289,7 @@ export default function App() {
         }
 
         setAppState(loadedState);
-        serviceRef.current.setSettings(loadedState.settings);
+        serviceRef.current.setSettings(runtimeMarketSettings(loadedState.settings));
         serviceRef.current.primeCache(cachedQuotes);
         const cachedQuoteMap = new Map(cachedQuotes.map((quote) => [identityKey(quote), quote]));
         const cachedRefresh = createRefreshStateFromQuotes(loadedState.settings.quoteProviderId, cachedQuotes);
@@ -327,16 +337,6 @@ export default function App() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (loadStatus !== "ready") {
-      return;
-    }
-
-    void storage.saveBusinessState(appState).catch((error) => {
-      console.error("failed to save business state", error);
-    });
-  }, [appState, loadStatus]);
 
   useEffect(() => {
     storage.saveUiPreferences({
@@ -795,28 +795,26 @@ export default function App() {
     setAppState((current) => updater(current));
   }
 
-  function createLane() {
+  async function createLane() {
     const name = laneName.trim();
     if (!name) {
       return;
     }
 
     const now = new Date().toISOString();
-    updateAppState((state) => ({
-      ...state,
-      lanes: [
-        ...state.lanes,
-        {
+    const lane = {
           id: createId("lane"),
           name,
-          sortOrder: state.lanes.length,
+          sortOrder: appState.lanes.length,
           createdAt: now,
-          updatedAt: now
-        }
-      ]
-    }));
-    setLaneName("");
-    setShowLanePopover(false);
+          updatedAt: now,
+          rowVersion: 1
+        };
+    try {
+      const [saved] = await storage.saveStockLanes([lane]);
+      updateAppState((state) => ({ ...state, lanes: [...state.lanes, saved] }));
+      setLaneName(""); setShowLanePopover(false);
+    } catch (error) { showToast({ message: language === "zh-CN" ? "分栏创建失败。" : "Failed to create lane.", tone: "error" }); }
   }
 
   function renameLane(laneId: string) {
@@ -837,7 +835,7 @@ export default function App() {
     setDeleteDialog({ kind: "lane", laneId });
   }
 
-  function saveLaneRename() {
+  async function saveLaneRename() {
     if (!renameLaneDialog) {
       return;
     }
@@ -847,17 +845,16 @@ export default function App() {
       return;
     }
 
-    updateAppState((state) => ({
-      ...state,
-      lanes: state.lanes.map((item) =>
-        item.id === renameLaneDialog.laneId ? { ...item, name: nextName, updatedAt: new Date().toISOString() } : item
-      )
-    }));
-    setRenameLaneDialog(null);
-    setRenameLaneInput("");
+    const lane = appState.lanes.find((item) => item.id === renameLaneDialog.laneId);
+    if (!lane) return;
+    try {
+      const [saved] = await storage.saveStockLanes([{ ...lane, name: nextName, updatedAt: new Date().toISOString() }]);
+      updateAppState((state) => ({ ...state, lanes: state.lanes.map((item) => item.id === saved.id ? saved : item) }));
+      setRenameLaneDialog(null); setRenameLaneInput("");
+    } catch { showToast({ message: language === "zh-CN" ? "分栏名称保存失败。" : "Failed to rename lane.", tone: "error" }); }
   }
 
-  function createStock() {
+  async function createStock() {
     if (!addStockForm) {
       return;
     }
@@ -881,24 +878,26 @@ export default function App() {
       createdAt: now,
       updatedAt: now
     };
-
-    updateAppState((state) => ({
-      ...state,
-      cards: [...state.cards, card]
-    }));
-    setAddStockForm(null);
+    try {
+      const [saved] = await storage.saveStockCards([card]);
+      updateAppState((state) => ({ ...state, cards: [...state.cards, saved] }));
+      setAddStockForm(null);
+    } catch { showToast({ message: language === "zh-CN" ? "股票保存失败。" : "Failed to save stock.", tone: "error" }); }
   }
 
   function reorderLanes(activeLaneId: string, targetLaneId: string, placement: DropPlacement) {
-    updateAppState((state) => ({
-      ...state,
-      lanes: reorderLanesByDrop(state.lanes, {
+    const previous = appState.lanes;
+    const next = reorderLanesByDrop(previous, {
         activeLaneId,
         targetLaneId,
         placement,
         updatedAt: new Date().toISOString()
-      })
-    }));
+      });
+    setAppState((state) => ({ ...state, lanes: next }));
+    void storage.saveStockLanes(next).then((saved) => setAppState((state) => ({ ...state, lanes: saved }))).catch(() => {
+      setAppState((state) => ({ ...state, lanes: previous }));
+      showToast({ message: language === "zh-CN" ? "分栏排序保存失败，已恢复。" : "Lane order failed and was restored.", tone: "error" });
+    });
   }
 
   function reorderCard(
@@ -907,16 +906,20 @@ export default function App() {
     targetCardId: string | undefined,
     placement: DropPlacement | undefined
   ) {
-    updateAppState((state) => ({
-      ...state,
-      cards: reorderCardsByDrop(state.cards, {
+    const previous = appState.cards;
+    const next = reorderCardsByDrop(previous, {
         activeCardId,
         targetLaneId,
         targetCardId,
         placement,
         updatedAt: new Date().toISOString()
-      })
-    }));
+      });
+    const changed = next.filter((item) => { const old = previous.find((entry) => entry.id === item.id); return !old || old.laneId !== item.laneId || old.sortOrder !== item.sortOrder; });
+    setAppState((state) => ({ ...state, cards: next }));
+    void storage.saveStockCards(changed).then((saved) => {
+      const byId = new Map(saved.map((item) => [item.id,item]));
+      setAppState((state) => ({ ...state, cards: state.cards.map((item) => byId.get(item.id) ?? item) }));
+    }).catch(() => { setAppState((state) => ({ ...state, cards: previous })); showToast({ message: language === "zh-CN" ? "股票排序保存失败，已恢复。" : "Stock order failed and was restored.", tone: "error" }); });
   }
 
   function handleCardClick(cardId: string) {
@@ -1097,7 +1100,6 @@ export default function App() {
     }
     setContextMenu(null);
     try {
-      await storage.saveBusinessState(appState);
       await storage.openStockTradingWindow(card.id);
       await storage.emitStockTradingQuote(card.id, quotesRef.current.get(identityKey(card)));
     } catch (error) {
@@ -1151,26 +1153,43 @@ export default function App() {
 
   async function switchTechnicalAlertRevision(
     existing: TechnicalAlertSubscription | null,
-    condition: TechnicalAlertCondition
+    condition: TechnicalAlertCondition,
+    locked?: Pick<TechnicalAlertSubscriptionRevision, "interval" | "technicalRulesVersion" | "alertEvaluatorContractVersion">
   ) {
     const card = detailCard;
-    const series = detailChartResult?.series?.kind === "kline" ? detailChartResult.series : null;
+    const targetInterval = locked?.interval ?? detailChartInterval;
+    let series = targetInterval === detailChartInterval && detailChartResult?.series?.kind === "kline" ? detailChartResult.series : null;
+    if (!series && card) {
+      const loaded = await serviceRef.current.loadChart(card, { kind: "kline", interval: targetInterval, limit: DETAIL_ANALYSIS_HISTORY_LIMIT });
+      series = loaded.series?.kind === "kline" ? loaded.series : null;
+    }
     if (!card || !series) return;
-    const completed = completedBarResolver.resolve(series);
+    const completedResolution = completedBarResolver.resolveWithStatus(series);
+    if (completedResolution.status !== "ready") return;
+    const completed = completedResolution.points;
     const latestIndex = completed.length - 1;
     if (latestIndex < 0) return;
     const indicators = buildTechnicalIndicatorSeries(completed).points;
     const baselineMatchState = latestIndex > 0 && conditionMatches(condition, completed, indicators, latestIndex) ? "matched" : "armed";
     const now = new Date().toISOString();
     const subscriptionId = existing?.id ?? createId("technical-subscription");
+    const signature = createTechnicalConditionSignature({
+      stockCardId: card.id,
+      market: card.market,
+      symbol: card.symbol,
+      interval: targetInterval,
+      condition,
+      technicalRulesVersion: locked?.technicalRulesVersion ?? DEFAULT_TECHNICAL_RULE_SET.version,
+      alertEvaluatorContractVersion: locked?.alertEvaluatorContractVersion ?? DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION
+    });
     const revision = {
       id: createId("technical-revision"),
       subscriptionId,
       revisionNumber: (existing?.currentRevision.revisionNumber ?? 0) + 1,
-      interval: detailChartInterval,
+      interval: targetInterval,
       condition,
-      technicalRulesVersion: DEFAULT_TECHNICAL_RULE_SET.version,
-      alertEvaluatorContractVersion: DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION,
+      technicalRulesVersion: locked?.technicalRulesVersion ?? DEFAULT_TECHNICAL_RULE_SET.version,
+      alertEvaluatorContractVersion: locked?.alertEvaluatorContractVersion ?? DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION,
       createdAt: now
     };
     try {
@@ -1184,6 +1203,9 @@ export default function App() {
         revision,
         baselineMatchState,
         baselineBarTime: completed[latestIndex].time,
+        signatureVersion: signature.signatureVersion,
+        conditionSignature: signature.conditionSignature,
+        marketCalendarVersion: completedResolution.calendarVersion,
         updatedAt: now
       });
       setTechnicalAlertSubscriptions((current) => {
@@ -1193,7 +1215,15 @@ export default function App() {
       });
     } catch (error) {
       console.error("failed to switch technical alert revision", error);
+      const message = error instanceof Error && error.message.startsWith("duplicate_subscription:")
+        ? (language === "zh-CN" ? "相同条件已经订阅。" : "This condition is already subscribed.")
+        : (language === "zh-CN" ? "技术提醒保存失败。" : "Failed to save technical alert.");
+      showToast({ message, tone: "error", actionLabel: language === "zh-CN" ? "重试" : "Retry", action: () => void switchTechnicalAlertRevision(existing, condition, locked) });
     }
+  }
+
+  async function restoreTechnicalAlertRevision(subscription: TechnicalAlertSubscription, revision: TechnicalAlertSubscriptionRevision) {
+    await switchTechnicalAlertRevision(subscription, revision.condition, revision);
   }
 
   async function toggleTechnicalAlert(subscription: TechnicalAlertSubscription) {
@@ -1202,6 +1232,7 @@ export default function App() {
       setTechnicalAlertSubscriptions((current) => current.map((item) => item.id === subscription.id ? { ...item, enabled: !item.enabled, updatedAt: new Date().toISOString() } : item));
     } catch (error) {
       console.error("failed to toggle technical alert", error);
+      showToast({ message: language === "zh-CN" ? "技术提醒状态保存失败。" : "Failed to save alert state.", tone: "error" });
     }
   }
 
@@ -1211,6 +1242,21 @@ export default function App() {
       setTechnicalAlertSubscriptions((current) => current.filter((item) => item.id !== subscription.id));
     } catch (error) {
       console.error("failed to delete technical alert", error);
+      showToast({ message: language === "zh-CN" ? "技术提醒删除失败。" : "Failed to delete alert.", tone: "error" });
+    }
+  }
+
+  async function retryTechnicalAlert(subscription: TechnicalAlertSubscription) {
+    try {
+      const loaded = await technicalAlertScheduler.run({
+        subscriptions: [subscription], cards: appState.cards, marketData: serviceRef.current,
+        settings: appState.settings, language, force: true
+      });
+      technicalAlertSubscriptionsRef.current = loaded;
+      setTechnicalAlertSubscriptions(loaded);
+    } catch (error) {
+      console.error("failed to retry technical alert", error);
+      showToast({ message: language === "zh-CN" ? "补检失败，将按退避策略重试。" : "Catch-up failed and will retry with backoff.", tone: "warning" });
     }
   }
 
@@ -1278,14 +1324,18 @@ export default function App() {
     if (!moveCardId || !moveTargetLaneId) {
       return;
     }
-    updateAppState((state) => ({
-      ...state,
-      cards: reorderCardsByDrop(state.cards, {
+    const previous = appState.cards;
+    const next = reorderCardsByDrop(previous, {
         activeCardId: moveCardId,
         targetLaneId: moveTargetLaneId,
         updatedAt: new Date().toISOString()
-      })
-    }));
+      });
+    const changed = next.filter((item) => { const old = previous.find((entry) => entry.id === item.id); return !old || old.laneId !== item.laneId || old.sortOrder !== item.sortOrder; });
+    setAppState((state) => ({ ...state, cards: next }));
+    void storage.saveStockCards(changed).then((saved) => {
+      const byId = new Map(saved.map((item) => [item.id,item]));
+      setAppState((state) => ({ ...state, cards: state.cards.map((item) => byId.get(item.id) ?? item) }));
+    }).catch(() => { setAppState((state) => ({ ...state, cards: previous })); showToast({ message: language === "zh-CN" ? "移动失败，已恢复原位置。" : "Move failed and was restored.", tone: "error" }); });
     setMoveCardId(null);
     setMoveTargetLaneId("");
   }
@@ -1301,18 +1351,18 @@ export default function App() {
     const plannedBuyPrice = field === "plannedBuyPrice" ? value : card.plannedBuyPrice;
     const plannedSellPrice = field === "plannedSellPrice" ? value : card.plannedSellPrice;
     try {
-      await storage.saveBusinessState(appState);
-      await storage.updateStockPlanPrices(card, plannedBuyPrice, plannedSellPrice);
+      const result = await storage.updateStockPlanPrices(card, plannedBuyPrice, plannedSellPrice);
       const nextState = {
         ...appState,
         cards: appState.cards.map((item) =>
-          item.id === cardId ? { ...item, plannedBuyPrice, plannedSellPrice, updatedAt: new Date().toISOString() } : item
+          item.id === cardId ? { ...item, plannedBuyPrice, plannedSellPrice, rowVersion: result.rowVersion, updatedAt: new Date().toISOString() } : item
         )
       };
       setAppState(nextState);
       if (syncAlertState) recalculateAlertStateOnly(nextState.cards, nextState.settings);
     } catch (error) {
       console.error("failed to update planned price", error);
+      showToast({ message: language === "zh-CN" ? "计划价格保存失败。" : "Failed to save plan price.", tone: "error" });
     }
   }
 
@@ -1364,13 +1414,13 @@ export default function App() {
     }
 
     if (deleteDialog.kind === "card") {
-      await storage.deleteStockTradingData([deleteDialog.cardId]);
+      await storage.deleteStockEntities([deleteDialog.cardId]);
       deleteCards([deleteDialog.cardId]);
     } else {
       const cardIds = appState.cards
         .filter((card) => card.laneId === deleteDialog.laneId)
         .map((card) => card.id);
-      await storage.deleteStockTradingData(cardIds);
+      await storage.deleteStockEntities(cardIds, deleteDialog.laneId);
       updateAppState((state) => ({
         ...state,
         lanes: state.lanes.filter((lane) => lane.id !== deleteDialog.laneId),
@@ -1434,16 +1484,7 @@ export default function App() {
       cardIds.forEach((cardId) => next.delete(cardId));
       return next;
     });
-    void storage.deleteStockAnalysisReports(cardIds).catch((error) => {
-      console.error("failed to delete AI analysis reports", error);
-    });
-    void storage.deleteTechnicalAiReports(cardIds).catch((error) => {
-      console.error("failed to delete technical AI reports", error);
-    });
     setTechnicalAlertSubscriptions((current) => current.filter((item) => !deletedIds.has(item.stockCardId)));
-    void storage.deleteStockTechnicalData(cardIds).catch((error) => {
-      console.error("failed to delete technical alert and review data", error);
-    });
     setAlertStates((current) => {
       const next = current.filter((state) => !deletedIds.has(state.stockCardId));
       alertStatesRef.current = next;
@@ -1452,14 +1493,7 @@ export default function App() {
       });
       return next;
     });
-    const floatingCardIds = new Set(floatingWindows.map((window) => window.stockCardId));
-    const floatingCardIdsToClose = cardIds.filter((cardId) => floatingCardIds.has(cardId));
     setFloatingWindows((current) => current.filter((window) => !deletedIds.has(window.stockCardId)));
-    void Promise.all(floatingCardIdsToClose.map((cardId) => storage.closeFloatingStockWindow(cardId))).catch((error) => {
-      console.error("failed to close deleted floating stock windows", error);
-    }).finally(() => {
-      setFloatingWindows((current) => current.filter((window) => !deletedIds.has(window.stockCardId)));
-    });
   }
 
   function requestSetAnalysisPlannedPrice(field: AnalysisPriceConfirmState["field"], price: number) {
@@ -1616,6 +1650,8 @@ export default function App() {
         onCreateTechnicalAlert={(condition) => void createTechnicalAlert(condition)}
         onToggleTechnicalAlert={(subscription) => void toggleTechnicalAlert(subscription)}
         onUpdateTechnicalAlert={(subscription) => void updateTechnicalAlert(subscription)}
+        onRetryTechnicalAlert={(subscription) => void retryTechnicalAlert(subscription)}
+        onRestoreTechnicalAlert={(subscription, revision) => void restoreTechnicalAlertRevision(subscription, revision)}
         onDeleteTechnicalAlert={(subscription) => void deleteTechnicalAlert(subscription)}
         onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
         onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
@@ -1727,6 +1763,7 @@ export default function App() {
         onCancel={() => setAnalysisRepeatConfirm(null)}
         onConfirm={confirmRepeatAiAnalysis}
       />
+      <ToastViewport />
     </main>
   );
 }

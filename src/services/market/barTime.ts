@@ -1,5 +1,5 @@
 import type { ChartInterval, MarketType } from "../../types/domain";
-import { getMarketTimeZone, getMarketTradingHours } from "./tradingHours";
+import { TradingSessionCalendarRegistry } from "./TradingSessionCalendar";
 
 type LocalParts = {
   year: number;
@@ -11,7 +11,7 @@ type LocalParts = {
   weekday: number;
 };
 
-export function normalizeBarEndTime(raw: string, market: MarketType, interval: ChartInterval): string | null {
+export function normalizeBarEndTime(raw: string, market: MarketType, interval: ChartInterval, symbol = ""): string | null {
   const trimmed = raw.trim();
   const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
   if (!match) return null;
@@ -20,9 +20,14 @@ export function normalizeBarEndTime(raw: string, market: MarketType, interval: C
   let minute = Number(rawMinute ?? 0);
   const second = Number(rawSecond ?? 0);
   if (interval === "1d") {
-    const close = getMarketTradingHours(market).sessions.at(-1)?.end ?? "00:00";
+    const resolution = TradingSessionCalendarRegistry.resolve(market, symbol, `${year}-${month}-${day}`);
+    if (resolution.status !== "open") return null;
+    const close = resolution.sessions.filter((session) => session.phase === "continuous").at(-1)?.end;
+    if (!close) return null;
     [hour, minute] = close.split(":").map(Number);
   }
+  const timeZone = TradingSessionCalendarRegistry.getTimeZone(market, symbol);
+  if (!timeZone) return null;
   const date = zonedLocalToUtc({
     year: Number(year),
     month: Number(month),
@@ -31,13 +36,14 @@ export function normalizeBarEndTime(raw: string, market: MarketType, interval: C
     minute,
     second,
     weekday: 0
-  }, getMarketTimeZone(market));
+  }, timeZone);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
-export function getMarketLocalParts(date: Date, market: MarketType): LocalParts {
+export function getMarketLocalParts(date: Date, market: MarketType, symbol = ""): LocalParts {
+  const timeZone = TradingSessionCalendarRegistry.getTimeZone(market, symbol) ?? "UTC";
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: getMarketTimeZone(market),
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -57,6 +63,17 @@ export function getMarketLocalParts(date: Date, market: MarketType): LocalParts 
     second: Number(part("second")),
     weekday: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(part("weekday")) + 1
   };
+}
+
+export function getLocalDate(date: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "00";
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 function zonedLocalToUtc(target: LocalParts, timeZone: string): Date {

@@ -1,5 +1,6 @@
 import type {
   MarketProviderSettings,
+  ProviderError,
   StockCard,
   TechnicalAlertEvent,
   TechnicalAlertSubscription
@@ -45,8 +46,17 @@ export class TechnicalAlertScheduler {
           interval: first.currentRevision.interval,
           limit: 240
         });
-        if (result.series?.kind !== "kline") return;
-        const completed = this.resolver.resolve(result.series, now);
+        if (result.series?.kind !== "kline") {
+          const error = result.error ?? { operation: "chart", providerId: result.effectiveChartProviderId, market: card.market, symbol: card.symbol, code: "unknown", message: "chart data unavailable" } as ProviderError;
+          await Promise.all(group.map((subscription) => this.recordFailure(subscription, error.code, error.message, now, technicalAlertRetryDelayMs(subscription.id, subscription.consecutiveFailures + 1, error))));
+          return;
+        }
+        const completedResolution = this.resolver.resolveWithStatus(result.series, now);
+        if (completedResolution.status === "calendar_unavailable") {
+          await Promise.all(group.map((subscription) => this.recordFailure(subscription, "calendar_unavailable", "Trading session calendar does not cover this bar", now, 6 * 60 * 60_000, "calendar_unavailable")));
+          return;
+        }
+        const completed = completedResolution.points;
         if (completed.length === 0) return;
         for (const subscription of group) {
           const rules = TechnicalRuleSetRegistry.resolve(subscription.currentRevision.technicalRulesVersion);
@@ -70,16 +80,61 @@ export class TechnicalAlertScheduler {
             lastTriggeredAt: batch.lastTriggeredAt,
             recoveryGapFrom: batch.recoveryGapFrom,
             recoveryGapTo: batch.recoveryGapTo,
-            events: batch.events,
+            recoveryGapReason: batch.recoveryGapFrom ? "provider_limit" : null,
+            recoveryGapProviderId: batch.recoveryGapFrom ? result.effectiveChartProviderId : null,
+            recoveryGapFirstDetectedAt: batch.recoveryGapFrom ? subscription.recoveryGapFirstDetectedAt ?? now.toISOString() : null,
+            recoveryGapLastAttemptedAt: batch.recoveryGapFrom ? now.toISOString() : null,
+            marketCalendarVersion: completedResolution.calendarVersion,
+            events: batch.events.map((event) => ({ ...event, marketCalendarVersion: completedResolution.calendarVersion })),
             updatedAt: now.toISOString()
           });
-          await this.notifyLatestForSubscription(inserted, subscription, card, input.settings, input.language, now);
+          void inserted;
         }
       });
+      await this.drainNotificationOutbox(input.subscriptions, input.cards, input.settings, input.language, now);
       return this.storage.loadTechnicalAlertSubscriptions(undefined, false);
     } finally {
       this.running = false;
     }
+  }
+
+  private async drainNotificationOutbox(
+    subscriptions: TechnicalAlertSubscription[],
+    cards: StockCard[],
+    settings: MarketProviderSettings,
+    language: SupportedLanguage,
+    now: Date
+  ): Promise<void> {
+    const events = await this.storage.claimDueTechnicalNotifications(now);
+    for (const event of events) {
+      const subscription = subscriptions.find((item) => item.id === event.subscriptionId);
+      const card = cards.find((item) => item.id === event.stockCardId);
+      if (!subscription || !card) {
+        await this.storage.updateTechnicalAlertNotification(event.id, event.subscriptionId, "suppressed", "subscription or stock card unavailable", null);
+        continue;
+      }
+      await this.notifyLatestForSubscription([event], subscription, card, settings, language, now);
+    }
+  }
+
+  private async recordFailure(
+    subscription: TechnicalAlertSubscription,
+    errorCode: string,
+    errorMessage: string,
+    now: Date,
+    delayMs: number | null,
+    status: "calendar_unavailable" | "provider_error" | "paused" = delayMs === null ? "paused" : "provider_error"
+  ): Promise<void> {
+    await this.storage.recordTechnicalAlertEvaluationFailure({
+      subscriptionId: subscription.id,
+      expectedRevisionId: subscription.currentRevisionId,
+      status,
+      errorCode,
+      errorMessage,
+      attemptedAt: now.toISOString(),
+      consecutiveFailures: subscription.consecutiveFailures + 1,
+      nextEvaluationAt: delayMs === null ? null : new Date(now.getTime() + delayMs).toISOString()
+    });
   }
 
   private async notifyLatestForSubscription(
@@ -133,6 +188,8 @@ function groupSubscriptions(subscriptions: TechnicalAlertSubscription[]): Techni
 }
 
 function isEvaluationDue(subscription: TechnicalAlertSubscription, now: Date): boolean {
+  if (subscription.nextEvaluationAt && new Date(subscription.nextEvaluationAt).getTime() > now.getTime()) return false;
+  if (subscription.evaluationStatus === "paused" && !subscription.nextEvaluationAt) return false;
   if (!subscription.lastEvaluatedBarTime) return true;
   const interval = subscription.currentRevision.interval;
   const grace = interval === "1d" ? 120_000 : 30_000;
@@ -141,12 +198,35 @@ function isEvaluationDue(subscription: TechnicalAlertSubscription, now: Date): b
   const step = interval === "1d" ? 60 * 60_000 : 60_000;
   const attempts = interval === "1d" ? 24 * 8 : 60 * 24 * 8;
   for (let index = 0; index < attempts; index += 1) {
-    if (isExpectedBarEnd(cursor, subscription.market, interval)) {
+    if (isExpectedBarEnd(cursor, subscription.market, interval, subscription.symbol)) {
       return cursor.toISOString() > subscription.lastEvaluatedBarTime;
     }
     cursor.setTime(cursor.getTime() - step);
   }
   return false;
+}
+
+export function technicalAlertRetryDelayMs(subscriptionId: string, failureCount: number, error: Pick<ProviderError, "code" | "retryAfterMs">): number | null {
+  if (["unsupported_market", "unsupported_capability", "invalid_request", "auth_error", "cancelled"].includes(error.code)) return null;
+  if (error.code === "rate_limited") {
+    const candidate = error.retryAfterMs;
+    return Number.isFinite(candidate) && (candidate ?? 0) > 0
+      ? Math.min(30 * 60_000, Math.max(30_000, candidate!))
+      : 5 * 60_000;
+  }
+  const base = Math.min(15 * 60_000, 30_000 * 2 ** Math.max(0, failureCount - 1));
+  const hash = stableHash(`${subscriptionId}:${failureCount}`);
+  const jitter = (hash % 2001) / 10_000 - 0.1;
+  return Math.round(base * (1 + jitter));
+}
+
+function stableHash(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }
 
 async function runWithConcurrency<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {

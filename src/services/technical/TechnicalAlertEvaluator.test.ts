@@ -48,7 +48,11 @@ function makeSubscription(lastEvaluatedBarTime: string, id = "sub"): TechnicalAl
   return {
     id, stockCardId: "card", market: "SH", symbol: "600000", enabled: true, currentRevisionId: "rev",
     currentRevision: { id: "rev", subscriptionId: id, revisionNumber: 1, interval: "5m", condition: { kind: "resistance_breakout", zone: { id: "z", side: "resistance", low: 10.8, high: 11, center: 10.9, touches: 2, lastTouchedAt: now, basis: ["pivot"] }, minimumVolumeRatio: 1.5 }, technicalRulesVersion: "technical-rules-v1", alertEvaluatorContractVersion: DEFAULT_ALERT_EVALUATOR_CONTRACT_VERSION, createdAt: now },
-    matchState: "armed", evaluationStatus: "ready", lastEvaluatedBarTime, lastTriggeredAt: null, lastNotifiedAt: null,
-    recoveryGapFrom: null, recoveryGapTo: null, createdAt: now, updatedAt: now
+    matchState: "armed", evaluationStatus: "ready", signatureVersion: "technical-condition-signature-v1", conditionSignature: "test",
+    marketCalendarVersion: "trading-session-calendar-sh-2026-v1", lastEvaluationAttemptAt: null, consecutiveFailures: 0,
+    lastEvaluationErrorCode: null, lastEvaluationErrorMessage: null, nextEvaluationAt: null,
+    lastEvaluatedBarTime, lastTriggeredAt: null, lastNotifiedAt: null,
+    recoveryGapFrom: null, recoveryGapTo: null, recoveryGapReason: null, recoveryGapProviderId: null, recoveryGapFirstDetectedAt: null,
+    recoveryGapLastAttemptedAt: null, createdAt: now, updatedAt: now
   };
 }

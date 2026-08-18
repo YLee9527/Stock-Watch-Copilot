@@ -8,6 +8,7 @@ import type {
   StockCard,
   TechnicalAlertCondition,
   TechnicalAlertSubscription,
+  TechnicalAlertSubscriptionRevision,
   TechnicalAiReport,
   TechnicalAiRequest,
   TechnicalAnalysisResult,
@@ -23,6 +24,7 @@ import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 import { TechnicalKLineChart } from "./TechnicalKLineChart";
 import { TechnicalAlertPanel } from "./TechnicalAlertPanel";
 import { StockReviewTimeline } from "./StockReviewTimeline";
+import { movingAverageLabel } from "../services/technical/TechnicalIndicatorPresenter";
 
 const intervals: ChartInterval[] = ["5m", "15m", "30m", "60m", "1d"];
 
@@ -46,6 +48,8 @@ type QuoteDetailsDialogProps = {
   onCreateTechnicalAlert?: (condition: TechnicalAlertCondition) => void;
   onToggleTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
   onUpdateTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
+  onRetryTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
+  onRestoreTechnicalAlert?: (subscription: TechnicalAlertSubscription, revision: TechnicalAlertSubscriptionRevision) => void;
   onDeleteTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
   onRunTechnicalAi: () => void;
   onToggleTechnicalAiHistory: () => void;
@@ -73,6 +77,8 @@ export function QuoteDetailsDialog({
   onCreateTechnicalAlert = () => {},
   onToggleTechnicalAlert = () => {},
   onUpdateTechnicalAlert = () => {},
+  onRetryTechnicalAlert = () => {},
+  onRestoreTechnicalAlert = () => {},
   onDeleteTechnicalAlert = () => {},
   onRunTechnicalAi,
   onToggleTechnicalAiHistory,
@@ -167,6 +173,8 @@ export function QuoteDetailsDialog({
             onCreateTechnicalAlert={onCreateTechnicalAlert}
             onToggleTechnicalAlert={onToggleTechnicalAlert}
             onUpdateTechnicalAlert={onUpdateTechnicalAlert}
+            onRetryTechnicalAlert={onRetryTechnicalAlert}
+            onRestoreTechnicalAlert={onRestoreTechnicalAlert}
             onDeleteTechnicalAlert={onDeleteTechnicalAlert}
           />
         ) : null}
@@ -205,6 +213,8 @@ function TechnicalAnalysisPanel({
   onCreateTechnicalAlert,
   onToggleTechnicalAlert,
   onUpdateTechnicalAlert,
+  onRetryTechnicalAlert,
+  onRestoreTechnicalAlert,
   onDeleteTechnicalAlert
 }: {
   analysis: TechnicalAnalysisResult;
@@ -223,6 +233,8 @@ function TechnicalAnalysisPanel({
   onCreateTechnicalAlert: (condition: TechnicalAlertCondition) => void;
   onToggleTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
   onUpdateTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
+  onRetryTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
+  onRestoreTechnicalAlert: (subscription: TechnicalAlertSubscription, revision: TechnicalAlertSubscriptionRevision) => void;
   onDeleteTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
 }) {
   const { t } = useI18n();
@@ -258,7 +270,7 @@ function TechnicalAnalysisPanel({
         <summary>{t("detail.indicatorDetails")}</summary>
         <div className="technical-indicator-grid">
           {mas.map((metric, index) => (
-            <div key={index}><span>MA{[5, 10, 20, 60][index]}</span><b>{formatMa(metric)}</b></div>
+            <div key={index}><span>{movingAverageLabel([5, 10, 20, 60][index] as 5 | 10 | 20 | 60, analysis.interval, language)}</span><b>{formatMa(metric)}</b></div>
           ))}
           <div><span>MACD</span><b>{analysis.macd.status === "available" ? `${analysis.macd.value.dif.toFixed(3)} / ${analysis.macd.value.dea.toFixed(3)} / ${analysis.macd.value.histogram.toFixed(3)}` : "--"}</b></div>
           <div><span>RSI14</span><b>{analysis.rsi14.status === "available" ? analysis.rsi14.value.value.toFixed(2) : "--"}</b></div>
@@ -276,6 +288,8 @@ function TechnicalAnalysisPanel({
         onCreate={onCreateTechnicalAlert}
         onToggle={onToggleTechnicalAlert}
         onUpdate={onUpdateTechnicalAlert}
+        onRetry={onRetryTechnicalAlert}
+        onRestore={onRestoreTechnicalAlert}
         onDelete={onDeleteTechnicalAlert}
       />
       {interpretation.limitations.length ? <p className="technical-limitations">{language === "zh-CN" ? "部分指标因历史数据不足暂不可用。" : "Some indicators are unavailable because history is limited."}</p> : null}

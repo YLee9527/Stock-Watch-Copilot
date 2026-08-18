@@ -366,7 +366,7 @@ fn load_card(connection: &Connection, stock_card_id: &str) -> Result<StockCardPa
     connection
         .query_row(
             "SELECT id, lane_id, market, symbol, name, planned_buy_price, planned_sell_price,
-                    sort_order, created_at, updated_at
+                    sort_order, created_at, updated_at, row_version
              FROM stock_cards WHERE id = ?1",
             params![stock_card_id],
             |row| {
@@ -382,6 +382,7 @@ fn load_card(connection: &Connection, stock_card_id: &str) -> Result<StockCardPa
                     sort_order: row.get(7)?,
                     created_at: row.get(8)?,
                     updated_at: row.get(9)?,
+                    row_version: row.get(10)?,
                 })
             },
         )

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::storage::{AppStorage, StorageDb};
 
 const SCHEMA_VERSION: &str = "012_technical_alerts_and_review";
+const RELIABILITY_SCHEMA_VERSION: &str = "013_reliability_performance";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,11 +33,23 @@ pub struct TechnicalAlertSubscriptionPayload {
     pub current_revision: TechnicalAlertRevisionPayload,
     pub match_state: String,
     pub evaluation_status: String,
+    pub signature_version: String,
+    pub condition_signature: String,
+    pub market_calendar_version: Option<String>,
+    pub last_evaluation_attempt_at: Option<String>,
+    pub consecutive_failures: i64,
+    pub last_evaluation_error_code: Option<String>,
+    pub last_evaluation_error_message: Option<String>,
+    pub next_evaluation_at: Option<String>,
     pub last_evaluated_bar_time: Option<String>,
     pub last_triggered_at: Option<String>,
     pub last_notified_at: Option<String>,
     pub recovery_gap_from: Option<String>,
     pub recovery_gap_to: Option<String>,
+    pub recovery_gap_reason: Option<String>,
+    pub recovery_gap_provider_id: Option<String>,
+    pub recovery_gap_first_detected_at: Option<String>,
+    pub recovery_gap_last_attempted_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -53,6 +66,9 @@ pub struct SwitchTechnicalAlertRevisionRequest {
     pub revision: TechnicalAlertRevisionPayload,
     pub baseline_match_state: String,
     pub baseline_bar_time: String,
+    pub signature_version: String,
+    pub condition_signature: String,
+    pub market_calendar_version: Option<String>,
     pub updated_at: String,
 }
 
@@ -71,6 +87,7 @@ pub struct TechnicalAlertEventPayload {
     pub condition: serde_json::Value,
     pub technical_rules_version: String,
     pub alert_evaluator_contract_version: String,
+    pub market_calendar_version: Option<String>,
     pub completed_bar_time: String,
     pub evidence: serde_json::Value,
     pub message_code: String,
@@ -92,8 +109,26 @@ pub struct ApplyTechnicalAlertEvaluationRequest {
     pub last_triggered_at: Option<String>,
     pub recovery_gap_from: Option<String>,
     pub recovery_gap_to: Option<String>,
+    pub recovery_gap_reason: Option<String>,
+    pub recovery_gap_provider_id: Option<String>,
+    pub recovery_gap_first_detected_at: Option<String>,
+    pub recovery_gap_last_attempted_at: Option<String>,
+    pub market_calendar_version: Option<String>,
     pub events: Vec<TechnicalAlertEventPayload>,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordTechnicalAlertEvaluationFailureRequest {
+    pub subscription_id: String,
+    pub expected_revision_id: String,
+    pub status: String,
+    pub error_code: String,
+    pub error_message: String,
+    pub attempted_at: String,
+    pub consecutive_failures: i64,
+    pub next_evaluation_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +142,7 @@ pub struct ChartDisplayPreferencesPayload {
     pub ma60: bool,
     pub price_levels: bool,
     pub planned_prices: bool,
+    pub include_far_planned_prices: bool,
     pub volume: bool,
     pub macd: bool,
     pub rsi: bool,
@@ -171,6 +207,7 @@ pub struct PlanPriceUpdateRequest {
 pub struct PlanPriceUpdateResult {
     pub changed: bool,
     pub updated_at: String,
+    pub row_version: i64,
 }
 
 pub(crate) fn apply_schema(connection: &mut Connection) -> Result<(), String> {
@@ -184,7 +221,7 @@ pub(crate) fn apply_schema(connection: &mut Connection) -> Result<(), String> {
         .map_err(|error| format!("failed to check technical alert migration: {error}"))?
         .is_some();
     if applied {
-        return Ok(());
+        return apply_reliability_schema(connection);
     }
     let tx = connection
         .transaction()
@@ -289,7 +326,88 @@ pub(crate) fn apply_schema(connection: &mut Connection) -> Result<(), String> {
     )
     .map_err(|error| format!("failed to record technical alert migration: {error}"))?;
     tx.commit()
-        .map_err(|error| format!("failed to commit technical alert migration: {error}"))
+        .map_err(|error| format!("failed to commit technical alert migration: {error}"))?;
+    apply_reliability_schema(connection)
+}
+
+fn apply_reliability_schema(connection: &mut Connection) -> Result<(), String> {
+    let applied = connection.query_row(
+        "SELECT 1 FROM schema_migrations WHERE version=?1",
+        params![RELIABILITY_SCHEMA_VERSION],
+        |_| Ok(()),
+    ).optional().map_err(|error| error.to_string())?.is_some();
+    if applied { return Ok(()); }
+    let tx = connection.transaction().map_err(|error| format!("failed to start reliability migration: {error}"))?;
+    tx.execute_batch(
+        "ALTER TABLE technical_alert_subscriptions ADD COLUMN signature_version TEXT NOT NULL DEFAULT 'technical-condition-signature-v1';
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN condition_signature TEXT NOT NULL DEFAULT '';
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN market_calendar_version TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN last_evaluation_attempt_at TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN consecutive_failures INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN last_evaluation_error_code TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN last_evaluation_error_message TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN next_evaluation_at TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_reason TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_provider_id TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_first_detected_at TEXT;
+         ALTER TABLE technical_alert_subscriptions ADD COLUMN recovery_gap_last_attempted_at TEXT;
+         ALTER TABLE technical_alert_events ADD COLUMN market_calendar_version TEXT;
+         ALTER TABLE chart_display_preferences ADD COLUMN include_far_planned_prices INTEGER NOT NULL DEFAULT 0;
+         CREATE INDEX idx_technical_alert_subscription_signature ON technical_alert_subscriptions(stock_card_id,signature_version,condition_signature);
+         CREATE INDEX idx_technical_alert_events_card_cursor ON technical_alert_events(stock_card_id,triggered_at DESC,id DESC);
+         CREATE INDEX idx_stock_review_entries_card_cursor ON stock_review_entries(stock_card_id,occurred_at DESC,id DESC);
+         CREATE TABLE technical_notification_outbox(
+           event_id TEXT PRIMARY KEY,
+           subscription_id TEXT NOT NULL,
+           status TEXT NOT NULL,
+           attempt_count INTEGER NOT NULL DEFAULT 0,
+           next_attempt_at TEXT NOT NULL,
+           lease_until TEXT,
+           last_error TEXT,
+           created_at TEXT NOT NULL,
+           updated_at TEXT NOT NULL
+         );
+         CREATE INDEX idx_technical_notification_outbox_due ON technical_notification_outbox(status,next_attempt_at);"
+    ).map_err(|error| format!("failed to apply reliability schema: {error}"))?;
+    for table in ["stock_lanes", "stock_cards"] {
+        let exists = tx.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",params![table],|_|Ok(())).optional().map_err(|error| error.to_string())?.is_some();
+        if exists {
+            tx.execute(&format!("ALTER TABLE {table} ADD COLUMN row_version INTEGER NOT NULL DEFAULT 1"),[]).map_err(|error| format!("failed to add {table} row version: {error}"))?;
+        }
+    }
+    for (table, index, columns) in [
+        ("stock_trades", "idx_stock_trades_timeline_cursor", "stock_card_id,executed_at DESC,id DESC"),
+        ("alert_events", "idx_alert_events_timeline_cursor", "stock_card_id,created_at DESC,id DESC"),
+        ("stock_analysis_reports", "idx_stock_analysis_timeline_cursor", "stock_card_id,status,analysis_completed_at DESC,id DESC"),
+        ("technical_ai_reports", "idx_technical_ai_timeline_cursor", "stock_card_id,status,analysis_completed_at DESC,id DESC"),
+    ] {
+        let exists = tx.query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",params![table],|_|Ok(())).optional().map_err(|error| error.to_string())?.is_some();
+        if exists { tx.execute(&format!("CREATE INDEX IF NOT EXISTS {index} ON {table}({columns})"),[]).map_err(|error| error.to_string())?; }
+    }
+
+    let rows = {
+        let mut statement = tx.prepare(
+            "SELECT s.id,s.stock_card_id,s.market,s.symbol,r.interval,r.condition_json,r.technical_rules_version,r.alert_evaluator_contract_version
+             FROM technical_alert_subscriptions s JOIN technical_alert_subscription_revisions r ON r.id=s.current_revision_id"
+        ).map_err(|error| error.to_string())?;
+        let mapped = statement.query_map([], |row| Ok((
+            row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?,
+            row.get::<_, String>(4)?, row.get::<_, String>(5)?, row.get::<_, String>(6)?, row.get::<_, String>(7)?
+        ))).map_err(|error| error.to_string())?;
+        mapped.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?
+    };
+    for (id, card, market, symbol, interval, condition_json, rules, evaluator) in rows {
+        let condition: serde_json::Value = serde_json::from_str(&condition_json).unwrap_or(serde_json::Value::Null);
+        let signature = serde_json::to_string(&serde_json::json!({
+            "stockCardId": card, "market": market, "symbol": symbol, "interval": interval,
+            "condition": condition, "technicalRulesVersion": rules, "alertEvaluatorContractVersion": evaluator
+        })).map_err(|error| error.to_string())?;
+        tx.execute("UPDATE technical_alert_subscriptions SET condition_signature=?2 WHERE id=?1", params![id, signature])
+            .map_err(|error| error.to_string())?;
+    }
+    tx.execute("INSERT INTO schema_migrations(version,applied_at) VALUES(?1,?2)", params![RELIABILITY_SCHEMA_VERSION, now_iso()])
+        .map_err(|error| error.to_string())?;
+    tx.commit().map_err(|error| format!("failed to commit reliability migration: {error}"))
 }
 
 impl StorageDb {
@@ -303,7 +421,10 @@ impl StorageDb {
                     s.match_state, s.evaluation_status, s.last_evaluated_bar_time, s.last_triggered_at,
                     s.last_notified_at, s.recovery_gap_from, s.recovery_gap_to, s.created_at, s.updated_at,
                     r.revision_number, r.interval, r.condition_json, r.technical_rules_version,
-                    r.alert_evaluator_contract_version, r.created_at
+                    r.alert_evaluator_contract_version, r.created_at,
+                    s.signature_version,s.condition_signature,s.market_calendar_version,s.last_evaluation_attempt_at,
+                    s.consecutive_failures,s.last_evaluation_error_code,s.last_evaluation_error_message,s.next_evaluation_at,
+                    s.recovery_gap_reason,s.recovery_gap_provider_id,s.recovery_gap_first_detected_at,s.recovery_gap_last_attempted_at
              FROM technical_alert_subscriptions s
              JOIN technical_alert_subscription_revisions r ON r.id = s.current_revision_id WHERE 1=1",
         );
@@ -332,11 +453,23 @@ impl StorageDb {
                     current_revision_id: revision_id.clone(),
                     match_state: row.get(6)?,
                     evaluation_status: row.get(7)?,
+                    signature_version: row.get(21)?,
+                    condition_signature: row.get(22)?,
+                    market_calendar_version: row.get(23)?,
+                    last_evaluation_attempt_at: row.get(24)?,
+                    consecutive_failures: row.get(25)?,
+                    last_evaluation_error_code: row.get(26)?,
+                    last_evaluation_error_message: row.get(27)?,
+                    next_evaluation_at: row.get(28)?,
                     last_evaluated_bar_time: row.get(8)?,
                     last_triggered_at: row.get(9)?,
                     last_notified_at: row.get(10)?,
                     recovery_gap_from: row.get(11)?,
                     recovery_gap_to: row.get(12)?,
+                    recovery_gap_reason: row.get(29)?,
+                    recovery_gap_provider_id: row.get(30)?,
+                    recovery_gap_first_detected_at: row.get(31)?,
+                    recovery_gap_last_attempted_at: row.get(32)?,
                     created_at: row.get(13)?,
                     updated_at: row.get(14)?,
                     current_revision: TechnicalAlertRevisionPayload {
@@ -385,6 +518,12 @@ impl StorageDb {
         if existing != request.expected_current_revision_id {
             return Err("technical alert revision conflict".to_string());
         }
+        let duplicate: Option<String> = tx.query_row(
+            "SELECT id FROM technical_alert_subscriptions WHERE stock_card_id=?1 AND signature_version=?2 AND condition_signature=?3 AND id<>?4 LIMIT 1",
+            params![request.stock_card_id,request.signature_version,request.condition_signature,request.subscription_id],
+            |row| row.get(0),
+        ).optional().map_err(|error| error.to_string())?;
+        if let Some(id) = duplicate { return Err(format!("duplicate_subscription:{id}")); }
         let condition_json = serde_json::to_string(&request.revision.condition)
             .map_err(|error| error.to_string())?;
         tx.execute(
@@ -398,19 +537,24 @@ impl StorageDb {
         if existing.is_some() {
             tx.execute(
                 "UPDATE technical_alert_subscriptions SET enabled=?2, current_revision_id=?3, match_state=?4,
-                 evaluation_status='ready', last_evaluated_bar_time=?5, recovery_gap_from=NULL, recovery_gap_to=NULL, updated_at=?6 WHERE id=?1",
+                 evaluation_status='ready', last_evaluated_bar_time=?5, recovery_gap_from=NULL, recovery_gap_to=NULL,
+                 signature_version=?7,condition_signature=?8,market_calendar_version=?9,last_evaluation_attempt_at=?6,
+                 consecutive_failures=0,last_evaluation_error_code=NULL,last_evaluation_error_message=NULL,next_evaluation_at=NULL,
+                 recovery_gap_reason=NULL,recovery_gap_provider_id=NULL,recovery_gap_first_detected_at=NULL,recovery_gap_last_attempted_at=NULL,updated_at=?6 WHERE id=?1",
                 params![request.subscription_id, bool_to_int(request.enabled), request.revision.id,
-                    request.baseline_match_state, request.baseline_bar_time, request.updated_at]
+                    request.baseline_match_state, request.baseline_bar_time, request.updated_at,request.signature_version,
+                    request.condition_signature,request.market_calendar_version]
             ).map_err(|error| format!("failed to switch subscription revision: {error}"))?;
         } else {
             tx.execute(
                 "INSERT INTO technical_alert_subscriptions
                  (id, stock_card_id, market, symbol, enabled, current_revision_id, match_state, evaluation_status,
-                  last_evaluated_bar_time, last_triggered_at, last_notified_at, recovery_gap_from, recovery_gap_to, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'ready', ?8, NULL, NULL, NULL, NULL, ?9, ?9)",
+                  last_evaluated_bar_time, last_triggered_at, last_notified_at, recovery_gap_from, recovery_gap_to, created_at, updated_at,
+                  signature_version,condition_signature,market_calendar_version,last_evaluation_attempt_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'ready', ?8, NULL, NULL, NULL, NULL, ?9, ?9, ?10, ?11, ?12, ?9)",
                 params![request.subscription_id, request.stock_card_id, request.market, request.symbol,
                     bool_to_int(request.enabled), request.revision.id, request.baseline_match_state,
-                    request.baseline_bar_time, request.updated_at]
+                    request.baseline_bar_time, request.updated_at,request.signature_version,request.condition_signature,request.market_calendar_version]
             ).map_err(|error| format!("failed to create technical subscription: {error}"))?;
         }
         tx.commit()
@@ -452,22 +596,32 @@ impl StorageDb {
                 "INSERT OR IGNORE INTO technical_alert_events
                  (id,idempotency_key,subscription_id,revision_id,stock_card_id,market,symbol,interval,condition_match_key,
                   condition_json,technical_rules_version,alert_evaluator_contract_version,completed_bar_time,evidence_json,
-                  message_code,message_params_json,evaluation_mode,notification_status,notification_error,triggered_at,created_at)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21)",
+                  message_code,message_params_json,evaluation_mode,notification_status,notification_error,triggered_at,created_at,market_calendar_version)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)",
                 params![event.id,event.idempotency_key,event.subscription_id,event.revision_id,event.stock_card_id,
                     event.market,event.symbol,event.interval,event.condition_match_key,condition_json,event.technical_rules_version,
                     event.alert_evaluator_contract_version,event.completed_bar_time,evidence_json,event.message_code,params_json,
-                    event.evaluation_mode,event.notification_status,event.notification_error,event.triggered_at,event.created_at]
+                    event.evaluation_mode,event.notification_status,event.notification_error,event.triggered_at,event.created_at,event.market_calendar_version]
             ).map_err(|error| format!("failed to insert technical alert event: {error}"))?;
             if changed > 0 {
+                if event.notification_status == "pending" {
+                    tx.execute(
+                        "INSERT OR IGNORE INTO technical_notification_outbox(event_id,subscription_id,status,attempt_count,next_attempt_at,created_at,updated_at)
+                         VALUES(?1,?2,'pending',0,?3,?3,?3)",
+                        params![event.id,event.subscription_id,event.created_at]
+                    ).map_err(|error| format!("failed to enqueue technical notification: {error}"))?;
+                }
                 inserted.push(event);
             }
         }
         tx.execute(
             "UPDATE technical_alert_subscriptions SET match_state=?2, evaluation_status='ready', last_evaluated_bar_time=?3,
-             last_triggered_at=?4, recovery_gap_from=?5, recovery_gap_to=?6, updated_at=?7 WHERE id=?1",
+             last_triggered_at=?4, recovery_gap_from=?5, recovery_gap_to=?6, updated_at=?7,market_calendar_version=?8,
+             last_evaluation_attempt_at=?7,consecutive_failures=0,last_evaluation_error_code=NULL,last_evaluation_error_message=NULL,
+             next_evaluation_at=NULL,recovery_gap_reason=?9,recovery_gap_provider_id=?10,recovery_gap_first_detected_at=?11,recovery_gap_last_attempted_at=?12 WHERE id=?1",
             params![request.subscription_id,request.match_state,request.last_evaluated_bar_time,request.last_triggered_at,
-                request.recovery_gap_from,request.recovery_gap_to,request.updated_at]
+                request.recovery_gap_from,request.recovery_gap_to,request.updated_at,request.market_calendar_version,
+                request.recovery_gap_reason,request.recovery_gap_provider_id,request.recovery_gap_first_detected_at,request.recovery_gap_last_attempted_at]
         ).map_err(|error| format!("failed to save technical alert state: {error}"))?;
         tx.commit()
             .map_err(|error| format!("failed to commit technical alert evaluation: {error}"))?;
@@ -494,7 +648,7 @@ impl StorageDb {
         let changed = old.0 != request.planned_buy_price || old.1 != request.planned_sell_price;
         if changed {
             tx.execute(
-                "UPDATE stock_cards SET planned_buy_price=?2, planned_sell_price=?3, updated_at=?4 WHERE id=?1",
+                "UPDATE stock_cards SET planned_buy_price=?2, planned_sell_price=?3, updated_at=?4,row_version=row_version+1 WHERE id=?1",
                 params![request.stock_card_id,request.planned_buy_price,request.planned_sell_price,request.updated_at]
             ).map_err(|error| format!("failed to update plan prices: {error}"))?;
             let payload = serde_json::json!({
@@ -507,11 +661,13 @@ impl StorageDb {
                 params![request.audit_event_id,request.stock_card_id,payload.to_string(),request.updated_at]
             ).map_err(|error| format!("failed to append plan price audit: {error}"))?;
         }
+        let row_version = tx.query_row("SELECT row_version FROM stock_cards WHERE id=?1",params![request.stock_card_id],|row|row.get(0)).map_err(|error| error.to_string())?;
         tx.commit()
             .map_err(|error| format!("failed to commit plan price transaction: {error}"))?;
         Ok(PlanPriceUpdateResult {
             changed,
             updated_at: request.updated_at,
+            row_version,
         })
     }
 
@@ -538,38 +694,46 @@ impl StorageDb {
         cursor: Option<&StockTimelineCursorPayload>,
         limit: usize,
     ) -> Result<StockTimelinePagePayload, String> {
-        let mut items = Vec::new();
-        self.load_review_timeline(stock_card_id, &mut items)?;
-        self.load_trade_timeline(stock_card_id, &mut items)?;
-        self.load_price_alert_timeline(stock_card_id, &mut items)?;
-        self.load_technical_alert_timeline(stock_card_id, &mut items)?;
-        self.load_ai_timeline(stock_card_id, &mut items)?;
-        if !source_types.is_empty() {
-            items.retain(|item| source_types.contains(&item.source_type));
-        }
-        items.sort_by(|left, right| {
-            right
-                .occurred_at
-                .cmp(&left.occurred_at)
-                .then_with(|| right.source_rank.cmp(&left.source_rank))
-                .then_with(|| right.source_id.cmp(&left.source_id))
-        });
-        if let Some(cursor) = cursor {
-            items.retain(|item| {
-                (
-                    item.occurred_at.as_str(),
-                    item.source_rank,
-                    item.source_id.as_str(),
-                ) < (
-                    cursor.occurred_at.as_str(),
-                    cursor.source_rank,
-                    cursor.source_id.as_str(),
-                )
-            });
-        }
         let safe_limit = limit.clamp(1, 100);
+        let selected = |source: &str| source_types.is_empty() || source_types.iter().any(|item| item == source);
+        let mut branches = Vec::new();
+        let cursor_filter = |time: &str, rank: &str, id: &str| format!(
+            "(?2 IS NULL OR {time}<?2 OR ({time}=?2 AND {rank}<?3) OR ({time}=?2 AND {rank}=?3 AND {id}<?4))"
+        );
+        if selected("review_note") {
+            branches.push(format!("SELECT * FROM (SELECT 'review_note' source_type,id source_id,10 source_rank,occurred_at,'timeline.review_note.title' title_code,'{{}}' title_params_json,'timeline.review_note.detail' detail_code,json_object('content',content) detail_params_json,payload_json,tags_json FROM stock_review_entries WHERE stock_card_id=?1 AND entry_kind='review_note' AND {} ORDER BY occurred_at DESC,id DESC LIMIT ?5)", cursor_filter("occurred_at","10","id")));
+        }
+        if selected("plan_price_change") {
+            branches.push(format!("SELECT * FROM (SELECT 'plan_price_change' source_type,id source_id,60 source_rank,occurred_at,'timeline.plan_price_change.title' title_code,'{{}}' title_params_json,'timeline.plan_price_change.detail' detail_code,json_object('content',content) detail_params_json,payload_json,tags_json FROM stock_review_entries WHERE stock_card_id=?1 AND entry_kind='plan_price_change' AND {} ORDER BY occurred_at DESC,id DESC LIMIT ?5)", cursor_filter("occurred_at","60","id")));
+        }
+        if selected("trade") {
+            branches.push(format!("SELECT * FROM (SELECT 'trade' source_type,id source_id,70 source_rank,executed_at occurred_at,'timeline.trade.title' title_code,json_object('side',side) title_params_json,'timeline.trade.detail' detail_code,json_object('quantity',quantity,'unitPrice',unit_price,'amount',amount,'note',note) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM stock_trades WHERE stock_card_id=?1 AND {} ORDER BY executed_at DESC,id DESC LIMIT ?5)", cursor_filter("executed_at","70","id")));
+        }
+        if selected("price_alert") {
+            branches.push(format!("SELECT * FROM (SELECT 'price_alert' source_type,id source_id,40 source_rank,created_at occurred_at,'timeline.price_alert.title' title_code,json_object('kind',alert_kind) title_params_json,'timeline.price_alert.detail' detail_code,json_object('targetPrice',target_price,'currentPrice',current_price,'message',message) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM alert_events WHERE stock_card_id=?1 AND {} ORDER BY created_at DESC,id DESC LIMIT ?5)", cursor_filter("created_at","40","id")));
+        }
+        if selected("technical_alert") {
+            branches.push(format!("SELECT * FROM (SELECT 'technical_alert' source_type,id source_id,50 source_rank,triggered_at occurred_at,message_code title_code,message_params_json title_params_json,'timeline.technical_alert.detail' detail_code,'{{}}' detail_params_json,json_object('condition',json(condition_json),'evidence',json(evidence_json)) payload_json,'[]' tags_json FROM technical_alert_events WHERE stock_card_id=?1 AND {} ORDER BY triggered_at DESC,id DESC LIMIT ?5)", cursor_filter("triggered_at","50","id")));
+        }
+        if selected("technical_ai_report") {
+            branches.push(format!("SELECT * FROM (SELECT 'technical_ai_report' source_type,id source_id,30 source_rank,analysis_completed_at occurred_at,'timeline.technical_ai_report.title' title_code,'{{}}' title_params_json,'timeline.technical_ai_report.detail' detail_code,json_object('summary',summary) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM technical_ai_reports WHERE stock_card_id=?1 AND status='success' AND analysis_completed_at IS NOT NULL AND {} ORDER BY analysis_completed_at DESC,id DESC LIMIT ?5)", cursor_filter("analysis_completed_at","30","id")));
+        }
+        if selected("ai_report") {
+            branches.push(format!("SELECT * FROM (SELECT 'ai_report' source_type,id source_id,20 source_rank,analysis_completed_at occurred_at,'timeline.ai_report.title' title_code,'{{}}' title_params_json,'timeline.ai_report.detail' detail_code,json_object('summary',summary) detail_params_json,'{{}}' payload_json,'[]' tags_json FROM stock_analysis_reports WHERE stock_card_id=?1 AND status='success' AND analysis_completed_at IS NOT NULL AND {} ORDER BY analysis_completed_at DESC,id DESC LIMIT ?5)", cursor_filter("analysis_completed_at","20","id")));
+        }
+        if branches.is_empty() { return Ok(StockTimelinePagePayload { items: vec![], next_cursor: None }); }
+        let sql = format!("SELECT source_type,source_id,source_rank,occurred_at,title_code,title_params_json,detail_code,detail_params_json,payload_json,tags_json FROM ({}) ORDER BY occurred_at DESC,source_rank DESC,source_id DESC LIMIT ?6", branches.join(" UNION ALL "));
+        let mut statement = self.connection.prepare(&sql).map_err(|error| format!("failed to prepare timeline page: {error}"))?;
+        let cursor_time = cursor.map(|item| item.occurred_at.as_str());
+        let cursor_rank = cursor.map(|item| item.source_rank).unwrap_or(0);
+        let cursor_id = cursor.map(|item| item.source_id.as_str());
+        let rows = statement.query_map(params![stock_card_id,cursor_time,cursor_rank,cursor_id,(safe_limit+1) as i64,(safe_limit+1) as i64], |row| {
+            let title_params: String = row.get(5)?; let detail_params: String = row.get(7)?; let tags: String = row.get(9)?;
+            Ok(StockTimelineItemPayload { stock_card_id:stock_card_id.into(),source_type:row.get(0)?,source_id:row.get(1)?,source_rank:row.get(2)?,occurred_at:row.get(3)?,title_code:row.get(4)?,title_params:serde_json::from_str(&title_params).unwrap_or_default(),detail_code:row.get(6)?,detail_params:serde_json::from_str(&detail_params).unwrap_or_default(),payload_json:row.get(8)?,tags:serde_json::from_str(&tags).unwrap_or_default() })
+        }).map_err(|error| format!("failed to query timeline page: {error}"))?;
+        let mut items = rows.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
         let has_more = items.len() > safe_limit;
-        items.truncate(safe_limit);
+        if has_more { items.truncate(safe_limit); }
         let next_cursor = if has_more {
             items.last().map(|item| StockTimelineCursorPayload {
                 occurred_at: item.occurred_at.clone(),
@@ -582,169 +746,6 @@ impl StorageDb {
         Ok(StockTimelinePagePayload { items, next_cursor })
     }
 
-    fn load_review_timeline(
-        &self,
-        card: &str,
-        items: &mut Vec<StockTimelineItemPayload>,
-    ) -> Result<(), String> {
-        let mut stmt = self.connection.prepare(
-            "SELECT id,entry_kind,content,tags_json,payload_json,occurred_at FROM stock_review_entries WHERE stock_card_id=?1"
-        ).map_err(|error| error.to_string())?;
-        let rows = stmt
-            .query_map(params![card], |row| {
-                let kind: String = row.get(1)?;
-                let tags_json: String = row.get(3)?;
-                Ok(StockTimelineItemPayload {
-                    stock_card_id: card.to_string(),
-                    source_type: kind.clone(),
-                    source_id: row.get(0)?,
-                    source_rank: if kind == "plan_price_change" { 60 } else { 10 },
-                    occurred_at: row.get(5)?,
-                    title_code: format!("timeline.{kind}.title"),
-                    title_params: serde_json::json!({}),
-                    detail_code: format!("timeline.{kind}.detail"),
-                    detail_params: serde_json::json!({"content": row.get::<_, String>(2)?}),
-                    payload_json: row.get(4)?,
-                    tags: serde_json::from_str(&tags_json).unwrap_or_default(),
-                })
-            })
-            .map_err(|error| error.to_string())?;
-        items.extend(
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?,
-        );
-        Ok(())
-    }
-
-    fn load_trade_timeline(
-        &self,
-        card: &str,
-        items: &mut Vec<StockTimelineItemPayload>,
-    ) -> Result<(), String> {
-        let mut stmt = self.connection.prepare(
-            "SELECT id,side,quantity,unit_price,amount,executed_at,note FROM stock_trades WHERE stock_card_id=?1"
-        ).map_err(|error| error.to_string())?;
-        let rows = stmt.query_map(params![card], |row| {
-            let side: String = row.get(1)?; let quantity: String = row.get(2)?; let price: String = row.get(3)?; let amount: String = row.get(4)?; let note: String = row.get(6)?;
-            Ok(timeline_item(card,"trade",row.get(0)?,70,row.get(5)?,serde_json::json!({"side":side}),serde_json::json!({"quantity":quantity,"unitPrice":price,"amount":amount,"note":note})))
-        }).map_err(|error| error.to_string())?;
-        items.extend(
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?,
-        );
-        Ok(())
-    }
-
-    fn load_price_alert_timeline(
-        &self,
-        card: &str,
-        items: &mut Vec<StockTimelineItemPayload>,
-    ) -> Result<(), String> {
-        let mut stmt = self.connection.prepare(
-            "SELECT id,alert_kind,target_price,current_price,message,created_at FROM alert_events WHERE stock_card_id=?1"
-        ).map_err(|error| error.to_string())?;
-        let rows = stmt.query_map(params![card], |row| {
-            let kind: String=row.get(1)?; let target:f64=row.get(2)?; let current:f64=row.get(3)?; let message:String=row.get(4)?;
-            Ok(timeline_item(card,"price_alert",row.get(0)?,40,row.get(5)?,serde_json::json!({"kind":kind}),serde_json::json!({"targetPrice":target,"currentPrice":current,"message":message})))
-        }).map_err(|error| error.to_string())?;
-        items.extend(
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?,
-        );
-        Ok(())
-    }
-
-    fn load_technical_alert_timeline(
-        &self,
-        card: &str,
-        items: &mut Vec<StockTimelineItemPayload>,
-    ) -> Result<(), String> {
-        let mut stmt = self.connection.prepare(
-            "SELECT id,message_code,message_params_json,condition_json,evidence_json,triggered_at FROM technical_alert_events WHERE stock_card_id=?1"
-        ).map_err(|error| error.to_string())?;
-        let rows = stmt.query_map(params![card], |row| {
-            let message_code:String=row.get(1)?; let params_json:String=row.get(2)?; let condition:String=row.get(3)?; let evidence:String=row.get(4)?;
-            Ok(StockTimelineItemPayload { stock_card_id:card.to_string(),source_type:"technical_alert".into(),source_id:row.get(0)?,source_rank:50,occurred_at:row.get(5)?,
-                title_code:message_code, title_params:serde_json::from_str(&params_json).unwrap_or_default(),detail_code:"timeline.technical_alert.detail".into(),detail_params:serde_json::json!({}),
-                payload_json:serde_json::json!({"condition":serde_json::from_str::<serde_json::Value>(&condition).unwrap_or_default(),"evidence":serde_json::from_str::<serde_json::Value>(&evidence).unwrap_or_default()}).to_string(),tags:vec![] })
-        }).map_err(|error| error.to_string())?;
-        items.extend(
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?,
-        );
-        Ok(())
-    }
-
-    fn load_ai_timeline(
-        &self,
-        card: &str,
-        items: &mut Vec<StockTimelineItemPayload>,
-    ) -> Result<(), String> {
-        let specs = [
-            (
-                "stock_analysis_reports",
-                "ai_report",
-                20,
-                "analysis_completed_at",
-            ),
-            (
-                "technical_ai_reports",
-                "technical_ai_report",
-                30,
-                "analysis_completed_at",
-            ),
-        ];
-        for (table, source, rank, time_column) in specs {
-            let sql=format!("SELECT id,summary,{time_column} FROM {table} WHERE stock_card_id=?1 AND status='success' AND {time_column} IS NOT NULL");
-            let mut stmt = self
-                .connection
-                .prepare(&sql)
-                .map_err(|error| error.to_string())?;
-            let rows = stmt
-                .query_map(params![card], |row| {
-                    let summary: String = row.get(1)?;
-                    Ok(timeline_item(
-                        card,
-                        source,
-                        row.get(0)?,
-                        rank,
-                        row.get(2)?,
-                        serde_json::json!({}),
-                        serde_json::json!({"summary":summary}),
-                    ))
-                })
-                .map_err(|error| error.to_string())?;
-            items.extend(
-                rows.collect::<Result<Vec<_>, _>>()
-                    .map_err(|error| error.to_string())?,
-            );
-        }
-        Ok(())
-    }
-}
-
-fn timeline_item(
-    card: &str,
-    source: &str,
-    id: String,
-    rank: i64,
-    occurred: String,
-    title: serde_json::Value,
-    detail: serde_json::Value,
-) -> StockTimelineItemPayload {
-    StockTimelineItemPayload {
-        stock_card_id: card.into(),
-        source_type: source.into(),
-        source_id: id,
-        source_rank: rank,
-        occurred_at: occurred,
-        title_code: format!("timeline.{source}.title"),
-        title_params: title,
-        detail_code: format!("timeline.{source}.detail"),
-        detail_params: detail,
-        payload_json: "{}".into(),
-        tags: vec![],
-    }
 }
 
 fn validate_match_state(value: &str) -> Result<(), String> {
@@ -803,6 +804,24 @@ pub fn load_technical_alert_subscriptions(
         )
     })
 }
+
+#[tauri::command]
+pub fn load_technical_alert_revisions(
+    storage: tauri::State<'_, AppStorage>,
+    subscription_id: String,
+) -> Result<Vec<TechnicalAlertRevisionPayload>, String> {
+    storage.with_db(|db| {
+        let mut statement = db.connection.prepare(
+            "SELECT id,subscription_id,revision_number,interval,condition_json,technical_rules_version,alert_evaluator_contract_version,created_at
+             FROM technical_alert_subscription_revisions WHERE subscription_id=?1 ORDER BY revision_number DESC"
+        ).map_err(|error| error.to_string())?;
+        let rows = statement.query_map(params![subscription_id], |row| {
+            let condition:String=row.get(4)?;
+            Ok(TechnicalAlertRevisionPayload{id:row.get(0)?,subscription_id:row.get(1)?,revision_number:row.get(2)?,interval:row.get(3)?,condition:serde_json::from_str(&condition).unwrap_or_default(),technical_rules_version:row.get(5)?,alert_evaluator_contract_version:row.get(6)?,created_at:row.get(7)?})
+        }).map_err(|error| error.to_string())?;
+        rows.collect::<Result<Vec<_>,_>>().map_err(|error| error.to_string())
+    })
+}
 #[tauri::command]
 pub fn switch_technical_alert_revision(
     storage: tauri::State<'_, AppStorage>,
@@ -816,6 +835,24 @@ pub fn apply_technical_alert_evaluation(
     request: ApplyTechnicalAlertEvaluationRequest,
 ) -> Result<Vec<TechnicalAlertEventPayload>, String> {
     storage.with_db(|db| db.apply_technical_alert_evaluation(request))
+}
+
+#[tauri::command]
+pub fn record_technical_alert_evaluation_failure(
+    storage: tauri::State<'_, AppStorage>,
+    request: RecordTechnicalAlertEvaluationFailureRequest,
+) -> Result<(), String> {
+    storage.with_db(|db| {
+        let changed = db.connection.execute(
+            "UPDATE technical_alert_subscriptions SET evaluation_status=?3,last_evaluation_attempt_at=?4,
+             consecutive_failures=?5,last_evaluation_error_code=?6,last_evaluation_error_message=?7,next_evaluation_at=?8,updated_at=?4
+             WHERE id=?1 AND current_revision_id=?2",
+            params![request.subscription_id,request.expected_revision_id,request.status,request.attempted_at,
+                request.consecutive_failures,request.error_code,request.error_message,request.next_evaluation_at]
+        ).map_err(|error| error.to_string())?;
+        if changed == 0 { return Err("technical alert revision conflict".to_string()); }
+        Ok(())
+    })
 }
 #[tauri::command]
 pub fn set_technical_alert_enabled(
@@ -866,6 +903,29 @@ pub fn delete_stock_technical_data(
 ) -> Result<(), String> {
     storage.with_db(|db|{let tx=db.connection.transaction().map_err(|e|e.to_string())?;for card_id in stock_card_ids{tx.execute("DELETE FROM technical_alert_events WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM technical_alert_subscription_revisions WHERE subscription_id IN (SELECT id FROM technical_alert_subscriptions WHERE stock_card_id=?1)",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM technical_alert_subscriptions WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM stock_review_entries WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;tx.execute("DELETE FROM chart_display_preferences WHERE stock_card_id=?1",params![card_id]).map_err(|e|e.to_string())?;}tx.commit().map_err(|e|e.to_string())})
 }
+
+#[tauri::command]
+pub fn delete_stock_entities(
+    storage: tauri::State<'_, AppStorage>,
+    lane_id: Option<String>,
+    stock_card_ids: Vec<String>,
+) -> Result<(), String> {
+    storage.with_db(|db| {
+        let tx = db.connection.transaction().map_err(|error| error.to_string())?;
+        for card_id in &stock_card_ids {
+            tx.execute("DELETE FROM technical_notification_outbox WHERE event_id IN (SELECT id FROM technical_alert_events WHERE stock_card_id=?1)",params![card_id]).map_err(|error| error.to_string())?;
+            tx.execute("DELETE FROM technical_alert_events WHERE stock_card_id=?1",params![card_id]).map_err(|error| error.to_string())?;
+            tx.execute("DELETE FROM technical_alert_subscription_revisions WHERE subscription_id IN (SELECT id FROM technical_alert_subscriptions WHERE stock_card_id=?1)",params![card_id]).map_err(|error| error.to_string())?;
+            for table in ["technical_alert_subscriptions","stock_review_entries","chart_display_preferences","stock_trades","alert_events","alert_states","stock_analysis_reports","technical_ai_reports","floating_stock_windows"] {
+                let sql = format!("DELETE FROM {table} WHERE stock_card_id=?1");
+                tx.execute(&sql,params![card_id]).map_err(|error| format!("failed to delete {table}: {error}"))?;
+            }
+            tx.execute("DELETE FROM stock_cards WHERE id=?1",params![card_id]).map_err(|error| error.to_string())?;
+        }
+        if let Some(id)=lane_id { tx.execute("DELETE FROM stock_lanes WHERE id=?1",params![id]).map_err(|error| error.to_string())?; }
+        tx.commit().map_err(|error| error.to_string())
+    })
+}
 #[tauri::command]
 pub fn update_technical_alert_notification(
     storage: tauri::State<'_, AppStorage>,
@@ -875,7 +935,56 @@ pub fn update_technical_alert_notification(
     error: Option<String>,
     notified_at: Option<String>,
 ) -> Result<(), String> {
-    storage.with_db(|db|{let tx=db.connection.transaction().map_err(|e|e.to_string())?;tx.execute("UPDATE technical_alert_events SET notification_status=?2,notification_error=?3 WHERE id=?1",params![event_id,status,error]).map_err(|e|e.to_string())?;if let Some(at)=notified_at{tx.execute("UPDATE technical_alert_subscriptions SET last_notified_at=?2 WHERE id=?1",params![subscription_id,at]).map_err(|e|e.to_string())?;}tx.commit().map_err(|e|e.to_string())})
+    storage.with_db(|db|{let tx=db.connection.transaction().map_err(|e|e.to_string())?;tx.execute("UPDATE technical_alert_events SET notification_status=?2,notification_error=?3 WHERE id=?1",params![event_id,status,error]).map_err(|e|e.to_string())?;
+        if status == "failed" {
+            tx.execute("UPDATE technical_notification_outbox SET status='pending',attempt_count=attempt_count+1,lease_until=NULL,last_error=?2,next_attempt_at=?3,updated_at=?3 WHERE event_id=?1",params![event_id,error,now_iso()]).map_err(|e|e.to_string())?;
+        } else {
+            tx.execute("UPDATE technical_notification_outbox SET status=?2,lease_until=NULL,last_error=?3,updated_at=?4 WHERE event_id=?1",params![event_id,status,error,now_iso()]).map_err(|e|e.to_string())?;
+        }
+        if let Some(at)=notified_at{tx.execute("UPDATE technical_alert_subscriptions SET last_notified_at=?2 WHERE id=?1",params![subscription_id,at]).map_err(|e|e.to_string())?;}tx.commit().map_err(|e|e.to_string())})
+}
+
+#[tauri::command]
+pub fn claim_due_technical_notifications(
+    storage: tauri::State<'_, AppStorage>,
+    now: String,
+    lease_until: String,
+    limit: Option<usize>,
+) -> Result<Vec<TechnicalAlertEventPayload>, String> {
+    storage.with_db(|db| {
+        let tx = db.connection.transaction().map_err(|error| error.to_string())?;
+        tx.execute("UPDATE technical_notification_outbox SET status='pending',lease_until=NULL WHERE status='leased' AND lease_until<=?1",params![now]).map_err(|error| error.to_string())?;
+        tx.execute_batch(
+            "WITH ranked AS (
+               SELECT o.event_id,ROW_NUMBER() OVER(PARTITION BY o.subscription_id ORDER BY e.completed_bar_time DESC,e.id DESC) position
+               FROM technical_notification_outbox o JOIN technical_alert_events e ON e.id=o.event_id WHERE o.status='pending'
+             )
+             UPDATE technical_notification_outbox SET status='suppressed',updated_at=datetime('now')
+             WHERE event_id IN (SELECT event_id FROM ranked WHERE position>1);"
+        ).map_err(|error| error.to_string())?;
+        tx.execute("UPDATE technical_alert_events SET notification_status='suppressed' WHERE id IN (SELECT event_id FROM technical_notification_outbox WHERE status='suppressed') AND notification_status='pending'",[]).map_err(|error| error.to_string())?;
+        let max = limit.unwrap_or(50).clamp(1, 100) as i64;
+        let ids = {
+            let mut statement = tx.prepare("SELECT event_id FROM technical_notification_outbox WHERE status='pending' AND next_attempt_at<=?1 ORDER BY next_attempt_at ASC,event_id ASC LIMIT ?2").map_err(|error| error.to_string())?;
+            let mapped = statement.query_map(params![now,max], |row| row.get::<_,String>(0)).map_err(|error| error.to_string())?;
+            mapped.collect::<Result<Vec<_>,_>>().map_err(|error| error.to_string())?
+        };
+        let mut events = Vec::new();
+        for id in ids {
+            tx.execute("UPDATE technical_notification_outbox SET status='leased',lease_until=?2,updated_at=?3 WHERE event_id=?1 AND status='pending'",params![id,lease_until,now]).map_err(|error| error.to_string())?;
+            let event = tx.query_row(
+                "SELECT id,idempotency_key,subscription_id,revision_id,stock_card_id,market,symbol,interval,condition_match_key,condition_json,technical_rules_version,alert_evaluator_contract_version,market_calendar_version,completed_bar_time,evidence_json,message_code,message_params_json,evaluation_mode,notification_status,notification_error,triggered_at,created_at FROM technical_alert_events WHERE id=?1",
+                params![id],
+                |row| {
+                    let condition:String=row.get(9)?; let evidence:String=row.get(14)?; let message_params:String=row.get(16)?;
+                    Ok(TechnicalAlertEventPayload{id:row.get(0)?,idempotency_key:row.get(1)?,subscription_id:row.get(2)?,revision_id:row.get(3)?,stock_card_id:row.get(4)?,market:row.get(5)?,symbol:row.get(6)?,interval:row.get(7)?,condition_match_key:row.get(8)?,condition:serde_json::from_str(&condition).unwrap_or_default(),technical_rules_version:row.get(10)?,alert_evaluator_contract_version:row.get(11)?,market_calendar_version:row.get(12)?,completed_bar_time:row.get(13)?,evidence:serde_json::from_str(&evidence).unwrap_or_default(),message_code:row.get(15)?,message_params:serde_json::from_str(&message_params).unwrap_or_default(),evaluation_mode:row.get(17)?,notification_status:row.get(18)?,notification_error:row.get(19)?,triggered_at:row.get(20)?,created_at:row.get(21)?})
+                }
+            ).map_err(|error| error.to_string())?;
+            events.push(event);
+        }
+        tx.commit().map_err(|error| error.to_string())?;
+        Ok(events)
+    })
 }
 #[tauri::command]
 pub fn update_stock_plan_prices(
@@ -929,14 +1038,14 @@ pub fn load_chart_display_preferences(
     stock_card_id: String,
     interval: String,
 ) -> Result<Option<ChartDisplayPreferencesPayload>, String> {
-    storage.with_db(|db|db.connection.query_row("SELECT stock_card_id,interval,ma5,ma10,ma20,ma60,price_levels,planned_prices,volume,macd,rsi,updated_at FROM chart_display_preferences WHERE stock_card_id=?1 AND interval=?2",params![stock_card_id,interval],|r|Ok(ChartDisplayPreferencesPayload{stock_card_id:r.get(0)?,interval:r.get(1)?,ma5:r.get::<_,i64>(2)?!=0,ma10:r.get::<_,i64>(3)?!=0,ma20:r.get::<_,i64>(4)?!=0,ma60:r.get::<_,i64>(5)?!=0,price_levels:r.get::<_,i64>(6)?!=0,planned_prices:r.get::<_,i64>(7)?!=0,volume:r.get::<_,i64>(8)?!=0,macd:r.get::<_,i64>(9)?!=0,rsi:r.get::<_,i64>(10)?!=0,updated_at:r.get(11)?})).optional().map_err(|e|e.to_string()))
+    storage.with_db(|db|db.connection.query_row("SELECT stock_card_id,interval,ma5,ma10,ma20,ma60,price_levels,planned_prices,include_far_planned_prices,volume,macd,rsi,updated_at FROM chart_display_preferences WHERE stock_card_id=?1 AND interval=?2",params![stock_card_id,interval],|r|Ok(ChartDisplayPreferencesPayload{stock_card_id:r.get(0)?,interval:r.get(1)?,ma5:r.get::<_,i64>(2)?!=0,ma10:r.get::<_,i64>(3)?!=0,ma20:r.get::<_,i64>(4)?!=0,ma60:r.get::<_,i64>(5)?!=0,price_levels:r.get::<_,i64>(6)?!=0,planned_prices:r.get::<_,i64>(7)?!=0,include_far_planned_prices:r.get::<_,i64>(8)?!=0,volume:r.get::<_,i64>(9)?!=0,macd:r.get::<_,i64>(10)?!=0,rsi:r.get::<_,i64>(11)?!=0,updated_at:r.get(12)?})).optional().map_err(|e|e.to_string()))
 }
 #[tauri::command]
 pub fn save_chart_display_preferences(
     storage: tauri::State<'_, AppStorage>,
     preferences: ChartDisplayPreferencesPayload,
 ) -> Result<ChartDisplayPreferencesPayload, String> {
-    storage.with_db(|db|{db.connection.execute("INSERT INTO chart_display_preferences(stock_card_id,interval,ma5,ma10,ma20,ma60,price_levels,planned_prices,volume,macd,rsi,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) ON CONFLICT(stock_card_id,interval) DO UPDATE SET ma5=excluded.ma5,ma10=excluded.ma10,ma20=excluded.ma20,ma60=excluded.ma60,price_levels=excluded.price_levels,planned_prices=excluded.planned_prices,volume=excluded.volume,macd=excluded.macd,rsi=excluded.rsi,updated_at=excluded.updated_at",params![preferences.stock_card_id,preferences.interval,bool_to_int(preferences.ma5),bool_to_int(preferences.ma10),bool_to_int(preferences.ma20),bool_to_int(preferences.ma60),bool_to_int(preferences.price_levels),bool_to_int(preferences.planned_prices),bool_to_int(preferences.volume),bool_to_int(preferences.macd),bool_to_int(preferences.rsi),preferences.updated_at]).map_err(|e|e.to_string())?;Ok(preferences)})
+    storage.with_db(|db|{db.connection.execute("INSERT INTO chart_display_preferences(stock_card_id,interval,ma5,ma10,ma20,ma60,price_levels,planned_prices,include_far_planned_prices,volume,macd,rsi,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13) ON CONFLICT(stock_card_id,interval) DO UPDATE SET ma5=excluded.ma5,ma10=excluded.ma10,ma20=excluded.ma20,ma60=excluded.ma60,price_levels=excluded.price_levels,planned_prices=excluded.planned_prices,include_far_planned_prices=excluded.include_far_planned_prices,volume=excluded.volume,macd=excluded.macd,rsi=excluded.rsi,updated_at=excluded.updated_at",params![preferences.stock_card_id,preferences.interval,bool_to_int(preferences.ma5),bool_to_int(preferences.ma10),bool_to_int(preferences.ma20),bool_to_int(preferences.ma60),bool_to_int(preferences.price_levels),bool_to_int(preferences.planned_prices),bool_to_int(preferences.include_far_planned_prices),bool_to_int(preferences.volume),bool_to_int(preferences.macd),bool_to_int(preferences.rsi),preferences.updated_at]).map_err(|e|e.to_string())?;Ok(preferences)})
 }
 
 #[cfg(test)]
@@ -947,6 +1056,7 @@ mod tests {
         let connection = Connection::open_in_memory().unwrap();
         connection.execute_batch(
             "CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+             CREATE TABLE stock_lanes(id TEXT PRIMARY KEY);
              CREATE TABLE stock_cards(id TEXT PRIMARY KEY, planned_buy_price REAL, planned_sell_price REAL, updated_at TEXT);
              CREATE TABLE stock_trades(id TEXT PRIMARY KEY,stock_card_id TEXT,side TEXT,quantity TEXT,unit_price TEXT,amount TEXT,executed_at TEXT,note TEXT);
              CREATE TABLE alert_events(id TEXT PRIMARY KEY,stock_card_id TEXT,alert_kind TEXT,target_price REAL,current_price REAL,message TEXT,created_at TEXT);
@@ -982,6 +1092,9 @@ mod tests {
             revision: revision("subscription", 1),
             baseline_match_state: "armed".into(),
             baseline_bar_time: "2026-01-01T01:35:00Z".into(),
+            signature_version: "technical-condition-signature-v1".into(),
+            condition_signature: "signature-1".into(),
+            market_calendar_version: Some("calendar-v1".into()),
             updated_at: "2026-01-01T01:36:00Z".into(),
         })
         .unwrap()
@@ -1002,6 +1115,9 @@ mod tests {
                 revision: revision("subscription", 2),
                 baseline_match_state: "matched".into(),
                 baseline_bar_time: "2026-01-01T01:40:00Z".into(),
+                signature_version: "technical-condition-signature-v1".into(),
+                condition_signature: "signature-2".into(),
+                market_calendar_version: Some("calendar-v1".into()),
                 updated_at: "2026-01-01T01:41:00Z".into(),
             })
             .unwrap_err();
@@ -1039,6 +1155,7 @@ mod tests {
             condition: serde_json::json!({"kind":"volume_expansion"}),
             technical_rules_version: "technical-rules-v1".into(),
             alert_evaluator_contract_version: "technical-alert-contract-v1".into(),
+            market_calendar_version: Some("calendar-v1".into()),
             completed_bar_time: "2026-01-01T01:40:00Z".into(),
             evidence: serde_json::json!({}),
             message_code: "technicalAlert.volume_expansion".into(),
@@ -1057,6 +1174,11 @@ mod tests {
             last_triggered_at: Some("2026-01-01T01:41:00Z".into()),
             recovery_gap_from: None,
             recovery_gap_to: None,
+            recovery_gap_reason: None,
+            recovery_gap_provider_id: None,
+            recovery_gap_first_detected_at: None,
+            recovery_gap_last_attempted_at: None,
+            market_calendar_version: Some("calendar-v1".into()),
             events,
             updated_at: "2026-01-01T01:41:00Z".into(),
         };
@@ -1079,13 +1201,48 @@ mod tests {
                 .unwrap(),
             1
         );
+        assert_eq!(db.connection.query_row("SELECT COUNT(*) FROM technical_notification_outbox",[],|row|row.get::<_,i64>(0)).unwrap(),1);
+    }
+
+    #[test]
+    fn reliability_migration_adds_versioned_signature_and_outbox() {
+        let db = database();
+        assert!(db.connection.query_row("SELECT 1 FROM schema_migrations WHERE version=?1",params![RELIABILITY_SCHEMA_VERSION],|_|Ok(())).optional().unwrap().is_some());
+        assert!(db.connection.prepare("SELECT signature_version,condition_signature,market_calendar_version,next_evaluation_at FROM technical_alert_subscriptions").is_ok());
+        assert!(db.connection.prepare("SELECT event_id,status,lease_until FROM technical_notification_outbox").is_ok());
+    }
+
+    #[test]
+    fn duplicate_signature_is_rejected_transactionally() {
+        let mut db = database();
+        create_subscription(&mut db);
+        let mut next_revision=revision("other",1); next_revision.id="other-revision".into();
+        let request = SwitchTechnicalAlertRevisionRequest {
+            subscription_id:"other".into(),stock_card_id:"card".into(),market:"SH".into(),symbol:"600000".into(),enabled:true,
+            expected_current_revision_id:None,revision:next_revision,baseline_match_state:"armed".into(),baseline_bar_time:"2026-01-01T01:35:00Z".into(),
+            signature_version:"technical-condition-signature-v1".into(),condition_signature:"signature-1".into(),market_calendar_version:Some("calendar-v1".into()),updated_at:"2026-01-01T01:36:00Z".into()
+        };
+        assert_eq!(db.switch_technical_alert_revision(request).unwrap_err(),"duplicate_subscription:subscription");
+    }
+
+    #[test]
+    fn timeline_cursor_index_is_selected_by_sqlite() {
+        let db=database();
+        for (query,index) in [
+            ("EXPLAIN QUERY PLAN SELECT id FROM technical_alert_events WHERE stock_card_id=?1 AND triggered_at<?2 ORDER BY triggered_at DESC,id DESC LIMIT 51","idx_technical_alert_events_card_cursor"),
+            ("EXPLAIN QUERY PLAN SELECT id FROM stock_review_entries WHERE stock_card_id=?1 AND occurred_at<?2 ORDER BY occurred_at DESC,id DESC LIMIT 51","idx_stock_review_entries_card_cursor"),
+        ] {
+            let mut statement=db.connection.prepare(query).unwrap();
+            let plans=statement.query_map(params!["card","2026-12-31"],|row|row.get::<_,String>(3)).unwrap().collect::<Result<Vec<_>,_>>().unwrap();
+            assert!(plans.iter().any(|line|line.contains(index)),"{index}: {plans:?}");
+        }
     }
 
     #[test]
     fn plan_price_and_audit_commit_together() {
         let mut db = database();
         db.connection
-            .execute("INSERT INTO stock_cards VALUES('card',10.0,20.0,'old')", [])
+            .execute("INSERT INTO stock_cards(id,planned_buy_price,planned_sell_price,updated_at) VALUES('card',10.0,20.0,'old')", [])
             .unwrap();
         let result = db
             .update_plan_prices(PlanPriceUpdateRequest {

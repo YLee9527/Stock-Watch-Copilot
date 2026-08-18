@@ -39,6 +39,7 @@ export type StockLane = {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  rowVersion?: number;
 };
 
 export type StockCard = StockIdentity & {
@@ -50,6 +51,7 @@ export type StockCard = StockIdentity & {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  rowVersion?: number;
 };
 
 export type StockTradeSide = "buy" | "sell";
@@ -173,6 +175,7 @@ export type ProviderError = StockIdentity & {
   providerId: MarketProviderId;
   code: ProviderErrorCode;
   message: string;
+  retryAfterMs?: number;
 };
 
 export type ProviderResult<T> = { ok: true; data: T } | { ok: false; error: ProviderError };
@@ -347,7 +350,7 @@ export type TechnicalWatchCondition = {
 };
 
 export type TechnicalAlertMatchState = "armed" | "matched";
-export type TechnicalAlertEvaluationStatus = "ready" | "unsupported_version" | "data_unavailable";
+export type TechnicalAlertEvaluationStatus = "ready" | "unsupported_version" | "data_unavailable" | "calendar_unavailable" | "provider_error" | "paused";
 export type TechnicalAlertCrossDirection = "golden" | "death" | "both";
 export type TechnicalMovingAveragePeriod = 5 | 10 | 20 | 60;
 
@@ -383,11 +386,23 @@ export type TechnicalAlertSubscription = StockIdentity & {
   currentRevision: TechnicalAlertSubscriptionRevision;
   matchState: TechnicalAlertMatchState;
   evaluationStatus: TechnicalAlertEvaluationStatus;
+  signatureVersion: string;
+  conditionSignature: string;
+  marketCalendarVersion: string | null;
+  lastEvaluationAttemptAt: string | null;
+  consecutiveFailures: number;
+  lastEvaluationErrorCode: string | null;
+  lastEvaluationErrorMessage: string | null;
+  nextEvaluationAt: string | null;
   lastEvaluatedBarTime: string | null;
   lastTriggeredAt: string | null;
   lastNotifiedAt: string | null;
   recoveryGapFrom: string | null;
   recoveryGapTo: string | null;
+  recoveryGapReason: string | null;
+  recoveryGapProviderId: MarketProviderId | null;
+  recoveryGapFirstDetectedAt: string | null;
+  recoveryGapLastAttemptedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -414,6 +429,7 @@ export type TechnicalAlertEvent = StockIdentity & {
   condition: TechnicalAlertCondition;
   technicalRulesVersion: string;
   alertEvaluatorContractVersion: string;
+  marketCalendarVersion: string | null;
   completedBarTime: string;
   evidence: TechnicalAlertEvidence;
   messageCode: string;
@@ -452,6 +468,7 @@ export type ChartDisplayPreferences = {
   ma60: boolean;
   priceLevels: boolean;
   plannedPrices: boolean;
+  includeFarPlannedPrices: boolean;
   volume: boolean;
   macd: boolean;
   rsi: boolean;

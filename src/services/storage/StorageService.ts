@@ -115,6 +115,9 @@ export type SwitchTechnicalAlertRevisionRequest = {
   revision: TechnicalAlertSubscriptionRevision;
   baselineMatchState: TechnicalAlertMatchState;
   baselineBarTime: string;
+  signatureVersion: string;
+  conditionSignature: string;
+  marketCalendarVersion: string | null;
   updatedAt: string;
 };
 
@@ -126,8 +129,24 @@ export type ApplyTechnicalAlertEvaluationRequest = {
   lastTriggeredAt: string | null;
   recoveryGapFrom: string | null;
   recoveryGapTo: string | null;
+  recoveryGapReason: string | null;
+  recoveryGapProviderId: MarketProviderId | null;
+  recoveryGapFirstDetectedAt: string | null;
+  recoveryGapLastAttemptedAt: string | null;
+  marketCalendarVersion: string | null;
   events: TechnicalAlertEvent[];
   updatedAt: string;
+};
+
+export type RecordTechnicalAlertEvaluationFailureRequest = {
+  subscriptionId: string;
+  expectedRevisionId: string;
+  status: "calendar_unavailable" | "provider_error" | "paused";
+  errorCode: string;
+  errorMessage: string;
+  attemptedAt: string;
+  consecutiveFailures: number;
+  nextEvaluationAt: string | null;
 };
 
 export type StorageOverview = {
@@ -169,6 +188,16 @@ export class StorageService {
     }
 
     await invoke("save_business_state", { state: toPersistedBusinessState(state) });
+  }
+
+  async saveStockLanes(lanes: AppState["lanes"]): Promise<AppState["lanes"]> {
+    if (!canUseTauriCommands()) return lanes.map((lane) => ({ ...lane, rowVersion: (lane.rowVersion ?? 0) + 1 }));
+    return invoke<AppState["lanes"]>("save_stock_lanes", { lanes });
+  }
+
+  async saveStockCards(cards: StockCard[]): Promise<StockCard[]> {
+    if (!canUseTauriCommands()) return cards.map((card) => ({ ...card, rowVersion: (card.rowVersion ?? 0) + 1 }));
+    return invoke<StockCard[]>("save_stock_cards", { cards: cards.map((card) => ({ ...card, name: normalizeCardName(card) })) });
   }
 
   async loadAppSettings(): Promise<MarketProviderSettings> {
@@ -573,6 +602,11 @@ export class StorageService {
     return invoke<TechnicalAlertSubscription[]>("load_technical_alert_subscriptions", { stockCardId, enabledOnly });
   }
 
+  async loadTechnicalAlertRevisions(subscriptionId: string): Promise<TechnicalAlertSubscriptionRevision[]> {
+    if (!canUseTauriCommands()) return [];
+    return invoke<TechnicalAlertSubscriptionRevision[]>("load_technical_alert_revisions", { subscriptionId });
+  }
+
   async switchTechnicalAlertRevision(request: SwitchTechnicalAlertRevisionRequest): Promise<TechnicalAlertSubscription> {
     if (!canUseTauriCommands()) throw new Error("Technical alerts are unavailable outside Tauri");
     return invoke<TechnicalAlertSubscription>("switch_technical_alert_revision", { request });
@@ -581,6 +615,11 @@ export class StorageService {
   async applyTechnicalAlertEvaluation(request: ApplyTechnicalAlertEvaluationRequest): Promise<TechnicalAlertEvent[]> {
     if (!canUseTauriCommands()) return request.events;
     return invoke<TechnicalAlertEvent[]>("apply_technical_alert_evaluation", { request });
+  }
+
+  async recordTechnicalAlertEvaluationFailure(request: RecordTechnicalAlertEvaluationFailureRequest): Promise<void> {
+    if (!canUseTauriCommands()) return;
+    await invoke("record_technical_alert_evaluation_failure", { request });
   }
 
   async setTechnicalAlertEnabled(subscriptionId: string, enabled: boolean): Promise<void> {
@@ -598,6 +637,11 @@ export class StorageService {
     await invoke("delete_stock_technical_data", { stockCardIds });
   }
 
+  async deleteStockEntities(stockCardIds: string[], laneId: string | null = null): Promise<void> {
+    if (!canUseTauriCommands()) return;
+    await invoke("delete_stock_entities", { stockCardIds, laneId });
+  }
+
   async updateTechnicalAlertNotification(
     eventId: string,
     subscriptionId: string,
@@ -609,10 +653,19 @@ export class StorageService {
     await invoke("update_technical_alert_notification", { eventId, subscriptionId, status, error, notifiedAt });
   }
 
-  async updateStockPlanPrices(card: StockCard, plannedBuyPrice: number | null, plannedSellPrice: number | null): Promise<boolean> {
-    if (!canUseTauriCommands()) return card.plannedBuyPrice !== plannedBuyPrice || card.plannedSellPrice !== plannedSellPrice;
+  async claimDueTechnicalNotifications(now: Date, limit = 50): Promise<TechnicalAlertEvent[]> {
+    if (!canUseTauriCommands()) return [];
+    return invoke<TechnicalAlertEvent[]>("claim_due_technical_notifications", {
+      now: now.toISOString(),
+      leaseUntil: new Date(now.getTime() + 2 * 60_000).toISOString(),
+      limit
+    });
+  }
+
+  async updateStockPlanPrices(card: StockCard, plannedBuyPrice: number | null, plannedSellPrice: number | null): Promise<{ changed: boolean; rowVersion: number }> {
+    if (!canUseTauriCommands()) return { changed: card.plannedBuyPrice !== plannedBuyPrice || card.plannedSellPrice !== plannedSellPrice, rowVersion: (card.rowVersion ?? 0) + 1 };
     const updatedAt = new Date().toISOString();
-    const result = await invoke<{ changed: boolean }>("update_stock_plan_prices", {
+    const result = await invoke<{ changed: boolean; rowVersion: number }>("update_stock_plan_prices", {
       request: {
         stockCardId: card.id,
         plannedBuyPrice,
@@ -621,7 +674,7 @@ export class StorageService {
         auditEventId: createStorageId("plan-price")
       }
     });
-    return result.changed;
+    return result;
   }
 
   async loadStockTimeline(

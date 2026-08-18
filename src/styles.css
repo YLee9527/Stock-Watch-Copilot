@@ -1762,6 +1762,8 @@ button {
 .rsi-guide { stroke: color-mix(in oklch, var(--border) 80%, transparent); stroke-width: 1; }
 .rsi-guide { stroke-dasharray: 3 3; }
 .chart-crosshair { stroke: color-mix(in oklch, var(--fg) 45%, transparent); stroke-dasharray: 3 3; }
+.candle-hit-area { fill: transparent; cursor: crosshair; }
+.candle-pin-highlight { fill: none; stroke: var(--fg); stroke-width: 1.2; pointer-events: none; }
 .chart-tooltip rect { fill: color-mix(in oklch, var(--overlay-bg) 94%, transparent); stroke: var(--border-strong); }
 .chart-tooltip text { fill: var(--fg); font: 9px "SF Mono", ui-monospace, monospace; }
 .chart-tooltip .tooltip-key { fill: var(--muted); font-weight: 750; }
@@ -1777,6 +1779,19 @@ button {
 .chart-tooltip .tooltip-value.ma20,
 .chart-tooltip .tooltip-value.rsi { fill: #c084fc; }
 .chart-tooltip .tooltip-value.ma60 { fill: #f472b6; }
+.planned-price-edge-marker text { fill: var(--warning, #f59e0b); font: 700 9px "SF Mono", ui-monospace, monospace; }
+.candle { cursor: crosshair; }
+.candle.pinned .candle-body { stroke: var(--fg); stroke-width: 1.2; }
+.toast-viewport { position: fixed; right: 20px; bottom: 24px; z-index: 5000; display: grid; gap: 8px; width: min(380px, calc(100vw - 40px)); }
+.app-toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-strong); border-left: 3px solid #60a5fa; border-radius: 8px; background: var(--overlay-bg); color: var(--fg); box-shadow: 0 12px 28px rgb(0 0 0 / 25%); }
+.app-toast.error { border-left-color: #ef4444; }
+.app-toast.warning { border-left-color: #f59e0b; }
+.app-toast span { flex: 1; }
+.app-toast button { border: 0; background: transparent; color: inherit; cursor: pointer; font-weight: 650; }
+.timeline-error { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: #ef4444; padding: 8px; border: 1px solid color-mix(in oklch, #ef4444 40%, transparent); border-radius: 6px; }
+.technical-revision-history { grid-column: 1 / -1; display: grid; gap: 5px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.technical-revision-history > div { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: 8px; }
+.technical-subscription-error { color: #ef4444; }
 
 .chart-state {
   position: absolute;

@@ -14,12 +14,16 @@ export function StockReviewTimeline({ stockCardId, language }: { stockCardId: st
   const [content, setContent] = useState("");
   const [tags, setTags] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   async function load(append = false) {
     setLoading(true);
+    setError(null);
     try {
       const next = await storage.loadStockTimeline(stockCardId, filter === "all" ? [] : [filter], append ? page.nextCursor : null, 50);
       setPage((current) => ({ items: append ? [...current.items, ...next.items] : next.items, nextCursor: next.nextCursor }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : labels.loadFailed);
     } finally {
       setLoading(false);
     }
@@ -37,8 +41,11 @@ export function StockReviewTimeline({ stockCardId, language }: { stockCardId: st
       tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean).slice(0, 8),
       occurredAt: existing?.occurredAt ?? now, createdAt: existing?.occurredAt ?? now, updatedAt: now
     };
-    await storage.saveStockReviewNote(note);
-    setContent(""); setTags(""); setEditingId(null); await load(false);
+    try {
+      setError(null);
+      await storage.saveStockReviewNote(note);
+      setContent(""); setTags(""); setEditingId(null); await load(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : labels.saveFailed); }
   }
 
   function edit(item: StockTimelineItem) {
@@ -48,9 +55,12 @@ export function StockReviewTimeline({ stockCardId, language }: { stockCardId: st
   }
 
   async function remove(item: StockTimelineItem) {
-    await storage.deleteStockReviewNote(item.sourceId);
-    if (editingId === item.sourceId) { setEditingId(null); setContent(""); setTags(""); }
-    await load(false);
+    try {
+      setError(null);
+      await storage.deleteStockReviewNote(item.sourceId);
+      if (editingId === item.sourceId) { setEditingId(null); setContent(""); setTags(""); }
+      await load(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : labels.removeFailed); }
   }
 
   return (
@@ -63,6 +73,7 @@ export function StockReviewTimeline({ stockCardId, language }: { stockCardId: st
         {filters.map((item) => <button className={filter === item ? "active" : ""} type="button" key={item} onClick={() => setFilter(item)}>{labels.filters[item]}</button>)}
       </div>
       <div className="timeline-list">
+        {error ? <div className="timeline-error"><span>{error}</span><button type="button" onClick={() => void load(false)}>{labels.retry}</button></div> : null}
         {page.items.map((item) => (
           <article className="timeline-item" key={`${item.sourceType}:${item.sourceId}`}>
             <time>{new Date(item.occurredAt).toLocaleString(language)}</time>
@@ -103,5 +114,5 @@ function timelineDetail(item: StockTimelineItem, language: SupportedLanguage): s
 function formatNullable(value: number | null | undefined): string { return value == null ? "--" : String(value); }
 function createId(prefix: string): string { return `${prefix}-${crypto.randomUUID()}`; }
 
-const zhLabels = { notePlaceholder: "记录本次观察、判断或后续验证结果…", tagsPlaceholder: "标签，用逗号分隔", add: "添加笔记", save: "保存", edit: "编辑", remove: "删除", empty: "暂无复盘记录", loading: "正在加载…", more: "加载更多", filters: { all: "全部", trade: "交易", plan_price_change: "计划", technical_alert: "技术提醒", price_alert: "价格提醒", technical_ai_report: "技术 AI", ai_report: "AI", review_note: "笔记" } };
-const enLabels = { notePlaceholder: "Record an observation, thesis, or follow-up result…", tagsPlaceholder: "Tags, separated by commas", add: "Add note", save: "Save", edit: "Edit", remove: "Delete", empty: "No review events", loading: "Loading…", more: "Load more", filters: { all: "All", trade: "Trades", plan_price_change: "Plans", technical_alert: "Technical", price_alert: "Price alerts", technical_ai_report: "Technical AI", ai_report: "AI", review_note: "Notes" } };
+const zhLabels = { notePlaceholder: "记录本次观察、判断或后续验证结果…", tagsPlaceholder: "标签，用逗号分隔", add: "添加笔记", save: "保存", edit: "编辑", remove: "删除", empty: "暂无复盘记录", loading: "正在加载…", more: "加载更多", retry: "重试", loadFailed: "复盘记录加载失败", saveFailed: "笔记保存失败", removeFailed: "笔记删除失败", filters: { all: "全部", trade: "交易", plan_price_change: "计划", technical_alert: "技术提醒", price_alert: "价格提醒", technical_ai_report: "技术 AI", ai_report: "AI", review_note: "笔记" } };
+const enLabels = { notePlaceholder: "Record an observation, thesis, or follow-up result…", tagsPlaceholder: "Tags, separated by commas", add: "Add note", save: "Save", edit: "Edit", remove: "Delete", empty: "No review events", loading: "Loading…", more: "Load more", retry: "Retry", loadFailed: "Failed to load timeline", saveFailed: "Failed to save note", removeFailed: "Failed to delete note", filters: { all: "All", trade: "Trades", plan_price_change: "Plans", technical_alert: "Technical", price_alert: "Price alerts", technical_ai_report: "Technical AI", ai_report: "AI", review_note: "Notes" } };
