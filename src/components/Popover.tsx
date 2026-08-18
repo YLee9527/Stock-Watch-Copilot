@@ -1,8 +1,6 @@
 import type { CSSProperties } from "react";
-import type { MarketType, NormalizedQuote, StockCard, StockLane } from "../types/domain";
+import type { MarketType, StockCard, StockLane } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
-import { formatMarketProviderName } from "../services/market/providerDisplay";
-import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 
 type AddLanePopoverProps = {
   open: boolean;
@@ -66,12 +64,6 @@ type MoveLaneDialogProps = {
   onSubmit: () => void;
 };
 
-type QuoteDetailsDialogProps = {
-  open: boolean;
-  card?: StockCard;
-  quote?: NormalizedQuote;
-  onClose: () => void;
-};
 
 const markets: MarketType[] = ["SZ", "SH", "HK", "US", "ETF", "FUTURES"];
 const futuresInstruments = [{ symbol: "AU0", labelKey: "dialog.futuresGold" }] as const;
@@ -331,51 +323,6 @@ export function MoveLaneDialog({
           </button>
           <button className="solid-btn" type="button" disabled={targetLanes.length === 0} onClick={onSubmit}>
             {t("dialog.move")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function QuoteDetailsDialog({ open, card, quote, onClose }: QuoteDetailsDialogProps) {
-  const { t } = useI18n();
-
-  if (!open || !card) {
-    return null;
-  }
-
-  const rows = [
-    [t("detail.name"), quote?.name ?? `${card.market} ${card.symbol}`],
-    [t("detail.price"), formatPrice(quote?.price ?? null)],
-    [t("detail.changePercent"), formatChangePercent(quote?.changePercent ?? null)],
-    [t("detail.open"), formatPrice(quote?.open ?? null)],
-    [t("detail.previousClose"), formatPrice(quote?.previousClose ?? null)],
-    [t("detail.high"), formatPrice(quote?.high ?? null)],
-    [t("detail.low"), formatPrice(quote?.low ?? null)],
-    [t("detail.provider"), formatMarketProviderName(quote?.providerId)],
-    [t("detail.status"), quote?.status ?? "stale"],
-    [t("detail.updatedAt"), formatTime(quote?.updatedAt)]
-  ];
-
-  return (
-    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
-      <div className="dialog detail-dialog" role="dialog" aria-label={t("dialog.detailsTitle")} onClick={(event) => event.stopPropagation()}>
-        <h3>{t("dialog.detailsTitle")}</h3>
-        <p className="popover-note">
-          {card.market} {card.symbol}
-        </p>
-        <div className="detail-grid">
-          {rows.map(([label, value]) => (
-            <div className="detail-row" key={label}>
-              <span>{label}</span>
-              <b>{value}</b>
-            </div>
-          ))}
-        </div>
-        <div className="popover-actions">
-          <button className="solid-btn" type="button" onClick={onClose}>
-            {t("dialog.close")}
           </button>
         </div>
       </div>

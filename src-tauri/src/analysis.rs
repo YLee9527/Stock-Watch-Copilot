@@ -40,7 +40,7 @@ pub struct StockAnalysisRequestPayload {
     planned_buy_price: Option<f64>,
     planned_sell_price: Option<f64>,
     near_price_threshold: f64,
-    active_provider_id: String,
+    quote_provider_id: String,
     recent_quote_cache: Vec<Value>,
     analysis_provider_id: String,
     analysis_type: String,

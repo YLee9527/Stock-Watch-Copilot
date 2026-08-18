@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { Board } from "./components/Board";
 import { AiAnalysisCompareDialog, AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
 import { ContextMenu } from "./components/ContextMenu";
+import { QuoteDetailsDialog } from "./components/QuoteDetailsDialog";
 import {
   AddLanePopover,
   AddStockPopover,
@@ -24,6 +25,8 @@ import type {
   AiProviderStatus,
   AppState,
   AlertState,
+  ChartInterval,
+  ChartLoadResult,
   ContextMenuState,
   FloatingStockSnapshot,
   FloatingStockWindow,
@@ -142,6 +145,10 @@ export default function App() {
   const [moveCardId, setMoveCardId] = useState<string | null>(null);
   const [moveTargetLaneId, setMoveTargetLaneId] = useState("");
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
+  const [detailCardId, setDetailCardId] = useState<string | null>(null);
+  const [detailChartInterval, setDetailChartInterval] = useState<ChartInterval>("5m");
+  const [detailChartResult, setDetailChartResult] = useState<ChartLoadResult | null>(null);
+  const [detailChartLoading, setDetailChartLoading] = useState(false);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
   const [aiProviderCredentialRevision, setAiProviderCredentialRevision] = useState(0);
@@ -154,8 +161,8 @@ export default function App() {
   const [analysisCompareDialog, setAnalysisCompareDialog] = useState<AnalysisCompareDialogState | null>(null);
   const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString(language, { hour12: false }));
   const [lastRefresh, setLastRefresh] = useState<QuoteRefreshResult>(() => ({
-    providerId: appState.settings.activeProviderId,
-    effectiveProviderId: appState.settings.activeProviderId,
+    requestedQuoteProviderId: appState.settings.quoteProviderId,
+    effectiveQuoteProviderId: appState.settings.quoteProviderId,
     requested: 0,
     succeeded: 0,
     failed: 0,
@@ -167,6 +174,7 @@ export default function App() {
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), appState.settings));
   const quotesRef = useRef(new Map<string, NormalizedQuote>());
   const alertStatesRef = useRef<AlertState[]>([]);
+  const detailChartRequestRef = useRef(0);
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
 
@@ -245,7 +253,7 @@ export default function App() {
         serviceRef.current.setSettings(loadedState.settings);
         serviceRef.current.primeCache(cachedQuotes);
         const cachedQuoteMap = new Map(cachedQuotes.map((quote) => [identityKey(quote), quote]));
-        const cachedRefresh = createRefreshStateFromQuotes(loadedState.settings.activeProviderId, cachedQuotes);
+        const cachedRefresh = createRefreshStateFromQuotes(loadedState.settings.quoteProviderId, cachedQuotes);
         quotesRef.current = cachedQuoteMap;
         alertStatesRef.current = loadedAlertStates;
         setQuotes(cachedQuoteMap);
@@ -503,7 +511,7 @@ export default function App() {
     }
 
     void refreshQuotes();
-  }, [loadStatus, refreshQuotes, appState.settings.activeProviderId]);
+  }, [loadStatus, refreshQuotes, appState.settings.quoteProviderId]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !canUseTauriEvents()) {
@@ -620,6 +628,7 @@ export default function App() {
         setPriceDialog(null);
         setRenameLaneDialog(null);
         setDeleteDialog(null);
+        closeDetails();
         setAnalysisReportDialog(null);
         setAnalysisHistoryDialog(null);
         setAnalysisPriceConfirm(null);
@@ -637,6 +646,7 @@ export default function App() {
   }, []);
 
   const selectedCard = contextMenu ? appState.cards.find((card) => card.id === contextMenu.cardId) : undefined;
+  const detailCard = detailCardId ? appState.cards.find((card) => card.id === detailCardId) : undefined;
   const priceDialogCard = priceDialog ? appState.cards.find((card) => card.id === priceDialog.cardId) : undefined;
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
@@ -961,7 +971,7 @@ export default function App() {
     setContextMenu({
       cardId,
       x: Math.min(event.clientX, window.innerWidth - 220),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 330))
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 360))
     });
   }
 
@@ -988,6 +998,38 @@ export default function App() {
     } catch (error) {
       console.error("failed to open stock trading window", error);
     }
+  }
+
+  function openDetails() {
+    const card = selectedCard;
+    if (!card) return;
+    setContextMenu(null);
+    setDetailCardId(card.id);
+    setDetailChartInterval("5m");
+    void loadDetailChart(card, "5m");
+  }
+
+  async function loadDetailChart(card: StockCard, interval: ChartInterval) {
+    const requestId = ++detailChartRequestRef.current;
+    setDetailChartLoading(true);
+    setDetailChartResult(null);
+    const result = await serviceRef.current.loadChart(card, { kind: "kline", interval, limit: 60 });
+    if (detailChartRequestRef.current !== requestId) return;
+    setDetailChartResult(result);
+    setDetailChartLoading(false);
+  }
+
+  function changeDetailChartInterval(interval: ChartInterval) {
+    if (!detailCard) return;
+    setDetailChartInterval(interval);
+    void loadDetailChart(detailCard, interval);
+  }
+
+  function closeDetails() {
+    detailChartRequestRef.current += 1;
+    setDetailCardId(null);
+    setDetailChartResult(null);
+    setDetailChartLoading(false);
   }
 
   function requestMoveCard() {
@@ -1285,19 +1327,30 @@ export default function App() {
             onOpenTrading={() => void openTradingWindow()}
             onToggleFloatingWindow={() => void toggleFloatingWindow()}
             onMove={requestMoveCard}
+            onDetails={openDetails}
             onDelete={requestDeleteCard}
           />
         ) : null}
       </section>
       <StatusBar
-        activeProviderId={appState.settings.activeProviderId}
-        effectiveProviderId={lastRefresh.effectiveProviderId}
+        requestedQuoteProviderId={appState.settings.quoteProviderId}
+        effectiveQuoteProviderId={lastRefresh.effectiveQuoteProviderId}
         autoRefresh={appState.settings.autoRefreshEnabled}
         refreshIntervalMs={appState.settings.refreshIntervalMs}
         lastUpdatedAt={lastRefresh.finishedAt}
         succeeded={lastRefresh.succeeded}
         failed={lastRefresh.failed}
         requested={lastRefresh.requested}
+      />
+      <QuoteDetailsDialog
+        open={Boolean(detailCard)}
+        card={detailCard}
+        quote={detailCard ? quotes.get(identityKey(detailCard)) : undefined}
+        interval={detailChartInterval}
+        chartResult={detailChartResult}
+        chartLoading={detailChartLoading}
+        onIntervalChange={changeDetailChartInterval}
+        onClose={closeDetails}
       />
       <PriceDialog
         open={Boolean(priceDialog)}
@@ -1414,8 +1467,8 @@ function createId(prefix: string): string {
 
 function createRefreshStateFromQuotes(providerId: MarketProviderId, quotes: NormalizedQuote[]): QuoteRefreshResult {
   return {
-    providerId,
-    effectiveProviderId: providerId,
+    requestedQuoteProviderId: providerId,
+    effectiveQuoteProviderId: providerId,
     requested: quotes.length,
     succeeded: quotes.filter((quote) => quote.status === "ok").length,
     failed: quotes.filter((quote) => quote.status !== "ok").length,

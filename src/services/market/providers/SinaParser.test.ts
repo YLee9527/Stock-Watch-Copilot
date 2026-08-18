@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseSinaQuotes } from "./SinaParser";
+import { parseSinaKLines, parseSinaQuotes } from "./SinaParser";
+import { toSinaScale } from "./SinaProvider";
 
 describe("parseSinaQuotes", () => {
   it("normalizes A-share and ETF quotes", () => {
@@ -46,5 +47,31 @@ describe("parseSinaQuotes", () => {
       status: "ok"
     });
     expect(quote.changePercent).toBeCloseTo(-0.2018, 3);
+  });
+
+  it("normalizes K-line JSON and keeps semantic intervals outside the adapter", () => {
+    const result = parseSinaKLines(
+      '[{"day":"2026-06-02 10:00:00","open":"10.00","high":"10.20","low":"9.90","close":"10.10","volume":"12345"}]',
+      { market: "SH", symbol: "600000" },
+      "5m"
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.points[0]).toEqual({
+        time: "2026-06-02 10:00:00",
+        open: 10,
+        high: 10.2,
+        low: 9.9,
+        close: 10.1,
+        volume: 12345
+      });
+    }
+    expect(toSinaScale("1d")).toBe(60 * 4);
+  });
+
+  it("returns typed parse errors for invalid K-line responses", () => {
+    const result = parseSinaKLines("not-json", { market: "SH", symbol: "600000" }, "5m");
+    expect(result).toMatchObject({ ok: false, error: { code: "parse_error", operation: "chart" } });
   });
 });

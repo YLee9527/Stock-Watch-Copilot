@@ -126,7 +126,7 @@ export function StockCard({
             { label: t("detail.previousClose"), value: formatPrice(quote?.previousClose ?? null) },
             { label: t("detail.high"), value: formatPrice(quote?.high ?? null), className: highClass },
             { label: t("detail.low"), value: formatPrice(quote?.low ?? null), className: lowClass },
-            { label: t("detail.provider"), value: formatMarketProviderName(quote?.providerId) },
+            { label: t("detail.provider"), value: formatMarketProviderName(quote?.quoteProviderId) },
             { label: t("detail.updatedAt"), value: formatTime(quote?.updatedAt) },
             { label: t("detail.plannedBuy"), value: formatPrice(card.plannedBuyPrice), className: "detail-buy" },
             { label: t("detail.plannedSell"), value: formatPrice(card.plannedSellPrice), className: "detail-sell" },

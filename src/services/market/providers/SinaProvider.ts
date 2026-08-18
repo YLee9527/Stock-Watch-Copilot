@@ -1,15 +1,25 @@
 import type { MarketDataProvider } from "../MarketDataProvider";
 import type {
+  ChartInterval,
+  ChartRequest,
+  KLineSeries,
   MarketProviderSettings,
-  KLineRequest,
-  NormalizedKLineSeries,
+  NormalizedChartSeries,
   NormalizedQuote,
   ProviderCapability,
   ProviderHealth,
+  ProviderResult,
   StockIdentity
 } from "../../../types/domain";
 import { fetchMarketText } from "../marketTransport";
-import { createErrorKLineSeries, createErrorQuote } from "./providerUtils";
+import {
+  classifyRequestError,
+  createProviderError,
+  errorCodeFromQuote,
+  failure,
+  httpErrorCode,
+  success
+} from "./providerUtils";
 import { parseSinaKLines, parseSinaQuotes } from "./SinaParser";
 import { toProviderSymbol } from "./symbolMapper";
 
@@ -20,7 +30,9 @@ export class SinaProvider implements MarketDataProvider {
   private requestTimeoutMs = 5000;
   capability: ProviderCapability = {
     supportsBatch: true,
+    supportsQuote: true,
     supportsKLine: true,
+    supportsIntraday: false,
     supportsAStock: true,
     supportsETF: true,
     supportsHK: false,
@@ -31,18 +43,18 @@ export class SinaProvider implements MarketDataProvider {
     unofficial: true
   };
 
-  async getQuote(input: StockIdentity): Promise<NormalizedQuote> {
-    const [quote] = await this.getQuotes([input]);
-    return quote;
+  async getQuote(input: StockIdentity): Promise<ProviderResult<NormalizedQuote>> {
+    const [result] = await this.getQuotes([input]);
+    return result;
   }
 
-  async getQuotes(inputs: StockIdentity[]): Promise<NormalizedQuote[]> {
+  async getQuotes(inputs: StockIdentity[]): Promise<ProviderResult<NormalizedQuote>[]> {
     if (inputs.length === 0) {
       return [];
     }
 
     const supportedInputs: StockIdentity[] = [];
-    const unsupportedQuotes: NormalizedQuote[] = [];
+    const unsupported = new Map<string, ProviderResult<NormalizedQuote>>();
     const providerSymbols: string[] = [];
 
     for (const input of inputs) {
@@ -50,14 +62,21 @@ export class SinaProvider implements MarketDataProvider {
         providerSymbols.push(toProviderSymbol(input, this.id));
         supportedInputs.push(input);
       } catch (error) {
-        unsupportedQuotes.push(
-          createErrorQuote(input, this.id, error instanceof Error ? error.message : "Unsupported market")
+        unsupported.set(
+          identityKey(input),
+          failure(createProviderError(
+            input,
+            this.id,
+            "quote",
+            "unsupported_market",
+            error instanceof Error ? error.message : "Unsupported market"
+          ))
         );
       }
     }
 
     if (supportedInputs.length === 0) {
-      return unsupportedQuotes;
+      return inputs.map((input) => unsupported.get(identityKey(input))!);
     }
 
     const url = `https://hq.sinajs.cn/list=${providerSymbols.join(",")}`;
@@ -73,30 +92,36 @@ export class SinaProvider implements MarketDataProvider {
       });
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return mergeInputOrder(inputs, [
-          ...unsupportedQuotes,
-          ...supportedInputs.map((input) => createErrorQuote(input, this.id, `行情源S HTTP ${response.statusCode}`))
-        ]);
+        const failed = new Map(supportedInputs.map((input) => [
+          identityKey(input),
+          failure<NormalizedQuote>(createProviderError(input, this.id, "quote", httpErrorCode(response.statusCode), `行情源S HTTP ${response.statusCode}`))
+        ]));
+        return inputs.map((input) => unsupported.get(identityKey(input)) ?? failed.get(identityKey(input))!);
       }
 
-      return mergeInputOrder(inputs, [...parseSinaQuotes(response.text, supportedInputs), ...unsupportedQuotes]);
+      const parsed = new Map(parseSinaQuotes(response.text, supportedInputs).map((quote) => [identityKey(quote), quoteResult(quote)]));
+      return inputs.map((input) => unsupported.get(identityKey(input)) ?? parsed.get(identityKey(input))!);
     } catch (error) {
       const message = error instanceof Error ? error.message : "行情源S request failed";
-      return mergeInputOrder(inputs, [
-        ...supportedInputs.map((input) => createErrorQuote(input, this.id, message)),
-        ...unsupportedQuotes
-      ]);
+      const failed = new Map(supportedInputs.map((input) => [
+        identityKey(input),
+        failure<NormalizedQuote>(createProviderError(input, this.id, "quote", classifyRequestError(error), message))
+      ]));
+      return inputs.map((input) => unsupported.get(identityKey(input)) ?? failed.get(identityKey(input))!);
     }
   }
 
-  async getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries> {
+  async getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
+    if (request.kind !== "kline") {
+      return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源S暂不支持分时数据"));
+    }
     if (input.market !== "SH" && input.market !== "SZ" && input.market !== "ETF") {
-      return createErrorKLineSeries(input, this.id, request.interval, `行情源S K line does not support ${input.market}`);
+      return failure(createProviderError(input, this.id, "chart", "unsupported_market", `行情源S K line does not support ${input.market}`));
     }
 
     const providerSymbol = toProviderSymbol(input, this.id);
     const limit = Math.max(1, Math.min(240, Math.round(request.limit)));
-    const url = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${providerSymbol}&scale=${request.interval}&ma=no&datalen=${limit}`;
+    const url = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${providerSymbol}&scale=${toSinaScale(request.interval)}&ma=no&datalen=${limit}`;
 
     try {
       const response = await fetchMarketText({
@@ -108,16 +133,12 @@ export class SinaProvider implements MarketDataProvider {
         ]
       });
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return createErrorKLineSeries(input, this.id, request.interval, `行情源S K line HTTP ${response.statusCode}`);
+        return failure(createProviderError(input, this.id, "chart", httpErrorCode(response.statusCode), `行情源S K line HTTP ${response.statusCode}`));
       }
       return parseSinaKLines(response.text, input, request.interval);
     } catch (error) {
-      return createErrorKLineSeries(
-        input,
-        this.id,
-        request.interval,
-        error instanceof Error ? error.message : "行情源S K line request failed"
-      );
+      const message = error instanceof Error ? error.message : "行情源S K line request failed";
+      return failure(createProviderError(input, this.id, "chart", classifyRequestError(error), message));
     }
   }
 
@@ -135,11 +156,22 @@ export class SinaProvider implements MarketDataProvider {
   }
 }
 
-function mergeInputOrder(inputs: StockIdentity[], quotes: NormalizedQuote[]): NormalizedQuote[] {
-  const byIdentity = new Map(quotes.map((quote) => [`${quote.market}:${quote.symbol.toUpperCase()}`, quote]));
+function quoteResult(quote: NormalizedQuote): ProviderResult<NormalizedQuote> {
+  return quote.status === "ok"
+    ? success(quote)
+    : failure(createProviderError(quote, "sina", "quote", errorCodeFromQuote(quote), quote.errorMessage ?? "行情源S quote unavailable"));
+}
 
-  return inputs.map((input) => {
-    const key = `${input.market}:${input.symbol.toUpperCase()}`;
-    return byIdentity.get(key) ?? createErrorQuote(input, "sina", "行情源S quote unavailable");
-  });
+function identityKey(input: StockIdentity): string {
+  return `${input.market}:${input.symbol.toUpperCase()}`;
+}
+
+export function toSinaScale(interval: ChartInterval): 5 | 15 | 30 | 60 | 240 {
+  switch (interval) {
+    case "5m": return 5;
+    case "15m": return 15;
+    case "30m": return 30;
+    case "60m": return 60;
+    case "1d": return 240;
+  }
 }

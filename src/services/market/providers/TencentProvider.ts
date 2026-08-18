@@ -1,15 +1,23 @@
 import type { MarketDataProvider } from "../MarketDataProvider";
 import type {
+  ChartRequest,
   MarketProviderSettings,
-  KLineRequest,
-  NormalizedKLineSeries,
+  NormalizedChartSeries,
   NormalizedQuote,
   ProviderCapability,
   ProviderHealth,
+  ProviderResult,
   StockIdentity
 } from "../../../types/domain";
 import { fetchMarketText } from "../marketTransport";
-import { createErrorKLineSeries, createErrorQuote } from "./providerUtils";
+import {
+  classifyRequestError,
+  createProviderError,
+  errorCodeFromQuote,
+  failure,
+  httpErrorCode,
+  success
+} from "./providerUtils";
 import { parseTencentQuotes } from "./TencentParser";
 import { toProviderSymbol } from "./symbolMapper";
 
@@ -20,7 +28,9 @@ export class TencentProvider implements MarketDataProvider {
   private requestTimeoutMs = 5000;
   capability: ProviderCapability = {
     supportsBatch: true,
+    supportsQuote: true,
     supportsKLine: false,
+    supportsIntraday: false,
     supportsAStock: true,
     supportsETF: true,
     supportsHK: true,
@@ -31,12 +41,12 @@ export class TencentProvider implements MarketDataProvider {
     unofficial: true
   };
 
-  async getQuote(input: StockIdentity): Promise<NormalizedQuote> {
-    const [quote] = await this.getQuotes([input]);
-    return quote;
+  async getQuote(input: StockIdentity): Promise<ProviderResult<NormalizedQuote>> {
+    const [result] = await this.getQuotes([input]);
+    return result;
   }
 
-  async getQuotes(inputs: StockIdentity[]): Promise<NormalizedQuote[]> {
+  async getQuotes(inputs: StockIdentity[]): Promise<ProviderResult<NormalizedQuote>[]> {
     if (inputs.length === 0) {
       return [];
     }
@@ -52,18 +62,28 @@ export class TencentProvider implements MarketDataProvider {
       });
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return inputs.map((input) => createErrorQuote(input, this.id, `行情源T HTTP ${response.statusCode}`));
+        return inputs.map((input) => failure(createProviderError(
+          input,
+          this.id,
+          "quote",
+          httpErrorCode(response.statusCode),
+          `行情源T HTTP ${response.statusCode}`
+        )));
       }
 
-      return parseTencentQuotes(response.text, inputs);
+      return parseTencentQuotes(response.text, inputs).map((quote) =>
+        quote.status === "ok"
+          ? success(quote)
+          : failure(createProviderError(quote, this.id, "quote", errorCodeFromQuote(quote), quote.errorMessage ?? "行情源T quote unavailable"))
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : "行情源T request failed";
-      return inputs.map((input) => createErrorQuote(input, this.id, message));
+      return inputs.map((input) => failure(createProviderError(input, this.id, "quote", classifyRequestError(error), message)));
     }
   }
 
-  async getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries> {
-    return createErrorKLineSeries(input, this.id, request.interval, "行情源T暂不支持 K 线数据");
+  async getChartSeries(input: StockIdentity, _request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
+    return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源T暂不支持图表数据"));
   }
 
   async healthCheck(): Promise<ProviderHealth> {

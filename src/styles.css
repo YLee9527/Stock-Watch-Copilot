@@ -1561,11 +1561,136 @@ button {
 }
 
 .detail-dialog {
-  width: 340px;
+  width: min(900px, calc(100vw - 40px));
+  max-height: min(820px, calc(100vh - 40px));
+  overflow: auto;
+  padding: 18px;
+}
+
+.detail-dialog-header,
+.detail-chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.detail-dialog-header h3,
+.detail-info-section h4 {
+  margin: 0;
+}
+
+.detail-dialog-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.detail-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.detail-chart-section {
+  margin-top: 16px;
+}
+
+.detail-chart-toolbar {
+  margin-bottom: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chart-intervals {
+  display: flex;
+  gap: 4px;
+}
+
+.chart-intervals button {
+  min-width: 42px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+}
+
+.chart-intervals button.active {
+  color: var(--fg);
+  border-color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 18%, transparent);
+}
+
+.kline-frame {
+  position: relative;
+  min-height: 330px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in oklch, var(--surface) 80%, black);
+}
+
+.kline-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.chart-state.error {
+  color: var(--up);
+}
+
+.chart-grid-line {
+  stroke: color-mix(in oklch, var(--border) 65%, transparent);
+  stroke-width: 1;
+}
+
+.chart-axis-label {
+  fill: var(--muted);
+  font: 10px "SF Mono", ui-monospace, Menlo, monospace;
+}
+
+.candle .candle-wick {
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.candle .candle-body,
+.candle .volume-bar {
+  fill: currentColor;
+}
+
+.candle.up {
+  color: #ef4444;
+}
+
+.candle.down {
+  color: #22c55e;
+}
+
+.candle .volume-bar {
+  opacity: 0.38;
+}
+
+.detail-info-section {
+  margin-top: 16px;
 }
 
 .detail-grid {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
   gap: 7px;
   margin-top: 10px;
 }
@@ -1585,6 +1710,17 @@ button {
   font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   font-weight: 650;
   text-align: right;
+}
+
+@media (max-width: 680px) {
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-chart-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 .analysis-dialog,

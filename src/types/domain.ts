@@ -91,7 +91,7 @@ export type StockTradingContext = {
 
 export type NormalizedQuote = StockIdentity & {
   providerSymbol: string;
-  providerId: MarketProviderId;
+  quoteProviderId: MarketProviderId;
   name: string;
   price: number | null;
   previousClose: number | null;
@@ -111,12 +111,11 @@ export type NormalizedQuote = StockIdentity & {
   errorMessage?: string;
 };
 
-export type KLineInterval = 5 | 15 | 30 | 60 | 240;
+export type ChartInterval = "5m" | "15m" | "30m" | "60m" | "1d";
 
-export type KLineRequest = {
-  interval: KLineInterval;
-  limit: number;
-};
+export type ChartRequest =
+  | { kind: "kline"; interval: ChartInterval; limit: number }
+  | { kind: "intraday"; limit: number };
 
 export type KLinePoint = {
   time: string;
@@ -127,19 +126,70 @@ export type KLinePoint = {
   volume: number | null;
 };
 
-export type NormalizedKLineSeries = StockIdentity & {
+export type KLineSeries = StockIdentity & {
+  kind: "kline";
   providerSymbol: string;
-  providerId: MarketProviderId;
-  interval: KLineInterval;
+  chartProviderId: MarketProviderId;
+  interval: ChartInterval;
   points: KLinePoint[];
   updatedAt: string;
-  status: QuoteStatus;
-  errorMessage?: string;
+};
+
+export type IntradayPoint = {
+  time: string;
+  price: number;
+  averagePrice: number | null;
+  volume: number | null;
+};
+
+export type IntradaySeries = StockIdentity & {
+  kind: "intraday";
+  providerSymbol: string;
+  chartProviderId: MarketProviderId;
+  points: IntradayPoint[];
+  updatedAt: string;
+};
+
+export type NormalizedChartSeries = KLineSeries | IntradaySeries;
+
+export type ProviderOperation = "quote" | "chart";
+
+export type ProviderErrorCode =
+  | "timeout"
+  | "network"
+  | "rate_limited"
+  | "server_error"
+  | "parse_error"
+  | "not_found"
+  | "unsupported_market"
+  | "unsupported_capability"
+  | "invalid_request"
+  | "auth_error"
+  | "cancelled"
+  | "unknown";
+
+export type ProviderError = StockIdentity & {
+  operation: ProviderOperation;
+  providerId: MarketProviderId;
+  code: ProviderErrorCode;
+  message: string;
+};
+
+export type ProviderResult<T> = { ok: true; data: T } | { ok: false; error: ProviderError };
+
+export type ChartLoadResult = {
+  requestedChartProviderId: MarketProviderId;
+  effectiveChartProviderId: MarketProviderId;
+  series: NormalizedChartSeries | null;
+  error?: ProviderError;
+  attempts: ProviderError[];
 };
 
 export type ProviderCapability = {
   supportsBatch: boolean;
+  supportsQuote: boolean;
   supportsKLine: boolean;
+  supportsIntraday: boolean;
   supportsAStock: boolean;
   supportsETF: boolean;
   supportsHK: boolean;
@@ -169,8 +219,10 @@ export type MarketProviderDescriptor = {
 };
 
 export type MarketProviderSettings = {
-  activeProviderId: MarketProviderId;
-  fallbackProviderIds: MarketProviderId[];
+  quoteProviderId: MarketProviderId;
+  quoteFallbackProviderIds: MarketProviderId[];
+  chartProviderId: MarketProviderId;
+  chartFallbackProviderIds: MarketProviderId[];
   autoRefreshEnabled: boolean;
   refreshIntervalMs: number;
   requestTimeoutMs: number;
@@ -180,7 +232,8 @@ export type MarketProviderSettings = {
   notifyNearBuyEnabled: boolean;
   notifyNearSellEnabled: boolean;
   maxBatchSize: number;
-  enableFallback: boolean;
+  enableQuoteFallback: boolean;
+  enableChartFallback: boolean;
   enableCacheFallback: boolean;
   staleAfterMs: number;
   launchAtLoginEnabled: boolean;
@@ -304,7 +357,7 @@ export type StockAnalysisRequest = {
   plannedBuyPrice: number | null;
   plannedSellPrice: number | null;
   nearPriceThreshold: number;
-  activeProviderId: MarketProviderId;
+  quoteProviderId: MarketProviderId;
   recentQuoteCache: NormalizedQuote[];
   analysisProviderId: AiAnalysisProviderId;
   analysisType: AiAnalysisType;
@@ -314,15 +367,11 @@ export type StockAnalysisRequest = {
   latestAnalysisResult?: StockAnalysisReport | null;
 };
 
-export type QuoteError = StockIdentity & {
-  providerId: MarketProviderId;
-  code: "timeout" | "network" | "parse_error" | "not_found" | "unsupported_market" | "unknown";
-  message: string;
-};
+export type QuoteError = ProviderError & { operation: "quote" };
 
 export type QuoteRefreshResult = {
-  providerId: MarketProviderId;
-  effectiveProviderId: MarketProviderId;
+  requestedQuoteProviderId: MarketProviderId;
+  effectiveQuoteProviderId: MarketProviderId;
   requested: number;
   succeeded: number;
   failed: number;
@@ -363,8 +412,8 @@ export type AlertEvent = {
 };
 
 export type TraySummary = {
-  activeProviderId: MarketProviderId;
-  effectiveProviderId: MarketProviderId;
+  requestedQuoteProviderId: MarketProviderId;
+  effectiveQuoteProviderId: MarketProviderId;
   autoRefreshEnabled: boolean;
   notificationsEnabled: boolean;
   nearBuyCount: number;

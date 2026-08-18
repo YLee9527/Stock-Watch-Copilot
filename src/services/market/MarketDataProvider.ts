@@ -2,9 +2,10 @@ import type {
   MarketProviderDescriptor,
   MarketProviderId,
   MarketProviderSettings,
-  KLineRequest,
-  NormalizedKLineSeries,
+  ChartRequest,
+  NormalizedChartSeries,
   NormalizedQuote,
+  ProviderResult,
   ProviderCapability,
   ProviderHealth,
   StockIdentity
@@ -15,9 +16,9 @@ export interface MarketDataProvider {
   name: string;
   description: string;
   capability: ProviderCapability;
-  getQuote(input: StockIdentity): Promise<NormalizedQuote>;
-  getQuotes(inputs: StockIdentity[]): Promise<NormalizedQuote[]>;
-  getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries>;
+  getQuote(input: StockIdentity): Promise<ProviderResult<NormalizedQuote>>;
+  getQuotes(inputs: StockIdentity[]): Promise<ProviderResult<NormalizedQuote>[]>;
+  getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>>;
   healthCheck(): Promise<ProviderHealth>;
   configure?(settings: MarketProviderSettings): void;
 }

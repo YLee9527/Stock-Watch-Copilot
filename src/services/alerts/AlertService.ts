@@ -110,8 +110,8 @@ export class AlertService {
       states: nextStates,
       candidates,
       summary: {
-        activeProviderId: input.settings.activeProviderId,
-        effectiveProviderId: input.refreshResult.effectiveProviderId,
+        requestedQuoteProviderId: input.settings.quoteProviderId,
+        effectiveQuoteProviderId: input.refreshResult.effectiveQuoteProviderId,
         autoRefreshEnabled: input.settings.autoRefreshEnabled,
         notificationsEnabled: input.settings.notificationsEnabled,
         nearBuyCount,

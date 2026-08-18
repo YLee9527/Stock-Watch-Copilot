@@ -121,18 +121,18 @@ export function SettingsWindow() {
           <SettingsPanel title="Market Data" description="行情源与请求策略。">
             <SelectRow
               label="当前行情源"
-              value={settings.activeProviderId}
+              value={settings.quoteProviderId}
               onChange={(value) =>
-                updateSettings((current) => ({ ...current, activeProviderId: value as MarketProviderId }))
+                updateSettings((current) => ({ ...current, quoteProviderId: value as MarketProviderId }))
               }
               options={providers.map((provider) => ({ value: provider.id, label: provider.name }))}
             />
             <CheckboxGroup
               label="备用行情源"
-              values={settings.fallbackProviderIds}
+              values={settings.quoteFallbackProviderIds}
               options={providers.map((provider) => ({ value: provider.id, label: provider.name }))}
               onChange={(values) =>
-                updateSettings((current) => ({ ...current, fallbackProviderIds: values as MarketProviderId[] }))
+                updateSettings((current) => ({ ...current, quoteFallbackProviderIds: values as MarketProviderId[] }))
               }
             />
             <NumberRow
@@ -231,8 +231,8 @@ export function SettingsWindow() {
           <SettingsPanel title="Advanced" description="Provider fallback 和 cache 策略。">
             <ToggleRow
               label="Enable Fallback"
-              checked={settings.enableFallback}
-              onChange={(checked) => updateSettings((current) => ({ ...current, enableFallback: checked }))}
+              checked={settings.enableQuoteFallback}
+              onChange={(checked) => updateSettings((current) => ({ ...current, enableQuoteFallback: checked }))}
             />
             <ToggleRow
               label="Enable Cache Fallback"

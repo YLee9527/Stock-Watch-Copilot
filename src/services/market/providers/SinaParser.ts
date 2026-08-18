@@ -1,11 +1,12 @@
 import type {
-  KLineInterval,
+  ChartInterval,
   KLinePoint,
-  NormalizedKLineSeries,
+  KLineSeries,
   NormalizedQuote,
+  ProviderResult,
   StockIdentity
 } from "../../../types/domain";
-import { computeChange, createErrorKLineSeries, createErrorQuote, parseNumber } from "./providerUtils";
+import { computeChange, createErrorQuote, createProviderError, failure, parseNumber, success } from "./providerUtils";
 import { toProviderSymbol } from "./symbolMapper";
 
 export function parseSinaQuotes(text: string, inputs: StockIdentity[]): NormalizedQuote[] {
@@ -37,7 +38,7 @@ export function parseSinaQuotes(text: string, inputs: StockIdentity[]): Normaliz
       market: input.market,
       symbol: input.symbol.trim().toUpperCase(),
       providerSymbol,
-      providerId: "sina",
+      quoteProviderId: "sina",
       name: fields[0],
       price,
       previousClose,
@@ -62,35 +63,35 @@ export function parseSinaQuotes(text: string, inputs: StockIdentity[]): Normaliz
 export function parseSinaKLines(
   text: string,
   input: StockIdentity,
-  interval: KLineInterval
-): NormalizedKLineSeries {
+  interval: ChartInterval
+): ProviderResult<KLineSeries> {
   const providerSymbol = toProviderSymbol(input, "sina");
   let rows: unknown;
   try {
     rows = JSON.parse(text);
   } catch {
-    return createErrorKLineSeries(input, "sina", interval, "行情源S K line response is invalid JSON");
+    return failure(createProviderError(input, "sina", "chart", "parse_error", "行情源S K line response is invalid JSON"));
   }
 
   if (!Array.isArray(rows)) {
-    return createErrorKLineSeries(input, "sina", interval, "行情源S K line response is unavailable");
+    return failure(createProviderError(input, "sina", "chart", "parse_error", "行情源S K line response is unavailable"));
   }
 
   const points = rows.map(parseKLinePoint).filter((point): point is KLinePoint => point !== null);
   if (points.length === 0) {
-    return createErrorKLineSeries(input, "sina", interval, `行情源S K line not found for ${providerSymbol}`);
+    return failure(createProviderError(input, "sina", "chart", "not_found", `行情源S K line not found for ${providerSymbol}`));
   }
 
-  return {
+  return success({
+    kind: "kline",
     market: input.market,
     symbol: input.symbol.trim().toUpperCase(),
     providerSymbol,
-    providerId: "sina",
+    chartProviderId: "sina",
     interval,
     points,
     updatedAt: new Date().toISOString(),
-    status: "ok"
-  };
+  });
 }
 
 function parseKLinePoint(row: unknown): KLinePoint | null {
@@ -126,7 +127,7 @@ function parseSinaFuturesQuote(
     market: input.market,
     symbol: input.symbol.trim().toUpperCase(),
     providerSymbol,
-    providerId: "sina",
+    quoteProviderId: "sina",
     name: fields[0],
     price,
     previousClose,

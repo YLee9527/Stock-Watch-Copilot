@@ -23,6 +23,7 @@ import type {
   FloatingStockSnapshot,
   FloatingStockWindow,
   SharedFloatingWindowState,
+  MarketProviderId,
   MarketProviderSettings,
   NormalizedQuote,
   StockCard,
@@ -63,7 +64,7 @@ type LoadBusinessStateResponse = {
 type QuoteCacheRow = {
   market: NormalizedQuote["market"];
   symbol: string;
-  providerId: NormalizedQuote["providerId"];
+  providerId: NormalizedQuote["quoteProviderId"];
   name: string;
   price: number | null;
   changeAmount: number | null;
@@ -556,17 +557,28 @@ function toPersistedBusinessState(state: AppState): PersistedBusinessState {
 }
 
 export function normalizeSettings(
-  settings: Partial<MarketProviderSettings> | undefined,
+  settings: (Partial<MarketProviderSettings> & {
+    activeProviderId?: MarketProviderId;
+    fallbackProviderIds?: MarketProviderId[];
+    enableFallback?: boolean;
+  }) | undefined,
   fallback: MarketProviderSettings
 ): MarketProviderSettings {
-  let activeProviderId = settings?.activeProviderId === "mock" ? fallback.activeProviderId : settings?.activeProviderId ?? fallback.activeProviderId;
-  let fallbackProviderIds = Array.isArray(settings?.fallbackProviderIds)
-    ? settings.fallbackProviderIds.filter((providerId) => providerId !== "mock")
-    : fallback.fallbackProviderIds;
-  if (activeProviderId === "tencent" && fallbackProviderIds.length === 1 && fallbackProviderIds[0] === "sina") {
-    activeProviderId = "sina";
-    fallbackProviderIds = ["tencent"];
-  }
+  const legacyQuoteProviderId = settings?.activeProviderId;
+  const quoteProviderCandidate = settings?.quoteProviderId ?? legacyQuoteProviderId;
+  const quoteProviderId = quoteProviderCandidate === "mock" ? fallback.quoteProviderId : quoteProviderCandidate ?? fallback.quoteProviderId;
+  const legacyFallbacks = settings?.fallbackProviderIds;
+  const quoteFallbackProviderIds = Array.isArray(settings?.quoteFallbackProviderIds)
+    ? settings.quoteFallbackProviderIds.filter((providerId) => providerId !== "mock" && providerId !== quoteProviderId)
+    : Array.isArray(legacyFallbacks)
+      ? legacyFallbacks.filter((providerId) => providerId !== "mock" && providerId !== quoteProviderId)
+      : fallback.quoteFallbackProviderIds;
+  const chartProviderId = settings?.chartProviderId === "mock"
+    ? fallback.chartProviderId
+    : settings?.chartProviderId ?? fallback.chartProviderId;
+  const chartFallbackProviderIds = Array.isArray(settings?.chartFallbackProviderIds)
+    ? settings.chartFallbackProviderIds.filter((providerId) => providerId !== "mock" && providerId !== chartProviderId)
+    : fallback.chartFallbackProviderIds;
   const floatingWindowInitialPosition = normalizeFloatingWindowInitialPosition(
     settings?.floatingWindowInitialPosition,
     fallback.floatingWindowInitialPosition
@@ -584,8 +596,12 @@ export function normalizeSettings(
   return {
     ...fallback,
     ...settings,
-    activeProviderId,
-    fallbackProviderIds,
+    quoteProviderId,
+    quoteFallbackProviderIds,
+    chartProviderId,
+    chartFallbackProviderIds,
+    enableQuoteFallback: settings?.enableQuoteFallback ?? settings?.enableFallback ?? fallback.enableQuoteFallback,
+    enableChartFallback: settings?.enableChartFallback ?? fallback.enableChartFallback,
     floatingWindowInitialPosition,
     aiAnalysisProviderId,
     openaiCompatibleBaseUrl: typeof settings?.openaiCompatibleBaseUrl === "string" ? settings.openaiCompatibleBaseUrl : fallback.openaiCompatibleBaseUrl,
@@ -598,8 +614,10 @@ export function normalizeSettings(
 
 function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSettings {
   return {
-    activeProviderId: settings.activeProviderId === "mock" ? "sina" : settings.activeProviderId,
-    fallbackProviderIds: settings.fallbackProviderIds.filter((providerId) => providerId !== "mock"),
+    quoteProviderId: settings.quoteProviderId === "mock" ? "sina" : settings.quoteProviderId,
+    quoteFallbackProviderIds: settings.quoteFallbackProviderIds.filter((providerId) => providerId !== "mock"),
+    chartProviderId: settings.chartProviderId === "mock" ? "sina" : settings.chartProviderId,
+    chartFallbackProviderIds: settings.chartFallbackProviderIds.filter((providerId) => providerId !== "mock"),
     refreshIntervalMs: settings.refreshIntervalMs,
     autoRefreshEnabled: settings.autoRefreshEnabled,
     requestTimeoutMs: settings.requestTimeoutMs,
@@ -609,7 +627,8 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     notifyNearBuyEnabled: settings.notifyNearBuyEnabled,
     notifyNearSellEnabled: settings.notifyNearSellEnabled,
     maxBatchSize: settings.maxBatchSize,
-    enableFallback: settings.enableFallback,
+    enableQuoteFallback: settings.enableQuoteFallback,
+    enableChartFallback: settings.enableChartFallback,
     enableCacheFallback: settings.enableCacheFallback,
     staleAfterMs: settings.staleAfterMs,
     launchAtLoginEnabled: settings.launchAtLoginEnabled,
@@ -704,7 +723,7 @@ function quoteFromCacheRow(row: QuoteCacheRow): NormalizedQuote {
     market: row.market,
     symbol: row.symbol,
     providerSymbol: `${row.providerId}:${row.market}:${row.symbol}`,
-    providerId: row.providerId,
+    quoteProviderId: row.providerId,
     name: row.name,
     price: row.price,
     previousClose: row.previousClose,
@@ -725,7 +744,7 @@ function quoteToCacheRow(quote: NormalizedQuote): QuoteCacheRow {
   return {
     market: quote.market,
     symbol: quote.symbol,
-    providerId: quote.providerId,
+    providerId: quote.quoteProviderId,
     name: quote.name,
     price: quote.price,
     changeAmount: quote.changeAmount,

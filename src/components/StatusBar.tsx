@@ -5,8 +5,8 @@ import { horizontalOverlayScrollbarOptions } from "../services/scrollbars/overla
 import { formatTime } from "../utils/format";
 
 type StatusBarProps = {
-  activeProviderId: MarketProviderId;
-  effectiveProviderId: MarketProviderId;
+  requestedQuoteProviderId: MarketProviderId;
+  effectiveQuoteProviderId: MarketProviderId;
   autoRefresh: boolean;
   refreshIntervalMs: number;
   lastUpdatedAt?: string;
@@ -16,8 +16,8 @@ type StatusBarProps = {
 };
 
 export function StatusBar({
-  activeProviderId,
-  effectiveProviderId,
+  requestedQuoteProviderId,
+  effectiveQuoteProviderId,
   autoRefresh,
   refreshIntervalMs,
   lastUpdatedAt,
@@ -27,7 +27,11 @@ export function StatusBar({
 }: StatusBarProps) {
   const { t } = useI18n();
   const marketStatus =
-    effectiveProviderId === "mock" ? t("status.mock") : activeProviderId === effectiveProviderId ? t("status.realtime") : t("status.degraded");
+    effectiveQuoteProviderId === "mock"
+      ? t("status.mock")
+      : requestedQuoteProviderId === effectiveQuoteProviderId
+        ? t("status.realtime")
+        : t("status.degraded");
 
   return (
     <OverlayScrollbarsComponent

@@ -1,8 +1,10 @@
 import type {
-  KLineInterval,
   MarketProviderId,
-  NormalizedKLineSeries,
   NormalizedQuote,
+  ProviderError,
+  ProviderErrorCode,
+  ProviderOperation,
+  ProviderResult,
   StockIdentity
 } from "../../../types/domain";
 
@@ -18,7 +20,7 @@ export function createErrorQuote(
     market: input.market,
     symbol,
     providerSymbol: `${input.market}:${symbol}`,
-    providerId,
+    quoteProviderId: providerId,
     name: `${input.market} ${symbol}`,
     price: null,
     previousClose: null,
@@ -35,23 +37,61 @@ export function createErrorQuote(
   };
 }
 
-export function createErrorKLineSeries(
+export function createProviderError(
   input: StockIdentity,
   providerId: MarketProviderId,
-  interval: KLineInterval,
-  errorMessage: string
-): NormalizedKLineSeries {
+  operation: ProviderOperation,
+  code: ProviderErrorCode,
+  message: string
+): ProviderError {
   return {
     market: input.market,
     symbol: input.symbol.trim().toUpperCase(),
-    providerSymbol: `${providerId}:${input.market}:${input.symbol.trim().toUpperCase()}`,
     providerId,
-    interval,
-    points: [],
-    updatedAt: new Date().toISOString(),
-    status: "error",
-    errorMessage
+    operation,
+    code,
+    message
   };
+}
+
+export function success<T>(data: T): ProviderResult<T> {
+  return { ok: true, data };
+}
+
+export function failure<T>(error: ProviderError): ProviderResult<T> {
+  return { ok: false, error };
+}
+
+export function errorCodeFromQuote(quote: NormalizedQuote): ProviderErrorCode {
+  if (quote.status === "not_found") {
+    return "not_found";
+  }
+  if (quote.errorMessage?.includes("does not support")) {
+    return "unsupported_market";
+  }
+  return "parse_error";
+}
+
+export function classifyRequestError(error: unknown): ProviderErrorCode {
+  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  if (message.includes("timeout") || message.includes("timed out")) {
+    return "timeout";
+  }
+  if (message.includes("cancel")) {
+    return "cancelled";
+  }
+  if (message.includes("network") || message.includes("request failed") || message.includes("fetch")) {
+    return "network";
+  }
+  return "unknown";
+}
+
+export function httpErrorCode(statusCode: number): ProviderErrorCode {
+  if (statusCode === 401 || statusCode === 403) return "auth_error";
+  if (statusCode === 404) return "not_found";
+  if (statusCode === 429) return "rate_limited";
+  if (statusCode >= 500) return "server_error";
+  return "invalid_request";
 }
 
 export function parseNumber(value: string | undefined): number | null {

@@ -41,7 +41,7 @@ export class AiAnalysisService {
       plannedBuyPrice: input.card.plannedBuyPrice,
       plannedSellPrice: input.card.plannedSellPrice,
       nearPriceThreshold: input.settings.nearPriceThreshold,
-      activeProviderId: input.settings.activeProviderId,
+      quoteProviderId: input.settings.quoteProviderId,
       recentQuoteCache: collectRecentQuoteCache(input.card, input.quotes),
       analysisProviderId: input.settings.aiAnalysisProviderId,
       analysisType,

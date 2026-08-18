@@ -1,13 +1,16 @@
 import type { MarketDataProvider } from "../MarketDataProvider";
 import type {
-  KLineRequest,
-  NormalizedKLineSeries,
+  ChartInterval,
+  ChartRequest,
+  NormalizedChartSeries,
   NormalizedQuote,
   ProviderCapability,
   ProviderHealth,
+  ProviderResult,
   StockIdentity
 } from "../../../types/domain";
 import { mockQuoteSeeds, quoteKey } from "./mockQuotes";
+import { createProviderError, failure, success } from "./providerUtils";
 
 export class MockProvider implements MarketDataProvider {
   id = "mock" as const;
@@ -15,7 +18,9 @@ export class MockProvider implements MarketDataProvider {
   description = "离线 mock 行情源";
   capability: ProviderCapability = {
     supportsBatch: true,
+    supportsQuote: true,
     supportsKLine: true,
+    supportsIntraday: false,
     supportsAStock: true,
     supportsETF: true,
     supportsHK: true,
@@ -26,18 +31,21 @@ export class MockProvider implements MarketDataProvider {
     unofficial: false
   };
 
-  async getQuote(input: StockIdentity): Promise<NormalizedQuote> {
-    return this.makeQuote(input);
+  async getQuote(input: StockIdentity): Promise<ProviderResult<NormalizedQuote>> {
+    return success(this.makeQuote(input));
   }
 
-  async getQuotes(inputs: StockIdentity[]): Promise<NormalizedQuote[]> {
-    return inputs.map((input) => this.makeQuote(input));
+  async getQuotes(inputs: StockIdentity[]): Promise<ProviderResult<NormalizedQuote>[]> {
+    return inputs.map((input) => success(this.makeQuote(input)));
   }
 
-  async getKLines(input: StockIdentity, request: KLineRequest): Promise<NormalizedKLineSeries> {
+  async getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
+    if (request.kind !== "kline") {
+      return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "Mock intraday is unavailable"));
+    }
     const quote = this.makeQuote(input);
-    const count = Math.max(1, Math.min(240, Math.round(request.limit)));
-    const intervalMs = request.interval * 60_000;
+    const count = Math.max(1, Math.min(200, Math.round(request.limit)));
+    const intervalMs = intervalMilliseconds(request.interval);
     const seed = symbolHash(input.symbol);
     const points = Array.from({ length: count }, (_, index) => {
       const time = Date.now() - (count - index - 1) * intervalMs;
@@ -53,16 +61,16 @@ export class MockProvider implements MarketDataProvider {
         volume: Math.round(100_000 + (index + seed) % 17 * 35_000)
       };
     });
-    return {
+    return success({
+      kind: "kline",
       market: input.market,
       symbol: input.symbol.trim().toUpperCase(),
       providerSymbol: quote.providerSymbol,
-      providerId: this.id,
+      chartProviderId: this.id,
       interval: request.interval,
       points,
       updatedAt: new Date().toISOString(),
-      status: "ok"
-    };
+    });
   }
 
   async healthCheck(): Promise<ProviderHealth> {
@@ -92,7 +100,7 @@ export class MockProvider implements MarketDataProvider {
       market: input.market,
       symbol,
       providerSymbol: key,
-      providerId: this.id,
+      quoteProviderId: this.id,
       name: seed.name,
       price,
       previousClose: seed.previousClose,
@@ -107,6 +115,16 @@ export class MockProvider implements MarketDataProvider {
       updatedAt,
       status: "ok"
     };
+  }
+}
+
+function intervalMilliseconds(interval: ChartInterval): number {
+  switch (interval) {
+    case "5m": return 5 * 60_000;
+    case "15m": return 15 * 60_000;
+    case "30m": return 30 * 60_000;
+    case "60m": return 60 * 60_000;
+    case "1d": return 24 * 60 * 60_000;
   }
 }
 

@@ -151,7 +151,7 @@ function normalizedQuote(overrides: Partial<NormalizedQuote> = {}): NormalizedQu
     market: "SZ",
     symbol: "002594",
     providerSymbol: "sz002594",
-    providerId: "tencent",
+    quoteProviderId: "tencent",
     name: "比亚迪",
     price: 100,
     previousClose: 99,
@@ -174,8 +174,8 @@ function quoteMap(quote: NormalizedQuote): Map<string, NormalizedQuote> {
 
 function refreshResult(): QuoteRefreshResult {
   return {
-    providerId: "tencent",
-    effectiveProviderId: "tencent",
+    requestedQuoteProviderId: "tencent",
+    effectiveQuoteProviderId: "tencent",
     requested: 1,
     succeeded: 1,
     failed: 0,

@@ -9,23 +9,25 @@ describe("StorageService settings normalization", () => {
       defaultMarketProviderSettings
     );
 
-    expect(settings.fallbackProviderIds).toEqual(["sina", "tencent"]);
+    expect(settings.quoteFallbackProviderIds).toEqual(["tencent"]);
   });
 
-  it("migrates the old Tencent primary default to Sina primary", () => {
+  it("migrates legacy quote settings and supplies chart defaults", () => {
     const settings = normalizeSettings(
       { activeProviderId: "tencent", fallbackProviderIds: ["sina"] },
       defaultMarketProviderSettings
     );
 
-    expect(settings.activeProviderId).toBe("sina");
-    expect(settings.fallbackProviderIds).toEqual(["tencent"]);
+    expect(settings.quoteProviderId).toBe("tencent");
+    expect(settings.quoteFallbackProviderIds).toEqual(["sina"]);
+    expect(settings.chartProviderId).toBe("sina");
+    expect(settings.chartFallbackProviderIds).toEqual([]);
   });
 
   it("falls back to the default provider when legacy active provider is mock", () => {
     const settings = normalizeSettings({ activeProviderId: "mock" }, defaultMarketProviderSettings);
 
-    expect(settings.activeProviderId).toBe("sina");
+    expect(settings.quoteProviderId).toBe("sina");
   });
 
   it("preserves launch at login settings", () => {

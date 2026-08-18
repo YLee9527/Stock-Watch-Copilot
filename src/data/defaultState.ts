@@ -4,8 +4,10 @@ import { isAnyMarketTrading } from "../services/market/tradingHours";
 const now = "2026-06-02T00:00:00.000Z";
 
 export const defaultMarketProviderSettings: MarketProviderSettings = {
-  activeProviderId: "sina",
-  fallbackProviderIds: ["tencent"],
+  quoteProviderId: "sina",
+  quoteFallbackProviderIds: ["tencent"],
+  chartProviderId: "sina",
+  chartFallbackProviderIds: [],
   autoRefreshEnabled: false,
   refreshIntervalMs: 3000,
   requestTimeoutMs: 5000,
@@ -15,7 +17,8 @@ export const defaultMarketProviderSettings: MarketProviderSettings = {
   notifyNearBuyEnabled: true,
   notifyNearSellEnabled: true,
   maxBatchSize: 50,
-  enableFallback: true,
+  enableQuoteFallback: true,
+  enableChartFallback: true,
   enableCacheFallback: true,
   staleAfterMs: 15000,
   launchAtLoginEnabled: false,

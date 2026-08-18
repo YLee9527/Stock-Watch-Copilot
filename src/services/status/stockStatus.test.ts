@@ -33,7 +33,7 @@ function normalizedQuote(overrides: Partial<NormalizedQuote> = {}): NormalizedQu
     market: "SZ",
     symbol: "002594",
     providerSymbol: "sz002594",
-    providerId: "tencent",
+    quoteProviderId: "tencent",
     name: "比亚迪",
     price: 100,
     previousClose: 99,

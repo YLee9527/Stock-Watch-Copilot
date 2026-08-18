@@ -24,7 +24,7 @@ export function parseTencentQuotes(text: string, inputs: StockIdentity[]): Norma
       market: input.market,
       symbol: input.symbol.trim().toUpperCase(),
       providerSymbol,
-      providerId: "tencent",
+      quoteProviderId: "tencent",
       name,
       price,
       previousClose,

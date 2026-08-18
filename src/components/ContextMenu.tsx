@@ -12,6 +12,7 @@ type ContextMenuProps = {
   onOpenTrading: () => void;
   onToggleFloatingWindow: () => void;
   onMove: () => void;
+  onDetails: () => void;
   onDelete: () => void;
 };
 
@@ -24,6 +25,7 @@ export function ContextMenu({
   onOpenTrading,
   onToggleFloatingWindow,
   onMove,
+  onDetails,
   onDelete
 }: ContextMenuProps) {
   const { t } = useI18n();
@@ -54,6 +56,9 @@ export function ContextMenu({
       </button>
       <button className="menu-item" type="button" role="menuitem" onClick={onMove}>
         {t("context.move")}
+      </button>
+      <button className="menu-item" type="button" role="menuitem" onClick={onDetails}>
+        {t("context.details")}
       </button>
       <div className="menu-separator" role="separator" />
       <button className="menu-item destructive" type="button" role="menuitem" onClick={onDelete}>

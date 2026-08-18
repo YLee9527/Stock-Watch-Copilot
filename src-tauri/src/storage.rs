@@ -17,6 +17,7 @@ const FLOATING_WINDOW_POSITION_SCHEMA_VERSION: &str = "005_floating_window_initi
 const AI_ANALYSIS_SCHEMA_VERSION: &str = "006_ai_analysis";
 const OPENAI_COMPATIBLE_ANALYSIS_SCHEMA_VERSION: &str = "007_openai_compatible_analysis";
 const TRADING_SCHEMA_VERSION: &str = "008_stock_trading";
+const CHART_PROVIDER_SCHEMA_VERSION: &str = "009_chart_provider_settings";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
@@ -94,8 +95,10 @@ pub struct StockCardPayload {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettingsPayload {
-    pub active_provider_id: String,
-    pub fallback_provider_ids: Vec<String>,
+    pub quote_provider_id: String,
+    pub quote_fallback_provider_ids: Vec<String>,
+    pub chart_provider_id: String,
+    pub chart_fallback_provider_ids: Vec<String>,
     pub refresh_interval_ms: i64,
     pub auto_refresh_enabled: bool,
     pub request_timeout_ms: i64,
@@ -105,7 +108,8 @@ pub struct AppSettingsPayload {
     pub notify_near_buy_enabled: bool,
     pub notify_near_sell_enabled: bool,
     pub max_batch_size: i64,
-    pub enable_fallback: bool,
+    pub enable_quote_fallback: bool,
+    pub enable_chart_fallback: bool,
     pub enable_cache_fallback: bool,
     pub stale_after_ms: i64,
     pub launch_at_login_enabled: bool,
@@ -367,23 +371,27 @@ impl StorageDb {
         )
         .map_err(|error| format!("failed to remove orphaned stock trades: {error}"))?;
 
-        let fallback_provider_ids = serde_json::to_string(&state.settings.fallback_provider_ids)
+        let quote_fallback_provider_ids = serde_json::to_string(&state.settings.quote_fallback_provider_ids)
             .map_err(|error| format!("failed to encode fallback providers: {error}"))?;
+        let chart_fallback_provider_ids = serde_json::to_string(&state.settings.chart_fallback_provider_ids)
+            .map_err(|error| format!("failed to encode chart fallback providers: {error}"))?;
         tx.execute(
             "INSERT INTO app_settings (
-                id, active_provider_id, fallback_provider_ids, refresh_interval_ms,
+                id, active_provider_id, fallback_provider_ids, chart_provider_id, chart_fallback_provider_ids, refresh_interval_ms,
                 auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                 notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
-                notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
+                notify_near_sell_enabled, max_batch_size, enable_fallback, enable_chart_fallback, enable_cache_fallback,
                 stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                 ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                 openai_compatible_model, ai_analysis_timeout_ms,
                 default_analysis_type, default_analysis_horizon, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
             params![
                 SETTINGS_ID,
-                state.settings.active_provider_id,
-                fallback_provider_ids,
+                state.settings.quote_provider_id,
+                quote_fallback_provider_ids,
+                state.settings.chart_provider_id,
+                chart_fallback_provider_ids,
                 state.settings.refresh_interval_ms,
                 bool_to_int(state.settings.auto_refresh_enabled),
                 state.settings.request_timeout_ms,
@@ -393,7 +401,8 @@ impl StorageDb {
                 bool_to_int(state.settings.notify_near_buy_enabled),
                 bool_to_int(state.settings.notify_near_sell_enabled),
                 state.settings.max_batch_size,
-                bool_to_int(state.settings.enable_fallback),
+                bool_to_int(state.settings.enable_quote_fallback),
+                bool_to_int(state.settings.enable_chart_fallback),
                 bool_to_int(state.settings.enable_cache_fallback),
                 state.settings.stale_after_ms,
                 bool_to_int(state.settings.launch_at_login_enabled),
@@ -419,23 +428,27 @@ impl StorageDb {
     }
 
     pub fn save_app_settings(&mut self, settings: AppSettingsPayload) -> Result<AppSettingsPayload, String> {
-        let fallback_provider_ids = serde_json::to_string(&settings.fallback_provider_ids)
+        let quote_fallback_provider_ids = serde_json::to_string(&settings.quote_fallback_provider_ids)
             .map_err(|error| format!("failed to encode fallback providers: {error}"))?;
+        let chart_fallback_provider_ids = serde_json::to_string(&settings.chart_fallback_provider_ids)
+            .map_err(|error| format!("failed to encode chart fallback providers: {error}"))?;
         self.connection
             .execute(
                 "INSERT INTO app_settings (
-                    id, active_provider_id, fallback_provider_ids, refresh_interval_ms,
+                    id, active_provider_id, fallback_provider_ids, chart_provider_id, chart_fallback_provider_ids, refresh_interval_ms,
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
-                    notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
+                    notify_near_sell_enabled, max_batch_size, enable_fallback, enable_chart_fallback, enable_cache_fallback,
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_timeout_ms,
                     default_analysis_type, default_analysis_horizon, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
+                    chart_provider_id = excluded.chart_provider_id,
+                    chart_fallback_provider_ids = excluded.chart_fallback_provider_ids,
                     refresh_interval_ms = excluded.refresh_interval_ms,
                     auto_refresh_enabled = excluded.auto_refresh_enabled,
                     request_timeout_ms = excluded.request_timeout_ms,
@@ -446,6 +459,7 @@ impl StorageDb {
                     notify_near_sell_enabled = excluded.notify_near_sell_enabled,
                     max_batch_size = excluded.max_batch_size,
                     enable_fallback = excluded.enable_fallback,
+                    enable_chart_fallback = excluded.enable_chart_fallback,
                     enable_cache_fallback = excluded.enable_cache_fallback,
                     stale_after_ms = excluded.stale_after_ms,
                     launch_at_login_enabled = excluded.launch_at_login_enabled,
@@ -460,8 +474,10 @@ impl StorageDb {
                     updated_at = excluded.updated_at",
                 params![
                     SETTINGS_ID,
-                    settings.active_provider_id,
-                    fallback_provider_ids,
+                    settings.quote_provider_id,
+                    quote_fallback_provider_ids,
+                    settings.chart_provider_id,
+                    chart_fallback_provider_ids,
                     settings.refresh_interval_ms,
                     bool_to_int(settings.auto_refresh_enabled),
                     settings.request_timeout_ms,
@@ -471,7 +487,8 @@ impl StorageDb {
                     bool_to_int(settings.notify_near_buy_enabled),
                     bool_to_int(settings.notify_near_sell_enabled),
                     settings.max_batch_size,
-                    bool_to_int(settings.enable_fallback),
+                    bool_to_int(settings.enable_quote_fallback),
+                    bool_to_int(settings.enable_chart_fallback),
                     bool_to_int(settings.enable_cache_fallback),
                     settings.stale_after_ms,
                     bool_to_int(settings.launch_at_login_enabled),
@@ -1132,6 +1149,9 @@ impl StorageDb {
         if !self.migration_applied(TRADING_SCHEMA_VERSION)? {
             self.apply_trading_schema()?;
         }
+        if !self.migration_applied(CHART_PROVIDER_SCHEMA_VERSION)? {
+            self.apply_chart_provider_schema()?;
+        }
 
         Ok(())
     }
@@ -1170,6 +1190,8 @@ impl StorageDb {
                 id TEXT PRIMARY KEY,
                 active_provider_id TEXT NOT NULL,
                 fallback_provider_ids TEXT NOT NULL,
+                chart_provider_id TEXT NOT NULL DEFAULT 'sina',
+                chart_fallback_provider_ids TEXT NOT NULL DEFAULT '[]',
                 refresh_interval_ms INTEGER NOT NULL,
                 auto_refresh_enabled INTEGER NOT NULL,
                 request_timeout_ms INTEGER NOT NULL,
@@ -1180,6 +1202,7 @@ impl StorageDb {
                 notify_near_sell_enabled INTEGER NOT NULL DEFAULT 1,
                 max_batch_size INTEGER NOT NULL DEFAULT 50,
                 enable_fallback INTEGER NOT NULL DEFAULT 1,
+                enable_chart_fallback INTEGER NOT NULL DEFAULT 1,
                 enable_cache_fallback INTEGER NOT NULL DEFAULT 1,
                 stale_after_ms INTEGER NOT NULL DEFAULT 15000,
                 launch_at_login_enabled INTEGER NOT NULL DEFAULT 0,
@@ -1555,6 +1578,30 @@ impl StorageDb {
             .map_err(|error| format!("failed to commit OpenAI-compatible analysis migration: {error}"))
     }
 
+    fn apply_chart_provider_schema(&mut self) -> Result<(), String> {
+        let columns = [
+            ("chart_provider_id", "TEXT NOT NULL DEFAULT 'sina'"),
+            ("chart_fallback_provider_ids", "TEXT NOT NULL DEFAULT '[]'"),
+            ("enable_chart_fallback", "INTEGER NOT NULL DEFAULT 1"),
+        ];
+        if self.table_exists("app_settings")? {
+            for (column, definition) in columns {
+                if !self.column_exists("app_settings", column)? {
+                    self.connection
+                        .execute(&format!("ALTER TABLE app_settings ADD COLUMN {column} {definition}"), [])
+                        .map_err(|error| format!("failed to add app_settings.{column}: {error}"))?;
+                }
+            }
+        }
+        self.connection
+            .execute(
+                "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                params![CHART_PROVIDER_SCHEMA_VERSION, now_iso()],
+            )
+            .map_err(|error| format!("failed to record chart provider migration: {error}"))?;
+        Ok(())
+    }
+
     fn apply_trading_schema(&mut self) -> Result<(), String> {
         let tx = self
             .connection
@@ -1666,10 +1713,10 @@ impl StorageDb {
     fn load_settings(&self) -> Result<AppSettingsPayload, String> {
         self.connection
             .query_row(
-                "SELECT active_provider_id, fallback_provider_ids, refresh_interval_ms,
+                "SELECT active_provider_id, fallback_provider_ids, chart_provider_id, chart_fallback_provider_ids, refresh_interval_ms,
                     auto_refresh_enabled, request_timeout_ms, near_price_threshold,
                     notifications_enabled, notification_cooldown_ms, notify_near_buy_enabled,
-                    notify_near_sell_enabled, max_batch_size, enable_fallback, enable_cache_fallback,
+                    notify_near_sell_enabled, max_batch_size, enable_fallback, enable_chart_fallback, enable_cache_fallback,
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_timeout_ms,
@@ -1678,32 +1725,36 @@ impl StorageDb {
                 WHERE id = ?1",
                 params![SETTINGS_ID],
                 |row| {
-                    let fallback_provider_ids: String = row.get(1)?;
+                    let quote_fallback_provider_ids: String = row.get(1)?;
+                    let chart_fallback_provider_ids: String = row.get(3)?;
                     Ok(AppSettingsPayload {
-                        active_provider_id: row.get(0)?,
-                        fallback_provider_ids: serde_json::from_str(&fallback_provider_ids)
+                        quote_provider_id: row.get(0)?,
+                        quote_fallback_provider_ids: serde_json::from_str(&quote_fallback_provider_ids)
                             .unwrap_or_default(),
-                        refresh_interval_ms: row.get(2)?,
-                        auto_refresh_enabled: int_to_bool(row.get::<_, i64>(3)?),
-                        request_timeout_ms: row.get(4)?,
-                        near_price_threshold: row.get(5)?,
-                        notifications_enabled: int_to_bool(row.get::<_, i64>(6)?),
-                        notification_cooldown_ms: row.get(7)?,
-                        notify_near_buy_enabled: int_to_bool(row.get::<_, i64>(8)?),
-                        notify_near_sell_enabled: int_to_bool(row.get::<_, i64>(9)?),
-                        max_batch_size: row.get(10)?,
-                        enable_fallback: int_to_bool(row.get::<_, i64>(11)?),
-                        enable_cache_fallback: int_to_bool(row.get::<_, i64>(12)?),
-                        stale_after_ms: row.get(13)?,
-                        launch_at_login_enabled: int_to_bool(row.get::<_, i64>(14)?),
-                        floating_window_initial_position: normalize_floating_window_initial_position(&row.get::<_, String>(15)?),
-                        ai_analysis_provider_id: normalize_ai_analysis_provider_id(&row.get::<_, String>(16)?),
-                        codex_cli_path: row.get(17)?,
-                        openai_compatible_base_url: row.get(18)?,
-                        openai_compatible_model: row.get(19)?,
-                        ai_analysis_timeout_ms: normalize_ai_analysis_timeout_ms(row.get(20)?),
-                        default_analysis_type: normalize_analysis_type(&row.get::<_, String>(21)?),
-                        default_analysis_horizon: normalize_analysis_horizon(&row.get::<_, String>(22)?),
+                        chart_provider_id: row.get(2)?,
+                        chart_fallback_provider_ids: serde_json::from_str(&chart_fallback_provider_ids).unwrap_or_default(),
+                        refresh_interval_ms: row.get(4)?,
+                        auto_refresh_enabled: int_to_bool(row.get::<_, i64>(5)?),
+                        request_timeout_ms: row.get(6)?,
+                        near_price_threshold: row.get(7)?,
+                        notifications_enabled: int_to_bool(row.get::<_, i64>(8)?),
+                        notification_cooldown_ms: row.get(9)?,
+                        notify_near_buy_enabled: int_to_bool(row.get::<_, i64>(10)?),
+                        notify_near_sell_enabled: int_to_bool(row.get::<_, i64>(11)?),
+                        max_batch_size: row.get(12)?,
+                        enable_quote_fallback: int_to_bool(row.get::<_, i64>(13)?),
+                        enable_chart_fallback: int_to_bool(row.get::<_, i64>(14)?),
+                        enable_cache_fallback: int_to_bool(row.get::<_, i64>(15)?),
+                        stale_after_ms: row.get(16)?,
+                        launch_at_login_enabled: int_to_bool(row.get::<_, i64>(17)?),
+                        floating_window_initial_position: normalize_floating_window_initial_position(&row.get::<_, String>(18)?),
+                        ai_analysis_provider_id: normalize_ai_analysis_provider_id(&row.get::<_, String>(19)?),
+                        codex_cli_path: row.get(20)?,
+                        openai_compatible_base_url: row.get(21)?,
+                        openai_compatible_model: row.get(22)?,
+                        ai_analysis_timeout_ms: normalize_ai_analysis_timeout_ms(row.get(23)?),
+                        default_analysis_type: normalize_analysis_type(&row.get::<_, String>(24)?),
+                        default_analysis_horizon: normalize_analysis_horizon(&row.get::<_, String>(25)?),
                     })
                 },
             )
@@ -2129,7 +2180,8 @@ mod tests {
 
         assert_eq!(loaded.lanes[0].id, "lane-a");
         assert_eq!(loaded.cards[0].name.as_deref(), Some("比亚迪"));
-        assert_eq!(loaded.settings.active_provider_id, "tencent");
+        assert_eq!(loaded.settings.quote_provider_id, "tencent");
+        assert_eq!(loaded.settings.chart_provider_id, "sina");
         assert!(loaded.settings.auto_refresh_enabled);
     }
 
@@ -2221,11 +2273,15 @@ mod tests {
         assert!(db.column_exists("app_settings", "launch_at_login_enabled").unwrap());
         assert!(db.column_exists("app_settings", "floating_window_initial_position").unwrap());
         assert!(db.column_exists("app_settings", "ai_analysis_provider_id").unwrap());
+        assert!(db.column_exists("app_settings", "chart_provider_id").unwrap());
+        assert!(db.column_exists("app_settings", "chart_fallback_provider_ids").unwrap());
+        assert!(db.column_exists("app_settings", "enable_chart_fallback").unwrap());
         assert_eq!(db.table_count("alert_states").unwrap(), 0);
         assert_eq!(db.table_count("floating_stock_windows").unwrap(), 0);
         assert_eq!(db.table_count("floating_window_state").unwrap(), 0);
         assert_eq!(db.table_count("stock_analysis_reports").unwrap(), 0);
         assert!(!db.load_settings().unwrap().notifications_enabled);
+        assert_eq!(db.load_settings().unwrap().chart_provider_id, "sina");
     }
 
     #[test]
@@ -2495,8 +2551,10 @@ mod tests {
                 updated_at: "2026-06-02T00:00:00.000Z".to_string(),
             }],
             settings: AppSettingsPayload {
-                active_provider_id: "tencent".to_string(),
-                fallback_provider_ids: vec!["sina".to_string(), "mock".to_string()],
+                quote_provider_id: "tencent".to_string(),
+                quote_fallback_provider_ids: vec!["sina".to_string(), "mock".to_string()],
+                chart_provider_id: "sina".to_string(),
+                chart_fallback_provider_ids: Vec::new(),
                 refresh_interval_ms: 3000,
                 auto_refresh_enabled: true,
                 request_timeout_ms: 5000,
@@ -2506,7 +2564,8 @@ mod tests {
                 notify_near_buy_enabled: true,
                 notify_near_sell_enabled: true,
                 max_batch_size: 50,
-                enable_fallback: true,
+                enable_quote_fallback: true,
+                enable_chart_fallback: true,
                 enable_cache_fallback: true,
                 stale_after_ms: 15000,
                 launch_at_login_enabled: false,

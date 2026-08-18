@@ -29,8 +29,8 @@ export class StorageService {
         ...parsed.settings,
         autoRefreshEnabled: fallback.settings.autoRefreshEnabled
       };
-      if (parsed.schemaVersion === 1 && settings.activeProviderId === "mock") {
-        settings.activeProviderId = fallback.settings.activeProviderId;
+      if (parsed.schemaVersion === 1 && settings.quoteProviderId === "mock") {
+        settings.quoteProviderId = fallback.settings.quoteProviderId;
       }
 
       return {

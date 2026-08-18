@@ -54,6 +54,8 @@ export function SettingsWindow() {
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
+  const quoteProviders = useMemo(() => providers.filter((provider) => provider.capability.supportsQuote), [providers]);
+  const chartProviders = useMemo(() => providers.filter((provider) => provider.capability.supportsKLine), [providers]);
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
 
@@ -305,20 +307,54 @@ export function SettingsWindow() {
         {section === "market" ? (
           <SettingsPanel title={t("settings.market")} description={t("settings.marketDescription")}>
             <SelectRow
-              label={t("settings.activeProvider")}
-              value={settings.activeProviderId}
+              label={t("settings.quoteProvider")}
+              value={settings.quoteProviderId}
               onChange={(value) =>
-                updateSettings((current) => ({ ...current, activeProviderId: value as MarketProviderId }))
+                updateSettings((current) => ({
+                  ...current,
+                  quoteProviderId: value as MarketProviderId,
+                  quoteFallbackProviderIds: current.quoteFallbackProviderIds.filter((id) => id !== value)
+                }))
               }
-              options={providers.map((provider) => ({ value: provider.id, label: provider.name }))}
+              options={quoteProviders.map((provider) => ({ value: provider.id, label: provider.name }))}
             />
             <CheckboxGroup
-              label={t("settings.fallbackProviders")}
-              values={settings.fallbackProviderIds}
-              options={providers.map((provider) => ({ value: provider.id, label: provider.name }))}
+              label={t("settings.quoteFallbackProviders")}
+              values={settings.quoteFallbackProviderIds}
+              options={quoteProviders.filter((provider) => provider.id !== settings.quoteProviderId).map((provider) => ({ value: provider.id, label: provider.name }))}
               onChange={(values) =>
-                updateSettings((current) => ({ ...current, fallbackProviderIds: values as MarketProviderId[] }))
+                updateSettings((current) => ({ ...current, quoteFallbackProviderIds: values as MarketProviderId[] }))
               }
+            />
+            <ToggleRow
+              label={t("settings.enableQuoteFallback")}
+              checked={settings.enableQuoteFallback}
+              onChange={(checked) => updateSettings((current) => ({ ...current, enableQuoteFallback: checked }))}
+            />
+            <SelectRow
+              label={t("settings.chartProvider")}
+              value={settings.chartProviderId}
+              onChange={(value) =>
+                updateSettings((current) => ({
+                  ...current,
+                  chartProviderId: value as MarketProviderId,
+                  chartFallbackProviderIds: current.chartFallbackProviderIds.filter((id) => id !== value)
+                }))
+              }
+              options={chartProviders.map((provider) => ({ value: provider.id, label: provider.name }))}
+            />
+            <CheckboxGroup
+              label={t("settings.chartFallbackProviders")}
+              values={settings.chartFallbackProviderIds}
+              options={chartProviders.filter((provider) => provider.id !== settings.chartProviderId).map((provider) => ({ value: provider.id, label: provider.name }))}
+              onChange={(values) =>
+                updateSettings((current) => ({ ...current, chartFallbackProviderIds: values as MarketProviderId[] }))
+              }
+            />
+            <ToggleRow
+              label={t("settings.enableChartFallback")}
+              checked={settings.enableChartFallback}
+              onChange={(checked) => updateSettings((current) => ({ ...current, enableChartFallback: checked }))}
             />
             <NumberRow
               label={t("settings.requestTimeout")}
@@ -504,11 +540,6 @@ export function SettingsWindow() {
         ) : null}
         {section === "advanced" ? (
           <SettingsPanel title={t("settings.advanced")} description={t("settings.advancedDescription")}>
-            <ToggleRow
-              label={t("settings.enableFallback")}
-              checked={settings.enableFallback}
-              onChange={(checked) => updateSettings((current) => ({ ...current, enableFallback: checked }))}
-            />
             <ToggleRow
               label={t("settings.enableCacheFallback")}
               checked={settings.enableCacheFallback}

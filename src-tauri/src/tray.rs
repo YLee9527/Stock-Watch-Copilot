@@ -45,8 +45,8 @@ pub struct TrayMenuState {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TraySummaryPayload {
-    pub active_provider_id: String,
-    pub effective_provider_id: String,
+    pub requested_quote_provider_id: String,
+    pub effective_quote_provider_id: String,
     pub auto_refresh_enabled: bool,
     pub notifications_enabled: bool,
     pub near_buy_count: i64,
@@ -226,13 +226,13 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .try_state::<TrayMenuState>()
         .ok_or_else(|| "tray menu state is missing".to_string())?;
 
-    let source = if summary.active_provider_id == summary.effective_provider_id {
-        provider_label(&summary.active_provider_id)
+    let source = if summary.requested_quote_provider_id == summary.effective_quote_provider_id {
+        provider_label(&summary.requested_quote_provider_id)
     } else {
         format!(
             "{} -> {}",
-            provider_label(&summary.active_provider_id),
-            provider_label(&summary.effective_provider_id)
+            provider_label(&summary.requested_quote_provider_id),
+            provider_label(&summary.effective_quote_provider_id)
         )
     };
     let labels = tray_labels(summary.language.as_deref());

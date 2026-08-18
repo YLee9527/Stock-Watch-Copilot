@@ -20,6 +20,15 @@ Stock Watch Copilot 是一款 macOS 股票盯盘工具。用户会按卡片栏�
 4. UI 层不关心具体 API 字段格式，只消费统一的 `NormalizedQuote`。
 5. 当某个 API 源不可用时，可以自动降级到备用源或保留上一笔缓存。
 
+### 1.1 当前实现扩展
+
+- 实时行情与图表分别使用 `quoteProviderId`、`chartProviderId`，并各自维护备用源顺序和回退开关。
+- Provider 使用类型化 `ProviderResult<T>` 与 `ProviderError`；是否继续回退由中央策略按错误码决定。
+- 图表领域周期为 `5m / 15m / 30m / 60m / 1d`，Provider adapter 负责转换供应商参数。
+- `NormalizedQuote` 记录 `quoteProviderId`，图表序列记录 `chartProviderId`，UI 不混淆两类实际来源。
+
+本节优先于下文仍使用旧 `activeProviderId` 示例的 V1 片段。
+
 ---
 
 ## 2. 当前 API 源可用性结论
@@ -908,4 +917,3 @@ UI → QuoteStore → MarketService → MarketDataProvider → Provider Parser
 ```
 
 不要为了快而直接在卡片组件里 fetch 行情。否则未来无法扩展 API 源，也无法做失败降级。
-
