@@ -5,9 +5,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::storage::{
-    normalize_ai_analysis_timeout_ms, normalize_ai_analysis_provider_id, normalize_analysis_horizon,
-    normalize_analysis_type, AiProviderStatusPayload, AppSettingsPayload, AppStorage,
-    StockAnalysisReportPayload,
+    normalize_ai_analysis_provider_id, normalize_ai_analysis_timeout_ms,
+    normalize_analysis_horizon, normalize_analysis_type, AiProviderStatusPayload,
+    AppSettingsPayload, AppStorage, StockAnalysisReportPayload, TechnicalAiReportPayload,
 };
 
 const OPENAI_COMPATIBLE_PROVIDER_ID: &str = "openai-compatible";
@@ -68,6 +68,51 @@ struct AiAnalysisOutput {
     news_snapshot: NewsSnapshot,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TechnicalAiRequestPayload {
+    stock_card_id: String,
+    market: String,
+    symbol: String,
+    stock_name: String,
+    interval: String,
+    chart_provider_id: String,
+    analysis_provider_id: String,
+    model: String,
+    timeout_ms: i64,
+    rules_version: String,
+    ai_contract_version: String,
+    source_fingerprint: String,
+    analysis_input_fingerprint: String,
+    ai_input_fingerprint: String,
+    quote: Value,
+    planned_buy_price: Option<f64>,
+    planned_sell_price: Option<f64>,
+    analysis: Value,
+    interpretation: Value,
+    evidence_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TechnicalAiStatement {
+    text: String,
+    evidence_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TechnicalAiOutput {
+    summary: TechnicalAiStatement,
+    reasons: Vec<TechnicalAiStatement>,
+    planned_buy_commentary: Option<TechnicalAiStatement>,
+    planned_sell_commentary: Option<TechnicalAiStatement>,
+    watch_points: Vec<TechnicalAiStatement>,
+    risks: Vec<TechnicalAiStatement>,
+    limitations: Vec<String>,
+    disclaimer: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PriceRange {
@@ -126,7 +171,9 @@ pub fn check_ai_provider_status(
 }
 
 #[tauri::command]
-pub fn save_openai_compatible_api_key(request: SaveOpenAiCompatibleApiKeyRequest) -> Result<bool, String> {
+pub fn save_openai_compatible_api_key(
+    request: SaveOpenAiCompatibleApiKeyRequest,
+) -> Result<bool, String> {
     let api_key = request.api_key.trim();
     if api_key.is_empty() {
         return Err("API key is empty".to_string());
@@ -184,7 +231,14 @@ pub async fn run_stock_analysis(
                 false,
             );
             let _ = storage.with_db(|db| db.save_ai_provider_status(status));
-            return save_failed_report(&storage, &request, report_id, started_at, input_snapshot_json, error);
+            return save_failed_report(
+                &storage,
+                &request,
+                report_id,
+                started_at,
+                input_snapshot_json,
+                error,
+            );
         }
     };
     let provider_status = check_openai_compatible_status(
@@ -199,7 +253,14 @@ pub async fn run_stock_analysis(
             .clone()
             .unwrap_or_else(|| "OpenAI-compatible provider is unavailable".to_string());
         let _ = storage.with_db(|db| db.save_ai_provider_status(provider_status));
-        return save_failed_report(&storage, &request, report_id, started_at, input_snapshot_json, error);
+        return save_failed_report(
+            &storage,
+            &request,
+            report_id,
+            started_at,
+            input_snapshot_json,
+            error,
+        );
     }
     let _ = storage.with_db(|db| db.save_ai_provider_status(provider_status));
 
@@ -221,7 +282,95 @@ pub async fn run_stock_analysis(
             input_snapshot_json,
             result,
         ),
-        Err(error) => save_failed_report(&storage, &request, report_id, started_at, input_snapshot_json, error),
+        Err(error) => save_failed_report(
+            &storage,
+            &request,
+            report_id,
+            started_at,
+            input_snapshot_json,
+            error,
+        ),
+    }
+}
+
+#[tauri::command]
+pub async fn run_technical_ai_analysis(
+    storage: tauri::State<'_, AppStorage>,
+    request: TechnicalAiRequestPayload,
+) -> Result<TechnicalAiReportPayload, String> {
+    let started_at = now_iso();
+    let report_id = create_technical_analysis_id();
+    let input_snapshot_json = serde_json::to_string(&request)
+        .map_err(|error| format!("failed to encode technical AI input: {error}"))?;
+    let quote_snapshot_json = serde_json::to_string(&request.quote)
+        .map_err(|error| format!("failed to encode technical AI quote: {error}"))?;
+    let normalized_provider_id = normalize_ai_analysis_provider_id(&request.analysis_provider_id);
+    if normalized_provider_id != OPENAI_COMPATIBLE_PROVIDER_ID {
+        return save_failed_technical_report(
+            &storage,
+            &request,
+            report_id,
+            started_at,
+            quote_snapshot_json,
+            input_snapshot_json,
+            format!("AI provider is not implemented: {normalized_provider_id}"),
+        );
+    }
+    let settings = storage.with_db(|db| db.load_app_settings())?;
+    let api_key = match load_openai_compatible_api_key() {
+        Ok(value) => value,
+        Err(error) => {
+            return save_failed_technical_report(
+                &storage,
+                &request,
+                report_id,
+                started_at,
+                quote_snapshot_json,
+                input_snapshot_json,
+                error,
+            )
+        }
+    };
+    let provider_status = check_openai_compatible_status(
+        OPENAI_COMPATIBLE_PROVIDER_ID,
+        Some(&settings.openai_compatible_base_url),
+        Some(&settings.openai_compatible_model),
+        true,
+    );
+    if provider_status.status != "available" {
+        return save_failed_technical_report(
+            &storage,
+            &request,
+            report_id,
+            started_at,
+            quote_snapshot_json,
+            input_snapshot_json,
+            provider_status
+                .error_message
+                .unwrap_or_else(|| "OpenAI-compatible provider is unavailable".to_string()),
+        );
+    }
+    let timeout =
+        Duration::from_millis(normalize_ai_analysis_timeout_ms(request.timeout_ms) as u64);
+    match run_openai_compatible_technical_analysis(&settings, &api_key, &request, timeout).await {
+        Ok(output) => save_success_technical_report(
+            &storage,
+            &request,
+            report_id,
+            started_at,
+            quote_snapshot_json,
+            input_snapshot_json,
+            output,
+        ),
+        Err(error) => save_failed_technical_report(
+            &storage,
+            &request,
+            report_id,
+            started_at,
+            quote_snapshot_json,
+            input_snapshot_json,
+            error,
+        ),
     }
 }
 
@@ -234,22 +383,42 @@ fn check_openai_compatible_status(
     let checked_at = now_iso();
     let normalized_provider_id = normalize_ai_analysis_provider_id(provider_id);
     if normalized_provider_id != OPENAI_COMPATIBLE_PROVIDER_ID {
-        return openai_status("unavailable", Some("Provider is not implemented".to_string()), checked_at);
+        return openai_status(
+            "unavailable",
+            Some("Provider is not implemented".to_string()),
+            checked_at,
+        );
     }
     if base_url.unwrap_or("").trim().is_empty() {
-        return openai_status("unavailable", Some("Base URL is not configured".to_string()), checked_at);
+        return openai_status(
+            "unavailable",
+            Some("Base URL is not configured".to_string()),
+            checked_at,
+        );
     }
     if model.unwrap_or("").trim().is_empty() {
-        return openai_status("unavailable", Some("Model is not configured".to_string()), checked_at);
+        return openai_status(
+            "unavailable",
+            Some("Model is not configured".to_string()),
+            checked_at,
+        );
     }
     if !has_api_key {
-        return openai_status("unavailable", Some("API key is not configured".to_string()), checked_at);
+        return openai_status(
+            "unavailable",
+            Some("API key is not configured".to_string()),
+            checked_at,
+        );
     }
 
     openai_status("available", None, checked_at)
 }
 
-fn openai_status(status: &str, error_message: Option<String>, checked_at: String) -> AiProviderStatusPayload {
+fn openai_status(
+    status: &str,
+    error_message: Option<String>,
+    checked_at: String,
+) -> AiProviderStatusPayload {
     AiProviderStatusPayload {
         provider_id: OPENAI_COMPATIBLE_PROVIDER_ID.to_string(),
         display_name: "OpenAI Compatible".to_string(),
@@ -308,13 +477,192 @@ async fn run_openai_compatible_analysis(
         .await
         .map_err(|error| format!("failed to read OpenAI-compatible response: {error}"))?;
     if !status.is_success() {
-        return Err(format!("OpenAI-compatible request failed with {status}: {}", trim_error_body(&raw)));
+        return Err(format!(
+            "OpenAI-compatible request failed with {status}: {}",
+            trim_error_body(&raw)
+        ));
     }
 
     parse_chat_completion_output(&raw)
 }
 
-fn build_chat_completion_request(model: &str, request: &StockAnalysisRequestPayload) -> Result<Value, String> {
+async fn run_openai_compatible_technical_analysis(
+    settings: &AppSettingsPayload,
+    api_key: &str,
+    request: &TechnicalAiRequestPayload,
+    timeout: Duration,
+) -> Result<TechnicalAiOutput, String> {
+    let endpoint = normalize_chat_completions_url(&settings.openai_compatible_base_url)?;
+    let input_json = serde_json::to_string_pretty(request)
+        .map_err(|error| format!("failed to encode technical AI input: {error}"))?;
+    let schema_json = serde_json::to_string_pretty(&technical_ai_output_schema())
+        .map_err(|error| format!("failed to encode technical AI schema: {error}"))?;
+    let body = json!({
+        "model": settings.openai_compatible_model.trim(),
+        "temperature": 0.2,
+        "messages": [
+            { "role": "system", "content": build_technical_ai_prompt(request) },
+            {
+                "role": "user",
+                "content": format!(
+                    "Input JSON:\n{}\n\nRequired JSON schema:\n{}\n\nReturn only valid JSON. Do not wrap it in Markdown.",
+                    input_json, schema_json
+                )
+            }
+        ]
+    });
+    let client = reqwest::Client::builder()
+        .timeout(timeout)
+        .build()
+        .map_err(|error| format!("failed to create technical AI HTTP client: {error}"))?;
+    let response = client
+        .post(endpoint)
+        .bearer_auth(api_key)
+        .header("Content-Type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(|error| format!("technical AI request failed: {error}"))?;
+    let status = response.status();
+    let raw = response
+        .text()
+        .await
+        .map_err(|error| format!("failed to read technical AI response: {error}"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "technical AI request failed with {status}: {}",
+            trim_error_body(&raw)
+        ));
+    }
+    parse_technical_ai_response(&raw, &request.evidence_ids)
+}
+
+fn parse_technical_ai_response(
+    raw: &str,
+    evidence_ids: &[String],
+) -> Result<TechnicalAiOutput, String> {
+    let response: ChatCompletionResponse = serde_json::from_str(raw)
+        .map_err(|error| format!("technical AI response JSON parse failed: {error}"))?;
+    let content = response
+        .choices
+        .first()
+        .and_then(|choice| choice.message.content.as_deref())
+        .ok_or_else(|| "technical AI response did not include assistant content".to_string())?;
+    let output: TechnicalAiOutput = serde_json::from_str(extract_json_text(content))
+        .map_err(|error| format!("technical AI output schema validation failed: {error}"))?;
+    validate_technical_ai_output(&output, evidence_ids)?;
+    Ok(output)
+}
+
+fn validate_technical_ai_output(
+    output: &TechnicalAiOutput,
+    evidence_ids: &[String],
+) -> Result<(), String> {
+    if output.summary.text.trim().is_empty() || output.disclaimer.trim().is_empty() {
+        return Err("technical AI output requires summary and disclaimer".to_string());
+    }
+    let valid_evidence = |statement: &TechnicalAiStatement| {
+        !statement.text.trim().is_empty()
+            && !statement.evidence_ids.is_empty()
+            && statement
+                .evidence_ids
+                .iter()
+                .all(|id| evidence_ids.contains(id))
+    };
+    let statements = std::iter::once(&output.summary)
+        .chain(output.reasons.iter())
+        .chain(output.planned_buy_commentary.iter())
+        .chain(output.planned_sell_commentary.iter())
+        .chain(output.watch_points.iter())
+        .chain(output.risks.iter());
+    if !statements.clone().all(valid_evidence) {
+        return Err("technical AI output contains empty or unknown evidence IDs".to_string());
+    }
+    let serialized = serde_json::to_string(output).unwrap_or_default();
+    for forbidden in [
+        "推荐买入",
+        "推荐卖出",
+        "必须买入",
+        "必须卖出",
+        "保证上涨",
+        "保证下跌",
+        "上涨概率",
+        "下跌概率",
+        "guaranteed return",
+        "buy recommendation",
+        "sell recommendation",
+    ] {
+        if serialized
+            .to_lowercase()
+            .contains(&forbidden.to_lowercase())
+        {
+            return Err(format!(
+                "technical AI output contains forbidden wording: {forbidden}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn build_technical_ai_prompt(request: &TechnicalAiRequestPayload) -> String {
+    format!(
+        r#"You are the optional technical-analysis Copilot for Stock Watch Copilot Pro.
+
+Use only the supplied quote, deterministic technicalAnalysis, technicalInterpretation, support/resistance zones, planned prices, and watch conditions.
+Do not recalculate indicators, infer from a chart image, add news, invent prices, or introduce facts absent from the input.
+Every substantive statement must cite one or more IDs from evidenceIds. Never return an unknown evidence ID.
+Explain technical state and conditional observations only. Do not give buy/sell recommendations, trading instructions, certainty claims, future-return guarantees, or upward/downward probabilities.
+Do not describe an internal score as a probability. Planned prices may only be described by their technical location.
+The disclaimer must state that this is technical research assistance, not investment advice or a trading instruction.
+
+Stock: {} {} {}
+Interval: {}
+Technical rules: {}
+AI contract: {}
+
+Return only JSON matching the supplied schema."#,
+        request.market,
+        request.symbol,
+        request.stock_name,
+        request.interval,
+        request.rules_version,
+        request.ai_contract_version,
+    )
+}
+
+fn technical_ai_output_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["summary", "reasons", "plannedBuyCommentary", "plannedSellCommentary", "watchPoints", "risks", "limitations", "disclaimer"],
+        "properties": {
+            "summary": { "$ref": "#/$defs/statement" },
+            "reasons": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+            "plannedBuyCommentary": { "anyOf": [{ "$ref": "#/$defs/statement" }, { "type": "null" }] },
+            "plannedSellCommentary": { "anyOf": [{ "$ref": "#/$defs/statement" }, { "type": "null" }] },
+            "watchPoints": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+            "risks": { "type": "array", "items": { "$ref": "#/$defs/statement" } },
+            "limitations": { "type": "array", "items": { "type": "string" } },
+            "disclaimer": { "type": "string" }
+        },
+        "$defs": {
+            "statement": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text", "evidenceIds"],
+                "properties": {
+                    "text": { "type": "string" },
+                    "evidenceIds": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+                }
+            }
+        }
+    })
+}
+
+fn build_chat_completion_request(
+    model: &str,
+    request: &StockAnalysisRequestPayload,
+) -> Result<Value, String> {
     let input_json = serde_json::to_string_pretty(request)
         .map_err(|error| format!("failed to encode analysis input: {error}"))?;
     let schema_json = serde_json::to_string_pretty(&analysis_output_schema())
@@ -360,7 +708,9 @@ fn parse_chat_completion_output(raw: &str) -> Result<AiAnalysisOutput, String> {
         .choices
         .first()
         .and_then(|choice| choice.message.content.as_deref())
-        .ok_or_else(|| "OpenAI-compatible response did not include assistant content".to_string())?;
+        .ok_or_else(|| {
+            "OpenAI-compatible response did not include assistant content".to_string()
+        })?;
     parse_analysis_output_text(content)
 }
 
@@ -408,7 +758,14 @@ fn validate_analysis_output(result: &AiAnalysisOutput) -> Result<(), String> {
         return Err("AI output schema validation failed: riskLevel is invalid".to_string());
     }
     let serialized = serde_json::to_string(result).unwrap_or_default();
-    for forbidden in ["推荐买入", "推荐卖出", "必须买入", "必须卖出", "保证收益", "确定性收益"] {
+    for forbidden in [
+        "推荐买入",
+        "推荐卖出",
+        "必须买入",
+        "必须卖出",
+        "保证收益",
+        "确定性收益",
+    ] {
         if serialized.contains(forbidden) {
             return Err(format!("AI output contains forbidden wording: {forbidden}"));
         }
@@ -616,12 +973,116 @@ Return only JSON matching the supplied schema."#,
     )
 }
 
+fn save_success_technical_report(
+    storage: &tauri::State<'_, AppStorage>,
+    request: &TechnicalAiRequestPayload,
+    id: String,
+    started_at: String,
+    quote_snapshot_json: String,
+    input_snapshot_json: String,
+    output: TechnicalAiOutput,
+) -> Result<TechnicalAiReportPayload, String> {
+    let completed_at = now_iso();
+    let result_json = serde_json::to_string(&output)
+        .map_err(|error| format!("failed to encode technical AI output: {error}"))?;
+    let report = technical_report_base(
+        request,
+        id,
+        started_at,
+        quote_snapshot_json,
+        input_snapshot_json,
+        result_json,
+        output.summary.text,
+        "success",
+        None,
+        Some(completed_at.clone()),
+        completed_at,
+    );
+    storage.with_db(|db| db.append_technical_ai_report(report))
+}
+
+fn save_failed_technical_report(
+    storage: &tauri::State<'_, AppStorage>,
+    request: &TechnicalAiRequestPayload,
+    id: String,
+    started_at: String,
+    quote_snapshot_json: String,
+    input_snapshot_json: String,
+    error: String,
+) -> Result<TechnicalAiReportPayload, String> {
+    let completed_at = now_iso();
+    let report = technical_report_base(
+        request,
+        id,
+        started_at,
+        quote_snapshot_json,
+        input_snapshot_json,
+        "{}".to_string(),
+        "Technical AI analysis failed".to_string(),
+        "failed",
+        Some(error),
+        Some(completed_at.clone()),
+        completed_at,
+    );
+    storage.with_db(|db| db.append_technical_ai_report(report))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn technical_report_base(
+    request: &TechnicalAiRequestPayload,
+    id: String,
+    started_at: String,
+    quote_snapshot_json: String,
+    input_snapshot_json: String,
+    result_json: String,
+    summary: String,
+    status: &str,
+    error_message: Option<String>,
+    analysis_completed_at: Option<String>,
+    now: String,
+) -> TechnicalAiReportPayload {
+    TechnicalAiReportPayload {
+        id,
+        stock_card_id: request.stock_card_id.clone(),
+        market: request.market.clone(),
+        symbol: request.symbol.clone(),
+        stock_name: request.stock_name.clone(),
+        interval: request.interval.clone(),
+        chart_provider_id: request.chart_provider_id.clone(),
+        analysis_provider_id: request.analysis_provider_id.clone(),
+        model: request.model.clone(),
+        rules_version: request.rules_version.clone(),
+        ai_contract_version: request.ai_contract_version.clone(),
+        source_fingerprint: request.source_fingerprint.clone(),
+        analysis_input_fingerprint: request.analysis_input_fingerprint.clone(),
+        ai_input_fingerprint: request.ai_input_fingerprint.clone(),
+        quote_snapshot_json,
+        input_snapshot_json,
+        result_json,
+        summary,
+        status: status.to_string(),
+        error_message,
+        analysis_started_at: started_at,
+        analysis_completed_at,
+        created_at: now.clone(),
+        updated_at: now,
+    }
+}
+
 fn create_analysis_id() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or_default();
     format!("analysis-{nanos}")
+}
+
+fn create_technical_analysis_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    format!("technical-analysis-{nanos}")
 }
 
 fn now_iso() -> String {
@@ -643,19 +1104,38 @@ mod tests {
     #[test]
     fn openai_status_requires_base_url_model_and_key() {
         assert_eq!(
-            check_openai_compatible_status("openai-compatible", None, Some("gpt-test"), true).status,
+            check_openai_compatible_status("openai-compatible", None, Some("gpt-test"), true)
+                .status,
             "unavailable"
         );
         assert_eq!(
-            check_openai_compatible_status("openai-compatible", Some("https://api.example.com/v1"), None, true).status,
+            check_openai_compatible_status(
+                "openai-compatible",
+                Some("https://api.example.com/v1"),
+                None,
+                true
+            )
+            .status,
             "unavailable"
         );
         assert_eq!(
-            check_openai_compatible_status("openai-compatible", Some("https://api.example.com/v1"), Some("gpt-test"), false).status,
+            check_openai_compatible_status(
+                "openai-compatible",
+                Some("https://api.example.com/v1"),
+                Some("gpt-test"),
+                false
+            )
+            .status,
             "unavailable"
         );
         assert_eq!(
-            check_openai_compatible_status("openai-compatible", Some("https://api.example.com/v1"), Some("gpt-test"), true).status,
+            check_openai_compatible_status(
+                "openai-compatible",
+                Some("https://api.example.com/v1"),
+                Some("gpt-test"),
+                true
+            )
+            .status,
             "available"
         );
     }
@@ -725,6 +1205,42 @@ mod tests {
         assert!(validate_analysis_output(&result).is_ok());
     }
 
+    #[test]
+    fn validates_grounded_technical_ai_output() {
+        let output = sample_technical_output("trend:short");
+        assert!(validate_technical_ai_output(&output, &["trend:short".to_string()]).is_ok());
+    }
+
+    #[test]
+    fn rejects_unknown_technical_ai_evidence() {
+        let output = sample_technical_output("invented:evidence");
+        assert!(validate_technical_ai_output(&output, &["trend:short".to_string()]).is_err());
+    }
+
+    #[test]
+    fn rejects_forbidden_technical_ai_wording() {
+        let mut output = sample_technical_output("trend:short");
+        output.summary.text = "上涨概率为 80%".to_string();
+        assert!(validate_technical_ai_output(&output, &["trend:short".to_string()]).is_err());
+    }
+
+    fn sample_technical_output(evidence_id: &str) -> TechnicalAiOutput {
+        let statement = TechnicalAiStatement {
+            text: "趋势偏强，但仍需关注条件变化。".to_string(),
+            evidence_ids: vec![evidence_id.to_string()],
+        };
+        TechnicalAiOutput {
+            summary: statement.clone(),
+            reasons: vec![statement.clone()],
+            planned_buy_commentary: None,
+            planned_sell_commentary: None,
+            watch_points: vec![statement.clone()],
+            risks: vec![statement],
+            limitations: vec![],
+            disclaimer: "仅用于技术研究辅助，不构成投资建议或交易指令。".to_string(),
+        }
+    }
+
     fn sample_output(summary: &str) -> AiAnalysisOutput {
         AiAnalysisOutput {
             quote_judgments: vec!["quote".to_string()],
@@ -743,7 +1259,8 @@ mod tests {
             key_reasons: vec!["reason".to_string()],
             main_risks: vec!["risk".to_string()],
             watch_points: vec!["watch".to_string()],
-            disclaimer: "research assistance only; not investment advice or a trading instruction".to_string(),
+            disclaimer: "research assistance only; not investment advice or a trading instruction"
+                .to_string(),
             limitations: vec!["limited data".to_string()],
             news_snapshot: NewsSnapshot {
                 has_news_data: false,

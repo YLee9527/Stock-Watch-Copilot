@@ -1687,6 +1687,212 @@ button {
   margin-top: 16px;
 }
 
+.technical-analysis-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--soft-bg);
+}
+
+.technical-analysis-header,
+.technical-dimensions > div,
+.technical-level-grid > div,
+.technical-indicator-grid > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.technical-analysis-header h4,
+.technical-message-list h5 {
+  margin: 0;
+}
+
+.technical-strength {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.technical-strength.very_bullish,
+.technical-strength.bullish {
+  color: var(--up);
+}
+
+.technical-strength.very_bearish,
+.technical-strength.bearish {
+  color: var(--down);
+}
+
+.technical-strength.neutral,
+.technical-strength.unavailable {
+  color: var(--muted);
+}
+
+.technical-summary {
+  color: var(--fg);
+  line-height: 1.5;
+}
+
+.technical-summary p {
+  margin: 0;
+}
+
+.technical-dimensions,
+.technical-level-grid,
+.technical-indicator-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 18px;
+}
+
+.technical-dimensions > div,
+.technical-level-grid > div,
+.technical-indicator-grid > div {
+  min-height: 28px;
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 62%, transparent);
+}
+
+.technical-analysis-section span,
+.technical-limitations {
+  color: var(--muted);
+}
+
+.technical-level-grid b,
+.technical-indicator-grid b {
+  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+  text-align: right;
+}
+
+.technical-indicators summary {
+  cursor: pointer;
+  color: var(--fg);
+  font-weight: 650;
+}
+
+.technical-indicator-grid {
+  margin-top: 9px;
+}
+
+.technical-message-list ul {
+  display: grid;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.technical-limitations {
+  margin: 0;
+  font-size: 11px;
+}
+
+.technical-ai-section {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.technical-ai-header,
+.technical-ai-header > div,
+.technical-ai-history summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.technical-ai-header h5,
+.technical-ai-result h6 {
+  margin: 0;
+}
+
+.technical-ai-header > div {
+  justify-content: flex-end;
+}
+
+.technical-ai-note,
+.technical-ai-error,
+.technical-ai-result p,
+.technical-ai-history p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.technical-ai-note,
+.technical-ai-history {
+  color: var(--muted);
+}
+
+.technical-ai-error {
+  color: var(--up);
+}
+
+.technical-ai-stale {
+  width: fit-content;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--hover-bg);
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.technical-ai-stale.current {
+  color: var(--buy);
+}
+
+.technical-ai-stale.stale {
+  color: var(--sell);
+}
+
+.technical-ai-result {
+  display: grid;
+  gap: 7px;
+}
+
+.technical-ai-result ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.technical-ai-result small {
+  color: var(--subtle);
+  line-height: 1.4;
+}
+
+.technical-ai-history {
+  display: grid;
+  gap: 6px;
+}
+
+.technical-ai-history details {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.technical-ai-history summary {
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.technical-ai-history details > .technical-ai-result {
+  margin-top: 10px;
+}
+
 .detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1713,7 +1919,10 @@ button {
 }
 
 @media (max-width: 680px) {
-  .detail-grid {
+  .detail-grid,
+  .technical-dimensions,
+  .technical-level-grid,
+  .technical-indicator-grid {
     grid-template-columns: 1fr;
   }
 

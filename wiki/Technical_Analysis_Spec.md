@@ -1,0 +1,35 @@
+# Technical Analysis Specification
+
+## Boundaries
+
+- Technical analysis consumes one normalized `KLineSeries` interval at a time.
+- The detail coordinator currently requests up to 240 bars for warm-up and renders the latest 60. The engine accepts any number of bars and never truncates input.
+- P1 and P2 are deterministic research aids. They do not predict probabilities or produce buy/sell recommendations.
+- AI interpretation is optional, manually triggered, and cannot replace indicator calculation.
+
+## Versioned rules
+
+The internal `technical-rules-v1` configuration owns MA slope lookbacks, market-structure lookback, support/resistance thresholds, interpretation weights and state boundaries. Any behavioral threshold change must use a new rules version. These values are not user settings in the first release.
+
+For MA period `N` and configured lookback `L`:
+
+```text
+currentMA = MA_N[t]
+baseMA = MA_N[t-L]
+percentPerBar = ((currentMA / baseMA) - 1) * 100 / L
+atrPerBar = (currentMA - baseMA) / L / ATR14[t]
+```
+
+Slope lookbacks are MA5=3, MA10=5, MA20=5 and MA60=10. Classification uses ATR-normalized slope when available and percentage-per-bar otherwise.
+
+Support/resistance candidates use confirmed two-bar pivots, range extremes and MA20/60. Candidate clustering and zone widths are ATR-aware with percentage fallbacks; the default rules return at most two zones per side.
+
+## Fingerprints and history
+
+- `sourceFingerprint` identifies canonical normalized OHLCV data only.
+- `analysisInputFingerprint` adds technical rules, the current price used by P2 and planned prices.
+- `aiInputFingerprint` adds the semantic quote snapshot, AI provider/model and AI contract version.
+
+Technical AI reports store all three values. History is isolated by stock and interval and is marked stale when chart data, quote data, planned prices, technical rules, AI contract or AI provider configuration changes.
+
+AI statements must cite known evidence IDs. Unknown evidence, certainty claims, probability language and direct trading recommendations are rejected.

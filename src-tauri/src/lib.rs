@@ -7,8 +7,8 @@ use tauri::{Manager, WindowEvent};
 mod analysis;
 mod floating;
 mod storage;
-mod tray;
 mod trading;
+mod tray;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +115,9 @@ pub fn run() {
             storage::load_stock_analysis_reports,
             storage::load_analyzed_stocks,
             storage::delete_stock_analysis_reports,
+            storage::load_latest_technical_ai_report,
+            storage::load_technical_ai_reports,
+            storage::delete_technical_ai_reports,
             storage::load_floating_stock_windows,
             storage::save_floating_stock_window_geometry,
             storage::load_storage_overview,
@@ -128,6 +131,7 @@ pub fn run() {
             analysis::clear_openai_compatible_api_key,
             analysis::is_openai_compatible_api_key_configured,
             analysis::run_stock_analysis,
+            analysis::run_technical_ai_analysis,
             tray::apply_theme_icon,
             tray::open_settings_window,
             tray::open_analysis_window,

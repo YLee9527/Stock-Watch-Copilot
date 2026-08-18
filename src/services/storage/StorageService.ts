@@ -33,6 +33,8 @@ import type {
   StockTradeMutation,
   StockTradingContext,
   StockLane,
+  TechnicalAiReport,
+  TechnicalAiRequest,
   TraySummary
 } from "../../types/domain";
 
@@ -499,6 +501,26 @@ export class StorageService {
     }
 
     await invoke("delete_stock_analysis_reports", { stockCardIds });
+  }
+
+  async runTechnicalAiAnalysis(request: TechnicalAiRequest): Promise<TechnicalAiReport> {
+    if (!canUseTauriCommands()) throw new Error("Technical AI analysis is unavailable outside Tauri");
+    return invoke<TechnicalAiReport>("run_technical_ai_analysis", { request });
+  }
+
+  async loadLatestTechnicalAiReport(stockCardId: string, interval: TechnicalAiRequest["interval"]): Promise<TechnicalAiReport | null> {
+    if (!canUseTauriCommands()) return null;
+    return invoke<TechnicalAiReport | null>("load_latest_technical_ai_report", { stockCardId, interval });
+  }
+
+  async loadTechnicalAiReports(stockCardId: string, interval: TechnicalAiRequest["interval"]): Promise<TechnicalAiReport[]> {
+    if (!canUseTauriCommands()) return [];
+    return invoke<TechnicalAiReport[]>("load_technical_ai_reports", { stockCardId, interval });
+  }
+
+  async deleteTechnicalAiReports(stockCardIds: string[]): Promise<void> {
+    if (!canUseTauriCommands() || stockCardIds.length === 0) return;
+    await invoke("delete_technical_ai_reports", { stockCardIds });
   }
 
   loadUiPreferences(): UiPreferencesModel {

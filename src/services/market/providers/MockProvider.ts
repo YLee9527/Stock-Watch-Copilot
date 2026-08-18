@@ -44,7 +44,7 @@ export class MockProvider implements MarketDataProvider {
       return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "Mock intraday is unavailable"));
     }
     const quote = this.makeQuote(input);
-    const count = Math.max(1, Math.min(200, Math.round(request.limit)));
+    const count = Math.max(1, Math.min(240, Math.round(request.limit)));
     const intervalMs = intervalMilliseconds(request.interval);
     const seed = symbolHash(input.symbol);
     const points = Array.from({ length: count }, (_, index) => {

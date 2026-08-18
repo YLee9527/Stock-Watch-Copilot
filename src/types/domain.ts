@@ -185,6 +185,279 @@ export type ChartLoadResult = {
   attempts: ProviderError[];
 };
 
+export type MetricResult<T> =
+  | { status: "available"; value: T }
+  | {
+      status: "unavailable";
+      reason: "insufficient_data" | "invalid_data";
+      requiredPoints: number;
+      actualPoints: number;
+    };
+
+export type TechnicalDirection = "up" | "flat" | "down";
+export type TechnicalStrength = "very_bullish" | "bullish" | "neutral" | "bearish" | "very_bearish";
+export type TechnicalFactor = "shortTrend" | "mediumTrend" | "macd" | "rsi" | "structure" | "volume";
+
+export type MovingAverageValue = {
+  period: 5 | 10 | 20 | 60;
+  value: number;
+  baseValue: number;
+  slopeLookbackBars: number;
+  percentPerBar: number;
+  atrPerBar: number | null;
+  direction: TechnicalDirection;
+};
+
+export type MacdValue = {
+  dif: number;
+  dea: number;
+  histogram: number;
+  previousHistogram: number;
+  cross: "golden" | "death" | "none";
+};
+
+export type RsiValue = {
+  value: number;
+  zone: "oversold" | "weak" | "neutral" | "strong" | "overbought";
+};
+
+export type AtrValue = {
+  value: number;
+  percent: number;
+  percentile: number | null;
+  volatility: "low" | "medium" | "high";
+};
+
+export type VolumeValue = {
+  current: number;
+  average20: number;
+  ratio: number;
+  state: "expanding" | "normal" | "contracting";
+  priceDirection: TechnicalDirection;
+  relation: "price_up_volume_up" | "price_down_volume_up" | "price_up_volume_down" | "price_down_volume_down" | "neutral";
+};
+
+export type TrendValue = {
+  direction: TechnicalDirection;
+  strength: "strong" | "moderate" | "weak";
+  evidence: string[];
+};
+
+export type SwingPoint = {
+  kind: "high" | "low";
+  time: string;
+  price: number;
+  index: number;
+};
+
+export type MarketStructureValue = {
+  state: "higher_high_higher_low" | "lower_high_lower_low" | "mixed";
+  recentHighs: SwingPoint[];
+  recentLows: SwingPoint[];
+};
+
+export type PriceZone = {
+  id: string;
+  side: "support" | "resistance";
+  low: number;
+  high: number;
+  center: number;
+  touches: number;
+  lastTouchedAt: string;
+  basis: Array<"pivot" | "range_extreme" | "moving_average">;
+};
+
+export type CandlePattern = {
+  id: string;
+  type: "doji" | "hammer" | "shooting_star" | "bullish_engulfing" | "bearish_engulfing";
+  bias: "bullish" | "neutral" | "bearish";
+  time: string;
+};
+
+export type TechnicalAnalysisStatus = "ready" | "partial" | "insufficient_data";
+
+export type TechnicalAnalysisResult = StockIdentity & {
+  version: 1;
+  status: TechnicalAnalysisStatus;
+  rulesVersion: string;
+  interval: ChartInterval;
+  chartProviderId: MarketProviderId;
+  sourceFingerprint: string;
+  pointCount: number;
+  firstPointTime: string | null;
+  lastPointTime: string | null;
+  currentClose: number | null;
+  movingAverages: {
+    ma5: MetricResult<MovingAverageValue>;
+    ma10: MetricResult<MovingAverageValue>;
+    ma20: MetricResult<MovingAverageValue>;
+    ma60: MetricResult<MovingAverageValue>;
+  };
+  macd: MetricResult<MacdValue>;
+  rsi14: MetricResult<RsiValue>;
+  atr14: MetricResult<AtrValue>;
+  volume: MetricResult<VolumeValue>;
+  shortTrend: MetricResult<TrendValue>;
+  mediumTrend: MetricResult<TrendValue>;
+  marketStructure: MetricResult<MarketStructureValue>;
+  supports: PriceZone[];
+  resistances: PriceZone[];
+  patterns: CandlePattern[];
+  warnings: string[];
+};
+
+export type TechnicalMessage = {
+  code: string;
+  params: Record<string, string | number>;
+  evidenceIds: string[];
+};
+
+export type PlanPriceRelation =
+  | "inside_support"
+  | "inside_resistance"
+  | "near_support"
+  | "near_resistance"
+  | "above_resistance"
+  | "below_support"
+  | "between_zones"
+  | "no_reference";
+
+export type PlanPriceAssessment = {
+  side: "buy" | "sell";
+  price: number;
+  distanceAmount: number;
+  distancePercent: number;
+  relation: PlanPriceRelation;
+  matchedZoneId: string | null;
+};
+
+export type TechnicalWatchCondition = {
+  id: string;
+  kind: "resistance_breakout" | "support_hold" | "support_breakdown";
+  interval: ChartInterval;
+  zone: PriceZone;
+  trigger: {
+    field: "close" | "low";
+    operator: "crosses_above" | "enters_zone_then_closes_above" | "crosses_below";
+    value: number;
+    confirmationBars: number;
+    minimumVolumeRatio: number | null;
+  };
+  message: TechnicalMessage;
+};
+
+export type TechnicalInterpretationResult = StockIdentity & {
+  version: 1;
+  rulesVersion: string;
+  interval: ChartInterval;
+  sourceFingerprint: string;
+  analysisInputFingerprint: string;
+  overall: MetricResult<TechnicalStrength>;
+  trend: MetricResult<TechnicalStrength>;
+  momentum: MetricResult<TechnicalStrength>;
+  volume: MetricResult<"confirming" | "diverging" | "normal" | "contracting">;
+  volatility: MetricResult<"low" | "medium" | "high">;
+  supports: PriceZone[];
+  resistances: PriceZone[];
+  plannedBuy: PlanPriceAssessment | null;
+  plannedSell: PlanPriceAssessment | null;
+  summary: TechnicalMessage[];
+  signals: TechnicalMessage[];
+  risks: TechnicalMessage[];
+  watchConditions: TechnicalWatchCondition[];
+  limitations: string[];
+};
+
+export type TechnicalAiQuoteSnapshot = {
+  price: number | null;
+  previousClose: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  changeAmount: number | null;
+  changePercent: number | null;
+  volume: number | null;
+  turnoverAmount: number | null;
+  quoteProviderId: MarketProviderId;
+  tradingDate: string | null;
+  tradingTime: string | null;
+};
+
+export type TechnicalAiStatement = {
+  text: string;
+  evidenceIds: string[];
+};
+
+export type TechnicalAiResult = {
+  summary: TechnicalAiStatement;
+  reasons: TechnicalAiStatement[];
+  plannedBuyCommentary: TechnicalAiStatement | null;
+  plannedSellCommentary: TechnicalAiStatement | null;
+  watchPoints: TechnicalAiStatement[];
+  risks: TechnicalAiStatement[];
+  limitations: string[];
+  disclaimer: string;
+};
+
+export type TechnicalAiRequest = StockIdentity & {
+  stockCardId: string;
+  stockName: string;
+  interval: ChartInterval;
+  chartProviderId: MarketProviderId;
+  analysisProviderId: AiAnalysisProviderId;
+  model: string;
+  timeoutMs: number;
+  rulesVersion: string;
+  aiContractVersion: string;
+  sourceFingerprint: string;
+  analysisInputFingerprint: string;
+  aiInputFingerprint: string;
+  quote: TechnicalAiQuoteSnapshot;
+  plannedBuyPrice: number | null;
+  plannedSellPrice: number | null;
+  analysis: TechnicalAnalysisResult;
+  interpretation: TechnicalInterpretationResult;
+  evidenceIds: string[];
+};
+
+export type TechnicalAiReport = StockIdentity & {
+  id: string;
+  stockCardId: string;
+  stockName: string;
+  interval: ChartInterval;
+  chartProviderId: MarketProviderId;
+  analysisProviderId: AiAnalysisProviderId;
+  model: string;
+  rulesVersion: string;
+  aiContractVersion: string;
+  sourceFingerprint: string;
+  analysisInputFingerprint: string;
+  aiInputFingerprint: string;
+  quoteSnapshotJson: string;
+  inputSnapshotJson: string;
+  resultJson: string;
+  summary: string;
+  status: AiAnalysisReportStatus;
+  errorMessage: string | null;
+  analysisStartedAt: string;
+  analysisCompletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TechnicalReportStaleReason =
+  | "chart_data_changed"
+  | "quote_changed"
+  | "plan_price_changed"
+  | "technical_rules_changed"
+  | "ai_contract_changed"
+  | "ai_provider_config_changed";
+
+export type TechnicalReportStaleness =
+  | { status: "current" }
+  | { status: "stale"; reasons: TechnicalReportStaleReason[] }
+  | { status: "unknown"; reason: "current_input_unavailable" };
+
 export type ProviderCapability = {
   supportsBatch: boolean;
   supportsQuote: boolean;
