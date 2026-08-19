@@ -90,11 +90,12 @@ export class MockProvider implements MarketDataProvider {
       basePrice: createFallbackPrice(symbol),
       previousClose: createFallbackPrice(symbol) * 0.992
     };
-    const drift = Math.sin(Date.now() / 12000 + symbolHash(symbol)) * 0.006;
+    const now = import.meta.env.VITE_E2E === "1" ? 1_704_067_200_000 : Date.now();
+    const drift = Math.sin(now / 12000 + symbolHash(symbol)) * 0.006;
     const price = roundByMarket(input.market, seed.basePrice * (1 + drift));
     const changeAmount = price - seed.previousClose;
     const changePercent = seed.previousClose > 0 ? (changeAmount / seed.previousClose) * 100 : null;
-    const updatedAt = new Date().toISOString();
+    const updatedAt = new Date(now).toISOString();
 
     return {
       market: input.market,

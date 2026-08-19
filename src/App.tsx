@@ -766,23 +766,6 @@ export default function App() {
   const analysisRepeatConfirmCard = analysisRepeatConfirm
     ? appState.cards.find((card) => card.id === analysisRepeatConfirm.cardId)
     : undefined;
-  const aiAnalysisByCardId = new Map(
-    appState.cards.map((card) => {
-      const runState = analysisRunStates.get(card.id);
-      return [
-        card.id,
-        {
-          providerStatus: aiProviderStatus,
-          latestReport: latestAnalysisReports.get(card.id) ?? null,
-          running: Boolean(runState?.running),
-          errorMessage: runState?.errorMessage ?? null,
-          defaultAnalysisType: appState.settings.defaultAnalysisType,
-          defaultAnalysisHorizon: appState.settings.defaultAnalysisHorizon
-        }
-      ] as const;
-    })
-  );
-
   function updateAppState(updater: (state: AppState) => AppState) {
     setAppState((current) => updater(current));
   }
@@ -1474,6 +1457,38 @@ export default function App() {
     setAnalysisPriceConfirm(null);
   }
 
+  async function refreshFromTitlebar() {
+    try {
+      await refreshQuotes();
+    } catch {
+      showToast({ message: language === "zh-CN" ? "行情刷新失败。" : "Quote refresh failed.", tone: "error" });
+    }
+  }
+
+  async function showFloatingFromTitlebar() {
+    try {
+      await storage.showFloatingStockWindow();
+    } catch {
+      showToast({ message: language === "zh-CN" ? "置顶浮窗打开失败。" : "Failed to show floating window.", tone: "error" });
+    }
+  }
+
+  async function openAnalysisFromTitlebar() {
+    try {
+      await storage.openAnalysisWindow();
+    } catch {
+      showToast({ message: language === "zh-CN" ? "AI 分析中心打开失败。" : "Failed to open AI Analysis Center.", tone: "error" });
+    }
+  }
+
+  async function openSettingsFromTitlebar() {
+    try {
+      await storage.openSettingsWindow();
+    } catch {
+      showToast({ message: language === "zh-CN" ? "设置打开失败。" : "Failed to open settings.", tone: "error" });
+    }
+  }
+
   const fixedCardIds = new Set(
     floatingWindows.filter((window) => window.isPinned).map((window) => window.stockCardId)
   );
@@ -1496,11 +1511,26 @@ export default function App() {
 
   return (
     <main className={`app-window ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
-      <TitleBar currentTime={currentTime} />
+      <TitleBar
+        currentTime={currentTime}
+        onRefresh={() => void refreshFromTitlebar()}
+        onShowFloating={() => void showFloatingFromTitlebar()}
+        onOpenAnalysis={() => void openAnalysisFromTitlebar()}
+        onOpenSettings={() => void openSettingsFromTitlebar()}
+        showAppIdentity={!isTauri()}
+      />
       <Toolbar
         query={query}
         onQueryChange={setQuery}
         onCreateLane={() => setShowLanePopover(true)}
+        onAddStock={() => {
+          const firstLane = appState.lanes[0];
+          if (!firstLane) {
+            setShowLanePopover(true);
+            return;
+          }
+          setAddStockForm({ laneId: firstLane.id, market: "SZ", symbol: "" });
+        }}
       />
       <section className="board-wrap">
         <AddLanePopover
@@ -1539,7 +1569,6 @@ export default function App() {
           selectedCardId={contextMenu?.cardId}
           fixedCardIds={fixedCardIds}
           expandedCardId={expandedCardId}
-          aiAnalysisByCardId={aiAnalysisByCardId}
           nearPriceThreshold={appState.settings.nearPriceThreshold}
           query={query}
           onAddStock={(laneId, event) =>
@@ -1555,9 +1584,6 @@ export default function App() {
           onCardClick={handleCardClick}
           onCardDoubleClick={handleCardDoubleClick}
           onCardContextMenu={openCardContextMenu}
-          onRunAiAnalysis={(cardId, analysisType, analysisHorizon) => void runAiAnalysis(cardId, analysisType, analysisHorizon)}
-          onOpenAiAnalysis={(cardId) => void openAiAnalysis(cardId)}
-          onOpenAiHistory={(cardId) => void openAiHistory(cardId)}
           onReorderLanes={reorderLanes}
           onReorderCard={reorderCard}
         />

@@ -476,6 +476,14 @@ export class StorageService {
     await invoke("open_settings_window");
   }
 
+  async openAnalysisWindow(): Promise<void> {
+    if (!canUseTauriCommands()) {
+      return;
+    }
+
+    await invoke("open_analysis_window");
+  }
+
   async loadStorageOverview(): Promise<StorageOverview> {
     if (!canUseTauriCommands()) {
       return {

@@ -5,7 +5,6 @@ import { computeStockCardStatus, statusLabel } from "../services/status/stockSta
 import { useI18n } from "../services/i18n/useI18n";
 import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
-import { AiObservationPanel, type AiAnalysisCardState } from "./AiAnalysis";
 
 type StockCardProps = {
   card: StockCardModel;
@@ -22,10 +21,6 @@ type StockCardProps = {
   onDoubleClick: (cardId: string) => void;
   onContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
-  aiAnalysis?: AiAnalysisCardState;
-  onRunAiAnalysis?: (cardId: string, analysisType: AiAnalysisCardState["defaultAnalysisType"], analysisHorizon: AiAnalysisCardState["defaultAnalysisHorizon"]) => void;
-  onOpenAiAnalysis?: (cardId: string) => void;
-  onOpenAiHistory?: (cardId: string) => void;
 };
 
 export function StockCard({
@@ -42,23 +37,19 @@ export function StockCard({
   onClick,
   onDoubleClick,
   onContextMenu,
-  onDragPointerDown,
-  aiAnalysis,
-  onRunAiAnalysis,
-  onOpenAiAnalysis,
-  onOpenAiHistory
+  onDragPointerDown
 }: StockCardProps) {
   const { language, t } = useI18n();
   const displayName = quote?.name ?? card.name;
   const status = computeStockCardStatus(card, quote, nearPriceThreshold);
   const changePercent = quote?.changePercent ?? null;
-  const changeClass = changePercent === null ? "" : changePercent >= 0 ? "up" : "down";
+  const changeClass = changePercent === null ? "flat" : changePercent > 0 ? "up" : changePercent < 0 ? "down" : "flat";
   const highClass = getOpenComparedClass(quote?.high ?? null, quote?.open ?? null);
   const lowClass = getOpenComparedClass(quote?.low ?? null, quote?.open ?? null);
 
   return (
     <article
-      className={`stock-card ${selected ? "selected" : ""} ${dragging ? "dragging" : ""} ${
+      className={`stock-card quote-${changeClass} ${selected ? "selected" : ""} ${dragging ? "dragging" : ""} ${
         expanded ? "expanded" : ""
       } ${
         dropPlacement ? `drop-${dropPlacement}` : ""
@@ -116,6 +107,15 @@ export function StockCard({
         </span>
         <span className={`badge ${status}`}>{statusLabel(status, language)}</span>
       </div>
+      {status === "stale" ? (
+        <div className="quote-stale-notice" role="status">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5.25a6.75 6.75 0 1 1-6.75 6.75A6.76 6.76 0 0 1 12 5.25Zm0 1.5a5.25 5.25 0 1 0 5.25 5.25A5.26 5.26 0 0 0 12 6.75Zm.75 1.75v3.19l2.23 1.49-.83 1.25-2.9-1.94V8.5h1.5Z" />
+          </svg>
+          <span>{t("card.quoteStale")}</span>
+          <time>{t("card.quoteStaleAt", { time: formatTime(quote?.updatedAt) })}</time>
+        </div>
+      ) : null}
       {positionSummary?.hasTransactions ? (
         <PositionSummary card={card} quote={quote} summary={positionSummary} />
       ) : null}
@@ -137,14 +137,6 @@ export function StockCard({
               <b className={className}>{value}</b>
             </div>
           ))}
-          {aiAnalysis ? (
-            <AiObservationPanel
-              state={aiAnalysis}
-              onRun={(analysisType, analysisHorizon) => onRunAiAnalysis?.(card.id, analysisType, analysisHorizon)}
-              onOpenFull={(report) => onOpenAiAnalysis?.(report.stockCardId)}
-              onOpenHistory={() => onOpenAiHistory?.(card.id)}
-            />
-          ) : null}
         </div>
       ) : null}
     </article>

@@ -1,4 +1,77 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+const UI_PREFERENCES_STORAGE_KEY = "stock-watch-copilot-pro-ui-preferences-v1";
+
+async function openBoardInTheme(page: Page, theme: "dark" | "light") {
+  await page.addInitScript(
+    ({ key, selectedTheme }) => {
+      window.localStorage.setItem(key, JSON.stringify({ theme: selectedTheme, language: "zh-CN" }));
+    },
+    { key: UI_PREFERENCES_STORAGE_KEY, selectedTheme: theme }
+  );
+  await page.goto("/");
+  await expect(page.locator(".stock-card").first()).toBeVisible();
+}
+
+test("keeps semantic quote colors readable in dark and light themes", async ({ page }) => {
+  for (const theme of ["dark", "light"] as const) {
+    await openBoardInTheme(page, theme);
+    const contrasts = await page.evaluate(() => {
+      function parseOklch(value: string): [number, number, number] {
+        const match = value.trim().match(/^oklch\(([-.\d]+)%\s+([-.\d]+)\s+([-.\d]+)/);
+        if (!match) throw new Error(`Expected an OKLCH token, received ${value}`);
+        return [Number(match[1]) / 100, Number(match[2]), Number(match[3])];
+      }
+
+      function luminance([lightness, chroma, hue]: [number, number, number]): number {
+        const a = chroma * Math.cos(hue * Math.PI / 180);
+        const b = chroma * Math.sin(hue * Math.PI / 180);
+        const l = lightness + 0.3963377774 * a + 0.2158037573 * b;
+        const m = lightness - 0.1055613458 * a - 0.0638541728 * b;
+        const s = lightness - 0.0894841775 * a - 1.291485548 * b;
+        const l3 = l ** 3;
+        const m3 = m ** 3;
+        const s3 = s ** 3;
+        const channels = [
+          4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3,
+          -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3,
+          -0.0041960863 * l3 - 0.7034186147 * m3 + 1.707614701 * s3
+        ].map((channel) => Math.max(0, Math.min(1, channel)));
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+      }
+
+      function contrast(foreground: string, background: string): number {
+        const [lighter, darker] = [luminance(parseOklch(foreground)), luminance(parseOklch(background))].sort((a, b) => b - a);
+        return (lighter + 0.05) / (darker + 0.05);
+      }
+
+      const styles = getComputedStyle(document.documentElement);
+      const card = styles.getPropertyValue("--card");
+      return ["--semantic-up", "--semantic-down", "--semantic-flat"].map((token) => contrast(styles.getPropertyValue(token), card));
+    });
+
+    for (const ratio of contrasts) expect(ratio).toBeGreaterThanOrEqual(3);
+  }
+});
+
+for (const theme of ["dark", "light"] as const) {
+  test(`matches the ${theme} board visual baseline`, async ({ page }) => {
+    await openBoardInTheme(page, theme);
+    await expect(page.locator(".app-window")).toHaveScreenshot(`stock-board-${theme}.png`, {
+      animations: "disabled",
+      mask: [page.locator(".pill"), page.locator(".status-left")],
+      maxDiffPixels: 50
+    });
+  });
+}
+
+test("opens the consolidated titlebar menu", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /更多操作|More actions/ }).click();
+  await expect(page.getByRole("menuitem", { name: /立即刷新|Refresh now/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /打开 AI 分析中心|Open AI Analysis Center/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /打开设置|Open settings/ })).toBeVisible();
+});
 
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");

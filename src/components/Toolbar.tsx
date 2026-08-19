@@ -4,12 +4,14 @@ type ToolbarProps = {
   query: string;
   onQueryChange: (value: string) => void;
   onCreateLane: () => void;
+  onAddStock: () => void;
 };
 
 export function Toolbar({
   query,
   onQueryChange,
-  onCreateLane
+  onCreateLane,
+  onAddStock
 }: ToolbarProps) {
   const { t } = useI18n();
 
@@ -24,9 +26,14 @@ export function Toolbar({
           onChange={(event) => onQueryChange(event.target.value)}
         />
       </label>
-      <button className="primary-btn" type="button" onClick={onCreateLane}>
-        {t("toolbar.addLane")}
-      </button>
+      <div className="toolbar-actions">
+        <button className="secondary-btn" type="button" onClick={onCreateLane}>
+          {t("toolbar.addLane")}
+        </button>
+        <button className="primary-btn" type="button" onClick={onAddStock}>
+          {t("lane.addStock")}
+        </button>
+      </div>
     </section>
   );
 }
