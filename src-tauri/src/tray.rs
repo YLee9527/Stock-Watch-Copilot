@@ -63,9 +63,27 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
 
     let labels = tray_labels(None);
     let open_main = MenuItem::with_id(app, "open_main", labels.open_main, true, None::<&str>)?;
-    let open_settings = MenuItem::with_id(app, "open_settings", labels.open_settings, true, None::<&str>)?;
-    let open_analysis = MenuItem::with_id(app, "open_analysis", labels.open_analysis, true, None::<&str>)?;
-    let show_floating = MenuItem::with_id(app, "show_floating", labels.show_floating, false, None::<&str>)?;
+    let open_settings = MenuItem::with_id(
+        app,
+        "open_settings",
+        labels.open_settings,
+        true,
+        None::<&str>,
+    )?;
+    let open_analysis = MenuItem::with_id(
+        app,
+        "open_analysis",
+        labels.open_analysis,
+        true,
+        None::<&str>,
+    )?;
+    let show_floating = MenuItem::with_id(
+        app,
+        "show_floating",
+        labels.show_floating,
+        false,
+        None::<&str>,
+    )?;
     let refresh = MenuItem::with_id(app, "refresh_now", labels.refresh, true, None::<&str>)?;
     let auto_refresh = MenuItem::with_id(
         app,
@@ -81,11 +99,41 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         false,
         None::<&str>,
     )?;
-    let near_buy = MenuItem::with_id(app, "near_buy", format!("{}0", labels.near_buy), false, None::<&str>)?;
-    let near_sell = MenuItem::with_id(app, "near_sell", format!("{}0", labels.near_sell), false, None::<&str>)?;
-    let provider = MenuItem::with_id(app, "provider", format!("{}-", labels.provider), false, None::<&str>)?;
-    let errors = MenuItem::with_id(app, "errors", format!("{}0", labels.errors), false, None::<&str>)?;
-    let updated_at = MenuItem::with_id(app, "updated_at", format!("{}-", labels.updated_at), false, None::<&str>)?;
+    let near_buy = MenuItem::with_id(
+        app,
+        "near_buy",
+        format!("{}0", labels.near_buy),
+        false,
+        None::<&str>,
+    )?;
+    let near_sell = MenuItem::with_id(
+        app,
+        "near_sell",
+        format!("{}0", labels.near_sell),
+        false,
+        None::<&str>,
+    )?;
+    let provider = MenuItem::with_id(
+        app,
+        "provider",
+        format!("{}-", labels.provider),
+        false,
+        None::<&str>,
+    )?;
+    let errors = MenuItem::with_id(
+        app,
+        "errors",
+        format!("{}0", labels.errors),
+        false,
+        None::<&str>,
+    )?;
+    let updated_at = MenuItem::with_id(
+        app,
+        "updated_at",
+        format!("{}-", labels.updated_at),
+        false,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?;
     let separator_a = PredefinedMenuItem::separator(app)?;
     let separator_b = PredefinedMenuItem::separator(app)?;
@@ -269,7 +317,11 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .set_text(format!(
             "{}{}",
             labels.auto_refresh,
-            if summary.auto_refresh_enabled { labels.on } else { labels.off }
+            if summary.auto_refresh_enabled {
+                labels.on
+            } else {
+                labels.off
+            }
         ))
         .map_err(|error| format!("failed to update auto refresh menu: {error}"))?;
     state
@@ -277,7 +329,11 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .set_text(format!(
             "{}{}",
             labels.notifications,
-            if summary.notifications_enabled { labels.on } else { labels.off }
+            if summary.notifications_enabled {
+                labels.on
+            } else {
+                labels.off
+            }
         ))
         .map_err(|error| format!("failed to update notification menu: {error}"))?;
     state

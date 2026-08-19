@@ -60,12 +60,14 @@ import { AlertService, type AlertNotificationCandidate } from "./services/alerts
 import { computeStockCardStatus } from "./services/status/stockStatus";
 import { NotificationService } from "./services/notifications/NotificationService";
 import {
+  APP_DATA_IMPORTED_EVENT,
   AI_PROVIDER_CREDENTIALS_CHANGED_EVENT,
   FLOATING_STOCK_WINDOW_READY_EVENT,
   FLOATING_STOCK_WINDOWS_CHANGED_EVENT,
   STOCK_TRADES_UPDATED_EVENT,
   STOCK_TRADING_WINDOW_READY_EVENT,
-  StorageService
+  StorageService,
+  type BackupImportResult
 } from "./services/storage/StorageService";
 import { formatPrice } from "./utils/format";
 import { TechnicalAnalysisEngine } from "./services/technical/TechnicalAnalysisEngine";
@@ -556,6 +558,22 @@ export default function App() {
       unlisten?.();
     };
   }, [loadStatus, refreshQuotes]);
+
+  useEffect(() => {
+    if (!canUseTauriEvents()) {
+      return;
+    }
+    let unlisten: (() => void) | undefined;
+    void listen<BackupImportResult>(APP_DATA_IMPORTED_EVENT, (event) => {
+      storage.saveUiPreferences(event.payload.uiPreferences);
+      window.location.reload();
+    })
+      .then((handler) => {
+        unlisten = handler;
+      })
+      .catch((error) => console.error("failed to listen imported-data event", error));
+    return () => unlisten?.();
+  }, []);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !canUseTauriEvents()) {

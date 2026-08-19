@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
+import { ConfirmDialog } from "./components/Popover";
 import { createDefaultAppState } from "./data/defaultState";
 import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
 import { AiAnalysisService } from "./services/analysis/AiAnalysisService";
@@ -13,7 +15,13 @@ import { NotificationService, type NotificationPermissionStatus } from "./servic
 import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
-import { StorageService, type AiPromptDefaults, type AutostartSyncStatus, type StorageOverview } from "./services/storage/StorageService";
+import {
+  StorageService,
+  type AiPromptDefaults,
+  type AutostartSyncStatus,
+  type BackupPreview,
+  type StorageOverview
+} from "./services/storage/StorageService";
 import type {
   AiAnalysisHorizon,
   AiAnalysisType,
@@ -56,6 +64,10 @@ export function SettingsWindow() {
   const [aiPromptDefaults, setAiPromptDefaults] = useState<AiPromptDefaults | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
+  const [backupPath, setBackupPath] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
   const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
   const quoteProviders = useMemo(() => providers.filter((provider) => provider.capability.supportsQuote), [providers]);
   const chartProviders = useMemo(() => providers.filter((provider) => provider.capability.supportsKLine), [providers]);
@@ -179,6 +191,76 @@ export function SettingsWindow() {
       setSaveStatus("refreshRequested");
     } catch {
       setSaveStatus("error");
+    }
+  }
+
+  async function exportBackup() {
+    const path = await save({
+      title: t("settings.exportBackup"),
+      defaultPath: `stock-watch-copilot-backup-${backupTimestamp()}.json`,
+      filters: [{ name: "JSON", extensions: ["json"] }]
+    });
+    if (!path) {
+      return;
+    }
+
+    setBackupBusy(true);
+    setBackupMessage("");
+    try {
+      const result = await storage.exportBackup(path, uiPreferences);
+      setBackupMessage(t("settings.backupExported"));
+      setBackupPreview(result.preview);
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : t("settings.backupFailed"));
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function selectBackupForImport() {
+    const selected = await open({
+      title: t("settings.importBackup"),
+      multiple: false,
+      directory: false,
+      filters: [{ name: "JSON", extensions: ["json"] }]
+    });
+    if (!selected || Array.isArray(selected)) {
+      return;
+    }
+
+    setBackupBusy(true);
+    setBackupMessage("");
+    try {
+      const preview = await storage.inspectBackup(selected);
+      setBackupPath(selected);
+      setBackupPreview(preview);
+    } catch (error) {
+      setBackupPath(null);
+      setBackupPreview(null);
+      setBackupMessage(error instanceof Error ? error.message : t("settings.backupFailed"));
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function confirmBackupImport() {
+    if (!backupPath || backupBusy) {
+      return;
+    }
+    setBackupBusy(true);
+    setBackupMessage("");
+    try {
+      const result = await storage.importBackup(backupPath, uiPreferences);
+      storage.saveUiPreferences(result.uiPreferences);
+      setBackupPreview(null);
+      setBackupPath(null);
+      setOverview(await storage.loadStorageOverview());
+      setBackupMessage(t("settings.backupImported"));
+      setSettings(await storage.loadAppSettings());
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : t("settings.backupFailed"));
+    } finally {
+      setBackupBusy(false);
     }
   }
 
@@ -595,6 +677,23 @@ export function SettingsWindow() {
                 [t("settings.floatingWindows"), String(overview?.floatingWindowCount ?? 0)]
               ]}
             />
+            <div className="settings-backup-actions">
+              <ActionRow
+                label={t("settings.exportBackup")}
+                description={t("settings.exportBackupDescription")}
+                buttonText={backupBusy ? t("settings.backupWorking") : t("settings.exportBackup")}
+                disabled={backupBusy}
+                onClick={() => void exportBackup()}
+              />
+              <ActionRow
+                label={t("settings.importBackup")}
+                description={t("settings.importBackupDescription")}
+                buttonText={backupBusy ? t("settings.backupWorking") : t("settings.importBackup")}
+                disabled={backupBusy}
+                onClick={() => void selectBackupForImport()}
+              />
+            </div>
+            {backupMessage ? <p className="settings-backup-message" role="status">{backupMessage}</p> : null}
           </SettingsPanel>
         ) : null}
         {section === "advanced" ? (
@@ -649,6 +748,21 @@ export function SettingsWindow() {
         <div className="settings-save-state">{saveStatusText}</div>
         {content}
       </OverlayScrollbarsComponent>
+      <ConfirmDialog
+        open={backupPath !== null && backupPreview !== null}
+        title={t("settings.importBackupConfirmTitle")}
+        message={backupPreview ? backupPreviewDescription(backupPreview, t) : ""}
+        confirmText={backupBusy ? t("settings.backupWorking") : t("settings.importBackupConfirm")}
+        destructive
+        disabled={backupBusy}
+        onCancel={() => {
+          if (!backupBusy) {
+            setBackupPath(null);
+            setBackupPreview(null);
+          }
+        }}
+        onConfirm={() => void confirmBackupImport()}
+      />
     </main>
   );
 }
@@ -663,6 +777,23 @@ function toSeconds(milliseconds: number): number {
 
 function toMillis(seconds: number): number {
   return Math.max(0, Math.round(seconds * 1000));
+}
+
+function backupTimestamp(date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function backupPreviewDescription(preview: BackupPreview, t: ReturnType<typeof useI18n>["t"]): string {
+  return t("settings.backupPreview", {
+    version: preview.formatVersion,
+    lanes: preview.counts.lanes,
+    cards: preview.counts.cards,
+    alerts: preview.counts.alerts,
+    trades: preview.counts.trades,
+    reviews: preview.counts.reviews,
+    analysis: preview.counts.analysisReports + preview.counts.technicalAnalysisReports
+  });
 }
 
 function SettingsPanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
@@ -703,11 +834,13 @@ function ActionRow({
   label,
   description,
   buttonText,
+  disabled = false,
   onClick
 }: {
   label: string;
   description?: string;
   buttonText: string;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -716,7 +849,7 @@ function ActionRow({
         <b>{label}</b>
         {description ? <p>{description}</p> : null}
       </div>
-      <button className="settings-btn" type="button" onClick={onClick}>
+      <button className="settings-btn" type="button" onClick={onClick} disabled={disabled}>
         {buttonText}
       </button>
     </div>

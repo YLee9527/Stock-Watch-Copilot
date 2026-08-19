@@ -83,7 +83,9 @@ pub fn show_floating_stock_window(
     show_shared_floating_window(&app)
 }
 
-pub fn show_shared_floating_window(app: &AppHandle) -> Result<Vec<FloatingStockWindowPayload>, String> {
+pub fn show_shared_floating_window(
+    app: &AppHandle,
+) -> Result<Vec<FloatingStockWindowPayload>, String> {
     let storage = app
         .try_state::<AppStorage>()
         .ok_or_else(|| "storage state is missing".to_string())?;
@@ -146,6 +148,23 @@ pub fn restore_floating_stock_windows(
     Ok(windows)
 }
 
+pub fn sync_after_data_import(app: &AppHandle) -> Result<(), String> {
+    let storage = app
+        .try_state::<AppStorage>()
+        .ok_or_else(|| "storage state is missing".to_string())?;
+    let has_pinned_cards = storage.with_db(|db| {
+        let count = db.pinned_floating_stock_window_count()?;
+        if count == 0 {
+            let _ = db.set_shared_floating_window_visibility(false)?;
+        }
+        Ok(count > 0)
+    })?;
+    if !has_pinned_cards {
+        hide_shared_window(app);
+    }
+    Ok(())
+}
+
 pub fn close_requested(app: &AppHandle, event: &WindowEvent, label: &str) {
     if label != FLOATING_WINDOW_LABEL {
         return;
@@ -154,7 +173,8 @@ pub fn close_requested(app: &AppHandle, event: &WindowEvent, label: &str) {
     if let WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         if let Some(storage) = app.try_state::<AppStorage>() {
-            let _ = storage.with_db(|db| db.set_shared_floating_window_visibility(false).map(|_| ()));
+            let _ =
+                storage.with_db(|db| db.set_shared_floating_window_visibility(false).map(|_| ()));
         }
         hide_shared_window(app);
     }
@@ -170,7 +190,10 @@ pub fn hide_main_when_background_launch(app: &App) {
     }
 }
 
-fn open_or_focus_shared_window(app: &AppHandle, state: &SharedFloatingWindowStatePayload) -> Result<(), String> {
+fn open_or_focus_shared_window(
+    app: &AppHandle,
+    state: &SharedFloatingWindowStatePayload,
+) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(FLOATING_WINDOW_LABEL) {
         window
             .show()
@@ -189,7 +212,10 @@ fn open_or_focus_shared_window(app: &AppHandle, state: &SharedFloatingWindowStat
         WebviewUrl::App("index.html#/floating".into()),
     )
     .title("Stock Watch Floating Quotes")
-    .inner_size(state.width.max(MIN_WIDTH), state.height.clamp(MIN_HEIGHT, MAX_HEIGHT))
+    .inner_size(
+        state.width.max(MIN_WIDTH),
+        state.height.clamp(MIN_HEIGHT, MAX_HEIGHT),
+    )
     .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
     .position(state.x, state.y)
     .decorations(false)
@@ -246,27 +272,23 @@ fn place_shared_state(
     state: &mut SharedFloatingWindowStatePayload,
     initial_position: &str,
 ) {
-    let Some((x, y)) = app
-        .primary_monitor()
-        .ok()
-        .flatten()
-        .map(|monitor| {
-            let position = monitor.position();
-            let size = monitor.size();
-            let left = position.x as f64 + WINDOW_MARGIN;
-            let right = position.x as f64 + size.width as f64 - state.width - WINDOW_MARGIN;
-            let top = position.y as f64 + WINDOW_MARGIN;
-            let bottom = position.y as f64 + size.height as f64 - state.height - WINDOW_MARGIN;
+    let Some((x, y)) = app.primary_monitor().ok().flatten().map(|monitor| {
+        let position = monitor.position();
+        let size = monitor.size();
+        let left = position.x as f64 + WINDOW_MARGIN;
+        let right = position.x as f64 + size.width as f64 - state.width - WINDOW_MARGIN;
+        let top = position.y as f64 + WINDOW_MARGIN;
+        let bottom = position.y as f64 + size.height as f64 - state.height - WINDOW_MARGIN;
 
-            match normalize_floating_window_initial_position(initial_position).as_str() {
-                "topLeft" => (left, top),
-                "bottomLeft" => (left, bottom),
-                "bottomRight" => (right, bottom),
-                _ => (right, top),
-            }
-        }) else {
-            return;
-        };
+        match normalize_floating_window_initial_position(initial_position).as_str() {
+            "topLeft" => (left, top),
+            "bottomLeft" => (left, bottom),
+            "bottomRight" => (right, bottom),
+            _ => (right, top),
+        }
+    }) else {
+        return;
+    };
 
     state.x = x;
     state.y = y;

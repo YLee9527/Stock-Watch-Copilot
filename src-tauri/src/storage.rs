@@ -1,12 +1,18 @@
 use std::{
+    collections::{BTreeMap, HashSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{
+    params, params_from_iter,
+    types::{Value as SqlValue, ValueRef},
+    Connection, OptionalExtension, Row,
+};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map as JsonMap, Value as JsonValue};
 use tauri::Emitter;
 
 const INITIAL_SCHEMA_VERSION: &str = "001_initial_storage";
@@ -23,15 +29,39 @@ const AI_PROMPT_SETTINGS_SCHEMA_VERSION: &str = "011_ai_prompt_settings";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
+const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
+const BACKUP_FORMAT_VERSION: u32 = 1;
+const BACKUP_TABLES: &[&str] = &[
+    "stock_lanes",
+    "stock_cards",
+    "app_settings",
+    "alert_states",
+    "alert_events",
+    "floating_stock_windows",
+    "stock_analysis_reports",
+    "technical_ai_reports",
+    "stock_trades",
+    "technical_alert_subscriptions",
+    "technical_alert_subscription_revisions",
+    "technical_alert_events",
+    "stock_review_entries",
+    "chart_display_preferences",
+];
+const BACKUP_EXCLUDED_SETTINGS_COLUMNS: &[&str] = &["launch_at_login_enabled", "codex_cli_path"];
 
 pub struct AppStorage {
     db: Mutex<StorageDb>,
+    backup_dir: PathBuf,
 }
 
 impl AppStorage {
     pub fn new(path: &Path) -> Result<Self, String> {
         Ok(Self {
             db: Mutex::new(StorageDb::open(path)?),
+            backup_dir: path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .join("backups"),
         })
     }
 
@@ -322,6 +352,577 @@ pub struct AnalyzedStockPayload {
     pub report_count: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupManifestV1 {
+    pub format: String,
+    pub format_version: u32,
+    pub exported_at: String,
+    pub source_app_version: String,
+    pub data: BackupDataPayload,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupDataPayload {
+    pub tables: BTreeMap<String, Vec<JsonMap<String, JsonValue>>>,
+    pub ui_preferences: JsonValue,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupCounts {
+    pub lanes: usize,
+    pub cards: usize,
+    pub alerts: usize,
+    pub alert_events: usize,
+    pub trades: usize,
+    pub reviews: usize,
+    pub analysis_reports: usize,
+    pub technical_analysis_reports: usize,
+    pub technical_alerts: usize,
+    pub floating_windows: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupPreview {
+    pub format_version: u32,
+    pub exported_at: String,
+    pub source_app_version: String,
+    pub counts: BackupCounts,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupExportResult {
+    pub path: String,
+    pub preview: BackupPreview,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupImportResult {
+    pub recovery_backup_path: String,
+    pub preview: BackupPreview,
+    pub ui_preferences: JsonValue,
+}
+
+#[derive(Debug, Clone)]
+struct BackupColumn {
+    name: String,
+    sql_type: String,
+    not_null: bool,
+}
+
+fn sanitize_ui_preferences(value: JsonValue) -> JsonValue {
+    let Some(source) = value.as_object() else {
+        return JsonValue::Object(JsonMap::new());
+    };
+    let mut portable = JsonMap::new();
+    for key in [
+        "theme",
+        "language",
+        "compactCardMode",
+        "collapsedLaneIds",
+        "lastSearchKeyword",
+        "lastActiveFilter",
+    ] {
+        if let Some(value) = source.get(key) {
+            portable.insert(key.to_string(), value.clone());
+        }
+    }
+    JsonValue::Object(portable)
+}
+
+fn validate_ui_preferences(value: &JsonValue) -> Result<(), String> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| "backup UI preferences must be an object".to_string())?;
+    let allowed = [
+        "theme",
+        "language",
+        "compactCardMode",
+        "collapsedLaneIds",
+        "lastSearchKeyword",
+        "lastActiveFilter",
+    ]
+    .into_iter()
+    .collect::<HashSet<_>>();
+    if object.keys().any(|key| !allowed.contains(key.as_str())) {
+        return Err("backup UI preferences contain unsupported fields".to_string());
+    }
+    if object.get("theme").is_some_and(|value| !value.is_string())
+        || object
+            .get("language")
+            .is_some_and(|value| !value.is_string())
+        || object
+            .get("compactCardMode")
+            .is_some_and(|value| !value.is_boolean())
+        || object
+            .get("lastSearchKeyword")
+            .is_some_and(|value| !value.is_string())
+        || object
+            .get("lastActiveFilter")
+            .is_some_and(|value| !value.is_string())
+        || object.get("collapsedLaneIds").is_some_and(|value| {
+            !value
+                .as_array()
+                .is_some_and(|items| items.iter().all(JsonValue::is_string))
+        })
+    {
+        return Err("backup UI preferences have invalid values".to_string());
+    }
+    Ok(())
+}
+
+fn validate_backup_header(manifest: &BackupManifestV1) -> Result<(), String> {
+    if manifest.format != BACKUP_FORMAT {
+        return Err("this file is not a Stock Watch Copilot backup".to_string());
+    }
+    if manifest.format_version > BACKUP_FORMAT_VERSION {
+        return Err("this backup was created by a newer app version".to_string());
+    }
+    if manifest.format_version != BACKUP_FORMAT_VERSION {
+        return Err("this backup format version is not supported".to_string());
+    }
+    if manifest.exported_at.trim().is_empty() || manifest.source_app_version.trim().is_empty() {
+        return Err("backup metadata is incomplete".to_string());
+    }
+    Ok(())
+}
+
+fn backup_rows<'a>(
+    manifest: &'a BackupManifestV1,
+    table: &str,
+) -> Result<&'a Vec<JsonMap<String, JsonValue>>, String> {
+    manifest
+        .data
+        .tables
+        .get(table)
+        .ok_or_else(|| format!("backup is missing table: {table}"))
+}
+
+fn validate_json_column_value(
+    table: &str,
+    row_index: usize,
+    column: &BackupColumn,
+    value: &JsonValue,
+) -> Result<(), String> {
+    if value.is_null() {
+        return if column.not_null {
+            Err(format!(
+                "backup {table} row {} has an empty required field: {}",
+                row_index + 1,
+                column.name
+            ))
+        } else {
+            Ok(())
+        };
+    }
+    let valid = match column.sql_type.to_ascii_uppercase().as_str() {
+        kind if kind.contains("INT") => value.as_i64().is_some(),
+        kind if kind.contains("REAL") || kind.contains("FLOA") || kind.contains("DOUB") => {
+            value.as_f64().is_some_and(f64::is_finite)
+        }
+        kind if kind.contains("TEXT") || kind.contains("CHAR") || kind.contains("CLOB") => {
+            value.is_string()
+        }
+        _ => false,
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(format!(
+            "backup {table} row {} has an invalid {} value",
+            row_index + 1,
+            column.name
+        ))
+    }
+}
+
+fn json_value_from_sql(value: ValueRef<'_>) -> Result<JsonValue, String> {
+    match value {
+        ValueRef::Null => Ok(JsonValue::Null),
+        ValueRef::Integer(value) => Ok(JsonValue::from(value)),
+        ValueRef::Real(value) if value.is_finite() => serde_json::Number::from_f64(value)
+            .map(JsonValue::Number)
+            .ok_or_else(|| "failed to encode a numeric backup value".to_string()),
+        ValueRef::Real(_) => Err("database contains a non-finite numeric value".to_string()),
+        ValueRef::Text(value) => String::from_utf8(value.to_vec())
+            .map(JsonValue::String)
+            .map_err(|_| "database contains invalid text data".to_string()),
+        ValueRef::Blob(_) => Err("backup does not support binary user data".to_string()),
+    }
+}
+
+fn json_value_to_sql(value: &JsonValue) -> Result<SqlValue, String> {
+    match value {
+        JsonValue::Null => Ok(SqlValue::Null),
+        JsonValue::String(value) => Ok(SqlValue::Text(value.clone())),
+        JsonValue::Number(value) => value
+            .as_i64()
+            .map(SqlValue::Integer)
+            .or_else(|| value.as_f64().map(SqlValue::Real))
+            .ok_or_else(|| "backup contains an unsupported numeric value".to_string()),
+        _ => Err("backup contains an unsupported database value".to_string()),
+    }
+}
+
+fn restore_row_for_import(
+    table: &str,
+    source: &JsonMap<String, JsonValue>,
+    target_columns: &[BackupColumn],
+    local_settings: &JsonMap<String, JsonValue>,
+) -> Result<JsonMap<String, JsonValue>, String> {
+    let mut restored = source.clone();
+    for column in target_columns {
+        if restored.contains_key(&column.name) {
+            continue;
+        }
+        let value = if table == "app_settings"
+            && BACKUP_EXCLUDED_SETTINGS_COLUMNS.contains(&column.name.as_str())
+        {
+            local_settings
+                .get(&column.name)
+                .cloned()
+                .ok_or_else(|| format!("local setting is unavailable: {}", column.name))?
+        } else if table == "floating_stock_windows" {
+            match column.name.as_str() {
+                "x" | "y" => JsonValue::from(0.0),
+                "width" => JsonValue::from(260.0),
+                "height" => JsonValue::from(108.0),
+                _ => {
+                    return Err(format!(
+                        "backup cannot restore required floating-window field: {}",
+                        column.name
+                    ))
+                }
+            }
+        } else {
+            return Err(format!(
+                "backup is missing required {table} field: {}",
+                column.name
+            ));
+        };
+        restored.insert(column.name.clone(), value);
+    }
+    Ok(restored)
+}
+
+fn insert_json_row(
+    tx: &rusqlite::Transaction<'_>,
+    table: &str,
+    columns: &[BackupColumn],
+    row: &JsonMap<String, JsonValue>,
+) -> Result<(), String> {
+    let names = columns
+        .iter()
+        .map(|column| column.name.as_str())
+        .collect::<Vec<_>>();
+    let placeholders = (1..=columns.len())
+        .map(|index| format!("?{index}"))
+        .collect::<Vec<_>>();
+    let values = columns
+        .iter()
+        .map(|column| {
+            row.get(&column.name)
+                .ok_or_else(|| format!("backup is missing required {table} field: {}", column.name))
+                .and_then(json_value_to_sql)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    tx.execute(
+        &format!(
+            "INSERT INTO {table} ({}) VALUES ({})",
+            names.join(", "),
+            placeholders.join(", ")
+        ),
+        params_from_iter(values),
+    )
+    .map_err(|error| format!("failed to restore {table}: {error}"))?;
+    Ok(())
+}
+
+fn validate_backup_ids_and_references(manifest: &BackupManifestV1) -> Result<(), String> {
+    let lane_ids =
+        validate_unique_string_key(backup_rows(manifest, "stock_lanes")?, "stock_lanes", "id")?;
+    let card_ids =
+        validate_unique_string_key(backup_rows(manifest, "stock_cards")?, "stock_cards", "id")?;
+    validate_unique_string_key(backup_rows(manifest, "alert_events")?, "alert_events", "id")?;
+    validate_unique_string_key(
+        backup_rows(manifest, "stock_analysis_reports")?,
+        "stock_analysis_reports",
+        "id",
+    )?;
+    validate_unique_string_key(
+        backup_rows(manifest, "technical_ai_reports")?,
+        "technical_ai_reports",
+        "id",
+    )?;
+    validate_unique_string_key(backup_rows(manifest, "stock_trades")?, "stock_trades", "id")?;
+    let subscription_ids = validate_unique_string_key(
+        backup_rows(manifest, "technical_alert_subscriptions")?,
+        "technical_alert_subscriptions",
+        "id",
+    )?;
+    let revision_ids = validate_unique_string_key(
+        backup_rows(manifest, "technical_alert_subscription_revisions")?,
+        "technical_alert_subscription_revisions",
+        "id",
+    )?;
+    validate_unique_string_key(
+        backup_rows(manifest, "technical_alert_events")?,
+        "technical_alert_events",
+        "id",
+    )?;
+    validate_unique_string_key(
+        backup_rows(manifest, "stock_review_entries")?,
+        "stock_review_entries",
+        "id",
+    )?;
+
+    validate_unique_composite_key(
+        backup_rows(manifest, "alert_states")?,
+        "alert_states",
+        &["stock_card_id", "alert_kind", "target_price"],
+    )?;
+    validate_unique_composite_key(
+        backup_rows(manifest, "floating_stock_windows")?,
+        "floating_stock_windows",
+        &["stock_card_id"],
+    )?;
+    validate_unique_composite_key(
+        backup_rows(manifest, "chart_display_preferences")?,
+        "chart_display_preferences",
+        &["stock_card_id", "interval"],
+    )?;
+
+    for row in backup_rows(manifest, "stock_cards")? {
+        validate_reference(row, "stock_cards", "lane_id", &lane_ids)?;
+    }
+    for table in [
+        "alert_states",
+        "alert_events",
+        "floating_stock_windows",
+        "stock_analysis_reports",
+        "technical_ai_reports",
+        "stock_trades",
+        "technical_alert_subscriptions",
+        "technical_alert_events",
+        "stock_review_entries",
+        "chart_display_preferences",
+    ] {
+        for row in backup_rows(manifest, table)? {
+            validate_reference(row, table, "stock_card_id", &card_ids)?;
+        }
+    }
+    for row in backup_rows(manifest, "technical_alert_subscription_revisions")? {
+        validate_reference(
+            row,
+            "technical_alert_subscription_revisions",
+            "subscription_id",
+            &subscription_ids,
+        )?;
+    }
+    for row in backup_rows(manifest, "technical_alert_subscriptions")? {
+        validate_reference(
+            row,
+            "technical_alert_subscriptions",
+            "current_revision_id",
+            &revision_ids,
+        )?;
+    }
+    for row in backup_rows(manifest, "technical_alert_events")? {
+        validate_reference(
+            row,
+            "technical_alert_events",
+            "subscription_id",
+            &subscription_ids,
+        )?;
+        validate_reference(row, "technical_alert_events", "revision_id", &revision_ids)?;
+    }
+    let settings = backup_rows(manifest, "app_settings")?;
+    if settings.len() != 1 || settings[0].get("id").and_then(JsonValue::as_str) != Some(SETTINGS_ID)
+    {
+        return Err("backup must contain exactly one application settings record".to_string());
+    }
+    Ok(())
+}
+
+fn validate_backup_numeric_values(manifest: &BackupManifestV1) -> Result<(), String> {
+    for row in backup_rows(manifest, "stock_cards")? {
+        validate_optional_positive_number(row, "stock_cards", "planned_buy_price")?;
+        validate_optional_positive_number(row, "stock_cards", "planned_sell_price")?;
+    }
+    for table in ["alert_states", "alert_events"] {
+        for row in backup_rows(manifest, table)? {
+            validate_positive_number(row, table, "target_price")?;
+        }
+    }
+    for row in backup_rows(manifest, "alert_events")? {
+        validate_positive_number(row, "alert_events", "current_price")?;
+    }
+    for row in backup_rows(manifest, "stock_trades")? {
+        for key in ["quantity", "unit_price", "amount"] {
+            let value = row
+                .get(key)
+                .and_then(JsonValue::as_str)
+                .and_then(|value| value.parse::<f64>().ok())
+                .filter(|value| value.is_finite() && *value > 0.0);
+            if value.is_none() {
+                return Err(format!("backup stock_trades contains an invalid {key}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_optional_positive_number(
+    row: &JsonMap<String, JsonValue>,
+    table: &str,
+    key: &str,
+) -> Result<(), String> {
+    if row.get(key).is_some_and(JsonValue::is_null) {
+        return Ok(());
+    }
+    validate_positive_number(row, table, key)
+}
+
+fn validate_positive_number(
+    row: &JsonMap<String, JsonValue>,
+    table: &str,
+    key: &str,
+) -> Result<(), String> {
+    if row
+        .get(key)
+        .and_then(JsonValue::as_f64)
+        .is_some_and(|value| value.is_finite() && value > 0.0)
+    {
+        Ok(())
+    } else {
+        Err(format!("backup {table} contains an invalid {key}"))
+    }
+}
+
+fn validate_unique_string_key(
+    rows: &[JsonMap<String, JsonValue>],
+    table: &str,
+    key: &str,
+) -> Result<HashSet<String>, String> {
+    let mut values = HashSet::new();
+    for row in rows {
+        let value = row
+            .get(key)
+            .and_then(JsonValue::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or_else(|| format!("backup {table} contains an invalid {key}"))?;
+        if !values.insert(value.to_string()) {
+            return Err(format!("backup {table} contains a duplicate {key}"));
+        }
+    }
+    Ok(values)
+}
+
+fn validate_unique_composite_key(
+    rows: &[JsonMap<String, JsonValue>],
+    table: &str,
+    keys: &[&str],
+) -> Result<(), String> {
+    let mut values = HashSet::new();
+    for row in rows {
+        let value = keys
+            .iter()
+            .map(|key| {
+                row.get(*key)
+                    .map(JsonValue::to_string)
+                    .ok_or_else(|| format!("backup {table} is missing {key}"))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+            .join("\u{1f}");
+        if !values.insert(value) {
+            return Err(format!("backup {table} contains a duplicate record"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_reference(
+    row: &JsonMap<String, JsonValue>,
+    table: &str,
+    key: &str,
+    valid_ids: &HashSet<String>,
+) -> Result<(), String> {
+    let value = row
+        .get(key)
+        .and_then(JsonValue::as_str)
+        .ok_or_else(|| format!("backup {table} contains an invalid {key}"))?;
+    if valid_ids.contains(value) {
+        Ok(())
+    } else {
+        Err(format!(
+            "backup {table} references a missing record through {key}"
+        ))
+    }
+}
+
+fn backup_preview(manifest: &BackupManifestV1) -> BackupPreview {
+    let count = |table: &str| {
+        manifest
+            .data
+            .tables
+            .get(table)
+            .map(Vec::len)
+            .unwrap_or_default()
+    };
+    BackupPreview {
+        format_version: manifest.format_version,
+        exported_at: manifest.exported_at.clone(),
+        source_app_version: manifest.source_app_version.clone(),
+        counts: BackupCounts {
+            lanes: count("stock_lanes"),
+            cards: count("stock_cards"),
+            alerts: count("alert_states") + count("technical_alert_subscriptions"),
+            alert_events: count("alert_events") + count("technical_alert_events"),
+            trades: count("stock_trades"),
+            reviews: count("stock_review_entries"),
+            analysis_reports: count("stock_analysis_reports"),
+            technical_analysis_reports: count("technical_ai_reports"),
+            technical_alerts: count("technical_alert_subscriptions"),
+            floating_windows: count("floating_stock_windows"),
+        },
+    }
+}
+
+fn read_backup_manifest(path: &str) -> Result<BackupManifestV1, String> {
+    let bytes = fs::read(path).map_err(|error| format!("failed to read backup file: {error}"))?;
+    serde_json::from_slice(&bytes).map_err(|error| format!("backup JSON is invalid: {error}"))
+}
+
+fn write_backup_manifest(path: &Path, manifest: &BackupManifestV1) -> Result<(), String> {
+    let content = serde_json::to_vec_pretty(manifest)
+        .map_err(|error| format!("failed to encode backup JSON: {error}"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "backup path has no parent directory".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("failed to create backup directory: {error}"))?;
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "backup path has an invalid file name".to_string())?;
+    let temporary = parent.join(format!(".{file_name}.tmp"));
+    fs::write(&temporary, content)
+        .map_err(|error| format!("failed to write backup file: {error}"))?;
+    fs::rename(&temporary, path).map_err(|error| {
+        let _ = fs::remove_file(&temporary);
+        format!("failed to finalize backup file: {error}")
+    })
+}
+
+fn recovery_backup_path(backup_dir: &Path) -> PathBuf {
+    backup_dir.join(format!("stock-watch-copilot-recovery-{}.json", now_iso()))
+}
+
 impl StorageDb {
     pub fn open(path: &Path) -> Result<Self, String> {
         if let Some(parent) = path.parent() {
@@ -334,6 +935,183 @@ impl StorageDb {
         let mut db = Self { connection };
         db.run_migrations()?;
         Ok(db)
+    }
+
+    pub fn export_backup_manifest(
+        &self,
+        ui_preferences: JsonValue,
+    ) -> Result<BackupManifestV1, String> {
+        let mut tables = BTreeMap::new();
+        for table in BACKUP_TABLES {
+            let columns = self.backup_manifest_columns(table)?;
+            tables.insert(
+                (*table).to_string(),
+                self.read_table_rows_as_json(table, &columns)?,
+            );
+        }
+
+        Ok(BackupManifestV1 {
+            format: BACKUP_FORMAT.to_string(),
+            format_version: BACKUP_FORMAT_VERSION,
+            exported_at: now_iso(),
+            source_app_version: env!("CARGO_PKG_VERSION").to_string(),
+            data: BackupDataPayload {
+                tables,
+                ui_preferences: sanitize_ui_preferences(ui_preferences),
+            },
+        })
+    }
+
+    pub fn validate_backup(&self, manifest: &BackupManifestV1) -> Result<(), String> {
+        validate_backup_header(manifest)?;
+        validate_ui_preferences(&manifest.data.ui_preferences)?;
+
+        let expected_tables = BACKUP_TABLES.iter().copied().collect::<HashSet<_>>();
+        let actual_tables = manifest
+            .data
+            .tables
+            .keys()
+            .map(String::as_str)
+            .collect::<HashSet<_>>();
+        if actual_tables != expected_tables {
+            return Err("backup does not contain the complete supported data set".to_string());
+        }
+
+        for table in BACKUP_TABLES {
+            let rows = backup_rows(manifest, table)?;
+            let columns = self.backup_manifest_columns(table)?;
+            let expected_columns = columns
+                .iter()
+                .map(|column| column.name.as_str())
+                .collect::<HashSet<_>>();
+            for (row_index, row) in rows.iter().enumerate() {
+                let actual_columns = row.keys().map(String::as_str).collect::<HashSet<_>>();
+                if actual_columns != expected_columns {
+                    return Err(format!(
+                        "backup {table} row {} has unsupported fields",
+                        row_index + 1
+                    ));
+                }
+                for column in &columns {
+                    let value = row.get(&column.name).expect("columns checked");
+                    validate_json_column_value(table, row_index, column, value)?;
+                }
+            }
+        }
+
+        validate_backup_ids_and_references(manifest)?;
+        validate_backup_numeric_values(manifest)
+    }
+
+    pub fn import_backup(&mut self, manifest: &BackupManifestV1) -> Result<(), String> {
+        self.validate_backup(manifest)?;
+        let target_columns = BACKUP_TABLES
+            .iter()
+            .map(|table| {
+                self.table_columns(table)
+                    .map(|columns| ((*table).to_string(), columns))
+            })
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
+        let local_settings = self.read_local_settings_for_backup()?;
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| format!("failed to start backup import transaction: {error}"))?;
+
+        for table in BACKUP_TABLES.iter().rev() {
+            tx.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|error| format!("failed to clear {table} during import: {error}"))?;
+        }
+
+        for table in BACKUP_TABLES {
+            let columns = target_columns
+                .get(*table)
+                .expect("all target columns loaded");
+            for source_row in backup_rows(manifest, table)? {
+                let row = restore_row_for_import(table, source_row, columns, &local_settings)?;
+                insert_json_row(&tx, table, columns, &row)?;
+            }
+        }
+
+        tx.commit()
+            .map_err(|error| format!("failed to commit backup import: {error}"))
+    }
+
+    fn table_columns(&self, table: &str) -> Result<Vec<BackupColumn>, String> {
+        let mut statement = self
+            .connection
+            .prepare(&format!("PRAGMA table_info({table})"))
+            .map_err(|error| format!("failed to inspect {table}: {error}"))?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(BackupColumn {
+                    name: row.get(1)?,
+                    sql_type: row.get(2)?,
+                    not_null: row.get::<_, i64>(3)? != 0,
+                })
+            })
+            .map_err(|error| format!("failed to inspect {table} columns: {error}"))?;
+        let columns = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("failed to read {table} columns: {error}"))?;
+        if columns.is_empty() {
+            return Err(format!("backup table is unavailable: {table}"));
+        }
+        Ok(columns)
+    }
+
+    fn backup_manifest_columns(&self, table: &str) -> Result<Vec<BackupColumn>, String> {
+        let mut columns = self.table_columns(table)?;
+        if table == "app_settings" {
+            columns
+                .retain(|column| !BACKUP_EXCLUDED_SETTINGS_COLUMNS.contains(&column.name.as_str()));
+        }
+        if table == "floating_stock_windows" {
+            let portable = ["stock_card_id", "is_pinned", "created_at", "updated_at"];
+            columns.retain(|column| portable.contains(&column.name.as_str()));
+        }
+        Ok(columns)
+    }
+
+    fn read_table_rows_as_json(
+        &self,
+        table: &str,
+        columns: &[BackupColumn],
+    ) -> Result<Vec<JsonMap<String, JsonValue>>, String> {
+        let column_names = columns
+            .iter()
+            .map(|column| column.name.as_str())
+            .collect::<Vec<_>>();
+        let mut statement = self
+            .connection
+            .prepare(&format!("SELECT {} FROM {table}", column_names.join(", ")))
+            .map_err(|error| format!("failed to prepare {table} export: {error}"))?;
+        let mut rows = statement
+            .query([])
+            .map_err(|error| format!("failed to export {table}: {error}"))?;
+        let mut result = Vec::new();
+        while let Some(row) = rows
+            .next()
+            .map_err(|error| format!("failed to read {table} export row: {error}"))?
+        {
+            let mut object = JsonMap::new();
+            for (index, column) in columns.iter().enumerate() {
+                object.insert(
+                    column.name.clone(),
+                    json_value_from_sql(row.get_ref(index).map_err(|error| error.to_string())?)?,
+                );
+            }
+            result.push(object);
+        }
+        Ok(result)
+    }
+
+    fn read_local_settings_for_backup(&self) -> Result<JsonMap<String, JsonValue>, String> {
+        let columns = self.table_columns("app_settings")?;
+        let rows = self.read_table_rows_as_json("app_settings", &columns)?;
+        rows.into_iter()
+            .find(|row| row.get("id").and_then(JsonValue::as_str) == Some(SETTINGS_ID))
+            .ok_or_else(|| "local application settings are missing".to_string())
     }
 
     pub fn load_business_state(
@@ -466,14 +1244,31 @@ impl StorageDb {
             .map_err(|error| format!("failed to commit business state: {error}"))
     }
 
-    pub fn save_stock_lanes(&mut self, mut lanes: Vec<StockLanePayload>) -> Result<Vec<StockLanePayload>, String> {
-        let tx = self.connection.transaction().map_err(|error| error.to_string())?;
+    pub fn save_stock_lanes(
+        &mut self,
+        mut lanes: Vec<StockLanePayload>,
+    ) -> Result<Vec<StockLanePayload>, String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
         for lane in &mut lanes {
-            let current: Option<i64> = tx.query_row("SELECT row_version FROM stock_lanes WHERE id=?1", params![lane.id], |row| row.get(0)).optional().map_err(|error| error.to_string())?;
+            let current: Option<i64> = tx
+                .query_row(
+                    "SELECT row_version FROM stock_lanes WHERE id=?1",
+                    params![lane.id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| error.to_string())?;
             if let Some(version) = current {
-                if lane.row_version != version { return Err(format!("row_version_conflict:lane:{}", lane.id)); }
+                if lane.row_version != version {
+                    return Err(format!("row_version_conflict:lane:{}", lane.id));
+                }
                 let changed = tx.execute("UPDATE stock_lanes SET name=?2,sort_order=?3,updated_at=?4,row_version=row_version+1 WHERE id=?1 AND row_version=?5",params![lane.id,lane.name,lane.sort_order,lane.updated_at,version]).map_err(|error| error.to_string())?;
-                if changed == 0 { return Err(format!("row_version_conflict:lane:{}", lane.id)); }
+                if changed == 0 {
+                    return Err(format!("row_version_conflict:lane:{}", lane.id));
+                }
                 lane.row_version = version + 1;
             } else {
                 lane.row_version = 1;
@@ -484,14 +1279,31 @@ impl StorageDb {
         Ok(lanes)
     }
 
-    pub fn save_stock_cards(&mut self, mut cards: Vec<StockCardPayload>) -> Result<Vec<StockCardPayload>, String> {
-        let tx = self.connection.transaction().map_err(|error| error.to_string())?;
+    pub fn save_stock_cards(
+        &mut self,
+        mut cards: Vec<StockCardPayload>,
+    ) -> Result<Vec<StockCardPayload>, String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
         for card in &mut cards {
-            let current: Option<i64> = tx.query_row("SELECT row_version FROM stock_cards WHERE id=?1",params![card.id],|row|row.get(0)).optional().map_err(|error| error.to_string())?;
+            let current: Option<i64> = tx
+                .query_row(
+                    "SELECT row_version FROM stock_cards WHERE id=?1",
+                    params![card.id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|error| error.to_string())?;
             if let Some(version) = current {
-                if card.row_version != version { return Err(format!("row_version_conflict:card:{}", card.id)); }
+                if card.row_version != version {
+                    return Err(format!("row_version_conflict:card:{}", card.id));
+                }
                 let changed = tx.execute("UPDATE stock_cards SET lane_id=?2,market=?3,symbol=?4,name=?5,sort_order=?6,updated_at=?7,row_version=row_version+1 WHERE id=?1 AND row_version=?8",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.sort_order,card.updated_at,version]).map_err(|error| error.to_string())?;
-                if changed == 0 { return Err(format!("row_version_conflict:card:{}", card.id)); }
+                if changed == 0 {
+                    return Err(format!("row_version_conflict:card:{}", card.id));
+                }
                 card.row_version = version + 1;
             } else {
                 card.row_version = 1;
@@ -2170,6 +2982,55 @@ impl StorageDb {
 }
 
 #[tauri::command]
+pub fn export_backup(
+    storage: tauri::State<'_, AppStorage>,
+    path: String,
+    ui_preferences: JsonValue,
+) -> Result<BackupExportResult, String> {
+    let manifest = storage.with_db(|db| Ok(db.export_backup_manifest(ui_preferences)?))?;
+    let preview = backup_preview(&manifest);
+    write_backup_manifest(Path::new(&path), &manifest)?;
+    Ok(BackupExportResult { path, preview })
+}
+
+#[tauri::command]
+pub fn inspect_backup(
+    storage: tauri::State<'_, AppStorage>,
+    path: String,
+) -> Result<BackupPreview, String> {
+    let manifest = read_backup_manifest(&path)?;
+    storage.with_db(|db| db.validate_backup(&manifest))?;
+    Ok(backup_preview(&manifest))
+}
+
+#[tauri::command]
+pub fn import_backup(
+    app: tauri::AppHandle,
+    storage: tauri::State<'_, AppStorage>,
+    path: String,
+    current_ui_preferences: JsonValue,
+) -> Result<BackupImportResult, String> {
+    let manifest = read_backup_manifest(&path)?;
+    let backup_dir = storage.backup_dir.clone();
+    let result = storage.with_db(|db| {
+        db.validate_backup(&manifest)?;
+        let recovery_manifest = db.export_backup_manifest(current_ui_preferences)?;
+        let recovery_path = recovery_backup_path(&backup_dir);
+        write_backup_manifest(&recovery_path, &recovery_manifest)?;
+        db.import_backup(&manifest)?;
+        Ok(BackupImportResult {
+            recovery_backup_path: recovery_path.to_string_lossy().into_owned(),
+            preview: backup_preview(&manifest),
+            ui_preferences: manifest.data.ui_preferences.clone(),
+        })
+    })?;
+    let _ = crate::floating::sync_after_data_import(&app);
+    app.emit("app-data-imported", &result)
+        .map_err(|error| format!("failed to broadcast imported data: {error}"))?;
+    Ok(result)
+}
+
+#[tauri::command]
 pub fn load_business_state(
     storage: tauri::State<'_, AppStorage>,
     legacy_state: Option<BusinessStatePayload>,
@@ -2178,12 +3039,18 @@ pub fn load_business_state(
 }
 
 #[tauri::command]
-pub fn save_stock_lanes(storage: tauri::State<'_, AppStorage>, lanes: Vec<StockLanePayload>) -> Result<Vec<StockLanePayload>, String> {
+pub fn save_stock_lanes(
+    storage: tauri::State<'_, AppStorage>,
+    lanes: Vec<StockLanePayload>,
+) -> Result<Vec<StockLanePayload>, String> {
     storage.with_db(|db| db.save_stock_lanes(lanes))
 }
 
 #[tauri::command]
-pub fn save_stock_cards(storage: tauri::State<'_, AppStorage>, cards: Vec<StockCardPayload>) -> Result<Vec<StockCardPayload>, String> {
+pub fn save_stock_cards(
+    storage: tauri::State<'_, AppStorage>,
+    cards: Vec<StockCardPayload>,
+) -> Result<Vec<StockCardPayload>, String> {
     storage.with_db(|db| db.save_stock_cards(cards))
 }
 
@@ -2416,7 +3283,9 @@ fn default_floating_window_initial_position() -> String {
     "topRight".to_string()
 }
 
-fn default_row_version() -> i64 { 1 }
+fn default_row_version() -> i64 {
+    1
+}
 
 pub fn normalize_floating_window_initial_position(value: &str) -> String {
     match value {
@@ -2966,7 +3835,10 @@ mod tests {
         lane.name = "新版分栏".into();
         let saved = db.save_stock_lanes(vec![lane.clone()]).unwrap();
         assert_eq!(saved[0].row_version, 2);
-        assert!(db.save_stock_lanes(vec![lane]).unwrap_err().contains("row_version_conflict"));
+        assert!(db
+            .save_stock_lanes(vec![lane])
+            .unwrap_err()
+            .contains("row_version_conflict"));
     }
 
     #[test]
@@ -2981,6 +3853,159 @@ mod tests {
 
         assert!(!response.legacy_imported);
         assert_eq!(response.state.unwrap().lanes[0].id, "sqlite-lane");
+    }
+
+    #[test]
+    fn backup_round_trip_preserves_user_data_and_excludes_device_state() {
+        let mut source = test_db();
+        source
+            .save_business_state(sample_state_with_lane("source-lane"))
+            .unwrap();
+        source
+            .save_alert_states(vec![sample_alert_state()])
+            .unwrap();
+        source
+            .append_alert_events(vec![sample_alert_event("source-event")])
+            .unwrap();
+        source.save_quote_cache(vec![sample_quote(123.45)]).unwrap();
+        source.connection.execute(
+            "UPDATE app_settings SET launch_at_login_enabled = 0, codex_cli_path = 'source-local-path' WHERE id = ?1",
+            params![SETTINGS_ID],
+        ).unwrap();
+        let manifest = source
+            .export_backup_manifest(serde_json::json!({
+                "theme": "light",
+                "language": "en-US",
+                "lastWindowState": { "x": 88 }
+            }))
+            .unwrap();
+
+        assert!(!manifest.data.tables.contains_key("quote_cache"));
+        assert!(manifest.data.tables["app_settings"][0]
+            .get("codex_cli_path")
+            .is_none());
+        assert!(manifest.data.tables["app_settings"][0]
+            .get("launch_at_login_enabled")
+            .is_none());
+        assert!(manifest
+            .data
+            .ui_preferences
+            .get("lastWindowState")
+            .is_none());
+
+        let mut target = test_db();
+        target
+            .save_business_state(sample_state_with_lane("target-lane"))
+            .unwrap();
+        target.connection.execute(
+            "UPDATE app_settings SET launch_at_login_enabled = 1, codex_cli_path = 'target-local-path' WHERE id = ?1",
+            params![SETTINGS_ID],
+        ).unwrap();
+        target.import_backup(&manifest).unwrap();
+
+        let state = target.load_business_state(None).unwrap().state.unwrap();
+        assert_eq!(state.lanes[0].id, "source-lane");
+        assert_eq!(target.load_alert_states().unwrap().len(), 1);
+        assert_eq!(target.table_count("alert_events").unwrap(), 1);
+        assert_eq!(target.load_quote_cache().unwrap().len(), 0);
+        let settings = target.load_settings().unwrap();
+        assert!(settings.launch_at_login_enabled);
+        assert_eq!(settings.codex_cli_path, "target-local-path");
+    }
+
+    #[test]
+    fn backup_validation_rejects_newer_versions_duplicate_ids_and_missing_references() {
+        let mut db = test_db();
+        db.save_business_state(sample_state()).unwrap();
+        let manifest = db.export_backup_manifest(serde_json::json!({})).unwrap();
+
+        let mut future = manifest.clone();
+        future.format_version = BACKUP_FORMAT_VERSION + 1;
+        assert!(db.validate_backup(&future).unwrap_err().contains("newer"));
+
+        let mut duplicate = manifest.clone();
+        let duplicate_card = duplicate.data.tables["stock_cards"][0].clone();
+        duplicate
+            .data
+            .tables
+            .get_mut("stock_cards")
+            .unwrap()
+            .push(duplicate_card);
+        assert!(db
+            .validate_backup(&duplicate)
+            .unwrap_err()
+            .contains("duplicate"));
+
+        let mut invalid_reference = manifest;
+        invalid_reference
+            .data
+            .tables
+            .get_mut("stock_cards")
+            .unwrap()[0]
+            .insert(
+                "lane_id".to_string(),
+                JsonValue::String("missing-lane".to_string()),
+            );
+        assert!(db
+            .validate_backup(&invalid_reference)
+            .unwrap_err()
+            .contains("missing record"));
+
+        let mut invalid_number = db.export_backup_manifest(serde_json::json!({})).unwrap();
+        invalid_number.data.tables.get_mut("stock_cards").unwrap()[0]
+            .insert("planned_buy_price".to_string(), JsonValue::from(-1.0));
+        assert!(db
+            .validate_backup(&invalid_number)
+            .unwrap_err()
+            .contains("planned_buy_price"));
+    }
+
+    #[test]
+    fn backup_import_rolls_back_when_a_write_fails() {
+        let mut source = test_db();
+        source
+            .save_business_state(sample_state_with_lane("source-lane"))
+            .unwrap();
+        let manifest = source
+            .export_backup_manifest(serde_json::json!({}))
+            .unwrap();
+
+        let mut target = test_db();
+        target
+            .save_business_state(sample_state_with_lane("before-lane"))
+            .unwrap();
+        target
+            .connection
+            .execute_batch(
+                "CREATE TRIGGER reject_backup_card BEFORE INSERT ON stock_cards
+             WHEN NEW.id = 'card-a'
+             BEGIN SELECT RAISE(ABORT, 'forced backup import failure'); END;",
+            )
+            .unwrap();
+
+        assert!(target
+            .import_backup(&manifest)
+            .unwrap_err()
+            .contains("forced backup import failure"));
+        let state = target.load_business_state(None).unwrap().state.unwrap();
+        assert_eq!(state.lanes[0].id, "before-lane");
+    }
+
+    #[test]
+    fn backup_files_are_written_and_read_as_versioned_json() {
+        let mut db = test_db();
+        db.save_business_state(sample_state()).unwrap();
+        let manifest = db
+            .export_backup_manifest(serde_json::json!({"theme": "dark"}))
+            .unwrap();
+        let path = std::env::temp_dir().join(format!("stock-watch-backup-test-{}.json", now_iso()));
+
+        write_backup_manifest(&path, &manifest).unwrap();
+        let loaded = read_backup_manifest(path.to_str().unwrap()).unwrap();
+        assert_eq!(loaded.format, BACKUP_FORMAT);
+        assert_eq!(loaded.format_version, BACKUP_FORMAT_VERSION);
+        assert_eq!(loaded.data.tables["stock_lanes"].len(), 1);
+        let _ = fs::remove_file(path);
     }
 
     fn test_db() -> StorageDb {

@@ -8,8 +8,10 @@ import { useI18n } from "./services/i18n/useI18n";
 import { applyThemePreference } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import {
+  APP_DATA_IMPORTED_EVENT,
   FLOATING_STOCK_SNAPSHOTS_EVENT,
-  StorageService
+  StorageService,
+  type BackupImportResult
 } from "./services/storage/StorageService";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import { statusLabel } from "./services/status/stockStatus";
@@ -43,6 +45,17 @@ export function FloatingStockWindow() {
     return () => {
       unlisten?.();
     };
+  }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<BackupImportResult>(APP_DATA_IMPORTED_EVENT, (event) => {
+      storage.saveUiPreferences(event.payload.uiPreferences);
+      window.location.reload();
+    }).then((handler) => {
+      unlisten = handler;
+    }).catch(() => {});
+    return () => unlisten?.();
   }, []);
 
   useEffect(() => {

@@ -649,7 +649,10 @@ fn validate_technical_ai_output(
     Ok(())
 }
 
-fn build_technical_ai_prompt(request: &TechnicalAiRequestPayload, configured_prompt: &str) -> String {
+fn build_technical_ai_prompt(
+    request: &TechnicalAiRequestPayload,
+    configured_prompt: &str,
+) -> String {
     format!(
         r#"{}
 
@@ -756,8 +759,16 @@ fn assistant_content(response: &ChatCompletionResponse, context: &str) -> Result
         .choices
         .first()
         .ok_or_else(|| format!("{context} response did not include any choices"))?;
-    if let Some(refusal) = choice.message.refusal.as_deref().filter(|value| !value.trim().is_empty()) {
-        return Err(format!("{context} response was refused: {}", trim_error_body(refusal)));
+    if let Some(refusal) = choice
+        .message
+        .refusal
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        return Err(format!(
+            "{context} response was refused: {}",
+            trim_error_body(refusal)
+        ));
     }
     let content = match choice.message.content.as_ref() {
         Some(Value::String(value)) => value.clone(),
@@ -1050,9 +1061,16 @@ Return only JSON matching the supplied schema."#,
     )
 }
 
-fn effective_system_prompt<'a>(configured_prompt: &'a str, default_prompt: &'static str) -> &'a str {
+fn effective_system_prompt<'a>(
+    configured_prompt: &'a str,
+    default_prompt: &'static str,
+) -> &'a str {
     let trimmed = configured_prompt.trim();
-    if trimmed.is_empty() { default_prompt } else { trimmed }
+    if trimmed.is_empty() {
+        default_prompt
+    } else {
+        trimmed
+    }
 }
 
 fn output_language_instruction(language: &str) -> &'static str {
@@ -1270,8 +1288,14 @@ mod tests {
             DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT
         );
         let defaults = load_ai_prompt_defaults();
-        assert_eq!(defaults.ai_analysis_prompt, DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT);
-        assert_eq!(defaults.technical_ai_prompt, DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT);
+        assert_eq!(
+            defaults.ai_analysis_prompt,
+            DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT
+        );
+        assert_eq!(
+            defaults.technical_ai_prompt,
+            DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT
+        );
     }
 
     #[test]
@@ -1352,8 +1376,8 @@ mod tests {
         })
         .to_string();
 
-        let error = parse_technical_ai_response(&response, &["trend:short".to_string()])
-            .unwrap_err();
+        let error =
+            parse_technical_ai_response(&response, &["trend:short".to_string()]).unwrap_err();
         assert!(error.contains("content was empty"));
         assert!(error.contains("finish reason: length"));
         assert!(!error.contains("EOF while parsing"));

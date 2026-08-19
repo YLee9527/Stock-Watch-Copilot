@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { AiAnalysisDetailContent, AiAnalysisReportDialog } from "./components/AiAnalysis";
@@ -7,7 +8,7 @@ import { useI18n } from "./services/i18n/useI18n";
 import { applyThemePreference } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
-import { StorageService } from "./services/storage/StorageService";
+import { APP_DATA_IMPORTED_EVENT, StorageService, type BackupImportResult } from "./services/storage/StorageService";
 import type { AiAnalysisHorizon, AiAnalysisType, AiRiskLevel, AnalyzedStock, StockAnalysisReport } from "./types/domain";
 import { formatPrice, formatTime } from "./utils/format";
 
@@ -33,6 +34,17 @@ export function AnalysisCenterWindow() {
       void getCurrentWindow().setTitle(title).catch(() => {});
     }
   }, [t]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<BackupImportResult>(APP_DATA_IMPORTED_EVENT, (event) => {
+      storage.saveUiPreferences(event.payload.uiPreferences);
+      window.location.reload();
+    }).then((handler) => {
+      unlisten = handler;
+    }).catch(() => {});
+    return () => unlisten?.();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

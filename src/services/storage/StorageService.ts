@@ -56,6 +56,7 @@ export const STOCK_TRADES_UPDATED_EVENT = "stock-trades-updated";
 export const STOCK_TRADING_WINDOW_READY_EVENT = "stock-trading-window-ready";
 export const STOCK_TRADING_QUOTE_UPDATED_EVENT = "stock-trading-quote-updated";
 export const STOCK_TRADING_CLOSE_REQUESTED_EVENT = "stock-trading-close-requested";
+export const APP_DATA_IMPORTED_EVENT = "app-data-imported";
 
 export type { UiPreferences } from "../preferences/UiPreferences";
 
@@ -156,6 +157,37 @@ export type StorageOverview = {
   alertStateCount: number;
   alertEventCount: number;
   floatingWindowCount: number;
+};
+
+export type BackupCounts = {
+  lanes: number;
+  cards: number;
+  alerts: number;
+  alertEvents: number;
+  trades: number;
+  reviews: number;
+  analysisReports: number;
+  technicalAnalysisReports: number;
+  technicalAlerts: number;
+  floatingWindows: number;
+};
+
+export type BackupPreview = {
+  formatVersion: number;
+  exportedAt: string;
+  sourceAppVersion: string;
+  counts: BackupCounts;
+};
+
+export type BackupExportResult = {
+  path: string;
+  preview: BackupPreview;
+};
+
+export type BackupImportResult = {
+  recoveryBackupPath: string;
+  preview: BackupPreview;
+  uiPreferences: UiPreferencesModel;
 };
 
 export type AutostartSyncStatus = "synced" | "failed" | "unsupported";
@@ -497,6 +529,33 @@ export class StorageService {
     }
 
     return invoke<StorageOverview>("load_storage_overview");
+  }
+
+  async exportBackup(path: string, uiPreferences: UiPreferencesModel): Promise<BackupExportResult> {
+    if (!canUseTauriCommands()) {
+      throw new Error("数据备份仅在桌面应用中可用");
+    }
+    return invoke<BackupExportResult>("export_backup", {
+      path,
+      uiPreferences: portableUiPreferences(uiPreferences)
+    });
+  }
+
+  async inspectBackup(path: string): Promise<BackupPreview> {
+    if (!canUseTauriCommands()) {
+      throw new Error("数据恢复仅在桌面应用中可用");
+    }
+    return invoke<BackupPreview>("inspect_backup", { path });
+  }
+
+  async importBackup(path: string, currentUiPreferences: UiPreferencesModel): Promise<BackupImportResult> {
+    if (!canUseTauriCommands()) {
+      throw new Error("数据恢复仅在桌面应用中可用");
+    }
+    return invoke<BackupImportResult>("import_backup", {
+      path,
+      currentUiPreferences: portableUiPreferences(currentUiPreferences)
+    });
   }
 
   async checkAiProviderStatus(request: CheckAiProviderStatusRequest): Promise<AiProviderStatus> {
@@ -955,6 +1014,25 @@ function quoteToCacheRow(quote: NormalizedQuote): QuoteCacheRow {
     cachedAt: new Date().toISOString(),
     stale: quote.status === "stale",
     error: quote.status === "error" || quote.status === "not_found" ? quote.errorMessage ?? quote.status : null
+  };
+}
+
+export function portableUiPreferences(preferences: UiPreferencesModel): UiPreferencesModel {
+  const {
+    theme,
+    language,
+    compactCardMode,
+    collapsedLaneIds,
+    lastSearchKeyword,
+    lastActiveFilter
+  } = preferences;
+  return {
+    theme,
+    language,
+    compactCardMode,
+    collapsedLaneIds: collapsedLaneIds ? [...collapsedLaneIds] : undefined,
+    lastSearchKeyword,
+    lastActiveFilter
   };
 }
 

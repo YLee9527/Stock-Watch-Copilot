@@ -5,9 +5,11 @@ import { useI18n } from "./services/i18n/useI18n";
 import { applyThemePreference } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import {
+  APP_DATA_IMPORTED_EVENT,
   STOCK_TRADING_QUOTE_UPDATED_EVENT,
   STOCK_TRADING_CLOSE_REQUESTED_EVENT,
-  StorageService
+  StorageService,
+  type BackupImportResult
 } from "./services/storage/StorageService";
 import type {
   NormalizedQuote,
@@ -196,6 +198,19 @@ export function TradingWindow() {
     }).then((handler) => {
       unlisten = handler;
     });
+    return () => unlisten?.();
+  }, [stockCardId]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<BackupImportResult>(APP_DATA_IMPORTED_EVENT, (event) => {
+      storage.saveUiPreferences(event.payload.uiPreferences);
+      void storage.loadStockTradingContext(stockCardId)
+        .then(() => window.location.reload())
+        .catch(() => void storage.forceCloseStockTradingWindow(stockCardId).catch(() => {}));
+    }).then((handler) => {
+      unlisten = handler;
+    }).catch(() => {});
     return () => unlisten?.();
   }, [stockCardId]);
 

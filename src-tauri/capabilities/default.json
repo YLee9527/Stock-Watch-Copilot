@@ -9,6 +9,7 @@
     "core:window:allow-inner-size",
     "core:window:allow-outer-position",
     "core:window:allow-close",
+    "dialog:default",
     "autostart:default",
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",

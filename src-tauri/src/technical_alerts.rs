@@ -447,7 +447,9 @@ impl StorageDb {
             params![request.stock_card_id,request.signature_version,request.condition_signature,request.subscription_id],
             |row| row.get(0),
         ).optional().map_err(|error| error.to_string())?;
-        if let Some(id) = duplicate { return Err(format!("duplicate_subscription:{id}")); }
+        if let Some(id) = duplicate {
+            return Err(format!("duplicate_subscription:{id}"));
+        }
         let condition_json = serde_json::to_string(&request.revision.condition)
             .map_err(|error| error.to_string())?;
         tx.execute(
@@ -585,7 +587,13 @@ impl StorageDb {
                 params![request.audit_event_id,request.stock_card_id,payload.to_string(),request.updated_at]
             ).map_err(|error| format!("failed to append plan price audit: {error}"))?;
         }
-        let row_version = tx.query_row("SELECT row_version FROM stock_cards WHERE id=?1",params![request.stock_card_id],|row|row.get(0)).map_err(|error| error.to_string())?;
+        let row_version = tx
+            .query_row(
+                "SELECT row_version FROM stock_cards WHERE id=?1",
+                params![request.stock_card_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
         tx.commit()
             .map_err(|error| format!("failed to commit plan price transaction: {error}"))?;
         Ok(PlanPriceUpdateResult {
@@ -1155,33 +1163,68 @@ mod tests {
                 .unwrap(),
             1
         );
-        assert_eq!(db.connection.query_row("SELECT COUNT(*) FROM technical_notification_outbox",[],|row|row.get::<_,i64>(0)).unwrap(),1);
+        assert_eq!(
+            db.connection
+                .query_row(
+                    "SELECT COUNT(*) FROM technical_notification_outbox",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+            1
+        );
     }
 
     #[test]
     fn reliability_migration_adds_versioned_signature_and_outbox() {
         let db = database();
-        assert!(db.connection.query_row("SELECT 1 FROM schema_migrations WHERE version=?1",params![reliability_schema::VERSION],|_|Ok(())).optional().unwrap().is_some());
+        assert!(db
+            .connection
+            .query_row(
+                "SELECT 1 FROM schema_migrations WHERE version=?1",
+                params![reliability_schema::VERSION],
+                |_| Ok(())
+            )
+            .optional()
+            .unwrap()
+            .is_some());
         assert!(db.connection.prepare("SELECT signature_version,condition_signature,market_calendar_version,next_evaluation_at FROM technical_alert_subscriptions").is_ok());
-        assert!(db.connection.prepare("SELECT event_id,status,lease_until FROM technical_notification_outbox").is_ok());
+        assert!(db
+            .connection
+            .prepare("SELECT event_id,status,lease_until FROM technical_notification_outbox")
+            .is_ok());
     }
 
     #[test]
     fn duplicate_signature_is_rejected_transactionally() {
         let mut db = database();
         create_subscription(&mut db);
-        let mut next_revision=revision("other",1); next_revision.id="other-revision".into();
+        let mut next_revision = revision("other", 1);
+        next_revision.id = "other-revision".into();
         let request = SwitchTechnicalAlertRevisionRequest {
-            subscription_id:"other".into(),stock_card_id:"card".into(),market:"SH".into(),symbol:"600000".into(),enabled:true,
-            expected_current_revision_id:None,revision:next_revision,baseline_match_state:"armed".into(),baseline_bar_time:"2026-01-01T01:35:00Z".into(),
-            signature_version:"technical-condition-signature-v1".into(),condition_signature:"signature-1".into(),market_calendar_version:Some("calendar-v1".into()),updated_at:"2026-01-01T01:36:00Z".into()
+            subscription_id: "other".into(),
+            stock_card_id: "card".into(),
+            market: "SH".into(),
+            symbol: "600000".into(),
+            enabled: true,
+            expected_current_revision_id: None,
+            revision: next_revision,
+            baseline_match_state: "armed".into(),
+            baseline_bar_time: "2026-01-01T01:35:00Z".into(),
+            signature_version: "technical-condition-signature-v1".into(),
+            condition_signature: "signature-1".into(),
+            market_calendar_version: Some("calendar-v1".into()),
+            updated_at: "2026-01-01T01:36:00Z".into(),
         };
-        assert_eq!(db.switch_technical_alert_revision(request).unwrap_err(),"duplicate_subscription:subscription");
+        assert_eq!(
+            db.switch_technical_alert_revision(request).unwrap_err(),
+            "duplicate_subscription:subscription"
+        );
     }
 
     #[test]
     fn timeline_cursor_index_is_selected_by_sqlite() {
-        let db=database();
+        let db = database();
         for (query,index) in [
             ("EXPLAIN QUERY PLAN SELECT id FROM technical_alert_events WHERE stock_card_id=?1 AND triggered_at<?2 ORDER BY triggered_at DESC,id DESC LIMIT 51","idx_technical_alert_events_card_cursor"),
             ("EXPLAIN QUERY PLAN SELECT id FROM stock_review_entries WHERE stock_card_id=?1 AND occurred_at<?2 ORDER BY occurred_at DESC,id DESC LIMIT 51","idx_stock_review_entries_card_cursor"),

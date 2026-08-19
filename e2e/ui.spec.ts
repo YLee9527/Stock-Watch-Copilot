@@ -73,6 +73,14 @@ test("opens the consolidated titlebar menu", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: /打开设置|Open settings/ })).toBeVisible();
 });
 
+test("shows full backup import and export entries in Data & Storage", async ({ page }) => {
+  await page.goto("/#/settings");
+  await page.getByRole("button", { name: /数据与存储|Data & Storage/ }).click();
+  await expect(page.getByRole("button", { name: /导出完整备份|Export full backup/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /导入备份|Import backup/ })).toBeVisible();
+  await expect(page.getByText(/API Key.*不会|API keys.*stay/i)).toBeVisible();
+});
+
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");
   const card = page.locator(".stock-card").first();

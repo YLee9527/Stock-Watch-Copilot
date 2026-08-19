@@ -3593,6 +3593,17 @@ button {
   min-width: 0;
 }
 
+.settings-backup-actions {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-backup-message {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .settings-prompt-editor textarea {
   border-color: var(--border);
   border-radius: 6px;

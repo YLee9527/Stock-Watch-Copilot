@@ -79,6 +79,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let db_path = app_data_dir.join("stock-watch-copilot-pro.sqlite3");
@@ -137,6 +138,9 @@ pub fn run() {
             storage::load_floating_stock_windows,
             storage::save_floating_stock_window_geometry,
             storage::load_storage_overview,
+            storage::export_backup,
+            storage::inspect_backup,
+            storage::import_backup,
             floating::open_floating_stock_window,
             floating::close_floating_stock_window,
             floating::hide_floating_stock_window,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultMarketProviderSettings } from "../../data/defaultState";
-import { normalizeSettings } from "./StorageService";
+import { normalizeSettings, portableUiPreferences } from "./StorageService";
 
 describe("StorageService settings normalization", () => {
   it("filters mock fallback providers", () => {
@@ -44,5 +44,24 @@ describe("StorageService settings normalization", () => {
 
     expect(settings.aiAnalysisPrompt).toBe("custom analysis");
     expect(settings.technicalAiPrompt).toBe("custom technical");
+  });
+
+  it("keeps only portable UI preferences in a backup", () => {
+    expect(
+      portableUiPreferences({
+        theme: "light",
+        language: "en-US",
+        compactCardMode: true,
+        collapsedLaneIds: ["lane-a"],
+        lastWindowState: { x: 120, y: 80, width: 900 }
+      })
+    ).toEqual({
+      theme: "light",
+      language: "en-US",
+      compactCardMode: true,
+      collapsedLaneIds: ["lane-a"],
+      lastSearchKeyword: undefined,
+      lastActiveFilter: undefined
+    });
   });
 });

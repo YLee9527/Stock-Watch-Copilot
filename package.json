@@ -19,6 +19,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/plugin-autostart": "^2.5.1",
+    "@tauri-apps/plugin-dialog": "^2.7.2",
     "@tauri-apps/plugin-notification": "^2.3.3",
     "overlayscrollbars": "^2.16.0",
     "overlayscrollbars-react": "^0.5.6",
