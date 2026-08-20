@@ -1,4 +1,4 @@
-import type { AiAnalysisResult, AiRiskLevel, StockAnalysisReport } from "../../types/domain";
+import type { AiAnalysisResult, AiNewsSnapshot, AiRiskLevel, StockAnalysisReport } from "../../types/domain";
 
 export function parseAiAnalysisResult(report: StockAnalysisReport): AiAnalysisResult | null {
   try {
@@ -26,18 +26,59 @@ export function parseAiAnalysisResult(report: StockAnalysisReport): AiAnalysisRe
       watchPoints: normalizeStringArray(parsed.watchPoints),
       disclaimer: typeof parsed.disclaimer === "string" ? parsed.disclaimer : "",
       limitations: normalizeStringArray(parsed.limitations),
-      newsSnapshot: {
-        hasNewsData: Boolean(parsed.newsSnapshot?.hasNewsData),
-        newsDataUpdatedAt:
-          typeof parsed.newsSnapshot?.newsDataUpdatedAt === "string" ? parsed.newsSnapshot.newsDataUpdatedAt : null,
-        unavailableReason:
-          typeof parsed.newsSnapshot?.unavailableReason === "string" ? parsed.newsSnapshot.unavailableReason : null,
-        items: Array.isArray(parsed.newsSnapshot?.items) ? parsed.newsSnapshot.items : []
-      }
+      newsSnapshot: parseAuthoritativeNewsSnapshot(report.newsSnapshotJson) ?? normalizeLegacyNewsSnapshot(parsed.newsSnapshot)
     };
   } catch {
     return null;
   }
+}
+
+function parseAuthoritativeNewsSnapshot(value: string): AiNewsSnapshot | null {
+  try {
+    const parsed = JSON.parse(value) as Partial<AiNewsSnapshot>;
+    return Array.isArray(parsed.sources) ? normalizeNewsSnapshot(parsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeLegacyNewsSnapshot(value: unknown): AiNewsSnapshot {
+  return normalizeNewsSnapshot(value) ?? {
+    hasNewsData: false,
+    newsDataUpdatedAt: null,
+    unavailableReason: "Latest news unavailable",
+    items: [],
+    sources: []
+  };
+}
+
+function normalizeNewsSnapshot(value: unknown): AiNewsSnapshot | null {
+  if (!value || typeof value !== "object") return null;
+  const snapshot = value as Partial<AiNewsSnapshot>;
+  if (!Array.isArray(snapshot.items)) return null;
+  return {
+    hasNewsData: Boolean(snapshot.hasNewsData),
+    newsDataUpdatedAt: typeof snapshot.newsDataUpdatedAt === "string" ? snapshot.newsDataUpdatedAt : null,
+    unavailableReason: typeof snapshot.unavailableReason === "string" ? snapshot.unavailableReason : null,
+    items: snapshot.items.map(normalizeNewsItem).filter((item): item is AiNewsSnapshot["items"][number] => item !== null),
+    sources: Array.isArray(snapshot.sources) ? snapshot.sources : []
+  };
+}
+
+function normalizeNewsItem(value: unknown): AiNewsSnapshot["items"][number] | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+  if (typeof item.sourceName !== "string" || typeof item.title !== "string") return null;
+  return {
+    category: item.category === "companyNews" || item.category === "companyAnnouncement" || item.category === "researchReport" ? item.category : null,
+    cacheState: item.cacheState === "fresh" || item.cacheState === "cached" ? item.cacheState : null,
+    sourceName: item.sourceName,
+    title: item.title,
+    url: typeof item.url === "string" ? item.url : null,
+    publishedAt: typeof item.publishedAt === "string" ? item.publishedAt : null,
+    summary: typeof item.summary === "string" ? item.summary : "",
+    relevance: typeof item.relevance === "string" ? item.relevance : null
+  };
 }
 
 function normalizeStringArray(value: unknown): string[] {

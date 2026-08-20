@@ -917,3 +917,18 @@ UI → QuoteStore → MarketService → MarketDataProvider → Provider Parser
 ```
 
 不要为了快而直接在卡片组件里 fetch 行情。否则未来无法扩展 API 源，也无法做失败降级。
+
+## 24. 公司信息数据源边界
+
+公司资讯、公司公告和研究报告不属于实时行情或图表能力，不扩展 `MarketDataProvider`。应使用独立的公司信息服务，并转换为 Provider 无关的领域快照：
+
+```text
+CompanyInformationService
+  -> provider-specific HTML parser
+  -> per-symbol/per-kind cache
+  -> CompanyInformationSnapshot
+  -> AiNewsSnapshot
+  -> Detail UI / AI analysis request
+```
+
+缓存按 `market + symbol + informationKind` 隔离。每类快照独立记录 `state`、`fetchedAt` 和错误；强制刷新失败时允许使用最后有效缓存，但必须把 `cached` 状态冻结进本次 AI 输入。新版分析报告以请求侧持久化的快照为权威，模型输出不得覆盖；旧报告仅在持久化快照缺失或损坏时使用模型快照兼容回退。

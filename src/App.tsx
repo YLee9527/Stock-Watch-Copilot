@@ -27,6 +27,7 @@ import type {
   AlertState,
   ChartInterval,
   ChartLoadResult,
+  CompanyInformationSnapshot,
   ContextMenuState,
   FloatingStockSnapshot,
   FloatingStockWindow,
@@ -78,6 +79,8 @@ import { OpenAiCompatibleTechnicalProvider } from "./services/technical/OpenAiCo
 import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
 import { showToast, ToastViewport } from "./components/ToastViewport";
 import { TechnicalAlertSubscriptionService } from "./services/technical/TechnicalAlertSubscriptionService";
+import { SinaCompanyInformationService, toAiNewsSnapshot } from "./services/information/SinaCompanyInformationService";
+import { openValidatedExternalUrl } from "./services/information/externalUrl";
 
 type AddStockForm = {
   laneId: string;
@@ -143,6 +146,7 @@ const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(s
 const technicalAnalysisEngine = new TechnicalAnalysisEngine();
 const technicalInterpretationEngine = new TechnicalInterpretationEngine();
 const technicalAiCopilotService = new TechnicalAiCopilotService(new OpenAiCompatibleTechnicalProvider(storage));
+const companyInformationService = new SinaCompanyInformationService();
 
 const technicalAlertSubscriptionService = new TechnicalAlertSubscriptionService(storage);
 const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificationService);
@@ -174,6 +178,8 @@ export default function App() {
   const [detailChartInterval, setDetailChartInterval] = useState<ChartInterval>("5m");
   const [detailChartResult, setDetailChartResult] = useState<ChartLoadResult | null>(null);
   const [detailChartLoading, setDetailChartLoading] = useState(false);
+  const [detailInformationSnapshot, setDetailInformationSnapshot] = useState<CompanyInformationSnapshot | null>(null);
+  const [detailInformationLoading, setDetailInformationLoading] = useState(false);
   const [latestTechnicalAiReport, setLatestTechnicalAiReport] = useState<TechnicalAiReport | null>(null);
   const [technicalAiHistory, setTechnicalAiHistory] = useState<TechnicalAiReport[]>([]);
   const [technicalAiRunning, setTechnicalAiRunning] = useState(false);
@@ -207,6 +213,7 @@ export default function App() {
   const technicalAlertSubscriptionsRef = useRef<TechnicalAlertSubscription[]>([]);
   const detailChartRequestRef = useRef(0);
   const detailTechnicalAiRequestRef = useRef(0);
+  const detailInformationRequestRef = useRef(0);
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
 
@@ -761,6 +768,16 @@ export default function App() {
         if (detailTechnicalAiRequestRef.current === requestId) setTechnicalAiError(error instanceof Error ? error.message : String(error));
       });
   }, [detailCard?.id, detailTechnicalAiRequest?.interval]);
+
+  useEffect(() => {
+    if (!detailCard) {
+      detailInformationRequestRef.current += 1;
+      setDetailInformationSnapshot(null);
+      setDetailInformationLoading(false);
+      return;
+    }
+    void loadDetailInformation(detailCard, false);
+  }, [detailCard?.id, detailCard?.market, detailCard?.symbol]);
   const priceDialogCard = priceDialog ? appState.cards.find((card) => card.id === priceDialog.cardId) : undefined;
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
@@ -985,6 +1002,8 @@ export default function App() {
     const quote = quotesRef.current.get(identityKey(card));
     setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, { running: true, errorMessage: null }));
     try {
+      const informationSnapshot = await companyInformationService.loadSnapshot(card, true);
+      if (detailCardId === card.id) setDetailInformationSnapshot(informationSnapshot);
       const report = await aiAnalysisService.runAnalysis({
         card,
         quote,
@@ -993,7 +1012,8 @@ export default function App() {
         language,
         latestReport,
         analysisType,
-        analysisHorizon
+        analysisHorizon,
+        newsSnapshot: toAiNewsSnapshot(informationSnapshot)
       });
 
       if (report.status === "success") {
@@ -1119,6 +1139,24 @@ export default function App() {
     setDetailChartLoading(false);
   }
 
+  async function loadDetailInformation(card: StockCard, forceRefresh: boolean) {
+    const requestId = ++detailInformationRequestRef.current;
+    setDetailInformationLoading(true);
+    const snapshot = await companyInformationService.loadSnapshot(card, forceRefresh);
+    if (detailInformationRequestRef.current !== requestId) return;
+    setDetailInformationSnapshot(snapshot);
+    setDetailInformationLoading(false);
+  }
+
+  async function openInformationUrl(url: string) {
+    try {
+      const opened = await openValidatedExternalUrl(url);
+      if (!opened) showToast({ message: t("detail.invalidExternalUrl"), tone: "warning" });
+    } catch (error) {
+      showToast({ message: error instanceof Error ? error.message : t("detail.externalOpenFailed"), tone: "error" });
+    }
+  }
+
   function changeDetailChartInterval(interval: ChartInterval) {
     if (!detailCard) return;
     setDetailChartInterval(interval);
@@ -1220,9 +1258,12 @@ export default function App() {
   function closeDetails() {
     detailChartRequestRef.current += 1;
     detailTechnicalAiRequestRef.current += 1;
+    detailInformationRequestRef.current += 1;
     setDetailCardId(null);
     setDetailChartResult(null);
     setDetailChartLoading(false);
+    setDetailInformationSnapshot(null);
+    setDetailInformationLoading(false);
     setLatestTechnicalAiReport(null);
     setTechnicalAiHistory([]);
     setTechnicalAiHistoryOpen(false);
@@ -1637,6 +1678,8 @@ export default function App() {
         interval={detailChartInterval}
         chartResult={detailChartResult}
         chartLoading={detailChartLoading}
+        informationSnapshot={detailInformationSnapshot}
+        informationLoading={detailInformationLoading}
         technicalAnalysis={detailTechnicalAnalysis}
         technicalInterpretation={detailTechnicalInterpretation}
         technicalAiRequest={detailTechnicalAiRequest}
@@ -1656,6 +1699,8 @@ export default function App() {
         onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
         onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
         onIntervalChange={changeDetailChartInterval}
+        onRefreshInformation={() => { if (detailCard) void loadDetailInformation(detailCard, true); }}
+        onOpenInformationUrl={(url) => void openInformationUrl(url)}
         onClose={closeDetails}
       />
       <PriceDialog

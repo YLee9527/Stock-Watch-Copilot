@@ -40,7 +40,14 @@ describe("AiAnalysisService", () => {
       },
       quotes: new Map(),
       settings,
-      language: "en-US"
+      language: "en-US",
+      newsSnapshot: {
+        hasNewsData: false,
+        newsDataUpdatedAt: null,
+        unavailableReason: "unavailable",
+        items: [],
+        sources: []
+      }
     });
 
     expect(report.id).toBe("report-card-a");

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type {
   ChartInterval,
   ChartLoadResult,
+  CompanyInformationKind,
+  CompanyInformationSnapshot,
   KLinePoint,
   MetricResult,
   NormalizedQuote,
@@ -35,6 +37,8 @@ type QuoteDetailsDialogProps = {
   interval: ChartInterval;
   chartResult: ChartLoadResult | null;
   chartLoading: boolean;
+  informationSnapshot: CompanyInformationSnapshot | null;
+  informationLoading: boolean;
   technicalAnalysis: TechnicalAnalysisResult | null;
   technicalInterpretation: TechnicalInterpretationResult | null;
   technicalAiRequest: TechnicalAiRequest | null;
@@ -54,6 +58,8 @@ type QuoteDetailsDialogProps = {
   onRunTechnicalAi: () => void;
   onToggleTechnicalAiHistory: () => void;
   onIntervalChange: (interval: ChartInterval) => void;
+  onRefreshInformation: () => void;
+  onOpenInformationUrl: (url: string) => void;
   onClose: () => void;
 };
 
@@ -64,6 +70,8 @@ export function QuoteDetailsDialog({
   interval,
   chartResult,
   chartLoading,
+  informationSnapshot,
+  informationLoading,
   technicalAnalysis,
   technicalInterpretation,
   technicalAiRequest,
@@ -83,10 +91,12 @@ export function QuoteDetailsDialog({
   onRunTechnicalAi,
   onToggleTechnicalAiHistory,
   onIntervalChange,
+  onRefreshInformation,
+  onOpenInformationUrl,
   onClose
 }: QuoteDetailsDialogProps) {
   const { language, t } = useI18n();
-  const [activeTab, setActiveTab] = useState<"analysis" | "review">("analysis");
+  const [activeTab, setActiveTab] = useState<"analysis" | "information" | "review">("analysis");
   useEffect(() => { if (open) setActiveTab("analysis"); }, [open, card?.id]);
   if (!open || !card) return null;
 
@@ -126,6 +136,7 @@ export function QuoteDetailsDialog({
 
         <div className="detail-tabs" role="tablist">
           <button className={activeTab === "analysis" ? "active" : ""} type="button" onClick={() => setActiveTab("analysis")}>{language === "zh-CN" ? "图表与分析" : "Chart & analysis"}</button>
+          <button className={activeTab === "information" ? "active" : ""} type="button" onClick={() => setActiveTab("information")}>{t("detail.information")}</button>
           <button className={activeTab === "review" ? "active" : ""} type="button" onClick={() => setActiveTab("review")}>{language === "zh-CN" ? "复盘" : "Review"}</button>
         </div>
 
@@ -190,10 +201,79 @@ export function QuoteDetailsDialog({
             ))}
           </div>
         </section>
-        </> : <StockReviewTimeline stockCardId={card.id} language={language} />}
+        </> : activeTab === "information" ? (
+          <CompanyInformationPanel
+            snapshot={informationSnapshot}
+            loading={informationLoading}
+            onRefresh={onRefreshInformation}
+            onOpenUrl={onOpenInformationUrl}
+          />
+        ) : <StockReviewTimeline stockCardId={card.id} language={language} />}
       </div>
     </div>
   );
+}
+
+export function CompanyInformationPanel({
+  snapshot,
+  loading,
+  onRefresh,
+  onOpenUrl
+}: {
+  snapshot: CompanyInformationSnapshot | null;
+  loading: boolean;
+  onRefresh: () => void;
+  onOpenUrl: (url: string) => void;
+}) {
+  const { t } = useI18n();
+  const [kind, setKind] = useState<CompanyInformationKind>("companyNews");
+  const source = snapshot?.sources[kind] ?? null;
+  return (
+    <section className="company-information-section">
+      <div className="company-information-toolbar">
+        <div className="information-subtabs" role="tablist" aria-label={t("detail.information")}>
+          {(["companyNews", "companyAnnouncement", "researchReport"] as CompanyInformationKind[]).map((item) => (
+            <button className={kind === item ? "active" : ""} type="button" key={item} onClick={() => setKind(item)}>
+              {informationKindLabel(item, t)}
+            </button>
+          ))}
+        </div>
+        <button className="ghost-btn" type="button" disabled={loading} onClick={onRefresh}>{loading ? t("detail.informationRefreshing") : t("detail.informationRefresh")}</button>
+      </div>
+
+      {loading && !source ? <div className="information-state">{t("detail.informationLoading")}</div> : null}
+      {source ? <>
+        <div className="information-source-meta">
+          <span>{source.fetchedAt ? `${t("detail.updatedAt")}: ${formatTime(source.fetchedAt)}` : t("detail.informationNeverFetched")}</span>
+          {source.state === "cached" ? <span className="information-cached">{t("detail.informationCached")}</span> : null}
+        </div>
+        {source.state === "unsupported" ? <div className="information-state">{t("detail.informationUnsupported")}</div> : null}
+        {source.state === "error" ? <div className="information-state error">{source.errorMessage ?? t("detail.informationFailed")}</div> : null}
+        {source.state === "empty" ? <div className="information-state">{t("detail.informationEmpty")}</div> : null}
+        {source.state === "cached" && source.errorMessage ? <div className="information-state warning">{t("detail.informationCachedAfterFailure")}</div> : null}
+        {source.items.length ? <ul className="information-list">
+          {source.items.map((item, index) => (
+            <li key={`${item.publishedAt ?? "unknown"}:${item.title}:${index}`}>
+              {item.url ? <button className="information-link" type="button" onClick={() => onOpenUrl(item.url!)}>{item.title}</button> : <span className="information-title">{item.title}</span>}
+              <div className="information-item-meta">
+                {item.publishedAt ? <span>{item.publishedAt}</span> : null}
+                {item.reportType ? <span>{item.reportType}</span> : null}
+                {item.organization ? <span>{item.organization}</span> : null}
+                {item.analyst ? <span>{item.analyst}</span> : null}
+              </div>
+            </li>
+          ))}
+        </ul> : null}
+        {source.overviewUrl ? <button className="ghost-btn information-overview-link" type="button" onClick={() => onOpenUrl(source.overviewUrl!)}>{t("detail.informationViewAll")}</button> : null}
+      </> : null}
+    </section>
+  );
+}
+
+function informationKindLabel(kind: CompanyInformationKind, t: (key: any) => string): string {
+  if (kind === "companyNews") return t("detail.companyNews");
+  if (kind === "companyAnnouncement") return t("detail.companyAnnouncement");
+  return t("detail.researchReport");
 }
 
 function TechnicalAnalysisPanel({

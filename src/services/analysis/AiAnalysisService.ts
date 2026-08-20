@@ -2,6 +2,7 @@ import type {
   AiAnalysisHorizon,
   AiAnalysisType,
   AiProviderStatus,
+  AiNewsSnapshot,
   MarketProviderSettings,
   NormalizedQuote,
   StockAnalysisReport,
@@ -21,6 +22,7 @@ export type RunStockAnalysisInput = {
   latestReport?: StockAnalysisReport | null;
   analysisType?: AiAnalysisType;
   analysisHorizon?: AiAnalysisHorizon;
+  newsSnapshot: AiNewsSnapshot;
 };
 
 export class AiAnalysisService {
@@ -51,6 +53,7 @@ export class AiAnalysisService {
       analysisHorizon,
       analysisDepth: analysisType,
       timeoutMs: input.settings.aiAnalysisTimeoutMs,
+      newsSnapshot: input.newsSnapshot,
       latestAnalysisResult: input.latestReport ?? null
     };
 

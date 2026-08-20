@@ -696,3 +696,39 @@ async function fetchBillSum(symbol, day) {
 | 分价统计 | `CN_PriceSummarize.getSummarize` | 已验证 |
 | 基础变量 | `realstock/company/sh601318/jsvar.js` | 已验证 |
 | 图表小图 | `image.sinajs.cn/newchart/small/bsh601318.gif` | 页面引用 |
+
+## 15. 公司资讯、公告与研究报告
+
+状态：已验证。三个入口均为旧版 HTML 页面，不是正式开放 API；页面可能返回 GBK/GB18030，统一通过应用的 Tauri 文本传输层解码。
+
+### 15.1 公司资讯
+
+```text
+https://vip.stock.finance.sina.com.cn/corp/go.php/vCB_AllNewsStock/symbol/{sh|sz}{symbol}.phtml
+```
+
+分页页面使用 `vCB_AllNewsStock.php?symbol={sh|sz}{symbol}&Page={page}`。列表可解析发布时间、标题和原文链接。
+
+### 15.2 公司公告
+
+```text
+https://vip.stock.finance.sina.com.cn/corp/go.php/vCB_AllBulletin/stockid/{symbol}.phtml
+```
+
+分页页面使用 `vCB_AllBulletin.php?stockid={symbol}&Page={page}`。列表可解析公告日期、标题和公告详情链接。
+
+### 15.3 研究报告
+
+```text
+https://stock.finance.sina.com.cn/stock/go.php/vReport_List/kind/search/index.phtml?symbol={symbol}&t1=all
+```
+
+列表字段为标题、报告类型、发布日期、研究机构、研究员和报告详情链接。没有研报时页面返回正常空列表，不应作为接口错误。
+
+### 15.4 接入约束
+
+1. 首期仅请求沪深 A 股；资讯使用市场前缀，公告和研报使用六位纯代码。
+2. 每类只取第一页最新 10 条，不抓取正文。
+3. 缓存键为 `market + symbol + informationKind`，有效期 15 分钟；刷新失败可回退最后有效缓存并标记 `cached`。
+4. 公司信息由独立服务获取，不属于实时行情 `MarketDataProvider`。
+5. 所有解析出的外链必须规范化为 HTTPS，并限制在明确允许的新浪主机后才能交给系统浏览器。

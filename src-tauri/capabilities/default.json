@@ -13,6 +13,7 @@
     "autostart:default",
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",
-    "notification:allow-notify"
+    "notification:allow-notify",
+    "opener:allow-open-url"
   ]
 }

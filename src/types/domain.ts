@@ -716,7 +716,40 @@ export type AiProviderConfig = {
   enabled: boolean;
 };
 
+export type CompanyInformationKind = "companyNews" | "companyAnnouncement" | "researchReport";
+
+export type CompanyInformationState = "fresh" | "cached" | "empty" | "error" | "unsupported";
+
+export type CompanyInformationItem = {
+  kind: CompanyInformationKind;
+  sourceName: string;
+  title: string;
+  url: string | null;
+  publishedAt: string | null;
+  summary: string;
+  relevance: string | null;
+  reportType: string | null;
+  organization: string | null;
+  analyst: string | null;
+};
+
+export type CompanyInformationSourceSnapshot = {
+  kind: CompanyInformationKind;
+  state: CompanyInformationState;
+  fetchedAt: string | null;
+  items: CompanyInformationItem[];
+  errorMessage: string | null;
+  overviewUrl: string | null;
+};
+
+export type CompanyInformationSnapshot = StockIdentity & {
+  createdAt: string;
+  sources: Record<CompanyInformationKind, CompanyInformationSourceSnapshot>;
+};
+
 export type AiNewsItem = {
+  category: CompanyInformationKind | null;
+  cacheState: "fresh" | "cached" | null;
   sourceName: string;
   title: string;
   url: string | null;
@@ -730,6 +763,12 @@ export type AiNewsSnapshot = {
   newsDataUpdatedAt: string | null;
   unavailableReason: string | null;
   items: AiNewsItem[];
+  sources: Array<{
+    category: CompanyInformationKind;
+    state: CompanyInformationState;
+    fetchedAt: string | null;
+    errorMessage: string | null;
+  }>;
 };
 
 export type AiAnalysisResult = {
@@ -814,6 +853,7 @@ export type StockAnalysisRequest = {
   analysisHorizon: AiAnalysisHorizon;
   analysisDepth: AiAnalysisDepth;
   timeoutMs: number;
+  newsSnapshot: AiNewsSnapshot;
   latestAnalysisResult?: StockAnalysisReport | null;
 };
 

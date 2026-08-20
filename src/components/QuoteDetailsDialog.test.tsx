@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { KLineChart } from "./QuoteDetailsDialog";
-import { QuoteDetailsDialog } from "./QuoteDetailsDialog";
+import { CompanyInformationPanel, KLineChart, QuoteDetailsDialog } from "./QuoteDetailsDialog";
 import { TechnicalAnalysisEngine } from "../services/technical/TechnicalAnalysisEngine";
 import { makeSeries } from "../services/technical/technicalTestFixtures";
 import { TechnicalInterpretationEngine } from "../services/technical/TechnicalInterpretationEngine";
@@ -37,6 +36,8 @@ describe("KLineChart", () => {
         interval="1d"
         chartResult={{ requestedChartProviderId: "sina", effectiveChartProviderId: "sina", series, attempts: [] }}
         chartLoading={false}
+        informationSnapshot={null}
+        informationLoading={false}
         technicalAnalysis={analysis}
         technicalInterpretation={interpretation}
         technicalAiRequest={null}
@@ -49,6 +50,8 @@ describe("KLineChart", () => {
         onRunTechnicalAi={() => {}}
         onToggleTechnicalAiHistory={() => {}}
         onIntervalChange={() => {}}
+        onRefreshInformation={() => {}}
+        onOpenInformationUrl={() => {}}
         onClose={() => {}}
       />
     );
@@ -56,5 +59,38 @@ describe("KLineChart", () => {
     expect(markup).toContain("MA60");
     expect(markup).toContain("AI 技术解读");
     expect(markup.match(/class="candle /g)).toHaveLength(60);
+  });
+});
+
+describe("CompanyInformationPanel", () => {
+  it("renders category tabs, metadata, and safe clickable content", () => {
+    const markup = renderToStaticMarkup(
+      <CompanyInformationPanel
+        loading={false}
+        onRefresh={() => {}}
+        onOpenUrl={() => {}}
+        snapshot={{
+          market: "SH",
+          symbol: "688276",
+          createdAt: "2026-08-20T10:00:00.000Z",
+          sources: {
+            companyNews: {
+              kind: "companyNews", state: "fresh", fetchedAt: "2026-08-20T10:00:00.000Z", errorMessage: null,
+              overviewUrl: "https://vip.stock.finance.sina.com.cn/news", items: [{
+                kind: "companyNews", sourceName: "新浪财经", title: "公司资讯标题", url: "https://finance.sina.com.cn/a",
+                publishedAt: "2026-08-20 10:00", summary: "", relevance: null, reportType: null, organization: null, analyst: null
+              }]
+            },
+            companyAnnouncement: { kind: "companyAnnouncement", state: "empty", fetchedAt: null, errorMessage: null, overviewUrl: null, items: [] },
+            researchReport: { kind: "researchReport", state: "empty", fetchedAt: null, errorMessage: null, overviewUrl: null, items: [] }
+          }
+        }}
+      />
+    );
+    expect(markup).toContain("公司资讯");
+    expect(markup).toContain("公司公告");
+    expect(markup).toContain("研究报告");
+    expect(markup).toContain("公司资讯标题");
+    expect(markup).toContain("在新浪查看全部");
   });
 });

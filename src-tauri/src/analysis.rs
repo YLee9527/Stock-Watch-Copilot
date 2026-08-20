@@ -25,9 +25,8 @@ const DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT: &str = r#"You are producing AI Watch re
 
 Boundaries:
 - Do not execute trades, place orders, connect to brokers, or automate browser actions.
-- Use only the provided single-stock context plus public information you can legitimately reason about.
-- Try to include latest public information: company news, announcements, earnings, industry news, policy messages, macro market messages, related sector dynamics, and major risk events.
-- If latest news is unavailable or cannot be verified, set newsSnapshot.hasNewsData=false and explain the unavailable reason in limitations and newsSnapshot.unavailableReason.
+- Use only the provided single-stock context and the supplied newsSnapshot. Do not add public information from memory or outside the request.
+- Treat newsSnapshot as authoritative. If it has no usable items, explain that limitation instead of inventing news.
 - Do not fabricate news, announcements, earnings, or market messages.
 - Separate quoteJudgments, newsJudgments, and aiReasoning.
 - Use these compliant terms only: reference buy range, reference sell range, AI Watch, research assistance, risk warning, watch points, planned price suggestion.
@@ -75,6 +74,8 @@ pub struct StockAnalysisRequestPayload {
     analysis_horizon: String,
     analysis_depth: String,
     timeout_ms: i64,
+    #[serde(default = "unavailable_news_snapshot")]
+    news_snapshot: NewsSnapshot,
     latest_analysis_result: Option<Value>,
 }
 
@@ -93,7 +94,6 @@ struct AiAnalysisOutput {
     watch_points: Vec<String>,
     disclaimer: String,
     limitations: Vec<String>,
-    news_snapshot: NewsSnapshot,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,24 +149,49 @@ struct PriceRange {
     high: Option<f64>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NewsSnapshot {
     has_news_data: bool,
     news_data_updated_at: Option<String>,
     unavailable_reason: Option<String>,
     items: Vec<NewsItem>,
+    #[serde(default)]
+    sources: Vec<NewsSourceSnapshot>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct NewsItem {
+    #[serde(default)]
+    category: Option<String>,
+    #[serde(default)]
+    cache_state: Option<String>,
     source_name: String,
     title: String,
     url: Option<String>,
     published_at: Option<String>,
     summary: String,
     relevance: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewsSourceSnapshot {
+    category: String,
+    state: String,
+    fetched_at: Option<String>,
+    error_message: Option<String>,
+}
+
+fn unavailable_news_snapshot() -> NewsSnapshot {
+    NewsSnapshot {
+        has_news_data: false,
+        news_data_updated_at: None,
+        unavailable_reason: Some("Latest news unavailable".to_string()),
+        items: vec![],
+        sources: vec![],
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -877,7 +902,7 @@ fn save_success_report(
     result: AiAnalysisOutput,
 ) -> Result<StockAnalysisReportPayload, String> {
     let completed_at = now_iso();
-    let news_snapshot_json = serde_json::to_string(&result.news_snapshot)
+    let news_snapshot_json = serde_json::to_string(&request.news_snapshot)
         .map_err(|error| format!("failed to encode news snapshot: {error}"))?;
     let result_json = serde_json::to_string(&result)
         .map_err(|error| format!("failed to encode AI analysis result: {error}"))?;
@@ -900,8 +925,8 @@ fn save_success_report(
         reference_buy_high: result.reference_buy_range.high,
         reference_sell_low: result.reference_sell_range.low,
         reference_sell_high: result.reference_sell_range.high,
-        has_news_data: result.news_snapshot.has_news_data,
-        news_data_updated_at: result.news_snapshot.news_data_updated_at,
+        has_news_data: request.news_snapshot.has_news_data,
+        news_data_updated_at: request.news_snapshot.news_data_updated_at.clone(),
         quote_updated_at: request.quote_updated_at.clone(),
         analysis_started_at: started_at,
         analysis_completed_at: Some(completed_at.clone()),
@@ -922,13 +947,8 @@ fn save_failed_report(
     error_message: String,
 ) -> Result<StockAnalysisReportPayload, String> {
     let completed_at = now_iso();
-    let empty_news_snapshot = json!({
-        "hasNewsData": false,
-        "newsDataUpdatedAt": null,
-        "unavailableReason": error_message,
-        "items": []
-    })
-    .to_string();
+    let news_snapshot_json = serde_json::to_string(&request.news_snapshot)
+        .map_err(|error| format!("failed to encode news snapshot: {error}"))?;
     let report = StockAnalysisReportPayload {
         id,
         stock_card_id: request.stock_card_id.clone(),
@@ -940,7 +960,7 @@ fn save_failed_report(
         analysis_horizon: normalize_analysis_horizon(&request.analysis_horizon),
         analysis_depth: normalize_analysis_type(&request.analysis_depth),
         input_snapshot_json,
-        news_snapshot_json: empty_news_snapshot,
+        news_snapshot_json,
         result_json: "{}".to_string(),
         summary: String::new(),
         risk_level: "unknown".to_string(),
@@ -948,8 +968,8 @@ fn save_failed_report(
         reference_buy_high: None,
         reference_sell_low: None,
         reference_sell_high: None,
-        has_news_data: false,
-        news_data_updated_at: None,
+        has_news_data: request.news_snapshot.has_news_data,
+        news_data_updated_at: request.news_snapshot.news_data_updated_at.clone(),
         quote_updated_at: request.quote_updated_at.clone(),
         analysis_started_at: started_at,
         analysis_completed_at: Some(completed_at.clone()),
@@ -978,8 +998,7 @@ fn analysis_output_schema() -> Value {
             "mainRisks",
             "watchPoints",
             "disclaimer",
-            "limitations",
-            "newsSnapshot"
+            "limitations"
           ],
           "properties": {
             "quoteJudgments": { "type": "array", "items": { "type": "string" } },
@@ -993,33 +1012,7 @@ fn analysis_output_schema() -> Value {
             "mainRisks": { "type": "array", "items": { "type": "string" } },
             "watchPoints": { "type": "array", "items": { "type": "string" } },
             "disclaimer": { "type": "string" },
-            "limitations": { "type": "array", "items": { "type": "string" } },
-            "newsSnapshot": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["hasNewsData", "newsDataUpdatedAt", "unavailableReason", "items"],
-              "properties": {
-                "hasNewsData": { "type": "boolean" },
-                "newsDataUpdatedAt": { "type": ["string", "null"] },
-                "unavailableReason": { "type": ["string", "null"] },
-                "items": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["sourceName", "title", "url", "publishedAt", "summary", "relevance"],
-                    "properties": {
-                      "sourceName": { "type": "string" },
-                      "title": { "type": "string" },
-                      "url": { "type": ["string", "null"] },
-                      "publishedAt": { "type": ["string", "null"] },
-                      "summary": { "type": "string" },
-                      "relevance": { "type": ["string", "null"] }
-                    }
-                  }
-                }
-              }
-            }
+            "limitations": { "type": "array", "items": { "type": "string" } }
           },
           "$defs": {
             "priceRange": {
@@ -1438,12 +1431,6 @@ mod tests {
             disclaimer: "research assistance only; not investment advice or a trading instruction"
                 .to_string(),
             limitations: vec!["limited data".to_string()],
-            news_snapshot: NewsSnapshot {
-                has_news_data: false,
-                news_data_updated_at: None,
-                unavailable_reason: Some("unavailable".to_string()),
-                items: vec![],
-            },
         }
     }
 }
