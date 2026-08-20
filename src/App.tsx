@@ -1153,7 +1153,10 @@ export default function App() {
       const opened = await openValidatedExternalUrl(url);
       if (!opened) showToast({ message: t("detail.invalidExternalUrl"), tone: "warning" });
     } catch (error) {
-      showToast({ message: error instanceof Error ? error.message : t("detail.externalOpenFailed"), tone: "error" });
+      showToast({
+        message: error instanceof Error ? error.message : typeof error === "string" ? error : t("detail.externalOpenFailed"),
+        tone: "error"
+      });
     }
   }
 

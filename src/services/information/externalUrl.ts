@@ -1,5 +1,5 @@
-import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { canUseTauriTransport } from "../market/marketTransport";
 
 const ALLOWED_EXTERNAL_HOSTS = new Set([
   "finance.sina.com.cn",
@@ -26,10 +26,10 @@ export function normalizeExternalUrl(value: string | null | undefined, baseUrl: 
 export async function openValidatedExternalUrl(value: string): Promise<boolean> {
   const normalized = normalizeExternalUrl(value, "https://finance.sina.com.cn/");
   if (!normalized) return false;
-  if (isTauri()) {
+  if (canUseTauriTransport()) {
     await openUrl(normalized);
   } else if (typeof window !== "undefined") {
-    window.open(normalized, "_blank", "noopener,noreferrer");
+    return window.open(normalized, "_blank", "noopener,noreferrer") !== null;
   }
   return true;
 }

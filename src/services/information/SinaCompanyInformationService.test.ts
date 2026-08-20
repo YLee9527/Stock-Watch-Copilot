@@ -1,11 +1,19 @@
-import { describe, expect, it, vi } from "vitest";
-import { normalizeExternalUrl } from "./externalUrl";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { normalizeExternalUrl, openValidatedExternalUrl } from "./externalUrl";
 import {
   parseSinaCompanyAnnouncements,
   parseSinaCompanyNews,
   parseSinaResearchReports
 } from "./SinaCompanyInformationParser";
 import { SinaCompanyInformationService, toAiNewsSnapshot } from "./SinaCompanyInformationService";
+
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
+
+afterEach(() => {
+  delete (globalThis as typeof globalThis & { isTauri?: boolean }).isTauri;
+  vi.clearAllMocks();
+});
 
 const newsHtml = `
   <div>个股相关资讯</div>
@@ -48,6 +56,12 @@ describe("Sina company information parsers", () => {
   it("rejects an unexpected page structure instead of treating it as an empty list", () => {
     expect(() => parseSinaCompanyNews("<html></html>", "https://vip.stock.finance.sina.com.cn/news")).toThrow(/structure/);
     expect(() => parseSinaResearchReports("<html></html>", "https://stock.finance.sina.com.cn/list")).toThrow(/structure/);
+  });
+
+  it("uses the native opener when running in Tauri", async () => {
+    (globalThis as typeof globalThis & { isTauri?: boolean }).isTauri = true;
+    await expect(openValidatedExternalUrl("https://finance.sina.com.cn/example.shtml")).resolves.toBe(true);
+    expect(openUrl).toHaveBeenCalledWith("https://finance.sina.com.cn/example.shtml");
   });
 });
 
