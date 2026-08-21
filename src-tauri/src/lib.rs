@@ -10,6 +10,7 @@ mod storage;
 mod technical_alerts;
 mod trading;
 mod tray;
+mod widget;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +73,7 @@ fn decode_market_text(bytes: &[u8]) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
@@ -166,7 +168,8 @@ pub fn run() {
             trading::delete_stock_trade,
             trading::delete_stock_trading_data,
             trading::set_stock_trading_window_dirty,
-            trading::force_close_stock_trading_window
+            trading::force_close_stock_trading_window,
+            widget::sync_widget_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

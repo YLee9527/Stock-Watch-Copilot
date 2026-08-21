@@ -81,6 +81,7 @@ import { showToast, ToastViewport } from "./components/ToastViewport";
 import { TechnicalAlertSubscriptionService } from "./services/technical/TechnicalAlertSubscriptionService";
 import { SinaCompanyInformationService, toAiNewsSnapshot } from "./services/information/SinaCompanyInformationService";
 import { openValidatedExternalUrl } from "./services/information/externalUrl";
+import { installWatchlistDeepLinkHandler } from "./services/deepLink";
 
 type AddStockForm = {
   laneId: string;
@@ -214,6 +215,31 @@ export default function App() {
   const detailChartRequestRef = useRef(0);
   const detailTechnicalAiRequestRef = useRef(0);
   const detailInformationRequestRef = useRef(0);
+
+  useEffect(() => {
+    if (!canUseTauriEvents()) {
+      return;
+    }
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void installWatchlistDeepLinkHandler(() => {
+      window.location.hash = "#/";
+      setContextMenu(null);
+      setDetailCardId(null);
+    }).then((handler) => {
+      if (cancelled) {
+        handler();
+      } else {
+        unlisten = handler;
+      }
+    }).catch((error) => {
+      console.error("failed to install watchlist deep-link handler", error);
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
 
@@ -351,18 +377,28 @@ export default function App() {
       return;
     }
 
-    void storage.emitFloatingStockSnapshots(
-      createFloatingSnapshots({
-        cards: appState.cards,
-        floatingWindows,
-        quotes,
-        nearPriceThreshold: appState.settings.nearPriceThreshold,
-        language
-      })
-    ).catch((error) => {
+    const snapshots = createFloatingSnapshots({
+      cards: appState.cards,
+      floatingWindows,
+      quotes,
+      nearPriceThreshold: appState.settings.nearPriceThreshold,
+      language
+    });
+    void storage.emitFloatingStockSnapshots(snapshots).catch((error) => {
       console.error("failed to emit floating stock snapshots", error);
     });
-  }, [appState.cards, appState.settings.nearPriceThreshold, floatingWindows, language, loadStatus, quotes]);
+    void storage.syncWidgetSnapshot(snapshots, appState.settings.staleAfterMs).catch((error) => {
+      console.debug("widget snapshot sync is unavailable", error);
+    });
+  }, [
+    appState.cards,
+    appState.settings.nearPriceThreshold,
+    appState.settings.staleAfterMs,
+    floatingWindows,
+    language,
+    loadStatus,
+    quotes
+  ]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !canUseTauriEvents()) {

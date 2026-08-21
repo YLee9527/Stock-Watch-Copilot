@@ -22,6 +22,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 rust_decimal = "1"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
+tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 keyring = "4.0.1"

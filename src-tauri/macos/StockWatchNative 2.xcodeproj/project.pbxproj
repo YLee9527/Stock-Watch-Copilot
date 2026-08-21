@@ -1,0 +1,555 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		06960DE542FF7B6A0D6EFE8B /* WidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4AC39B0876A210C91714001 /* WidgetBridge.swift */; };
+		2900A7B99FF2C0DB0F066E8C /* WidgetNativeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 248B35FAD17CDDD6D64469EF /* WidgetNativeTests.swift */; };
+		69210BFA35436EF4B9B1DFDC /* StockWatchWidgetBridge.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A6215A30ACE2867ECE2A4428 /* StockWatchWidgetBridge.framework */; };
+		9BA2CC82C2FF3A087570064F /* StockWatchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6EC85728389F6CE2C1EE39A /* StockWatchWidget.swift */; };
+		C025546FD22DCB46836711B7 /* StockWatchWidgetBridge.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A6215A30ACE2867ECE2A4428 /* StockWatchWidgetBridge.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F951D925F60976F93A508FDF /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = F62C3898CCD833C24248BB50 /* WidgetSnapshot.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2A30A416D6741BBD19F65B90 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F255139676C57C150D32007F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4016F2A6925F9A76B544C7A7;
+			remoteInfo = StockWatchWidgetBridge;
+		};
+		FDD24CDBD67100D153745A5B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F255139676C57C150D32007F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB94190AA5F706D053A7CBA1;
+			remoteInfo = StockWatchWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		ECBB31780BB81621DCE33FD8 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				C025546FD22DCB46836711B7 /* StockWatchWidgetBridge.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		06EE003DAC77B8466F76501E /* StockWatchWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StockWatchWidget.entitlements; sourceTree = "<group>"; };
+		248B35FAD17CDDD6D64469EF /* WidgetNativeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetNativeTests.swift; sourceTree = "<group>"; };
+		4FD58FF471D7A0D5175B4EC5 /* StockWatchNativeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StockWatchNativeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A6215A30ACE2867ECE2A4428 /* StockWatchWidgetBridge.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = StockWatchWidgetBridge.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		ADE3B67038B175488E155E32 /* StockWatchWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = StockWatchWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B4AC39B0876A210C91714001 /* WidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridge.swift; sourceTree = "<group>"; };
+		C6EC85728389F6CE2C1EE39A /* StockWatchWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockWatchWidget.swift; sourceTree = "<group>"; };
+		D801BA9A0EE3C38A818AEE3B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		F62C3898CCD833C24248BB50 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		9781C8E0E35E239B879FBD51 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				69210BFA35436EF4B9B1DFDC /* StockWatchWidgetBridge.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0980FD925EC9E069806BABF0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4FD58FF471D7A0D5175B4EC5 /* StockWatchNativeTests.xctest */,
+				A6215A30ACE2867ECE2A4428 /* StockWatchWidgetBridge.framework */,
+				ADE3B67038B175488E155E32 /* StockWatchWidgetExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		155588D8ACC58FFA1843F559 /* StockWatchWidget */ = {
+			isa = PBXGroup;
+			children = (
+				D801BA9A0EE3C38A818AEE3B /* Info.plist */,
+				06EE003DAC77B8466F76501E /* StockWatchWidget.entitlements */,
+				C6EC85728389F6CE2C1EE39A /* StockWatchWidget.swift */,
+				F62C3898CCD833C24248BB50 /* WidgetSnapshot.swift */,
+			);
+			path = StockWatchWidget;
+			sourceTree = "<group>";
+		};
+		310244872CBFE64072FBD016 /* StockWatchNativeTests */ = {
+			isa = PBXGroup;
+			children = (
+				248B35FAD17CDDD6D64469EF /* WidgetNativeTests.swift */,
+			);
+			path = StockWatchNativeTests;
+			sourceTree = "<group>";
+		};
+		3B5E1A0EF157651306A47DDA = {
+			isa = PBXGroup;
+			children = (
+				BF7607AA80C8E8CE283978AB /* NativeBridge */,
+				310244872CBFE64072FBD016 /* StockWatchNativeTests */,
+				155588D8ACC58FFA1843F559 /* StockWatchWidget */,
+				0980FD925EC9E069806BABF0 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		BF7607AA80C8E8CE283978AB /* NativeBridge */ = {
+			isa = PBXGroup;
+			children = (
+				B4AC39B0876A210C91714001 /* WidgetBridge.swift */,
+			);
+			path = NativeBridge;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4016F2A6925F9A76B544C7A7 /* StockWatchWidgetBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FAB801FD5CB39E5CDB0E9F2E /* Build configuration list for PBXNativeTarget "StockWatchWidgetBridge" */;
+			buildPhases = (
+				24B4A6C5D4D01D5223D12B8F /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = StockWatchWidgetBridge;
+			packageProductDependencies = (
+			);
+			productName = StockWatchWidgetBridge;
+			productReference = A6215A30ACE2867ECE2A4428 /* StockWatchWidgetBridge.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		A5D189F550372E42A985B9B0 /* StockWatchNativeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7503C4DD95F876A0A39E1ECD /* Build configuration list for PBXNativeTarget "StockWatchNativeTests" */;
+			buildPhases = (
+				A44482144707E285BAE510BE /* Sources */,
+				9781C8E0E35E239B879FBD51 /* Frameworks */,
+				ECBB31780BB81621DCE33FD8 /* Embed Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2FDE3E720E55BE2A55FE14CD /* PBXTargetDependency */,
+				B2D4F33E87937A8D12005ABF /* PBXTargetDependency */,
+			);
+			name = StockWatchNativeTests;
+			packageProductDependencies = (
+			);
+			productName = StockWatchNativeTests;
+			productReference = 4FD58FF471D7A0D5175B4EC5 /* StockWatchNativeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		AB94190AA5F706D053A7CBA1 /* StockWatchWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ED4DC85509A01470A3636CF5 /* Build configuration list for PBXNativeTarget "StockWatchWidgetExtension" */;
+			buildPhases = (
+				9760F0807E22105E861ECBBD /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = StockWatchWidgetExtension;
+			packageProductDependencies = (
+			);
+			productName = StockWatchWidgetExtension;
+			productReference = ADE3B67038B175488E155E32 /* StockWatchWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F255139676C57C150D32007F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					4016F2A6925F9A76B544C7A7 = {
+						DevelopmentTeam = 6QD26NWK7Y;
+						ProvisioningStyle = Automatic;
+					};
+					A5D189F550372E42A985B9B0 = {
+						DevelopmentTeam = 6QD26NWK7Y;
+						ProvisioningStyle = Automatic;
+					};
+					AB94190AA5F706D053A7CBA1 = {
+						DevelopmentTeam = 6QD26NWK7Y;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 78BC7922236155B7E080BE0F /* Build configuration list for PBXProject "StockWatchNative" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 3B5E1A0EF157651306A47DDA;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0980FD925EC9E069806BABF0 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4016F2A6925F9A76B544C7A7 /* StockWatchWidgetBridge */,
+				AB94190AA5F706D053A7CBA1 /* StockWatchWidgetExtension */,
+				A5D189F550372E42A985B9B0 /* StockWatchNativeTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		24B4A6C5D4D01D5223D12B8F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				06960DE542FF7B6A0D6EFE8B /* WidgetBridge.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9760F0807E22105E861ECBBD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9BA2CC82C2FF3A087570064F /* StockWatchWidget.swift in Sources */,
+				F951D925F60976F93A508FDF /* WidgetSnapshot.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A44482144707E285BAE510BE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2900A7B99FF2C0DB0F066E8C /* WidgetNativeTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2FDE3E720E55BE2A55FE14CD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4016F2A6925F9A76B544C7A7 /* StockWatchWidgetBridge */;
+			targetProxy = 2A30A416D6741BBD19F65B90 /* PBXContainerItemProxy */;
+		};
+		B2D4F33E87937A8D12005ABF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB94190AA5F706D053A7CBA1 /* StockWatchWidgetExtension */;
+			targetProxy = FDD24CDBD67100D153745A5B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		13820208D6671337986C9A77 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 6QD26NWK7Y;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.7;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		174F35F96B7CB363A02AE864 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stockwatch.copilot.pro.widget.tests;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		5B828851F780947DD4A77157 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = YES;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stockwatch.copilot.pro.widgetbridge;
+				PRODUCT_NAME = StockWatchWidgetBridge;
+				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		73BF04747CE69F5D35FB5A78 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 6QD26NWK7Y;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.7;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		75388089C2C0B7FE728E0A9F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = StockWatchWidget/StockWatchWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = StockWatchWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stockwatch.copilot.pro.widget;
+				PRODUCT_MODULE_NAME = StockWatchWidgetExtension;
+				PRODUCT_NAME = StockWatchWidgetExtension;
+				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
+			};
+			name = Debug;
+		};
+		C358CC140C4EF8FA308A4E8E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stockwatch.copilot.pro.widget.tests;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		D3673BBC3E95534A2BAB6C21 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUILD_LIBRARY_FOR_DISTRIBUTION = YES;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEFINES_MODULE = YES;
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stockwatch.copilot.pro.widgetbridge;
+				PRODUCT_NAME = StockWatchWidgetBridge;
+				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
+		};
+		E4953848CA42952A2FB9FD5E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = StockWatchWidget/StockWatchWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = StockWatchWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.stockwatch.copilot.pro.widget;
+				PRODUCT_MODULE_NAME = StockWatchWidgetExtension;
+				PRODUCT_NAME = StockWatchWidgetExtension;
+				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7503C4DD95F876A0A39E1ECD /* Build configuration list for PBXNativeTarget "StockWatchNativeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				174F35F96B7CB363A02AE864 /* Debug */,
+				C358CC140C4EF8FA308A4E8E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		78BC7922236155B7E080BE0F /* Build configuration list for PBXProject "StockWatchNative" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				73BF04747CE69F5D35FB5A78 /* Debug */,
+				13820208D6671337986C9A77 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		ED4DC85509A01470A3636CF5 /* Build configuration list for PBXNativeTarget "StockWatchWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				75388089C2C0B7FE728E0A9F /* Debug */,
+				E4953848CA42952A2FB9FD5E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		FAB801FD5CB39E5CDB0E9F2E /* Build configuration list for PBXNativeTarget "StockWatchWidgetBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D3673BBC3E95534A2BAB6C21 /* Debug */,
+				5B828851F780947DD4A77157 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F255139676C57C150D32007F /* Project object */;
+}

@@ -28,6 +28,7 @@ console.log(`Version source: ${version}`);
 syncPackageJson(version);
 syncTauriConfig(version);
 syncCargoToml(version);
+syncMacOSNativeProject(version);
 
 console.log("Version sync complete.");
 
@@ -64,4 +65,22 @@ function syncCargoToml(version) {
   const nextCargoToml = cargoToml.replace(/^version = "[^"]+"/m, `version = "${version}"`);
   writeFileSync(cargoTomlPath, nextCargoToml, "utf-8");
   console.log(`src-tauri/Cargo.toml: ${previousMatch[1]} -> ${version}`);
+}
+
+function syncMacOSNativeProject(version) {
+  const projectSpecPath = join(rootDir, "src-tauri", "macos", "project.yml");
+  const projectSpec = readFileSync(projectSpecPath, "utf-8");
+  const previousMatch = projectSpec.match(/^\s*MARKETING_VERSION:\s*(.+)$/m);
+
+  if (!previousMatch) {
+    console.error("Missing MARKETING_VERSION in src-tauri/macos/project.yml");
+    process.exit(1);
+  }
+
+  const nextProjectSpec = projectSpec.replace(
+    /^(\s*MARKETING_VERSION:)\s*.+$/m,
+    `$1 ${version}`
+  );
+  writeFileSync(projectSpecPath, nextProjectSpec, "utf-8");
+  console.log(`src-tauri/macos/project.yml: ${previousMatch[1].trim()} -> ${version}`);
 }

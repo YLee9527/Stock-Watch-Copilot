@@ -43,7 +43,8 @@ import type {
   TechnicalAlertSubscriptionRevision,
   TechnicalAiReport,
   TechnicalAiRequest,
-  TraySummary
+  TraySummary,
+  WidgetSnapshot
 } from "../../types/domain";
 
 const LEGACY_BUSINESS_STORAGE_KEY = "stock-watch-copilot-pro-state-v1";
@@ -374,6 +375,33 @@ export class StorageService {
     }
 
     await emit(FLOATING_STOCK_SNAPSHOTS_EVENT, snapshots);
+  }
+
+  async syncWidgetSnapshot(snapshots: FloatingStockSnapshot[], staleAfterMs: number): Promise<WidgetSnapshot | null> {
+    if (!canUseTauriCommands()) {
+      return null;
+    }
+
+    const generatedAt = Date.now();
+    return invoke<WidgetSnapshot>("sync_widget_snapshot", {
+      request: {
+        generatedAt,
+        staleAfterMs,
+        stocks: snapshots.map((snapshot) => {
+          const quoteUpdatedAt = snapshot.quote?.updatedAt ? Date.parse(snapshot.quote.updatedAt) : Number.NaN;
+          return {
+            stockCardId: snapshot.stockCardId,
+            name: snapshot.quote?.name || snapshot.card.name,
+            market: snapshot.card.market,
+            symbol: snapshot.card.symbol,
+            price: snapshot.quote?.price ?? null,
+            changePercent: snapshot.quote?.changePercent ?? null,
+            quoteUpdatedAt: Number.isFinite(quoteUpdatedAt) ? quoteUpdatedAt : null,
+            stale: snapshot.quote?.status !== "ok"
+          };
+        })
+      }
+    });
   }
 
   async notifyFloatingStockWindowReady(stockCardId: string): Promise<void> {

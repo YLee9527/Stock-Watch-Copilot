@@ -942,6 +942,25 @@ export type FloatingStockSnapshot = {
   language?: string;
 };
 
+/** Stable versioned file protocol shared by the Rust host and macOS WidgetKit reader. */
+export type WidgetSnapshot = {
+  version: 1;
+  generatedAt: number;
+  stocks: WidgetStockSnapshot[];
+};
+
+export type WidgetStockSnapshot = {
+  stockCardId: string;
+  name: string;
+  market: string;
+  symbol: string;
+  price: number | null;
+  changePercent: number | null;
+  quoteUpdatedAt: number | null;
+  stale: boolean;
+  freshnessValidUntil: number;
+};
+
 export type ContextMenuState = {
   cardId: string;
   x: number;

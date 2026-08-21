@@ -1,0 +1,94 @@
+name: StockWatchNative
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  groupSortPosition: top
+settings:
+  base:
+    CURRENT_PROJECT_VERSION: 1
+    DEVELOPMENT_TEAM: 53SR5957F4
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    MARKETING_VERSION: 0.1.7
+    SWIFT_VERSION: "5.0"
+targets:
+  StockWatchHostProfile:
+    type: application
+    platform: macOS
+    sources:
+      - HostProfile
+    entitlements:
+      path: ../Entitlements.plist
+      properties:
+        com.apple.security.application-groups:
+          - 53SR5957F4.stockwatch.copilot.pro
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stockwatch.copilot.pro
+        PRODUCT_NAME: StockWatchHostProfile
+        SKIP_INSTALL: NO
+  StockWatchWidgetBridge:
+    type: framework
+    platform: macOS
+    sources:
+      - NativeBridge
+    settings:
+      base:
+        BUILD_LIBRARY_FOR_DISTRIBUTION: YES
+        CODE_SIGN_STYLE: Automatic
+        DEFINES_MODULE: YES
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stockwatch.copilot.pro.widgetbridge
+        PRODUCT_NAME: StockWatchWidgetBridge
+        SKIP_INSTALL: NO
+  StockWatchWidgetExtension:
+    type: app-extension
+    platform: macOS
+    sources:
+      - StockWatchWidget
+    info:
+      path: StockWatchWidget/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: StockWatchWidget/StockWatchWidget.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - 53SR5957F4.stockwatch.copilot.pro
+    settings:
+      base:
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_STYLE: Automatic
+        PRODUCT_BUNDLE_IDENTIFIER: com.stockwatch.copilot.pro.widget
+        PRODUCT_MODULE_NAME: StockWatchWidgetExtension
+        PRODUCT_NAME: StockWatchWidgetExtension
+        SKIP_INSTALL: NO
+  StockWatchNativeTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - StockWatchNativeTests
+      - path: StockWatchWidget/WidgetSnapshot.swift
+    dependencies:
+      - target: StockWatchWidgetBridge
+    settings:
+      base:
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.stockwatch.copilot.pro.widget.tests
+schemes:
+  StockWatchNative:
+    build:
+      targets:
+        StockWatchWidgetBridge: all
+        StockWatchWidgetExtension: all
+    test:
+      targets:
+        - StockWatchNativeTests
+  StockWatchSigningAssets:
+    build:
+      targets:
+        StockWatchHostProfile: all
