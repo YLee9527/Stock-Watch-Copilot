@@ -38,6 +38,10 @@ while /usr/bin/pgrep -x stock-watch-copilot-pro >/dev/null 2>&1; do
   QUIT_ATTEMPTS=$((QUIT_ATTEMPTS + 1))
 done
 
+if [ -d "$DESTINATION_WIDGET" ]; then
+  /usr/bin/pluginkit -r "$DESTINATION_WIDGET" >/dev/null 2>&1 || true
+fi
+
 if [ -e "$DESTINATION_APP" ]; then
   /bin/mv "$DESTINATION_APP" "$PREVIOUS_APP"
 fi

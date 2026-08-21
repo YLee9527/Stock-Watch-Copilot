@@ -21,5 +21,5 @@ The static desktop scheme is `stockwatch`. The only accepted route is `stockwatc
 
 Run `pnpm test:widget` for Bridge and Widget Reader tests. Tests use local ad-hoc signing and do not require a Developer account.
 
-The build embeds the framework and `.appex`, signs nested code, and signs the containing `.app` last. V1 supports `.systemMedium` only.
+The build embeds the framework and `.appex`, signs nested code, and signs the containing `.app` last. V1 supports `.systemMedium` with compact rows and `.systemLarge` with up to three main-window-style cards.
 The containing Tauri app keeps a macOS 11 deployment target while the Widget Extension requires macOS 14. This avoids an Xcode 27 Beta linker defect affecting host proc-macro dylibs built with a macOS 14 deployment target, without changing Widget availability.

@@ -5,7 +5,7 @@ options:
   groupSortPosition: top
 settings:
   base:
-    CURRENT_PROJECT_VERSION: 1
+    CURRENT_PROJECT_VERSION: 4
     DEVELOPMENT_TEAM: 53SR5957F4
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     MARKETING_VERSION: 0.1.7
@@ -50,6 +50,9 @@ targets:
     info:
       path: StockWatchWidget/Info.plist
       properties:
+        CFBundleDisplayName: Stock Watch Copilot Pro
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
@@ -72,6 +75,7 @@ targets:
     sources:
       - StockWatchNativeTests
       - path: StockWatchWidget/WidgetSnapshot.swift
+      - path: StockWatchWidget/WidgetPresentation.swift
     dependencies:
       - target: StockWatchWidgetBridge
     settings:

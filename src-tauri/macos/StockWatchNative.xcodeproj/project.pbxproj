@@ -10,10 +10,12 @@
 		06960DE542FF7B6A0D6EFE8B /* WidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4AC39B0876A210C91714001 /* WidgetBridge.swift */; };
 		2900A7B99FF2C0DB0F066E8C /* WidgetNativeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 248B35FAD17CDDD6D64469EF /* WidgetNativeTests.swift */; };
 		3BFB57DB514974CDF950366D /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = F62C3898CCD833C24248BB50 /* WidgetSnapshot.swift */; };
+		547583A46BAF9583665022D9 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01E8E41A5D832382BC8DCE33 /* WidgetPresentation.swift */; };
 		69210BFA35436EF4B9B1DFDC /* StockWatchWidgetBridge.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A6215A30ACE2867ECE2A4428 /* StockWatchWidgetBridge.framework */; };
 		89E7E1B2D755A6DEE01CA005 /* StockWatchHostProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D431652878B3D7D994E6C38 /* StockWatchHostProfile.swift */; };
 		9BA2CC82C2FF3A087570064F /* StockWatchWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6EC85728389F6CE2C1EE39A /* StockWatchWidget.swift */; };
 		C025546FD22DCB46836711B7 /* StockWatchWidgetBridge.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A6215A30ACE2867ECE2A4428 /* StockWatchWidgetBridge.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C80203E09C44471987C0A940 /* WidgetPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01E8E41A5D832382BC8DCE33 /* WidgetPresentation.swift */; };
 		F951D925F60976F93A508FDF /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = F62C3898CCD833C24248BB50 /* WidgetSnapshot.swift */; };
 /* End PBXBuildFile section */
 
@@ -42,6 +44,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		01E8E41A5D832382BC8DCE33 /* WidgetPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPresentation.swift; sourceTree = "<group>"; };
 		06EE003DAC77B8466F76501E /* StockWatchWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = StockWatchWidget.entitlements; sourceTree = "<group>"; };
 		248B35FAD17CDDD6D64469EF /* WidgetNativeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetNativeTests.swift; sourceTree = "<group>"; };
 		416161A3A6237357BD0D290A /* StockWatchHostProfile.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StockWatchHostProfile.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -84,6 +87,7 @@
 				D801BA9A0EE3C38A818AEE3B /* Info.plist */,
 				06EE003DAC77B8466F76501E /* StockWatchWidget.entitlements */,
 				C6EC85728389F6CE2C1EE39A /* StockWatchWidget.swift */,
+				01E8E41A5D832382BC8DCE33 /* WidgetPresentation.swift */,
 				F62C3898CCD833C24248BB50 /* WidgetSnapshot.swift */,
 			);
 			path = StockWatchWidget;
@@ -269,6 +273,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9BA2CC82C2FF3A087570064F /* StockWatchWidget.swift in Sources */,
+				547583A46BAF9583665022D9 /* WidgetPresentation.swift in Sources */,
 				F951D925F60976F93A508FDF /* WidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -278,6 +283,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2900A7B99FF2C0DB0F066E8C /* WidgetNativeTests.swift in Sources */,
+				C80203E09C44471987C0A940 /* WidgetPresentation.swift in Sources */,
 				3BFB57DB514974CDF950366D /* WidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -327,7 +333,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 53SR5957F4;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -448,7 +454,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 53SR5957F4;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;

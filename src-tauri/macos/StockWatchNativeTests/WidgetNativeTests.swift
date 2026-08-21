@@ -3,6 +3,16 @@ import XCTest
 @testable import StockWatchWidgetBridge
 
 final class WidgetSnapshotReaderTests: XCTestCase {
+    func testWidgetSupportsMediumAndLargeCardLayouts() {
+        XCTAssertEqual(
+            StockWatchWidgetPresentation.supportedFamilies,
+            [.systemMedium, .systemLarge]
+        )
+        XCTAssertEqual(StockWatchWidgetPresentation.maximumStocks, 3)
+        XCTAssertFalse(StockWatchWidgetPresentation.usesCardLayout(for: .systemMedium))
+        XCTAssertTrue(StockWatchWidgetPresentation.usesCardLayout(for: .systemLarge))
+    }
+
     func testReadsVersionOneAndExpiresFreshStock() throws {
         let data = try JSONSerialization.data(withJSONObject: [
             "version": 1,
