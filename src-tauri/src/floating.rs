@@ -12,6 +12,7 @@ use crate::storage::{
 const FLOATING_WINDOW_LABEL: &str = "floating-stocks";
 const DEFAULT_WIDTH: f64 = 260.0;
 const MIN_WIDTH: f64 = 220.0;
+const MAX_WIDTH: f64 = 250.0;
 const MIN_HEIGHT: f64 = 108.0;
 const MAX_HEIGHT: f64 = 520.0;
 const WINDOW_MARGIN: f64 = 24.0;
@@ -213,10 +214,11 @@ fn open_or_focus_shared_window(
     )
     .title("Stock Watch Floating Quotes")
     .inner_size(
-        state.width.max(MIN_WIDTH),
+        state.width.clamp(MIN_WIDTH, MAX_WIDTH),
         state.height.clamp(MIN_HEIGHT, MAX_HEIGHT),
     )
     .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+    .max_inner_size(MAX_WIDTH, MAX_HEIGHT)
     .position(state.x, state.y)
     .decorations(false)
     .resizable(true)
