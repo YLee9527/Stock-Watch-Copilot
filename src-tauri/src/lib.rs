@@ -171,6 +171,12 @@ pub fn run() {
             trading::force_close_stock_trading_window,
             widget::sync_widget_snapshot
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building Tauri application")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::RunEvent::Reopen { .. }) {
+                tray::focus_main_window(app);
+            }
+        });
 }

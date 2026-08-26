@@ -173,11 +173,6 @@ button {
 }
 
 .floating-window {
-  --floating-fg: oklch(96% 0.006 250);
-  --floating-muted: oklch(84% 0.012 250);
-  --floating-subtle: oklch(70% 0.018 250);
-  --floating-up: oklch(72% 0.21 28);
-  --floating-down: oklch(73% 0.18 150);
   width: 100vw;
   height: 100vh;
   display: grid;
@@ -185,7 +180,7 @@ button {
   overflow: hidden;
   border: 0;
   border-radius: 14px;
-  color: var(--floating-fg);
+  color: var(--fg);
   background: oklch(21% 0.016 250 / 0.58);
   box-shadow:
     inset 0 1px 0 oklch(100% 0 0 / 0.16),
@@ -224,7 +219,7 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 720;
-  color: var(--floating-fg);
+  color: var(--fg);
 }
 
 .floating-close {
@@ -235,7 +230,7 @@ button {
   place-items: center;
   border-radius: 999px;
   background: oklch(100% 0 0 / 0.09);
-  color: var(--floating-muted);
+  color: var(--muted);
 }
 
 .floating-close:hover {
@@ -249,38 +244,13 @@ button {
   padding: 8px 8px;
 }
 
-.floating-list .os-viewport {
-  padding: 3px 8px 9px;
-}
-
 .floating-empty {
   padding: 20px 10px;
-  color: var(--floating-muted);
+  color: var(--muted);
 }
 
-.floating-row {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  gap: 7px;
-  padding: 8px 10px 9px;
-  border-radius: 12px;
-  background: oklch(12% 0.012 250 / 0.18);
-}
-
-.floating-row + .floating-row {
-  margin-top: 4px;
-  border-top: 1px solid oklch(100% 0 0 / 0.06);
-}
-
-.floating-row-title {
-  min-width: 0;
-  padding-right: 24px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 720;
-  color: var(--floating-fg);
+.floating-stock-card + .floating-stock-card {
+  margin-top: 8px;
 }
 
 .floating-row-close {
@@ -293,7 +263,7 @@ button {
   place-items: center;
   border-radius: 999px;
   background: transparent;
-  color: var(--floating-muted);
+  color: var(--muted);
 }
 
 .floating-row-close:hover {
@@ -301,60 +271,8 @@ button {
   color: var(--sell);
 }
 
-.floating-price-row,
-.floating-meta {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.floating-price,
-.floating-change {
-  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-}
-
-.floating-price {
-  font-size: 23px;
-  font-weight: 780;
-  color: var(--floating-fg);
-}
-
-.floating-change {
-  color: var(--floating-muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.floating-change.up {
-  color: var(--floating-up);
-}
-
-.floating-change.down {
-  color: var(--floating-down);
-}
-
-.floating-meta {
-  color: var(--floating-subtle);
-  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-  font-size: 12px;
-}
-
-.floating-meta .badge {
-  background: oklch(8% 0.01 250 / 0.22);
-  color: var(--floating-muted);
-  box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.05);
-}
-
-.floating-meta .badge.near_buy_price {
-  background: oklch(68% 0.16 150 / 0.18);
-  color: var(--floating-down);
-}
-
-.floating-meta .badge.near_sell_price {
-  background: oklch(66% 0.2 28 / 0.18);
-  color: var(--floating-up);
+.floating-stock-card .stock-top {
+  padding-right: 24px;
 }
 
 .titlebar {
@@ -3738,17 +3656,6 @@ button {
 
 .floating-drag {
   padding: 6px 8px 4px 10px;
-}
-
-.floating-row {
-  gap: 5px;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--soft-bg);
-}
-
-.floating-price {
-  font-size: 20px;
 }
 
 .statusbar {

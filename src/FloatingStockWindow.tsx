@@ -148,24 +148,26 @@ function FloatingStockRow({
 }) {
   const displayName = snapshot.quote?.name ?? snapshot.card.name;
   const changePercent = snapshot.quote?.changePercent ?? null;
-  const changeClass = changePercent === null ? "" : changePercent >= 0 ? "up" : "down";
+  const changeClass = changePercent === null ? "flat" : changePercent > 0 ? "up" : changePercent < 0 ? "down" : "flat";
   const statusText = useMemo(
     () => statusLabel(snapshot.status, language),
     [language, snapshot.status]
   );
 
   return (
-    <article className="floating-row">
+    <article className={`stock-card floating-stock-card quote-${changeClass}`}>
       <button className="floating-row-close" type="button" aria-label={t("floating.close")} onClick={onUnpin}>
         ×
       </button>
-      <div className="floating-row-title">{displayName}</div>
-      <div className="floating-price-row">
-        <span className="floating-price">{formatPrice(snapshot.quote?.price ?? null)}</span>
-        <span className={`floating-change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
+      <div className="stock-top">
+        <span className="stock-name">{displayName}</span>
       </div>
-      <div className="floating-meta">
-        <span>
+      <div className="stock-value">
+        <span className="price">{formatPrice(snapshot.quote?.price ?? null)}</span>
+        <span className={`change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
+      </div>
+      <div className="stock-meta">
+        <span className="symbol">
           {snapshot.card.market} {snapshot.card.symbol}
         </span>
         <span className={`badge ${snapshot.status}`}>{statusText}</span>
