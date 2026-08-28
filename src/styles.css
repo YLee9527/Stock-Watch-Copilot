@@ -257,6 +257,7 @@ button {
   position: absolute;
   top: 6px;
   right: 6px;
+  z-index: 1;
   width: 20px;
   height: 20px;
   display: grid;
@@ -1723,7 +1724,7 @@ button {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: color-mix(in oklch, var(--surface) 80%, black);
+  background: #101827;
 }
 
 .kline-chart {
@@ -1778,7 +1779,7 @@ button {
 .planned-buy-line line { stroke: #22c55e; stroke-dasharray: 5 3; }
 .planned-sell-line line { stroke: #ef4444; stroke-dasharray: 5 3; }
 .planned-buy-line text,
-.planned-sell-line text { fill: var(--fg); font-size: 9px; }
+.planned-sell-line text { fill: #e2e8f0; font-size: 9px; }
 .volume-panel-bar,
 .macd-bar { opacity: 0.48; }
 .volume-panel-bar.up,
@@ -1788,13 +1789,13 @@ button {
 .panel-zero-line,
 .rsi-guide { stroke: color-mix(in oklch, var(--border) 80%, transparent); stroke-width: 1; }
 .rsi-guide { stroke-dasharray: 3 3; }
-.chart-crosshair { stroke: color-mix(in oklch, var(--fg) 45%, transparent); stroke-dasharray: 3 3; }
+.chart-crosshair { stroke: rgb(203 213 225 / 55%); stroke-dasharray: 3 3; }
 .candle-hit-area { fill: transparent; cursor: crosshair; }
 .candle-pin-highlight { fill: none; stroke: var(--fg); stroke-width: 1.2; pointer-events: none; }
-.chart-tooltip rect { fill: color-mix(in oklch, var(--overlay-bg) 94%, transparent); stroke: var(--border-strong); }
-.chart-tooltip text { fill: var(--fg); font: 9px "SF Mono", ui-monospace, monospace; }
-.chart-tooltip .tooltip-key { fill: var(--muted); font-weight: 750; }
-.chart-tooltip .tooltip-value { fill: var(--fg); }
+.chart-tooltip rect { fill: rgb(15 23 42 / 96%); stroke: #94a3b8; stroke-width: 1.2; }
+.chart-tooltip text { fill: #f8fafc; font: 11px "SF Mono", ui-monospace, monospace; }
+.chart-tooltip .tooltip-key { fill: #cbd5e1; font-weight: 750; }
+.chart-tooltip .tooltip-value { fill: #f8fafc; }
 .chart-tooltip .tooltip-value.up,
 .chart-tooltip .tooltip-value.macd-up { fill: #ef4444; }
 .chart-tooltip .tooltip-value.down,
@@ -1808,7 +1809,7 @@ button {
 .chart-tooltip .tooltip-value.ma60 { fill: #f472b6; }
 .planned-price-edge-marker text { fill: var(--warning, #f59e0b); font: 700 9px "SF Mono", ui-monospace, monospace; }
 .candle { cursor: crosshair; }
-.candle.pinned .candle-body { stroke: var(--fg); stroke-width: 1.2; }
+.candle.pinned .candle-body { stroke: #f8fafc; stroke-width: 1.2; }
 .toast-viewport { position: fixed; right: 20px; bottom: 24px; z-index: 5000; display: grid; gap: 8px; width: min(380px, calc(100vw - 40px)); }
 .app-toast { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-strong); border-left: 3px solid #60a5fa; border-radius: 8px; background: var(--overlay-bg); color: var(--fg); box-shadow: 0 12px 28px rgb(0 0 0 / 25%); }
 .app-toast.error { border-left-color: #ef4444; }
@@ -1833,12 +1834,12 @@ button {
 }
 
 .chart-grid-line {
-  stroke: color-mix(in oklch, var(--border) 65%, transparent);
+  stroke: rgb(203 213 225 / 30%);
   stroke-width: 1;
 }
 
 .chart-axis-label {
-  fill: var(--muted);
+  fill: #cbd5e1;
   font: 10px "SF Mono", ui-monospace, Menlo, monospace;
 }
 
@@ -3350,32 +3351,21 @@ button {
   background: var(--card-bg);
   box-shadow: none;
   transition: border-color 140ms ease, background 140ms ease;
+  isolation: isolate;
 }
 
-.stock-card.quote-up {
-  background:
-    radial-gradient(160px 88px at 0 0, color-mix(in oklch, var(--semantic-up) 16%, transparent), transparent 74%),
-    var(--card-bg);
+.quote-corner-gradient {
+  position: absolute;
+  inset: 1px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 7px;
+  background: radial-gradient(160px 88px at 0 0, var(--quote-corner-color), transparent 74%);
 }
 
-.stock-card.quote-down {
-  background:
-    radial-gradient(160px 88px at 0 0, color-mix(in oklch, var(--semantic-down) 15%, transparent), transparent 74%),
-    var(--card-bg);
-}
-
-.stock-card.quote-up:hover,
-.stock-card.quote-up.selected {
-  background:
-    radial-gradient(160px 88px at 0 0, color-mix(in oklch, var(--semantic-up) 19%, transparent), transparent 74%),
-    var(--card-hover-bg);
-}
-
-.stock-card.quote-down:hover,
-.stock-card.quote-down.selected {
-  background:
-    radial-gradient(160px 88px at 0 0, color-mix(in oklch, var(--semantic-down) 18%, transparent), transparent 74%),
-    var(--card-hover-bg);
+.stock-card > div {
+  position: relative;
+  z-index: 1;
 }
 
 .stock-card:hover {
@@ -3401,7 +3391,7 @@ button {
   background: oklch(0% 0 0 / 0.06);
 }
 
-.stock-card:has(.quote-stale-notice) > * {
+.stock-card:has(.quote-stale-notice) > div {
   position: relative;
   z-index: 1;
 }

@@ -141,7 +141,7 @@ function ChartSvg({ points, indicators, preferences, analysis, card, language }:
       {staticLayer}
       {points.map((point,index)=><rect className="candle-hit-area" key={point.time} x={left+step*index} y={mainTop} width={step} height={mainBottom-mainTop} onClick={(event)=>{event.stopPropagation();setPinned(pinned===index?null:index);}}/>)}
       {pinned !== null ? <rect className="candle-pin-highlight" x={left+step*pinned} y={mainTop} width={step} height={mainBottom-mainTop}/> : null}
-      {hover ? <><line className="chart-crosshair" x1={hover.x} x2={hover.x} y1={mainTop} y2={rsiBottom}/><ChartTooltip point={hover.point} metric={hover.metric} interval={analysis?.interval ?? "5m"} x={hover.x > width/2 ? left+8 : width-right-292} y={mainTop+8} language={language}/></> : null}
+      {hover ? <><line className="chart-crosshair" x1={hover.x} x2={hover.x} y1={mainTop} y2={rsiBottom}/><ChartTooltip point={hover.point} metric={hover.metric} interval={analysis?.interval ?? "5m"} x={hover.x > width/2 ? left+8 : width-right-314} y={mainTop+8} language={language}/></> : null}
     </svg>
   );
 }
@@ -184,10 +184,10 @@ export function buildChartTooltipRows(point: KLinePoint, metric: TechnicalIndica
 function ChartTooltip({point,metric,interval,x,y,language}:{point:KLinePoint;metric:TechnicalIndicatorPoint;interval:ChartDisplayPreferences["interval"];x:number;y:number;language:SupportedLanguage}) {
   const rows = buildChartTooltipRows(point, metric, language, interval);
   return <g className="chart-tooltip">
-    <rect x={x} y={y} width={284} height={rows.length * 14 + 12} rx={5}/>
-    {rows.map((row,index)=><text key={row.key} x={x+8} y={y+15+index*14}>
+    <rect x={x} y={y} width={306} height={rows.length * 16 + 14} rx={6}/>
+    {rows.map((row,index)=><text key={row.key} x={x+10} y={y+17+index*16}>
       <tspan className="tooltip-key">{row.label}</tspan>
-      <tspan className={`tooltip-value ${row.color}`} x={x+190}>{row.value}</tspan>
+      <tspan className={`tooltip-value ${row.color}`} x={x+204}>{row.value}</tspan>
     </text>)}
   </g>;
 }

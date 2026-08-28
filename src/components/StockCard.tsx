@@ -1,10 +1,11 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { NormalizedQuote, StockCard as StockCardModel, StockPositionSummary } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
 import { computeStockCardStatus, statusLabel } from "../services/status/stockStatus";
 import { useI18n } from "../services/i18n/useI18n";
 import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
+import { quoteCornerGradientColor } from "../services/board/cardQuoteGradient";
 
 type StockCardProps = {
   card: StockCardModel;
@@ -44,6 +45,7 @@ export function StockCard({
   const status = computeStockCardStatus(card, quote, nearPriceThreshold);
   const changePercent = quote?.changePercent ?? null;
   const changeClass = changePercent === null ? "flat" : changePercent > 0 ? "up" : changePercent < 0 ? "down" : "flat";
+  const quoteCornerColor = quoteCornerGradientColor(changePercent);
   const highClass = getOpenComparedClass(quote?.high ?? null, quote?.open ?? null);
   const lowClass = getOpenComparedClass(quote?.low ?? null, quote?.open ?? null);
 
@@ -55,6 +57,7 @@ export function StockCard({
         dropPlacement ? `drop-${dropPlacement}` : ""
       }`}
       data-card-id={card.id}
+      style={quoteCornerColor ? { "--quote-corner-color": quoteCornerColor } as CSSProperties : undefined}
       onClick={() => onClick(card.id)}
       onDoubleClick={(event) => {
         event.stopPropagation();
@@ -63,6 +66,7 @@ export function StockCard({
       onContextMenu={(event) => onContextMenu(event, card.id)}
       aria-label={`${displayName} ${card.market} ${card.symbol}`}
     >
+      {quoteCornerColor ? <span className="quote-corner-gradient" aria-hidden="true" /> : null}
       {fixedToScreen ? (
         <span className="screen-pin" aria-label={t("card.fixedToScreen", { value: displayName })} title={t("card.fixedToScreen", { value: displayName })}>
           <svg viewBox="0 0 24 24" aria-hidden="true">

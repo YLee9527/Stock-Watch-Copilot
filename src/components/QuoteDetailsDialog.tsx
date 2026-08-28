@@ -28,7 +28,7 @@ import { TechnicalAlertPanel } from "./TechnicalAlertPanel";
 import { StockReviewTimeline } from "./StockReviewTimeline";
 import { movingAverageLabel } from "../services/technical/TechnicalIndicatorPresenter";
 
-const intervals: ChartInterval[] = ["5m", "15m", "30m", "60m", "1d"];
+const detailIntervals: ChartInterval[] = ["5m", "1d"];
 
 type QuoteDetailsDialogProps = {
   open: boolean;
@@ -145,14 +145,14 @@ export function QuoteDetailsDialog({
         <section className="detail-chart-section" aria-label={t("detail.klineChart")}>
           <div className="detail-chart-toolbar">
             <div className="chart-intervals" role="group" aria-label={t("detail.chartInterval")}>
-              {intervals.map((item) => (
+              {detailIntervals.map((item) => (
                 <button
                   className={item === interval ? "active" : ""}
                   type="button"
                   key={item}
                   onClick={() => onIntervalChange(item)}
                 >
-                  {item}
+                  {item === "5m" ? (language === "zh-CN" ? "5分钟" : "5m") : (language === "zh-CN" ? "日K" : "1d")}
                 </button>
               ))}
             </div>

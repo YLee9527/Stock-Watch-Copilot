@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
@@ -16,6 +16,7 @@ import {
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import { statusLabel } from "./services/status/stockStatus";
 import { formatChangePercent, formatPrice } from "./utils/format";
+import { quoteCornerGradientColor } from "./services/board/cardQuoteGradient";
 
 const storage = new StorageService();
 
@@ -149,13 +150,15 @@ function FloatingStockRow({
   const displayName = snapshot.quote?.name ?? snapshot.card.name;
   const changePercent = snapshot.quote?.changePercent ?? null;
   const changeClass = changePercent === null ? "flat" : changePercent > 0 ? "up" : changePercent < 0 ? "down" : "flat";
+  const quoteCornerColor = quoteCornerGradientColor(changePercent);
   const statusText = useMemo(
     () => statusLabel(snapshot.status, language),
     [language, snapshot.status]
   );
 
   return (
-    <article className={`stock-card floating-stock-card quote-${changeClass}`}>
+    <article className={`stock-card floating-stock-card quote-${changeClass}`} style={quoteCornerColor ? { "--quote-corner-color": quoteCornerColor } as CSSProperties : undefined}>
+      {quoteCornerColor ? <span className="quote-corner-gradient" aria-hidden="true" /> : null}
       <button className="floating-row-close" type="button" aria-label={t("floating.close")} onClick={onUnpin}>
         ×
       </button>
