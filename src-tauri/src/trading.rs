@@ -365,7 +365,7 @@ fn load_context(db: &StorageDb, stock_card_id: &str) -> Result<StockTradingConte
 fn load_card(connection: &Connection, stock_card_id: &str) -> Result<StockCardPayload, String> {
     connection
         .query_row(
-            "SELECT id, lane_id, market, symbol, name, planned_buy_price, planned_sell_price,
+            "SELECT id, lane_id, market, symbol, name, instrument_id, planned_buy_price, planned_sell_price,
                     sort_order, created_at, updated_at, row_version
              FROM stock_cards WHERE id = ?1",
             params![stock_card_id],
@@ -376,13 +376,14 @@ fn load_card(connection: &Connection, stock_card_id: &str) -> Result<StockCardPa
                     market: row.get(2)?,
                     symbol: row.get(3)?,
                     name: Some(row.get(4)?),
-                    planned_buy_price: row.get(5)?,
-                    planned_sell_price: row.get(6)?,
+                    instrument_id: row.get(5)?,
+                    planned_buy_price: row.get(6)?,
+                    planned_sell_price: row.get(7)?,
                     pinned: false,
-                    sort_order: row.get(7)?,
-                    created_at: row.get(8)?,
-                    updated_at: row.get(9)?,
-                    row_version: row.get(10)?,
+                    sort_order: row.get(8)?,
+                    created_at: row.get(9)?,
+                    updated_at: row.get(10)?,
+                    row_version: row.get(11)?,
                 })
             },
         )

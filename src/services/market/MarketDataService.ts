@@ -232,7 +232,8 @@ function providerChain(primary: MarketProviderId, fallbacks: MarketProviderId[],
 function supportsMarket(provider: MarketDataProvider, input: StockIdentity): boolean {
   switch (input.market) {
     case "SH":
-    case "SZ": return provider.capability.supportsAStock;
+    case "SZ":
+    case "BJ": return provider.capability.supportsAStock;
     case "ETF": return provider.capability.supportsETF;
     case "HK": return provider.capability.supportsHK;
     case "US": return provider.capability.supportsUS;

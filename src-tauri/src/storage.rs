@@ -117,6 +117,8 @@ pub struct StockCardPayload {
     pub market: String,
     pub symbol: String,
     pub name: Option<String>,
+    #[serde(default)]
+    pub instrument_id: Option<String>,
     pub planned_buy_price: Option<f64>,
     pub planned_sell_price: Option<f64>,
     #[serde(default, skip_serializing)]
@@ -1161,15 +1163,16 @@ impl StorageDb {
             let name = card_name(&card);
             tx.execute(
                 "INSERT INTO stock_cards (
-                    id, lane_id, market, symbol, name, planned_buy_price, planned_sell_price,
+                    id, lane_id, market, symbol, name, instrument_id, planned_buy_price, planned_sell_price,
                     pinned, sort_order, created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     card.id,
                     card.lane_id,
                     card.market,
                     card.symbol,
                     name,
+                    card.instrument_id,
                     card.planned_buy_price,
                     card.planned_sell_price,
                     bool_to_int(card.pinned),
@@ -1300,14 +1303,14 @@ impl StorageDb {
                 if card.row_version != version {
                     return Err(format!("row_version_conflict:card:{}", card.id));
                 }
-                let changed = tx.execute("UPDATE stock_cards SET lane_id=?2,market=?3,symbol=?4,name=?5,sort_order=?6,updated_at=?7,row_version=row_version+1 WHERE id=?1 AND row_version=?8",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.sort_order,card.updated_at,version]).map_err(|error| error.to_string())?;
+                let changed = tx.execute("UPDATE stock_cards SET lane_id=?2,market=?3,symbol=?4,name=?5,instrument_id=?6,sort_order=?7,updated_at=?8,row_version=row_version+1 WHERE id=?1 AND row_version=?9",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.instrument_id,card.sort_order,card.updated_at,version]).map_err(|error| error.to_string())?;
                 if changed == 0 {
                     return Err(format!("row_version_conflict:card:{}", card.id));
                 }
                 card.row_version = version + 1;
             } else {
                 card.row_version = 1;
-                tx.execute("INSERT INTO stock_cards(id,lane_id,market,symbol,name,planned_buy_price,planned_sell_price,pinned,sort_order,created_at,updated_at,row_version) VALUES(?1,?2,?3,?4,?5,?6,?7,0,?8,?9,?10,1)",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.planned_buy_price,card.planned_sell_price,card.sort_order,card.created_at,card.updated_at]).map_err(|error| error.to_string())?;
+                tx.execute("INSERT INTO stock_cards(id,lane_id,market,symbol,name,instrument_id,planned_buy_price,planned_sell_price,pinned,sort_order,created_at,updated_at,row_version) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,0,?9,?10,?11,1)",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.instrument_id,card.planned_buy_price,card.planned_sell_price,card.sort_order,card.created_at,card.updated_at]).map_err(|error| error.to_string())?;
             }
         }
         tx.commit().map_err(|error| error.to_string())?;
@@ -2184,6 +2187,7 @@ impl StorageDb {
             self.apply_ai_prompt_settings_schema()?;
         }
         crate::technical_alerts::apply_schema(&mut self.connection)?;
+        crate::market_intelligence::apply_schema(&mut self.connection)?;
 
         Ok(())
     }
@@ -2793,7 +2797,7 @@ impl StorageDb {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT id, lane_id, market, symbol, name, planned_buy_price, planned_sell_price,
+                "SELECT id, lane_id, market, symbol, name, instrument_id, planned_buy_price, planned_sell_price,
                     pinned, sort_order, created_at, updated_at, row_version
                 FROM stock_cards
                 ORDER BY lane_id ASC, sort_order ASC",
@@ -2808,13 +2812,14 @@ impl StorageDb {
                     market: row.get(2)?,
                     symbol: row.get(3)?,
                     name: Some(row.get(4)?),
-                    planned_buy_price: row.get(5)?,
-                    planned_sell_price: row.get(6)?,
+                    instrument_id: row.get(5)?,
+                    planned_buy_price: row.get(6)?,
+                    planned_sell_price: row.get(7)?,
                     pinned: false,
-                    sort_order: row.get(8)?,
-                    created_at: row.get(9)?,
-                    updated_at: row.get(10)?,
-                    row_version: row.get(11)?,
+                    sort_order: row.get(9)?,
+                    created_at: row.get(10)?,
+                    updated_at: row.get(11)?,
+                    row_version: row.get(12)?,
                 })
             })
             .map_err(|error| format!("failed to load stock cards: {error}"))?;
@@ -4045,6 +4050,7 @@ mod tests {
                 market: "SZ".to_string(),
                 symbol: "002594".to_string(),
                 name: Some("比亚迪".to_string()),
+                instrument_id: Some("CN:SZ:002594".to_string()),
                 planned_buy_price: Some(180.0),
                 planned_sell_price: None,
                 pinned: true,

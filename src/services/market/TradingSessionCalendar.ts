@@ -112,6 +112,7 @@ function futuresCalendar(symbol: string): TradingSessionCalendar | null {
 function calendarFor(market: MarketType, symbol: string): TradingSessionCalendar | null {
   if (market === "SH") return SH;
   if (market === "SZ") return SZ;
+  if (market === "BJ") return SH;
   if (market === "HK") return HK;
   if (market === "US") return US;
   if (market === "ETF") return /^(15|16)/.test(symbol) ? SZ : SH;

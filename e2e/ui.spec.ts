@@ -69,8 +69,17 @@ test("opens the consolidated titlebar menu", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /更多操作|More actions/ }).click();
   await expect(page.getByRole("menuitem", { name: /立即刷新|Refresh now/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /打开 A 股市场中心|Open A-Share Market Center/ })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /打开 AI 分析中心|Open AI Analysis Center/ })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /打开设置|Open settings/ })).toBeVisible();
+});
+
+test("separates remote preview from the stable market scanner", async ({ page }) => {
+  await page.goto("/#/market");
+  await expect(page.getByRole("heading", { name: /A 股市场中心|A-Share Market Center/ })).toBeVisible();
+  await expect(page.getByText(/跨页不保证一致|pages are best-effort/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /稳定筛选|Stable scanner/ })).toBeDisabled();
+  await expect(page.getByText(/仅在桌面应用中可用|available in the desktop app/)).toBeVisible();
 });
 
 test("shows full backup import and export entries in Data & Storage", async ({ page }) => {

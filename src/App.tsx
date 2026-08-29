@@ -55,6 +55,7 @@ import { collapseExpandedCardOnClick, toggleExpandedCard } from "./services/boar
 import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder";
 import { createDefaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
+import { toAshareInstrumentId } from "./services/market/securityIdentity";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { runtimeMarketSettings } from "./services/market/runtimeMarketSettings";
 import { AlertService, type AlertNotificationCandidate } from "./services/alerts/AlertService";
@@ -67,6 +68,7 @@ import {
   FLOATING_STOCK_WINDOWS_CHANGED_EVENT,
   STOCK_TRADES_UPDATED_EVENT,
   STOCK_TRADING_WINDOW_READY_EVENT,
+  STOCK_CARD_CREATED_EVENT,
   StorageService,
   type BackupImportResult
 } from "./services/storage/StorageService";
@@ -239,6 +241,19 @@ export default function App() {
       cancelled = true;
       unlisten?.();
     };
+  }, []);
+
+  useEffect(() => {
+    if (!canUseTauriEvents()) return;
+    let unlisten: (() => void) | undefined;
+    void listen<StockCard>(STOCK_CARD_CREATED_EVENT, (event) => {
+      setAppState((current) => current.cards.some((card) => card.id === event.payload.id)
+        ? current
+        : { ...current, cards: [...current.cards, event.payload] });
+    }).then((handler) => { unlisten = handler; }).catch((error) => {
+      console.error("failed to listen stock-card-created event", error);
+    });
+    return () => unlisten?.();
   }, []);
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
@@ -914,6 +929,7 @@ export default function App() {
     const laneCards = appState.cards.filter((card) => card.laneId === addStockForm.laneId);
     const card: StockCard = {
       id: createId("card"),
+      instrumentId: toAshareInstrumentId({ market: addStockForm.market, symbol }),
       laneId: addStockForm.laneId,
       market: addStockForm.market,
       symbol,
@@ -1579,6 +1595,14 @@ export default function App() {
     }
   }
 
+  async function openMarketFromTitlebar() {
+    try {
+      await storage.openMarketCenterWindow();
+    } catch {
+      showToast({ message: language === "zh-CN" ? "A 股市场中心打开失败。" : "Failed to open A-Share Market Center.", tone: "error" });
+    }
+  }
+
   async function openSettingsFromTitlebar() {
     try {
       await storage.openSettingsWindow();
@@ -1613,6 +1637,7 @@ export default function App() {
         currentTime={currentTime}
         onRefresh={() => void refreshFromTitlebar()}
         onShowFloating={() => void showFloatingFromTitlebar()}
+        onOpenMarket={() => void openMarketFromTitlebar()}
         onOpenAnalysis={() => void openAnalysisFromTitlebar()}
         onOpenSettings={() => void openSettingsFromTitlebar()}
         showAppIdentity={!isTauri()}

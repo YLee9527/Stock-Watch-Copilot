@@ -66,7 +66,7 @@ type MoveLaneDialogProps = {
 };
 
 
-const markets: MarketType[] = ["SZ", "SH", "HK", "US", "ETF", "FUTURES"];
+const markets: MarketType[] = ["SZ", "SH", "BJ", "HK", "US", "ETF", "FUTURES"];
 const futuresInstruments = [{ symbol: "AU0", labelKey: "dialog.futuresGold" }] as const;
 
 export function AddLanePopover({ open, name, onNameChange, onCancel, onSubmit }: AddLanePopoverProps) {

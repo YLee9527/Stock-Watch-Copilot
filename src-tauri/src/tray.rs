@@ -29,6 +29,7 @@ struct ThemeIconState {
 pub struct TrayMenuState {
     open_main: MenuItem<tauri::Wry>,
     open_settings: MenuItem<tauri::Wry>,
+    open_market: MenuItem<tauri::Wry>,
     open_analysis: MenuItem<tauri::Wry>,
     show_floating: MenuItem<tauri::Wry>,
     refresh: MenuItem<tauri::Wry>,
@@ -77,6 +78,8 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let open_market =
+        MenuItem::with_id(app, "open_market", labels.open_market, true, None::<&str>)?;
     let show_floating = MenuItem::with_id(
         app,
         "show_floating",
@@ -144,6 +147,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         &[
             &open_main,
             &open_settings,
+            &open_market,
             &open_analysis,
             &show_floating,
             &separator_a,
@@ -164,6 +168,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     app.manage(TrayMenuState {
         open_main,
         open_settings,
+        open_market,
         open_analysis,
         show_floating,
         refresh,
@@ -297,6 +302,10 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .set_text(labels.open_analysis)
         .map_err(|error| format!("failed to update open-analysis menu: {error}"))?;
     state
+        .open_market
+        .set_text(labels.open_market)
+        .map_err(|error| format!("failed to update open-market menu: {error}"))?;
+    state
         .show_floating
         .set_text(labels.show_floating)
         .map_err(|error| format!("failed to update show-floating menu: {error}"))?;
@@ -380,6 +389,7 @@ fn provider_label(provider_id: &str) -> String {
 struct TrayLabels {
     open_main: &'static str,
     open_settings: &'static str,
+    open_market: &'static str,
     open_analysis: &'static str,
     show_floating: &'static str,
     refresh: &'static str,
@@ -400,6 +410,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
         return TrayLabels {
             open_main: "Open Stock Watch Copilot",
             open_settings: "Open Settings",
+            open_market: "Open A-Share Market Center",
             open_analysis: "Open AI Analysis Center",
             show_floating: "Show Topmost Window",
             refresh: "Refresh Now",
@@ -419,6 +430,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
     TrayLabels {
         open_main: "打开 Stock Watch Copilot",
         open_settings: "打开设置",
+        open_market: "打开 A 股市场中心",
         open_analysis: "打开 AI 分析中心",
         show_floating: "显示置顶浮窗",
         refresh: "立即刷新",
@@ -458,6 +470,9 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
         }
         "open_analysis" => {
             let _ = open_or_focus_analysis_window(app);
+        }
+        "open_market" => {
+            let _ = crate::market_intelligence::open_market_center_window(app.clone());
         }
         "show_floating" => {
             let _ = floating::show_shared_floating_window(app);

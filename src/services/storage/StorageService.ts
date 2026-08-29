@@ -25,6 +25,12 @@ import type {
   SharedFloatingWindowState,
   MarketProviderId,
   MarketProviderSettings,
+  MarketPageResponse,
+  MarketSnapshotPage,
+  MarketSnapshotQuery,
+  MarketSyncStatus,
+  MarketUniverseNode,
+  MarketUniverseSummary,
   NormalizedQuote,
   StockCard,
   StockAnalysisReport,
@@ -58,6 +64,9 @@ export const STOCK_TRADING_WINDOW_READY_EVENT = "stock-trading-window-ready";
 export const STOCK_TRADING_QUOTE_UPDATED_EVENT = "stock-trading-quote-updated";
 export const STOCK_TRADING_CLOSE_REQUESTED_EVENT = "stock-trading-close-requested";
 export const APP_DATA_IMPORTED_EVENT = "app-data-imported";
+export const MARKET_SYNC_PROGRESS_EVENT = "market-sync-progress";
+export const MARKET_SNAPSHOT_UPDATED_EVENT = "market-snapshot-updated";
+export const STOCK_CARD_CREATED_EVENT = "stock-card-created";
 
 export type { UiPreferences } from "../preferences/UiPreferences";
 
@@ -544,6 +553,63 @@ export class StorageService {
     await invoke("open_analysis_window");
   }
 
+  async openMarketCenterWindow(): Promise<void> {
+    if (!canUseTauriCommands()) return;
+    await invoke("open_market_center_window");
+  }
+
+  async loadMarketNodes(forceRefresh = false): Promise<MarketUniverseNode[]> {
+    if (!canUseTauriCommands()) return [];
+    return invoke<MarketUniverseNode[]>("load_market_nodes", { request: { forceRefresh } });
+  }
+
+  async loadMarketPage(request: {
+    nodeId: string;
+    page?: number;
+    pageSize?: number;
+    sortBy?: string;
+    sortDirection?: "asc" | "desc";
+    forceRefresh?: boolean;
+  }): Promise<MarketPageResponse> {
+    return invoke<MarketPageResponse>("load_market_page", {
+      request: { providerId: "sina", ...request }
+    });
+  }
+
+  async refreshMarketSnapshot(nodeId: string): Promise<MarketSyncStatus> {
+    return invoke<MarketSyncStatus>("refresh_market_snapshot", {
+      request: { providerId: "sina", nodeId }
+    });
+  }
+
+  async cancelMarketSnapshotRefresh(nodeId: string): Promise<MarketSyncStatus | null> {
+    return invoke<MarketSyncStatus | null>("cancel_market_snapshot_refresh", {
+      request: { providerId: "sina", nodeId }
+    });
+  }
+
+  async getMarketSyncStatus(nodeId: string): Promise<MarketSyncStatus | null> {
+    if (!canUseTauriCommands()) return null;
+    return invoke<MarketSyncStatus | null>("get_market_sync_status", {
+      request: { providerId: "sina", nodeId }
+    });
+  }
+
+  async loadMarketUniverse(nodeId: string): Promise<MarketUniverseSummary | null> {
+    if (!canUseTauriCommands()) return null;
+    return invoke<MarketUniverseSummary | null>("load_market_universe", {
+      request: { providerId: "sina", nodeId }
+    });
+  }
+
+  async queryMarketSnapshot(query: MarketSnapshotQuery): Promise<MarketSnapshotPage> {
+    return invoke<MarketSnapshotPage>("query_market_snapshot", { query });
+  }
+
+  async addMarketStockToLane(laneId: string, instrumentId: string): Promise<StockCard> {
+    return invoke<StockCard>("add_market_stock_to_lane", { request: { laneId, instrumentId } });
+  }
+
   async loadStorageOverview(): Promise<StorageOverview> {
     if (!canUseTauriCommands()) {
       return {
@@ -960,6 +1026,7 @@ function normalizeCardName(card: StockCard | (Omit<StockCard, "name"> & { name?:
 function normalizeCard(card: StockCard | (Omit<StockCard, "name"> & { name?: string; pinned?: boolean })): StockCard {
   return {
     id: card.id,
+    instrumentId: card.instrumentId,
     laneId: card.laneId,
     market: card.market,
     symbol: card.symbol,

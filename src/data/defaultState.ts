@@ -1,5 +1,6 @@
 import type { AppState, MarketProviderSettings, StockCard, StockLane } from "../types/domain";
 import { isAnyMarketTrading } from "../services/market/tradingHours";
+import { toAshareInstrumentId } from "../services/market/securityIdentity";
 
 const now = "2026-06-02T00:00:00.000Z";
 
@@ -93,6 +94,7 @@ function createDefaultCard(
 ): StockCard {
   return {
     id,
+    instrumentId: toAshareInstrumentId({ market, symbol }),
     laneId,
     market,
     symbol,

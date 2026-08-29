@@ -1,4 +1,4 @@
-export type MarketType = "SZ" | "SH" | "HK" | "US" | "ETF" | "FUTURES";
+export type MarketType = "SZ" | "SH" | "BJ" | "HK" | "US" | "ETF" | "FUTURES";
 
 export type MarketProviderId = "mock" | "sina" | "tencent";
 
@@ -44,6 +44,7 @@ export type StockLane = {
 
 export type StockCard = StockIdentity & {
   id: string;
+  instrumentId?: string;
   laneId: string;
   name: string;
   plannedBuyPrice: number | null;
@@ -645,6 +646,151 @@ export type ProviderCapability = {
   supportsRealtime: boolean;
   requiresApiKey: boolean;
   unofficial: boolean;
+  features: Partial<Record<ProviderFeatureId, ProviderFeatureCapability>>;
+};
+
+export type ProviderFeatureId =
+  | "quote"
+  | "kline"
+  | "intraday"
+  | "marketUniverse"
+  | "companyInfo"
+  | "fundamentals"
+  | "events"
+  | "research";
+
+export type ProviderFeatureCapability = {
+  supportedMarkets: MarketType[];
+  supportsBatch: boolean;
+  realtime: boolean;
+  unofficial: boolean;
+};
+
+export type MarketMetricStatus = "valid" | "negative" | "missing" | "invalid";
+export type MarketTradingStatus = "Trading" | "Suspended" | "PreOpen" | "Closed" | "Unknown";
+export type MarketFreshness = "Fresh" | "Aging" | "Stale";
+
+export type MarketMetricValue = {
+  status: MarketMetricStatus;
+  value: number | null;
+  basis: "sourceReported";
+};
+
+export type MarketScreenRow = {
+  instrumentId: string;
+  market: "SH" | "SZ" | "BJ";
+  symbol: string;
+  name: string;
+  providerSymbol: string;
+  price: number | null;
+  previousClose: number | null;
+  changeAmount: number | null;
+  changePercent: number | null;
+  volume: number | null;
+  amount: number | null;
+  turnoverRate: number | null;
+  pe: MarketMetricValue;
+  pb: MarketMetricValue;
+  marketCap: number | null;
+  floatMarketCap: number | null;
+  tradingStatus: MarketTradingStatus;
+  freshness: MarketFreshness;
+  sourceUpdatedAt: string | null;
+  fetchedAt: string;
+};
+
+export type MarketUniverseNode = {
+  providerId: string;
+  nodeId: string;
+  parentId: string | null;
+  name: string;
+  kind: "market" | "board" | "industry" | "concept" | "region" | string;
+  path: string[];
+  fetchedAt: string;
+};
+
+export type MarketPageResponse = {
+  rows: MarketScreenRow[];
+  fetchedAt: string;
+  sourceCount: number;
+  page: number;
+  pageSize: number;
+  cacheKey: string;
+  consistency: "bestEffort";
+  cached: boolean;
+};
+
+export type MarketBreadth = {
+  instrumentCount: number;
+  validQuoteCount: number;
+  missingQuoteCount: number;
+  suspendedCount: number;
+  advanceCount: number;
+  declineCount: number;
+  flatCount: number;
+  totalAmount: number;
+  medianChangePercent: number | null;
+};
+
+export type MarketUniverseSummary = {
+  providerId: string;
+  nodeId: string;
+  quoteGenerationId: string;
+  membershipGenerationId: string;
+  codeSetHash: string;
+  completedAt: string;
+  breadth: MarketBreadth;
+};
+
+export type NumericRange = { min?: number; max?: number };
+
+export type MarketSnapshotQuery = {
+  quoteGenerationId: string;
+  text?: string;
+  markets?: string[];
+  price?: NumericRange;
+  changePercent?: NumericRange;
+  turnoverRate?: NumericRange;
+  amount?: NumericRange;
+  pe?: NumericRange;
+  pb?: NumericRange;
+  marketCap?: NumericRange;
+  floatMarketCap?: NumericRange;
+  sortBy?: string;
+  sortDirection?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+};
+
+export type MarketSnapshotPage = {
+  rows: MarketScreenRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  quoteGenerationId: string;
+  membershipGenerationId: string;
+  nodeId: string;
+};
+
+export type MarketApiError = {
+  code: "Network" | "Timeout" | "RateLimited" | "Decode" | "SchemaMismatch" | "IncompleteSnapshot" | "CountChanged" | "DuplicateInstrument" | "Cancelled";
+  message: string;
+  providerId: string;
+  operation: string;
+  retryable: boolean;
+};
+
+export type MarketSyncStatus = {
+  taskId: string;
+  providerId: string;
+  nodeId: string;
+  syncState: "running" | "cancelling" | "failed" | "complete";
+  pagesCompleted: number;
+  totalPages: number;
+  recordsLoaded: number;
+  sourceCount: number | null;
+  error: MarketApiError | null;
+  updatedAt: string;
 };
 
 export type ProviderHealthStatus = "healthy" | "degraded" | "offline" | "unknown";

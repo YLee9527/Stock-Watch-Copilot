@@ -4,7 +4,6 @@ import type {
   MarketProviderSettings,
   NormalizedChartSeries,
   NormalizedQuote,
-  ProviderCapability,
   ProviderHealth,
   ProviderResult,
   StockIdentity
@@ -20,26 +19,14 @@ import {
 } from "./providerUtils";
 import { parseTencentQuotes } from "./TencentParser";
 import { toProviderSymbol } from "./symbolMapper";
+import { TENCENT_CAPABILITY } from "../providerCapabilities";
 
 export class TencentProvider implements MarketDataProvider {
   id = "tencent" as const;
   name = "行情源T";
   description = "行情源T HTTP 行情源";
   private requestTimeoutMs = 5000;
-  capability: ProviderCapability = {
-    supportsBatch: true,
-    supportsQuote: true,
-    supportsKLine: false,
-    supportsIntraday: false,
-    supportsAStock: true,
-    supportsETF: true,
-    supportsHK: true,
-    supportsUS: true,
-    supportsFutures: false,
-    supportsRealtime: true,
-    requiresApiKey: false,
-    unofficial: true
-  };
+  capability = TENCENT_CAPABILITY;
 
   async getQuote(input: StockIdentity): Promise<ProviderResult<NormalizedQuote>> {
     const [result] = await this.getQuotes([input]);

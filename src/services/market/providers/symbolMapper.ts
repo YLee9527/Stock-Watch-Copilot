@@ -20,6 +20,8 @@ function toSinaSymbol(market: StockIdentity["market"], symbol: string): string {
       return `sh${symbol}`;
     case "SZ":
       return `sz${symbol}`;
+    case "BJ":
+      return `bj${symbol}`;
     case "ETF":
       return `${inferAStockExchange(symbol)}${symbol}`;
     case "FUTURES":
@@ -38,6 +40,8 @@ function toTencentSymbol(market: StockIdentity["market"], symbol: string): strin
       return `sh${symbol}`;
     case "SZ":
       return `sz${symbol}`;
+    case "BJ":
+      return `bj${symbol}`;
     case "ETF":
       return `${inferAStockExchange(symbol)}${symbol}`;
     case "HK":

@@ -13,6 +13,7 @@ import {
   parseSinaResearchReports
 } from "./SinaCompanyInformationParser";
 import { normalizeExternalUrl } from "./externalUrl";
+import { SINA_CAPABILITY, supportsProviderFeature } from "../market/providerCapabilities";
 
 const KINDS: CompanyInformationKind[] = ["companyNews", "companyAnnouncement", "researchReport"];
 const DEFAULT_TTL_MS = 15 * 60 * 1000;
@@ -43,7 +44,7 @@ export class SinaCompanyInformationService {
 
   async loadSnapshot(input: StockIdentity, forceRefresh = false): Promise<CompanyInformationSnapshot> {
     const createdAt = this.now().toISOString();
-    if (input.market !== "SH" && input.market !== "SZ") {
+    if (!supportsProviderFeature(SINA_CAPABILITY, "companyInfo", input.market)) {
       return {
         ...input,
         createdAt,
@@ -164,4 +165,3 @@ function sourceSnapshot(
 function unsupportedSource(kind: CompanyInformationKind): CompanyInformationSourceSnapshot {
   return { kind, state: "unsupported", fetchedAt: null, items: [], errorMessage: null, overviewUrl: null };
 }
-

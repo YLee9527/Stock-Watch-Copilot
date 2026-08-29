@@ -732,3 +732,20 @@ https://stock.finance.sina.com.cn/stock/go.php/vReport_List/kind/search/index.ph
 3. 缓存键为 `market + symbol + informationKind`，有效期 15 分钟；刷新失败可回退最后有效缓存并标记 `cached`。
 4. 公司信息由独立服务获取，不属于实时行情 `MarketDataProvider`。
 5. 所有解析出的外链必须规范化为 HTTPS，并限制在明确允许的新浪主机后才能交给系统浏览器。
+
+## 16. A 股 Market Universe 与完整快照
+
+状态：实验性。以下网页接口非正式开放 API，无 SLA，必须通过 Provider Adapter、统一限速、字段校验和 Fixture 测试接入。
+
+```text
+Market_Center.getHQNodes
+Market_Center.getHQNodeStockCount?node={nodeId}
+Market_Center.getHQNodeData?node={nodeId}&sort={field}&asc={0|1}&page={page}&num={1..100}
+```
+
+- 节点树缓存 24 小时，远程页缓存 60 秒；单页最多 100 条，新浪 Provider 全局每秒最多 2 次请求。
+- Remote Page 仅为 `bestEffort` 临时预览，不是持久真相，也不得用于市场宽度。
+- 完整同步前后分别读取 Source Count，并校验实际数、唯一证券数及抓取/Quote/Membership 三侧 SHA-256 `codeSetHash`。
+- Quote 与 Membership 使用共享 `syncRunId` 的独立 Generation，只有两者在同一事务中 Atomic Promote 后才可供稳定 Scanner 使用。
+- HTTP 200 但关键字段缺失或类型变化必须返回 `SchemaMismatch`，不得吞成空数组。
+- `sourceUpdatedAt` 没有可信来源时保持空值；Freshness 退化为基于 `fetchedAt` 计算。

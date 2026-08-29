@@ -6,7 +6,6 @@ import type {
   MarketProviderSettings,
   NormalizedChartSeries,
   NormalizedQuote,
-  ProviderCapability,
   ProviderHealth,
   ProviderResult,
   StockIdentity
@@ -22,26 +21,14 @@ import {
 } from "./providerUtils";
 import { parseSinaKLines, parseSinaQuotes } from "./SinaParser";
 import { toProviderSymbol } from "./symbolMapper";
+import { SINA_CAPABILITY } from "../providerCapabilities";
 
 export class SinaProvider implements MarketDataProvider {
   id = "sina" as const;
   name = "行情源S";
   description = "行情源S HTTP 行情源";
   private requestTimeoutMs = 5000;
-  capability: ProviderCapability = {
-    supportsBatch: true,
-    supportsQuote: true,
-    supportsKLine: true,
-    supportsIntraday: false,
-    supportsAStock: true,
-    supportsETF: true,
-    supportsHK: false,
-    supportsUS: false,
-    supportsFutures: true,
-    supportsRealtime: true,
-    requiresApiKey: false,
-    unofficial: true
-  };
+  capability = SINA_CAPABILITY;
 
   async getQuote(input: StockIdentity): Promise<ProviderResult<NormalizedQuote>> {
     const [result] = await this.getQuotes([input]);
@@ -115,7 +102,7 @@ export class SinaProvider implements MarketDataProvider {
     if (request.kind !== "kline") {
       return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源S暂不支持分时数据"));
     }
-    if (input.market !== "SH" && input.market !== "SZ" && input.market !== "ETF") {
+    if (input.market !== "SH" && input.market !== "SZ" && input.market !== "BJ" && input.market !== "ETF") {
       return failure(createProviderError(input, this.id, "chart", "unsupported_market", `行情源S K line does not support ${input.market}`));
     }
 

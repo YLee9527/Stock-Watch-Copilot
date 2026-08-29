@@ -17,6 +17,7 @@ describe("TradingSessionCalendarRegistry", () => {
       ["09:30", "11:30"], ["13:00", "15:00"]
     ]);
     expect(TradingSessionCalendarRegistry.resolve("SH", "600000", "2026-06-19").status).toBe("closed");
+    expect(TradingSessionCalendarRegistry.resolve("BJ", "920288", "2026-06-18").status).toBe("open");
   });
 
   it("uses IANA timezone DST and cross-day futures sessions", () => {

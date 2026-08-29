@@ -165,6 +165,7 @@ function capability(supportsKLine: boolean): ProviderCapability {
     supportsFutures: true,
     supportsRealtime: true,
     requiresApiKey: false,
-    unofficial: true
+    unofficial: true,
+    features: {}
   };
 }

@@ -4,7 +4,6 @@ import type {
   ChartRequest,
   NormalizedChartSeries,
   NormalizedQuote,
-  ProviderCapability,
   ProviderHealth,
   ProviderResult,
   StockIdentity
@@ -12,25 +11,13 @@ import type {
 import { mockQuoteSeeds, quoteKey } from "./mockQuotes";
 import { createProviderError, failure, success } from "./providerUtils";
 import { isExpectedBarEnd } from "../../technical/CompletedBarResolver";
+import { MOCK_CAPABILITY } from "../providerCapabilities";
 
 export class MockProvider implements MarketDataProvider {
   id = "mock" as const;
   name = "Mock";
   description = "离线 mock 行情源";
-  capability: ProviderCapability = {
-    supportsBatch: true,
-    supportsQuote: true,
-    supportsKLine: true,
-    supportsIntraday: false,
-    supportsAStock: true,
-    supportsETF: true,
-    supportsHK: true,
-    supportsUS: true,
-    supportsFutures: true,
-    supportsRealtime: false,
-    requiresApiKey: false,
-    unofficial: false
-  };
+  capability = MOCK_CAPABILITY;
 
   async getQuote(input: StockIdentity): Promise<ProviderResult<NormalizedQuote>> {
     return success(this.makeQuote(input));

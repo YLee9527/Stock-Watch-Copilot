@@ -6,6 +6,7 @@ use tauri::{Manager, WindowEvent};
 
 mod analysis;
 mod floating;
+mod market_intelligence;
 mod storage;
 mod technical_alerts;
 mod trading;
@@ -90,6 +91,7 @@ pub fn run() {
                 .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
             app.manage(storage);
             app.manage(trading::TradingWindowState::default());
+            app.manage(market_intelligence::MarketSyncCoordinator::default());
             tray::setup_tray(app)?;
             floating::hide_main_when_background_launch(app);
             Ok(())
@@ -169,6 +171,15 @@ pub fn run() {
             trading::delete_stock_trading_data,
             trading::set_stock_trading_window_dirty,
             trading::force_close_stock_trading_window,
+            market_intelligence::open_market_center_window,
+            market_intelligence::load_market_universe,
+            market_intelligence::load_market_nodes,
+            market_intelligence::load_market_page,
+            market_intelligence::refresh_market_snapshot,
+            market_intelligence::cancel_market_snapshot_refresh,
+            market_intelligence::get_market_sync_status,
+            market_intelligence::query_market_snapshot,
+            market_intelligence::add_market_stock_to_lane,
             widget::sync_widget_snapshot
         ])
         .build(tauri::generate_context!())

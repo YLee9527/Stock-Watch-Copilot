@@ -6,6 +6,7 @@ type TitleBarProps = {
   currentTime: string;
   onRefresh: () => void;
   onShowFloating: () => void;
+  onOpenMarket: () => void;
   onOpenAnalysis: () => void;
   onOpenSettings: () => void;
   showAppIdentity?: boolean;
@@ -15,6 +16,7 @@ export function TitleBar({
   currentTime,
   onRefresh,
   onShowFloating,
+  onOpenMarket,
   onOpenAnalysis,
   onOpenSettings,
   showAppIdentity = true
@@ -84,6 +86,7 @@ export function TitleBar({
               <div className="context-menu titlebar-menu" role="menu" aria-label={t("titlebar.more")}>
                 <button className="menu-item" type="button" role="menuitem" onClick={() => run(onRefresh)}>{t("titlebar.refresh")}</button>
                 <button className="menu-item" type="button" role="menuitem" onClick={() => run(onShowFloating)}>{t("titlebar.showFloating")}</button>
+                <button className="menu-item" type="button" role="menuitem" onClick={() => run(onOpenMarket)}>{t("titlebar.openMarket")}</button>
                 <button className="menu-item" type="button" role="menuitem" onClick={() => run(onOpenAnalysis)}>{t("titlebar.openAnalysis")}</button>
                 <div className="menu-separator" role="separator" />
                 <button className="menu-item" type="button" role="menuitem" onClick={() => run(onOpenSettings)}>{t("titlebar.openSettings")}</button>
