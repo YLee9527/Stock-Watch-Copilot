@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { installMarketCenterFixture } from "./marketFixture";
 
 const UI_PREFERENCES_STORAGE_KEY = "stock-watch-copilot-pro-ui-preferences-v1";
 
@@ -82,6 +83,42 @@ test("separates remote preview from the stable market scanner", async ({ page })
   await expect(page.getByText(/仅在桌面应用中可用|available in the desktop app/)).toBeVisible();
 });
 
+test("runs the stable market scanner and watchlist flow with fixed fixtures", async ({ page }) => {
+  await installMarketCenterFixture(page);
+  await page.goto("/#/market");
+
+  await expect(page.getByText("贵州茅台")).toBeVisible();
+  await expect(page.getByText(/1 \/ 1 \/ 0/)).toBeVisible();
+  await expect(page.getByText(/2 \/ 1 \/ 0/)).toBeVisible();
+  await page.getByRole("button", { name: /稳定筛选|Stable scanner/ }).click();
+  await expect(page.locator(".market-range")).toHaveCount(8);
+
+  const priceRange = page.locator(".market-range").filter({ hasText: /价格|Price/ });
+  await priceRange.getByPlaceholder(/最小|Min/).fill("1000");
+  await page.getByRole("button", { name: /应用筛选|Apply/ }).click();
+  await expect(page.getByText("贵州茅台")).toBeVisible();
+  await expect(page.getByText("平安银行")).toHaveCount(0);
+
+  await page.getByRole("row", { name: /贵州茅台/ }).getByRole("button", { name: "＋" }).click();
+  await expect(page.getByText(/贵州茅台 已加入自选|was added to the watchlist/)).toBeVisible();
+  await page.getByRole("row", { name: /贵州茅台/ }).getByRole("button", { name: "＋" }).click();
+  await expect(page.getByText("duplicate_instrument_in_lane")).toBeVisible();
+});
+
+test("cancels safely and announces a newly promoted market snapshot", async ({ page }) => {
+  await installMarketCenterFixture(page);
+  await page.goto("/#/market");
+
+  await page.getByRole("button", { name: /生成完整快照|Build snapshot/ }).click();
+  await page.getByRole("button", { name: /取消同步|Cancel sync/ }).click();
+  await expect(page.getByText(/Cancelled: fixture sync cancelled/)).toBeVisible();
+
+  await page.getByRole("button", { name: /生成完整快照|Build snapshot/ }).click();
+  await expect(page.getByText(/已有新完整快照|A new complete snapshot is ready/)).toBeVisible();
+  await page.getByRole("button", { name: /刷新并回到第一页|Use new snapshot/ }).click();
+  await expect(page.getByRole("button", { name: /稳定筛选|Stable scanner/ })).toHaveClass(/active/);
+});
+
 test("shows full backup import and export entries in Data & Storage", async ({ page }) => {
   await page.goto("/#/settings");
   await page.getByRole("button", { name: /数据与存储|Data & Storage/ }).click();
@@ -97,7 +134,7 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
   await expect(page.locator(".detail-dialog")).toBeVisible();
-  await expect(page.locator(".chart-intervals button")).toHaveCount(5);
+  await expect(page.locator(".chart-intervals button")).toHaveText(["5分钟", "日K"]);
 });
 
 test("supports the review tab and note editor", async ({ page }) => {

@@ -1,0 +1,178 @@
+import type { Page } from "@playwright/test";
+
+export async function installMarketCenterFixture(page: Page) {
+  await page.addInitScript(() => {
+    type Callback = (payload: unknown) => void;
+    type FixtureRow = {
+      instrumentId: string;
+      market: "SH" | "SZ" | "BJ";
+      symbol: string;
+      name: string;
+      providerSymbol: string;
+      price: number | null;
+      previousClose: number | null;
+      changeAmount: number | null;
+      changePercent: number | null;
+      volume: number | null;
+      amount: number | null;
+      turnoverRate: number | null;
+      pe: { status: string; value: number | null; basis: "sourceReported" };
+      pb: { status: string; value: number | null; basis: "sourceReported" };
+      marketCap: number | null;
+      floatMarketCap: number | null;
+      tradingStatus: string;
+      freshness: string;
+      sourceUpdatedAt: string | null;
+      fetchedAt: string;
+    };
+
+    const fetchedAt = "2026-08-29T01:00:00.000Z";
+    const rows: FixtureRow[] = [
+      {
+        instrumentId: "CN:SH:600519", market: "SH", symbol: "600519", name: "贵州茅台", providerSymbol: "sh600519",
+        price: 1688, previousClose: 1667.15, changeAmount: 20.85, changePercent: 1.25, volume: 3200000, amount: 5_400_000_000,
+        turnoverRate: 0.26, pe: { status: "valid", value: 25.4, basis: "sourceReported" }, pb: { status: "valid", value: 8.2, basis: "sourceReported" },
+        marketCap: 2_120_000_000_000, floatMarketCap: 2_120_000_000_000, tradingStatus: "Trading", freshness: "Fresh", sourceUpdatedAt: null, fetchedAt
+      },
+      {
+        instrumentId: "CN:SZ:000001", market: "SZ", symbol: "000001", name: "平安银行", providerSymbol: "sz000001",
+        price: 10.42, previousClose: 10.52, changeAmount: -0.1, changePercent: -0.95, volume: 82_000_000, amount: 860_000_000,
+        turnoverRate: 0.42, pe: { status: "valid", value: 4.9, basis: "sourceReported" }, pb: { status: "valid", value: 0.52, basis: "sourceReported" },
+        marketCap: 202_000_000_000, floatMarketCap: 202_000_000_000, tradingStatus: "Trading", freshness: "Fresh", sourceUpdatedAt: fetchedAt, fetchedAt
+      },
+      {
+        instrumentId: "CN:BJ:430047", market: "BJ", symbol: "430047", name: "诺思兰德", providerSymbol: "bj430047",
+        price: null, previousClose: 14.8, changeAmount: null, changePercent: null, volume: null, amount: null,
+        turnoverRate: null, pe: { status: "missing", value: null, basis: "sourceReported" }, pb: { status: "missing", value: null, basis: "sourceReported" },
+        marketCap: null, floatMarketCap: null, tradingStatus: "Suspended", freshness: "Aging", sourceUpdatedAt: null, fetchedAt
+      }
+    ];
+    const callbacks = new Map<number, Callback>();
+    const listeners = new Map<string, number[]>();
+    const added = new Set<string>();
+    let nextCallbackId = 1;
+    let cancelled = false;
+    let quoteGenerationId = "quote-generation-001";
+    let membershipGenerationId = "membership-generation-001";
+
+    const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
+      taskId: "fixture-sync-run", providerId: "sina", nodeId: "hs_a", syncState,
+      pagesCompleted, totalPages: 2, recordsLoaded: pagesCompleted >= 2 ? rows.length : pagesCompleted,
+      sourceCount: rows.length, error, updatedAt: new Date().toISOString()
+    });
+    const universe = () => ({
+      providerId: "sina", nodeId: "hs_a", quoteGenerationId, membershipGenerationId,
+      codeSetHash: "fixture-code-set-hash", completedAt: fetchedAt,
+      breadth: {
+        instrumentCount: 3, validQuoteCount: 2, missingQuoteCount: 0, suspendedCount: 1,
+        advanceCount: 1, declineCount: 1, flatCount: 0, totalAmount: 6_260_000_000, medianChangePercent: 0.15
+      }
+    });
+    const emitEvent = (event: string, payload: unknown) => {
+      for (const id of listeners.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+    };
+    const rangeValue = (row: FixtureRow, key: string) => {
+      if (key === "pe" || key === "pb") return row[key].value;
+      return row[key as keyof FixtureRow] as number | null;
+    };
+
+    const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+      if (command === "plugin:event|listen") {
+        const eventArgs = args as { event: string; handler: number };
+        listeners.set(eventArgs.event, [...(listeners.get(eventArgs.event) ?? []), eventArgs.handler]);
+        return eventArgs.handler;
+      }
+      if (command === "plugin:event|unlisten") {
+        const eventArgs = args as { event: string; eventId: number };
+        listeners.set(eventArgs.event, (listeners.get(eventArgs.event) ?? []).filter((id) => id !== eventArgs.eventId));
+        return null;
+      }
+      if (command.startsWith("plugin:window|")) return null;
+      if (command === "load_business_state") return { state: null, legacyImported: false };
+      if (command === "load_market_nodes") return [
+        { providerId: "sina", nodeId: "hs_a", parentId: null, name: "沪深京 A 股", kind: "market", path: [], fetchedAt },
+        { providerId: "sina", nodeId: "bj_a", parentId: null, name: "北交所", kind: "market", path: [], fetchedAt }
+      ];
+      if (command === "load_market_universe") return universe();
+      if (command === "get_market_sync_status") return null;
+      if (command === "load_market_page") {
+        const request = (args as { request: { page?: number; pageSize?: number } }).request;
+        return { rows, fetchedAt, sourceCount: rows.length, page: request.page ?? 1, pageSize: request.pageSize ?? 50, cacheKey: "fixture:hs_a:1", consistency: "bestEffort", cached: false };
+      }
+      if (command === "query_market_snapshot") {
+        const query = (args as { query: Record<string, unknown> }).query;
+        let filtered = [...rows];
+        const text = String(query.text ?? "").trim().toLowerCase();
+        if (text) filtered = filtered.filter((row) => row.name.toLowerCase().includes(text) || row.symbol.includes(text));
+        const markets = query.markets as string[] | undefined;
+        if (markets?.length) filtered = filtered.filter((row) => markets.includes(row.market));
+        for (const key of ["price", "changePercent", "turnoverRate", "amount", "pe", "pb", "marketCap", "floatMarketCap"]) {
+          const range = query[key] as { min?: number; max?: number } | undefined;
+          if (!range) continue;
+          filtered = filtered.filter((row) => {
+            const value = rangeValue(row, key);
+            return value != null && (range.min == null || value >= range.min) && (range.max == null || value <= range.max);
+          });
+        }
+        const sortBy = String(query.sortBy ?? "changePercent");
+        const direction = query.sortDirection === "asc" ? 1 : -1;
+        filtered.sort((left, right) => {
+          const leftValue = rangeValue(left, sortBy);
+          const rightValue = rangeValue(right, sortBy);
+          if (leftValue == null && rightValue != null) return 1;
+          if (leftValue != null && rightValue == null) return -1;
+          if (leftValue !== rightValue) return ((leftValue ?? 0) - (rightValue ?? 0)) * direction;
+          return left.instrumentId.localeCompare(right.instrumentId);
+        });
+        return { rows: filtered, total: filtered.length, page: 1, pageSize: 50, quoteGenerationId, membershipGenerationId, nodeId: "hs_a" };
+      }
+      if (command === "refresh_market_snapshot") {
+        cancelled = false;
+        window.setTimeout(() => { if (!cancelled) emitEvent("market-sync-progress", syncStatus("running", 1)); }, 150);
+        window.setTimeout(() => {
+          if (cancelled) return;
+          quoteGenerationId = "quote-generation-002";
+          membershipGenerationId = "membership-generation-002";
+          emitEvent("market-sync-progress", syncStatus("complete", 2));
+          emitEvent("market-snapshot-updated", { providerId: "sina", nodeId: "hs_a", quoteGenerationId, membershipGenerationId });
+        }, 550);
+        return syncStatus("running", 0);
+      }
+      if (command === "cancel_market_snapshot_refresh") {
+        cancelled = true;
+        return syncStatus("failed", 0, { code: "Cancelled", message: "fixture sync cancelled", providerId: "sina", operation: "refresh", retryable: false });
+      }
+      if (command === "add_market_stock_to_lane") {
+        const request = (args as { request: { laneId: string; instrumentId: string } }).request;
+        const key = `${request.laneId}:${request.instrumentId}`;
+        if (added.has(key)) throw new Error("duplicate_instrument_in_lane");
+        added.add(key);
+        return { id: `fixture-${request.instrumentId}`, laneId: request.laneId, instrumentId: request.instrumentId };
+      }
+      return null;
+    };
+
+    Object.assign(globalThis, { isTauri: true });
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "market-center" } }, invoke,
+        transformCallback(callback?: Callback, once = false) {
+          const id = nextCallbackId++;
+          callbacks.set(id, (payload) => {
+            callback?.(payload);
+            if (once) callbacks.delete(id);
+          });
+          return id;
+        },
+        unregisterCallback(id: number) { callbacks.delete(id); },
+        runCallback(id: number, payload: unknown) { callbacks.get(id)?.(payload); }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: {
+        unregisterListener(event: string, id: number) {
+          listeners.set(event, (listeners.get(event) ?? []).filter((listenerId) => listenerId !== id));
+          callbacks.delete(id);
+        }
+      }
+    });
+  });
+}

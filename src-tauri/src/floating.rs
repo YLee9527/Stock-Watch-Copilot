@@ -105,13 +105,13 @@ pub fn show_shared_floating_window(
                 state.updated_at = current_time();
                 state
             })
-            .unwrap_or_else(|| default_shared_state(&app, windows.len(), &initial_position));
+            .unwrap_or_else(|| default_shared_state(app, windows.len(), &initial_position));
         let state = db.save_shared_floating_window_state(state)?;
         Ok((windows, Some(state)))
     })?;
 
     if let Some(state) = state {
-        open_or_focus_shared_window(&app, &state)?;
+        open_or_focus_shared_window(app, &state)?;
     }
 
     Ok(windows)

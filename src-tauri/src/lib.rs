@@ -87,8 +87,7 @@ pub fn run() {
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
             let db_path = app_data_dir.join("stock-watch-copilot-pro.sqlite3");
-            let storage = storage::AppStorage::new(&db_path)
-                .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+            let storage = storage::AppStorage::new(&db_path).map_err(std::io::Error::other)?;
             app.manage(storage);
             app.manage(trading::TradingWindowState::default());
             app.manage(market_intelligence::MarketSyncCoordinator::default());

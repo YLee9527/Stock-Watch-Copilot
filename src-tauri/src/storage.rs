@@ -2992,7 +2992,7 @@ pub fn export_backup(
     path: String,
     ui_preferences: JsonValue,
 ) -> Result<BackupExportResult, String> {
-    let manifest = storage.with_db(|db| Ok(db.export_backup_manifest(ui_preferences)?))?;
+    let manifest = storage.with_db(|db| db.export_backup_manifest(ui_preferences))?;
     let preview = backup_preview(&manifest);
     write_backup_manifest(Path::new(&path), &manifest)?;
     Ok(BackupExportResult { path, preview })
