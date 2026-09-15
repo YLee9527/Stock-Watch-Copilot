@@ -3672,10 +3672,21 @@ button {
 }
 
 .market-center-window {
-  min-height: 100vh;
-  overflow: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
   padding: 24px;
   background: var(--settings-window-bg);
+}
+
+.market-center-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .market-center-header,
@@ -3872,7 +3883,8 @@ button {
 }
 
 .market-table-wrap {
-  min-height: 330px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 0 0 7px 7px;
@@ -3943,6 +3955,7 @@ button {
 }
 
 .market-pagination {
+  flex: none;
   justify-content: flex-end;
   margin-top: 12px;
 }

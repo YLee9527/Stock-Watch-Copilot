@@ -262,84 +262,86 @@ export function MarketCenterWindow() {
         </div>
       </header>
 
-      {sync?.syncState === "running" || sync?.syncState === "cancelling" ? (
-        <section className="market-sync-banner">
-          <span>{zh ? "正在同步" : "Syncing"} {sync.pagesCompleted}/{sync.totalPages || "—"}</span>
-          <progress value={sync.pagesCompleted} max={Math.max(1, sync.totalPages)} />
-          <span>{sync.recordsLoaded}/{sync.sourceCount ?? "—"}</span>
+      <div className="market-center-content">
+        {sync?.syncState === "running" || sync?.syncState === "cancelling" ? (
+          <section className="market-sync-banner">
+            <span>{zh ? "正在同步" : "Syncing"} {sync.pagesCompleted}/{sync.totalPages || "—"}</span>
+            <progress value={sync.pagesCompleted} max={Math.max(1, sync.totalPages)} />
+            <span>{sync.recordsLoaded}/{sync.sourceCount ?? "—"}</span>
+          </section>
+        ) : null}
+        {sync?.syncState === "failed" ? <p className="market-message error">{sync.error?.code}: {sync.error?.message}</p> : null}
+        {message ? <p className="market-message">{message}</p> : null}
+        {pendingSnapshot ? (
+          <section className="market-new-snapshot">
+            <span>{zh ? "已有新完整快照。当前结果仍锁定旧版本。" : "A new complete snapshot is ready. Current results remain locked."}</span>
+            <button type="button" onClick={useNewestSnapshot}>{zh ? "刷新并回到第一页" : "Use new snapshot"}</button>
+          </section>
+        ) : null}
+
+        <section className="market-breadth-grid">
+          <BreadthCard label={zh ? "股票总数" : "Instruments"} value={snapshot?.breadth.instrumentCount} />
+          <BreadthCard label={zh ? "上涨 / 下跌 / 平盘" : "Adv / Dec / Flat"} value={snapshot ? `${snapshot.breadth.advanceCount} / ${snapshot.breadth.declineCount} / ${snapshot.breadth.flatCount}` : undefined} />
+          <BreadthCard label={zh ? "有效 / 停牌 / 缺失" : "Valid / Susp / Missing"} value={snapshot ? `${snapshot.breadth.validQuoteCount} / ${snapshot.breadth.suspendedCount} / ${snapshot.breadth.missingQuoteCount}` : undefined} />
+          <BreadthCard label={zh ? "完整快照时间" : "Snapshot completed"} value={snapshot ? formatTimestamp(snapshot.completedAt) : undefined} />
         </section>
-      ) : null}
-      {sync?.syncState === "failed" ? <p className="market-message error">{sync.error?.code}: {sync.error?.message}</p> : null}
-      {message ? <p className="market-message">{message}</p> : null}
-      {pendingSnapshot ? (
-        <section className="market-new-snapshot">
-          <span>{zh ? "已有新完整快照。当前结果仍锁定旧版本。" : "A new complete snapshot is ready. Current results remain locked."}</span>
-          <button type="button" onClick={useNewestSnapshot}>{zh ? "刷新并回到第一页" : "Use new snapshot"}</button>
+
+        <section className="market-toolbar">
+          <div className="market-mode-switch" role="group" aria-label={zh ? "数据模式" : "Data mode"}>
+            <button className={mode === "remote" ? "active" : ""} type="button" onClick={() => { setMode("remote"); setPage(1); }}>{zh ? "远程预览" : "Remote preview"}</button>
+            <button className={mode === "snapshot" ? "active" : ""} type="button" disabled={!lockedGenerationId} onClick={() => { setMode("snapshot"); setPage(1); }}>{zh ? "稳定筛选" : "Stable scanner"}</button>
+          </div>
+          <input value={queryText} disabled={mode === "remote"} placeholder={zh ? "名称或代码" : "Name or symbol"} onChange={(event) => setQueryText(event.target.value)} />
+          <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}>
+            {numericFilters.map(([id, zhLabel, enLabel]) => <option key={id} value={id}>{zh ? zhLabel : enLabel}</option>)}
+          </select>
+          <button type="button" onClick={() => setSortDirection((value) => value === "asc" ? "desc" : "asc")}>
+            {sortDirection === "asc" ? "↑" : "↓"}
+          </button>
+          {mode === "snapshot" ? <button type="button" className="primary-button" onClick={() => { setPage(1); if (lockedGenerationId) void loadStable(lockedGenerationId, 1); }}>{zh ? "应用筛选" : "Apply"}</button> : null}
         </section>
-      ) : null}
 
-      <section className="market-breadth-grid">
-        <BreadthCard label={zh ? "股票总数" : "Instruments"} value={snapshot?.breadth.instrumentCount} />
-        <BreadthCard label={zh ? "上涨 / 下跌 / 平盘" : "Adv / Dec / Flat"} value={snapshot ? `${snapshot.breadth.advanceCount} / ${snapshot.breadth.declineCount} / ${snapshot.breadth.flatCount}` : undefined} />
-        <BreadthCard label={zh ? "有效 / 停牌 / 缺失" : "Valid / Susp / Missing"} value={snapshot ? `${snapshot.breadth.validQuoteCount} / ${snapshot.breadth.suspendedCount} / ${snapshot.breadth.missingQuoteCount}` : undefined} />
-        <BreadthCard label={zh ? "完整快照时间" : "Snapshot completed"} value={snapshot ? formatTimestamp(snapshot.completedAt) : undefined} />
-      </section>
-
-      <section className="market-toolbar">
-        <div className="market-mode-switch" role="group" aria-label={zh ? "数据模式" : "Data mode"}>
-          <button className={mode === "remote" ? "active" : ""} type="button" onClick={() => { setMode("remote"); setPage(1); }}>{zh ? "远程预览" : "Remote preview"}</button>
-          <button className={mode === "snapshot" ? "active" : ""} type="button" disabled={!lockedGenerationId} onClick={() => { setMode("snapshot"); setPage(1); }}>{zh ? "稳定筛选" : "Stable scanner"}</button>
-        </div>
-        <input value={queryText} disabled={mode === "remote"} placeholder={zh ? "名称或代码" : "Name or symbol"} onChange={(event) => setQueryText(event.target.value)} />
-        <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}>
-          {numericFilters.map(([id, zhLabel, enLabel]) => <option key={id} value={id}>{zh ? zhLabel : enLabel}</option>)}
-        </select>
-        <button type="button" onClick={() => setSortDirection((value) => value === "asc" ? "desc" : "asc")}>
-          {sortDirection === "asc" ? "↑" : "↓"}
-        </button>
-        {mode === "snapshot" ? <button type="button" className="primary-button" onClick={() => { setPage(1); if (lockedGenerationId) void loadStable(lockedGenerationId, 1); }}>{zh ? "应用筛选" : "Apply"}</button> : null}
-      </section>
-
-      {mode === "remote" ? (
-        <p className="market-consistency-note">{zh ? "临时浏览：跨页不保证一致，可能因源数据变化出现重复或遗漏；不能用于市场宽度。" : "Temporary preview: pages are best-effort and may repeat or omit rows as source data changes. Not used for market breadth."}</p>
-      ) : (
-        <div className="market-filter-panel">
-          <div className="market-filter-markets">
-            {["SH", "SZ", "BJ"].map((market) => (
-              <label key={market}><input type="checkbox" checked={markets.includes(market)} onChange={() => setMarkets((current) => current.includes(market) ? current.filter((item) => item !== market) : [...current, market])} />{market}</label>
+        {mode === "remote" ? (
+          <p className="market-consistency-note">{zh ? "临时浏览：跨页不保证一致，可能因源数据变化出现重复或遗漏；不能用于市场宽度。" : "Temporary preview: pages are best-effort and may repeat or omit rows as source data changes. Not used for market breadth."}</p>
+        ) : (
+          <div className="market-filter-panel">
+            <div className="market-filter-markets">
+              {["SH", "SZ", "BJ"].map((market) => (
+                <label key={market}><input type="checkbox" checked={markets.includes(market)} onChange={() => setMarkets((current) => current.includes(market) ? current.filter((item) => item !== market) : [...current, market])} />{market}</label>
+              ))}
+            </div>
+            {numericFilters.map(([id, zhLabel, enLabel]) => (
+              <label className="market-range" key={id}>
+                <span>{zh ? zhLabel : enLabel}</span>
+                <input type="number" placeholder={zh ? "最小" : "Min"} value={ranges[id]?.min ?? ""} onChange={(event) => updateRange(setRanges, id, "min", event.target.value)} />
+                <input type="number" placeholder={zh ? "最大" : "Max"} value={ranges[id]?.max ?? ""} onChange={(event) => updateRange(setRanges, id, "max", event.target.value)} />
+              </label>
             ))}
           </div>
-          {numericFilters.map(([id, zhLabel, enLabel]) => (
-            <label className="market-range" key={id}>
-              <span>{zh ? zhLabel : enLabel}</span>
-              <input type="number" placeholder={zh ? "最小" : "Min"} value={ranges[id]?.min ?? ""} onChange={(event) => updateRange(setRanges, id, "min", event.target.value)} />
-              <input type="number" placeholder={zh ? "最大" : "Max"} value={ranges[id]?.max ?? ""} onChange={(event) => updateRange(setRanges, id, "max", event.target.value)} />
-            </label>
-          ))}
-        </div>
-      )}
+        )}
 
-      <section className="market-table-wrap" aria-busy={loading}>
-        <table className="market-table">
-          <thead><tr><th>{zh ? "证券" : "Instrument"}</th><th>{zh ? "价格" : "Price"}</th><th>{zh ? "涨跌幅" : "Change"}</th><th>{zh ? "换手" : "Turnover"}</th><th>{zh ? "成交额" : "Amount"}</th><th>PE / PB</th><th>{zh ? "总市值 / 流通" : "Cap / Float"}</th><th>{zh ? "状态" : "Status"}</th><th>{zh ? "加入自选" : "Watchlist"}</th></tr></thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.instrumentId}>
-                <td><strong>{row.name}</strong><small>{row.market} {row.symbol}</small></td>
-                <td>{formatNumber(row.price)}</td>
-                <td className={tone(row.changePercent)}>{formatPercent(row.changePercent)}</td>
-                <td>{formatPercent(row.turnoverRate)}</td>
-                <td>{formatCompact(row.amount)}</td>
-                <td>{formatMetric(row.pe)} / {formatMetric(row.pb)}</td>
-                <td>{formatCompact(row.marketCap)} / {formatCompact(row.floatMarketCap)}</td>
-                <td><span className={`market-status ${row.tradingStatus.toLowerCase()}`}>{row.tradingStatus}</span></td>
-                <td><button type="button" onClick={() => void addToLane(row)}>＋</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!loading && rows.length === 0 ? <p className="market-empty">{zh ? "暂无数据" : "No data"}</p> : null}
-      </section>
+        <section className="market-table-wrap" aria-busy={loading}>
+          <table className="market-table">
+            <thead><tr><th>{zh ? "证券" : "Instrument"}</th><th>{zh ? "价格" : "Price"}</th><th>{zh ? "涨跌幅" : "Change"}</th><th>{zh ? "换手" : "Turnover"}</th><th>{zh ? "成交额" : "Amount"}</th><th>PE / PB</th><th>{zh ? "总市值 / 流通" : "Cap / Float"}</th><th>{zh ? "状态" : "Status"}</th><th>{zh ? "加入自选" : "Watchlist"}</th></tr></thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.instrumentId}>
+                  <td><strong>{row.name}</strong><small>{row.market} {row.symbol}</small></td>
+                  <td>{formatNumber(row.price)}</td>
+                  <td className={tone(row.changePercent)}>{formatPercent(row.changePercent)}</td>
+                  <td>{formatPercent(row.turnoverRate)}</td>
+                  <td>{formatCompact(row.amount)}</td>
+                  <td>{formatMetric(row.pe)} / {formatMetric(row.pb)}</td>
+                  <td>{formatCompact(row.marketCap)} / {formatCompact(row.floatMarketCap)}</td>
+                  <td><span className={`market-status ${row.tradingStatus.toLowerCase()}`}>{row.tradingStatus}</span></td>
+                  <td><button type="button" onClick={() => void addToLane(row)}>＋</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!loading && rows.length === 0 ? <p className="market-empty">{zh ? "暂无数据" : "No data"}</p> : null}
+        </section>
+      </div>
 
       <footer className="market-pagination">
         <select value={laneId} onChange={(event) => setLaneId(event.target.value)} aria-label={zh ? "目标卡片栏" : "Target lane"}>
