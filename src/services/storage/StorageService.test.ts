@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultMarketProviderSettings } from "../../data/defaultState";
-import { normalizeSettings, portableUiPreferences } from "./StorageService";
+import { normalizeBusinessState, normalizeSettings, portableUiPreferences } from "./StorageService";
+import { createDefaultAppState } from "../../data/defaultState";
 
 describe("StorageService settings normalization", () => {
   it("filters mock fallback providers", () => {
@@ -63,5 +64,20 @@ describe("StorageService settings normalization", () => {
       lastSearchKeyword: undefined,
       lastActiveFilter: undefined
     });
+  });
+});
+
+describe("business state normalization", () => {
+  it("preserves card row versions loaded from existing data", () => {
+    const state = createDefaultAppState();
+    state.cards = [{
+      ...state.cards[0],
+      id: "existing-card",
+      rowVersion: 7
+    }];
+
+    const normalized = normalizeBusinessState(state, createDefaultAppState());
+
+    expect(normalized.cards[0].rowVersion).toBe(7);
   });
 });

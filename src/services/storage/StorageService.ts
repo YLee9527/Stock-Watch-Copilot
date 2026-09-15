@@ -880,7 +880,7 @@ function createStorageId(prefix: string): string {
   return `${prefix}-${typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
 }
 
-function normalizeBusinessState(state: PersistedBusinessState, fallback: AppState): AppState {
+export function normalizeBusinessState(state: PersistedBusinessState, fallback: AppState): AppState {
   return {
     schemaVersion: 2,
     lanes: state.lanes.map((lane) => ({ ...lane })),
@@ -1035,7 +1035,8 @@ function normalizeCard(card: StockCard | (Omit<StockCard, "name"> & { name?: str
     plannedSellPrice: card.plannedSellPrice,
     sortOrder: card.sortOrder,
     createdAt: card.createdAt,
-    updatedAt: card.updatedAt
+    updatedAt: card.updatedAt,
+    rowVersion: card.rowVersion
   };
 }
 
