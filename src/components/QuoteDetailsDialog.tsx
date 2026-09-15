@@ -426,6 +426,7 @@ function TechnicalAiSection({
           <button className="ghost-btn" type="button" onClick={onToggleHistory}>{t("detail.technicalAiHistory")}</button>
         </div>
       </div>
+      {request?.chartImage ? <p className="technical-ai-note">{t("detail.technicalAiChartAttached")}</p> : null}
       {!providerAvailable ? <p className="technical-ai-note">{t("analysis.providerUnavailableDescription")}</p> : null}
       {error ? <p className="technical-ai-error">{error}</p> : null}
       {report && staleness ? <span className={`technical-ai-stale ${staleness.status}`}>

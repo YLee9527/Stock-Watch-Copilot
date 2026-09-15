@@ -47,6 +47,12 @@ describe("StorageService settings normalization", () => {
     expect(settings.technicalAiPrompt).toBe("custom technical");
   });
 
+  it("preserves the technical chart image preference", () => {
+    const settings = normalizeSettings({ technicalAiIncludeChartImage: true }, defaultMarketProviderSettings);
+
+    expect(settings.technicalAiIncludeChartImage).toBe(true);
+  });
+
   it("keeps only portable UI preferences in a backup", () => {
     expect(
       portableUiPreferences({

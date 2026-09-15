@@ -557,6 +557,14 @@ export type TechnicalAiQuoteSnapshot = {
   tradingTime: string | null;
 };
 
+export type TechnicalAiChartImage = {
+  mimeType: "image/png";
+  dataUrl: string;
+  width: number;
+  height: number;
+  sourceFingerprint: string;
+};
+
 export type TechnicalAiStatement = {
   text: string;
   evidenceIds: string[];
@@ -588,6 +596,7 @@ export type TechnicalAiRequest = StockIdentity & {
   analysisInputFingerprint: string;
   aiInputFingerprint: string;
   quote: TechnicalAiQuoteSnapshot;
+  chartImage?: TechnicalAiChartImage;
   plannedBuyPrice: number | null;
   plannedSellPrice: number | null;
   analysis: TechnicalAnalysisResult;
@@ -836,6 +845,7 @@ export type MarketProviderSettings = {
   openaiCompatibleModel: string;
   aiAnalysisPrompt: string;
   technicalAiPrompt: string;
+  technicalAiIncludeChartImage: boolean;
   aiAnalysisTimeoutMs: number;
   defaultAnalysisType: AiAnalysisType;
   defaultAnalysisHorizon: AiAnalysisHorizon;

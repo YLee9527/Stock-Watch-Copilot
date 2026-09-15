@@ -21,6 +21,7 @@ export class TechnicalAiCopilotService {
   createRequest(input: {
     card: StockCard;
     quote?: NormalizedQuote;
+    chartImage?: TechnicalAiRequest["chartImage"];
     analysis: TechnicalAnalysisResult;
     interpretation: TechnicalInterpretationResult;
     settings: MarketProviderSettings;
@@ -30,6 +31,7 @@ export class TechnicalAiCopilotService {
     const aiInputFingerprint = createAiInputFingerprint({
       analysisInputFingerprint: input.interpretation.analysisInputFingerprint,
       quote,
+      chartImageSourceFingerprint: input.chartImage?.sourceFingerprint ?? null,
       analysisProviderId: input.settings.aiAnalysisProviderId,
       model: input.settings.openaiCompatibleModel,
       aiContractVersion: TECHNICAL_AI_CONTRACT_VERSION
@@ -51,6 +53,7 @@ export class TechnicalAiCopilotService {
       analysisInputFingerprint: input.interpretation.analysisInputFingerprint,
       aiInputFingerprint,
       quote,
+      chartImage: input.chartImage,
       plannedBuyPrice: input.card.plannedBuyPrice,
       plannedSellPrice: input.card.plannedSellPrice,
       analysis: input.analysis,

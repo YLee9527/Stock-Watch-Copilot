@@ -115,11 +115,23 @@ pub struct TechnicalAiRequestPayload {
     analysis_input_fingerprint: String,
     ai_input_fingerprint: String,
     quote: Value,
+    #[serde(default)]
+    chart_image: Option<TechnicalAiChartImagePayload>,
     planned_buy_price: Option<f64>,
     planned_sell_price: Option<f64>,
     analysis: Value,
     interpretation: Value,
     evidence_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TechnicalAiChartImagePayload {
+    mime_type: String,
+    data_url: String,
+    width: u32,
+    height: u32,
+    source_fingerprint: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -365,11 +377,21 @@ pub async fn run_technical_ai_analysis(
 ) -> Result<TechnicalAiReportPayload, String> {
     let started_at = now_iso();
     let report_id = create_technical_analysis_id();
-    let input_snapshot_json = serde_json::to_string(&request)
-        .map_err(|error| format!("failed to encode technical AI input: {error}"))?;
+    let input_snapshot_json = technical_ai_input_snapshot_json(&request)?;
     let quote_snapshot_json = serde_json::to_string(&request.quote)
         .map_err(|error| format!("failed to encode technical AI quote: {error}"))?;
     let normalized_provider_id = normalize_ai_analysis_provider_id(&request.analysis_provider_id);
+    if let Err(error) = validate_technical_ai_chart_image(request.chart_image.as_ref()) {
+        return save_failed_technical_report(
+            &storage,
+            &request,
+            report_id,
+            started_at,
+            quote_snapshot_json,
+            input_snapshot_json,
+            error,
+        );
+    }
     if normalized_provider_id != OPENAI_COMPATIBLE_PROVIDER_ID {
         return save_failed_technical_report(
             &storage,
@@ -562,10 +584,20 @@ async fn run_openai_compatible_technical_analysis(
     timeout: Duration,
 ) -> Result<TechnicalAiOutput, String> {
     let endpoint = normalize_chat_completions_url(&settings.openai_compatible_base_url)?;
-    let input_json = serde_json::to_string_pretty(request)
-        .map_err(|error| format!("failed to encode technical AI input: {error}"))?;
+    let input_json = technical_ai_input_snapshot_json(request)?;
     let schema_json = serde_json::to_string_pretty(&technical_ai_output_schema())
         .map_err(|error| format!("failed to encode technical AI schema: {error}"))?;
+    let input_text = format!(
+        "Input JSON:\n{}\n\nRequired JSON schema:\n{}\n\nReturn only valid JSON. Do not wrap it in Markdown.",
+        input_json, schema_json
+    );
+    let user_content = match &request.chart_image {
+        Some(image) => json!([
+            { "type": "text", "text": input_text },
+            { "type": "image_url", "image_url": { "url": image.data_url, "detail": "high" } }
+        ]),
+        None => json!(input_text),
+    };
     let mut body = json!({
         "model": settings.openai_compatible_model.trim(),
         "temperature": 0.2,
@@ -573,13 +605,7 @@ async fn run_openai_compatible_technical_analysis(
         "response_format": { "type": "json_object" },
         "messages": [
             { "role": "system", "content": build_technical_ai_prompt(request, &settings.technical_ai_prompt) },
-            {
-                "role": "user",
-                "content": format!(
-                    "Input JSON:\n{}\n\nRequired JSON schema:\n{}\n\nReturn only valid JSON. Do not wrap it in Markdown.",
-                    input_json, schema_json
-                )
-            }
+            { "role": "user", "content": user_content }
         ]
     });
     if uses_deepseek_thinking_mode(&settings.openai_compatible_base_url) {
@@ -687,6 +713,7 @@ Stock: {} {} {}
 Interval: {}
 Technical rules: {}
 AI contract: {}
+Chart image: {}
 
 Return only JSON matching the supplied schema."#,
         effective_system_prompt(configured_prompt, DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT),
@@ -697,7 +724,43 @@ Return only JSON matching the supplied schema."#,
         request.interval,
         request.rules_version,
         request.ai_contract_version,
+        if request.chart_image.is_some() {
+            "An attached chart image is supplementary context only. Ground every statement in the supplied analytical evidence IDs; do not infer unsupported facts from the image alone."
+        } else {
+            "No chart image is attached."
+        },
     )
+}
+
+fn technical_ai_input_snapshot_json(request: &TechnicalAiRequestPayload) -> Result<String, String> {
+    let mut value = serde_json::to_value(request)
+        .map_err(|error| format!("failed to encode technical AI input: {error}"))?;
+    if let Some(image) = value.get_mut("chartImage").and_then(Value::as_object_mut) {
+        image.remove("dataUrl");
+    }
+    serde_json::to_string_pretty(&value)
+        .map_err(|error| format!("failed to encode technical AI input: {error}"))
+}
+
+fn validate_technical_ai_chart_image(
+    image: Option<&TechnicalAiChartImagePayload>,
+) -> Result<(), String> {
+    let Some(image) = image else {
+        return Ok(());
+    };
+    if image.mime_type != "image/png" || !image.data_url.starts_with("data:image/png;base64,") {
+        return Err("technical AI chart image must be a PNG data URL".to_string());
+    }
+    if image.width == 0 || image.height == 0 || image.width > 2048 || image.height > 2048 {
+        return Err("technical AI chart image dimensions are invalid".to_string());
+    }
+    if image.data_url.len() > 6_000_000 {
+        return Err("technical AI chart image exceeds the inline request limit".to_string());
+    }
+    if image.source_fingerprint.trim().is_empty() {
+        return Err("technical AI chart image source fingerprint is missing".to_string());
+    }
+    Ok(())
 }
 
 fn technical_ai_output_schema() -> Value {
@@ -1391,6 +1454,70 @@ mod tests {
 
         let parsed = parse_technical_ai_response(&response, &["trend:short".to_string()]).unwrap();
         assert_eq!(parsed.summary.text, "趋势偏强，但仍需关注条件变化。");
+    }
+
+    #[test]
+    fn technical_ai_snapshot_redacts_chart_image_data() {
+        let request = sample_technical_request(Some(TechnicalAiChartImagePayload {
+            mime_type: "image/png".to_string(),
+            data_url: "data:image/png;base64,secret-image-data".to_string(),
+            width: 1200,
+            height: 720,
+            source_fingerprint: "chart-source".to_string(),
+        }));
+
+        let snapshot = technical_ai_input_snapshot_json(&request).unwrap();
+
+        assert!(!snapshot.contains("secret-image-data"));
+        assert!(snapshot.contains("chart-source"));
+    }
+
+    #[test]
+    fn validates_chart_image_shape() {
+        let valid = TechnicalAiChartImagePayload {
+            mime_type: "image/png".to_string(),
+            data_url: "data:image/png;base64,abc".to_string(),
+            width: 1200,
+            height: 720,
+            source_fingerprint: "chart-source".to_string(),
+        };
+        assert!(validate_technical_ai_chart_image(Some(&valid)).is_ok());
+        assert!(
+            validate_technical_ai_chart_image(Some(&TechnicalAiChartImagePayload {
+                mime_type: "image/svg+xml".to_string(),
+                ..valid
+            }))
+            .is_err()
+        );
+    }
+
+    fn sample_technical_request(
+        chart_image: Option<TechnicalAiChartImagePayload>,
+    ) -> TechnicalAiRequestPayload {
+        TechnicalAiRequestPayload {
+            stock_card_id: "card".to_string(),
+            market: "SZ".to_string(),
+            symbol: "000001".to_string(),
+            stock_name: "测试".to_string(),
+            interval: "1d".to_string(),
+            chart_provider_id: "sina".to_string(),
+            analysis_provider_id: "openai-compatible".to_string(),
+            model: "deepseek-flash".to_string(),
+            output_language: "zh-CN".to_string(),
+            timeout_ms: 90_000,
+            rules_version: "rules".to_string(),
+            ai_contract_version: "contract".to_string(),
+            source_fingerprint: "chart-source".to_string(),
+            analysis_input_fingerprint: "input".to_string(),
+            ai_input_fingerprint: "ai-input".to_string(),
+            quote: json!({}),
+            chart_image,
+            planned_buy_price: None,
+            planned_sell_price: None,
+            analysis: json!({}),
+            interpretation: json!({}),
+            evidence_ids: vec!["trend:short".to_string()],
+        }
     }
 
     fn sample_technical_output(evidence_id: &str) -> TechnicalAiOutput {

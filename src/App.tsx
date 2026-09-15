@@ -77,6 +77,7 @@ import { TechnicalAnalysisEngine } from "./services/technical/TechnicalAnalysisE
 import { TechnicalInterpretationEngine } from "./services/technical/TechnicalInterpretationEngine";
 import { DETAIL_ANALYSIS_HISTORY_LIMIT } from "./services/technical/TechnicalAnalysisConfig";
 import { TechnicalAiCopilotService } from "./services/technical/TechnicalAiCopilotService";
+import { createTechnicalAiChartImage } from "./services/technical/TechnicalAiChartImage";
 import { OpenAiCompatibleTechnicalProvider } from "./services/technical/OpenAiCompatibleTechnicalProvider";
 import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
 import { showToast, ToastViewport } from "./components/ToastViewport";
@@ -188,6 +189,8 @@ export default function App() {
   const [technicalAiRunning, setTechnicalAiRunning] = useState(false);
   const [technicalAiError, setTechnicalAiError] = useState<string | null>(null);
   const [technicalAiHistoryOpen, setTechnicalAiHistoryOpen] = useState(false);
+  const [detailTechnicalAiChartImage, setDetailTechnicalAiChartImage] = useState<TechnicalAiRequest["chartImage"]>();
+  const [technicalAiChartImageError, setTechnicalAiChartImageError] = useState<string | null>(null);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
   const [aiProviderCredentialRevision, setAiProviderCredentialRevision] = useState(0);
@@ -793,12 +796,43 @@ export default function App() {
     ? technicalAiCopilotService.createRequest({
         card: detailCard,
         quote: detailQuote,
+        chartImage: appState.settings.technicalAiIncludeChartImage && detailTechnicalAiChartImage?.sourceFingerprint === detailTechnicalAnalysis.sourceFingerprint
+          ? detailTechnicalAiChartImage
+          : undefined,
         analysis: detailTechnicalAnalysis,
         interpretation: detailTechnicalInterpretation,
         settings: appState.settings,
         language
       })
     : null;
+
+  useEffect(() => {
+    if (!appState.settings.technicalAiIncludeChartImage || !detailCard || !detailTechnicalAnalysis || detailChartResult?.series?.kind !== "kline") {
+      setDetailTechnicalAiChartImage(undefined);
+      setTechnicalAiChartImageError(null);
+      return;
+    }
+    try {
+      setDetailTechnicalAiChartImage(createTechnicalAiChartImage({
+        card: detailCard,
+        points: detailChartResult.series.points,
+        analysis: detailTechnicalAnalysis
+      }));
+      setTechnicalAiChartImageError(null);
+    } catch (error) {
+      setDetailTechnicalAiChartImage(undefined);
+      setTechnicalAiChartImageError(error instanceof Error ? error.message : "图表图片生成失败。");
+    }
+  }, [
+    appState.settings.technicalAiIncludeChartImage,
+    detailCard?.id,
+    detailCard?.name,
+    detailCard?.plannedBuyPrice,
+    detailCard?.plannedSellPrice,
+    detailChartResult?.series?.kind,
+    detailChartResult?.series?.updatedAt,
+    detailTechnicalAnalysis?.sourceFingerprint
+  ]);
 
   useEffect(() => {
     if (!detailCard || !detailTechnicalAiRequest) {
@@ -1329,6 +1363,10 @@ export default function App() {
   async function runTechnicalAiAnalysis() {
     if (!detailTechnicalAiRequest || aiProviderStatus?.status !== "available") {
       setTechnicalAiError(aiProviderStatus?.errorMessage ?? t("analysis.providerUnavailableDescription"));
+      return;
+    }
+    if (appState.settings.technicalAiIncludeChartImage && !detailTechnicalAiRequest.chartImage) {
+      setTechnicalAiError(technicalAiChartImageError ?? (language === "zh-CN" ? "图表图片正在准备，请稍后重试。" : "The chart image is still being prepared. Please try again shortly."));
       return;
     }
     const requestId = ++detailTechnicalAiRequestRef.current;

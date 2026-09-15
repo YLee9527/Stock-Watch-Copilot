@@ -26,6 +26,8 @@ const TRADING_SCHEMA_VERSION: &str = "008_stock_trading";
 const CHART_PROVIDER_SCHEMA_VERSION: &str = "009_chart_provider_settings";
 const TECHNICAL_AI_SCHEMA_VERSION: &str = "010_technical_ai_reports";
 const AI_PROMPT_SETTINGS_SCHEMA_VERSION: &str = "011_ai_prompt_settings";
+const TECHNICAL_AI_CHART_IMAGE_SETTINGS_SCHEMA_VERSION: &str =
+    "012_technical_ai_chart_image_settings";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
@@ -165,6 +167,8 @@ pub struct AppSettingsPayload {
     pub ai_analysis_prompt: String,
     #[serde(default)]
     pub technical_ai_prompt: String,
+    #[serde(default)]
+    pub technical_ai_include_chart_image: bool,
     #[serde(default = "default_ai_analysis_timeout_ms")]
     pub ai_analysis_timeout_ms: i64,
     #[serde(default = "default_analysis_type")]
@@ -1206,8 +1210,8 @@ impl StorageDb {
                 stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                 ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                 openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                default_analysis_type, default_analysis_horizon, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)",
+                default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)",
             params![
                 SETTINGS_ID,
                 state.settings.quote_provider_id,
@@ -1238,6 +1242,7 @@ impl StorageDb {
                 normalize_ai_analysis_timeout_ms(state.settings.ai_analysis_timeout_ms),
                 normalize_analysis_type(&state.settings.default_analysis_type),
                 normalize_analysis_horizon(&state.settings.default_analysis_horizon),
+                bool_to_int(state.settings.technical_ai_include_chart_image),
                 now_iso()
             ],
         )
@@ -1341,8 +1346,8 @@ impl StorageDb {
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                    default_analysis_type, default_analysis_horizon, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30)
+                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
@@ -1372,6 +1377,7 @@ impl StorageDb {
                     ai_analysis_timeout_ms = excluded.ai_analysis_timeout_ms,
                     default_analysis_type = excluded.default_analysis_type,
                     default_analysis_horizon = excluded.default_analysis_horizon,
+                    technical_ai_include_chart_image = excluded.technical_ai_include_chart_image,
                     updated_at = excluded.updated_at",
                 params![
                     SETTINGS_ID,
@@ -1403,6 +1409,7 @@ impl StorageDb {
                     normalize_ai_analysis_timeout_ms(settings.ai_analysis_timeout_ms),
                     normalize_analysis_type(&settings.default_analysis_type),
                     normalize_analysis_horizon(&settings.default_analysis_horizon),
+                    bool_to_int(settings.technical_ai_include_chart_image),
                     now_iso()
                 ],
             )
@@ -2186,6 +2193,9 @@ impl StorageDb {
         if !self.migration_applied(AI_PROMPT_SETTINGS_SCHEMA_VERSION)? {
             self.apply_ai_prompt_settings_schema()?;
         }
+        if !self.migration_applied(TECHNICAL_AI_CHART_IMAGE_SETTINGS_SCHEMA_VERSION)? {
+            self.apply_technical_ai_chart_image_settings_schema()?;
+        }
         crate::technical_alerts::apply_schema(&mut self.connection)?;
         crate::market_intelligence::apply_schema(&mut self.connection)?;
 
@@ -2249,6 +2259,7 @@ impl StorageDb {
                 openai_compatible_model TEXT NOT NULL DEFAULT '',
                 ai_analysis_prompt TEXT NOT NULL DEFAULT '',
                 technical_ai_prompt TEXT NOT NULL DEFAULT '',
+                technical_ai_include_chart_image INTEGER NOT NULL DEFAULT 0,
                 ai_analysis_timeout_ms INTEGER NOT NULL DEFAULT 90000,
                 default_analysis_type TEXT NOT NULL DEFAULT 'quick',
                 default_analysis_horizon TEXT NOT NULL DEFAULT 'short',
@@ -2643,6 +2654,20 @@ impl StorageDb {
         self.record_migration(AI_PROMPT_SETTINGS_SCHEMA_VERSION)
     }
 
+    fn apply_technical_ai_chart_image_settings_schema(&mut self) -> Result<(), String> {
+        if self.table_exists("app_settings")?
+            && !self.column_exists("app_settings", "technical_ai_include_chart_image")?
+        {
+            self.connection
+                .execute(
+                    "ALTER TABLE app_settings ADD COLUMN technical_ai_include_chart_image INTEGER NOT NULL DEFAULT 0",
+                    [],
+                )
+                .map_err(|error| format!("failed to add app_settings.technical_ai_include_chart_image: {error}"))?;
+        }
+        self.record_migration(TECHNICAL_AI_CHART_IMAGE_SETTINGS_SCHEMA_VERSION)
+    }
+
     fn apply_chart_provider_schema(&mut self) -> Result<(), String> {
         let columns = [
             ("chart_provider_id", "TEXT NOT NULL DEFAULT 'sina'"),
@@ -2838,7 +2863,7 @@ impl StorageDb {
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                    default_analysis_type, default_analysis_horizon
+                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image
                 FROM app_settings
                 WHERE id = ?1",
                 params![SETTINGS_ID],
@@ -2875,6 +2900,7 @@ impl StorageDb {
                         ai_analysis_timeout_ms: normalize_ai_analysis_timeout_ms(row.get(25)?),
                         default_analysis_type: normalize_analysis_type(&row.get::<_, String>(26)?),
                         default_analysis_horizon: normalize_analysis_horizon(&row.get::<_, String>(27)?),
+                        technical_ai_include_chart_image: int_to_bool(row.get::<_, i64>(28)?),
                     })
                 },
             )
@@ -3454,6 +3480,7 @@ mod tests {
         state.settings.openai_compatible_model = "gpt-test".to_string();
         state.settings.ai_analysis_prompt = "custom analysis".to_string();
         state.settings.technical_ai_prompt = "custom technical".to_string();
+        state.settings.technical_ai_include_chart_image = true;
         state.settings.ai_analysis_timeout_ms = 120000;
         state.settings.default_analysis_type = "deep".to_string();
         state.settings.default_analysis_horizon = "long".to_string();
@@ -3475,6 +3502,7 @@ mod tests {
         assert_eq!(loaded.openai_compatible_model, "gpt-test");
         assert_eq!(loaded.ai_analysis_prompt, "custom analysis");
         assert_eq!(loaded.technical_ai_prompt, "custom technical");
+        assert!(loaded.technical_ai_include_chart_image);
         assert_eq!(loaded.ai_analysis_timeout_ms, 120000);
         assert_eq!(loaded.default_analysis_type, "deep");
         assert_eq!(loaded.default_analysis_horizon, "long");
@@ -4085,6 +4113,7 @@ mod tests {
                 openai_compatible_model: String::new(),
                 ai_analysis_prompt: String::new(),
                 technical_ai_prompt: String::new(),
+                technical_ai_include_chart_image: false,
                 ai_analysis_timeout_ms: 90000,
                 default_analysis_type: "quick".to_string(),
                 default_analysis_horizon: "short".to_string(),

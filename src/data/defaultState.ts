@@ -29,6 +29,7 @@ export const defaultMarketProviderSettings: MarketProviderSettings = {
   openaiCompatibleModel: "",
   aiAnalysisPrompt: "",
   technicalAiPrompt: "",
+  technicalAiIncludeChartImage: false,
   aiAnalysisTimeoutMs: 90000,
   defaultAnalysisType: "quick",
   defaultAnalysisHorizon: "short"

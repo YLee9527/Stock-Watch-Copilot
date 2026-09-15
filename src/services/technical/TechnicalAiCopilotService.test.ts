@@ -22,6 +22,25 @@ describe("TechnicalAiCopilotService", () => {
     expect(request.outputLanguage).toBe("zh-CN");
   });
 
+  it("attaches a generated chart image without adding it to numeric analysis data", () => {
+    const provider = new MockTechnicalProvider();
+    const service = new TechnicalAiCopilotService(provider);
+    const series = makeSeries(100);
+    const analysis = new TechnicalAnalysisEngine().analyze(series);
+    const card = { id: "card", laneId: "lane", market: "SH" as const, symbol: "600000", name: "测试", plannedBuyPrice: null, plannedSellPrice: null, sortOrder: 0, createdAt: "", updatedAt: "" };
+    const request = service.createRequest({
+      card,
+      analysis,
+      interpretation: new TechnicalInterpretationEngine().interpret({ analysis, card }),
+      settings: defaultMarketProviderSettings,
+      language: "zh-CN",
+      chartImage: { mimeType: "image/png", dataUrl: "data:image/png;base64,test", width: 1200, height: 720, sourceFingerprint: analysis.sourceFingerprint }
+    });
+
+    expect(request.chartImage?.sourceFingerprint).toBe(analysis.sourceFingerprint);
+    expect(JSON.stringify(request.analysis)).not.toContain('"points"');
+  });
+
   it("applies language only to the generated request without changing staleness fingerprints", () => {
     const request = makeRequest("zh-CN");
     const englishRequest = makeRequest("en-US");

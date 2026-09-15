@@ -633,6 +633,12 @@ export function SettingsWindow() {
             ) : (
               <p className="settings-prompt-loading">{t("settings.aiPromptLoading")}</p>
             )}
+            <ToggleRow
+              label={t("settings.technicalAiChartImage")}
+              description={t("settings.technicalAiChartImageDescription")}
+              checked={settings.technicalAiIncludeChartImage}
+              onChange={(technicalAiIncludeChartImage) => updateSettings((current) => ({ ...current, technicalAiIncludeChartImage }))}
+            />
             <NumberRow
               label={t("settings.aiAnalysisTimeout")}
               suffix="s"

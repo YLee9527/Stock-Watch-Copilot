@@ -56,6 +56,7 @@ export function toTechnicalAiQuoteSnapshot(quote: NormalizedQuote | undefined, f
 export function createAiInputFingerprint(input: {
   analysisInputFingerprint: string;
   quote: TechnicalAiQuoteSnapshot;
+  chartImageSourceFingerprint: string | null;
   analysisProviderId: string;
   model: string;
   aiContractVersion: string;
