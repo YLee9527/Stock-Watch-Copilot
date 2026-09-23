@@ -171,12 +171,15 @@ function PositionSummary({
   const remainingCost = Number(summary.remainingCost);
   const profit = validQuote ? Number(summary.positionQuantity) * quote.price! - remainingCost : null;
   const returnRate = profit === null || remainingCost === 0 ? null : profit / remainingCost * 100;
+  const cumulativeProfit = profit === null ? null : profit + Number(summary.realizedProfit);
   return (
     <div className="stock-position-summary">
       <span>{t("card.positionHolding", { quantity: formatQuantity(summary.positionQuantity) })}</span>
       <span>{t("card.positionCost")} {formatMoney(summary.averageCost, currency)}</span>
       <b className={profitClass(profit)}>{t("card.positionProfit")} {formatMoney(profit, currency, true)}</b>
       <b className={profitClass(returnRate)}>{t("card.positionReturn")} {formatPercent(returnRate)}</b>
+      <span>{t("card.positionOpen")}</span>
+      <b className={profitClass(cumulativeProfit)}>{t("card.positionTotalProfit")} {formatMoney(cumulativeProfit, currency, true)}</b>
     </div>
   );
 }
