@@ -204,6 +204,8 @@ Keep it concise. Do not summarize unchanged docs or restate the whole project.
 
 ## 文档管理
 
-涉及功能、接口、配置、数据、架构或开发部署流程变化，以及创建或整理文档时，先读取
-`.agent-guides/documentation/GUIDE.md`；仅按需读取其引用的模板。项目文档统一归入
-`docs/` 对应分类，入口为 `docs/README.md`。交付说明文档更新情况或跳过原因。
+项目文档使用 `project-docs` 维护，随应用变更在同一任务中更新并交付。涉及功能、接口、
+配置、数据、架构或开发部署流程变更，以及创建或整理文档时，先读取
+[项目文档规范](.agent-guides/documentation/GUIDE.md)，按需读取模板。
+更新受影响的 `docs/` 文档；新增、移动或废弃文档时同步更新[文档索引](docs/README.md)。
+交付前核对文档与实际行为，并说明更新了哪些文档；无文档影响时简述原因。
