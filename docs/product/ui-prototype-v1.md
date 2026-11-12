@@ -1,5 +1,7 @@
 # Stock Watch Copilot UI Prototype Spec
 
+> 适用状态：V1 UI 设计基线。布局建议、模型示例和原型提示不代表当前全部实现；相关专题及差异见[文档索引](../README.md)。
+
 版本：v0.1  
 文档类型：UI Prototype Spec  
 目标平台：macOS Desktop App  

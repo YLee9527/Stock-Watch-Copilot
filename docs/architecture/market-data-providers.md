@@ -1,5 +1,7 @@
 # Stock Watch Copilot API Source Integration Spec
 
+> 适用状态：行情源架构规范，包含早期设计示例。当前行情/图表源拆分以 §1.1 为准；旧 `activeProviderId`、建议表结构和推荐目录不可直接当作现行契约。核对类型与实现入口见[文档索引](../README.md)。
+
 版本：V1  
 适用项目：Stock Watch Copilot Pro  
 文档类型：行情 API 源调用与扩展设计文档  

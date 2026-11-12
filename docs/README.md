@@ -1,0 +1,36 @@
+# 项目文档索引
+
+从[项目入口](../README.md)进入；按任务读取下列资料。早期需求、设计示例和 Provider 调研均有适用状态提示，不作为当前功能完成清单。
+
+## 主题导航
+
+| 分类 | 文档 | 用途与状态 |
+| --- | --- | --- |
+| 产品 | [V1 产品需求](product/prd-v1.md) | MVP 需求基线、原始里程碑与规划 |
+| 产品 | [V1 UI 原型规格](product/ui-prototype-v1.md) | 看板、卡片、菜单与视觉设计基线 |
+| 架构 | [行情 Provider](architecture/market-data-providers.md) | 数据源隔离、切换、归一化、缓存与 stale；§1.1 优先于旧配置示例 |
+| 架构 | [macOS Widget](architecture/macos-widget.md) | App Group、快照、深链接与原生构建 |
+| 参考 | [新浪接口](reference/sina-http-market-api.md) | 接口调研、解析和市场/资讯扩展参考；历史验证 |
+| 参考 | [腾讯接口](reference/tencent-http-market-api.md) | 接口调研、字段及示例；历史验证 |
+| 参考 | [技术分析契约](reference/technical-analysis.md) | 版本化规则、指纹、收盘确认、提醒与复盘 |
+| 开发 | [开发指南](development/getting-started.md) | 环境、启动、检查、版本与构建命令 |
+| 开发 | [Tauri 原生 Smoke](development/tauri-native-smoke.md) | 原生构建与发布前人工验收要求 |
+| 开发 | [文档维护与迁移记录](development/documentation-maintenance.md) | 旧新路径映射、差异、核对范围与未解决项 |
+
+## 权威来源与读取顺序
+
+产品范围查 PRD，UI 行为查 UI 规格，行情架构查 Provider 规范；冲突优先级沿用 [AGENTS.md](../AGENTS.md)。专题覆盖的契约优先查专题，不从旧建议模型推导当前实现。实现与预期不符时记录差异，不通过改文档掩盖问题。
+
+| 核对对象 | 实现或配置入口 |
+| --- | --- |
+| 命令、依赖、包管理器 | [package.json](../package.json) |
+| CI 检查与环境 | [ci.yml](../.github/workflows/ci.yml) |
+| 版本主来源 | [version.properties](../version.properties)、[同步脚本](../scripts/sync-version.js) |
+| 桌面构建目标与深链接注册 | [tauri.conf.json](../src-tauri/tauri.conf.json) |
+| 领域字段与行情源协调 | [domain.ts](../src/types/domain.ts)、[MarketDataService.ts](../src/services/market/MarketDataService.ts) |
+| Widget 构建与系统要求 | [project.yml](../src-tauri/macos/project.yml)、[构建脚本](../scripts/build-macos-widget.sh) |
+| UI 原型 | [原型页面](../prototypes/ui/index.html)；设计参考，不等于当前应用 |
+
+## 文档维护
+
+涉及文档影响时读取[文档规范](../.agent-guides/documentation/GUIDE.md)，仅按需使用模板。本次不创建空分类，不将仍作为需求基线的旧稿冒充当前实现；未来被正式替代的文档进入 `archive/`，注明原因和替代入口。

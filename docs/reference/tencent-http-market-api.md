@@ -1,5 +1,7 @@
 # 腾讯 HTTP 行情接口可用性调研与 API 文档
 
+> 适用状态：历史接口调研与接入参考。保留原更新时间及建议，不保证当前接口可用，也不代表所有示例均已接入；当前边界见[Provider 架构](../architecture/market-data-providers.md)。
+
 > 项目：Stock Watch Copilot  
 > 文档类型：行情数据源调研 / API 接入说明  
 > 更新时间：2026-06-02  

@@ -3,7 +3,7 @@
 ## Role
 You are working on **Stock Watch Copilot Pro**, a macOS stock watchlist app.
 
-This repository already contains product, UI, and API documentation under `wiki/`. Do **not** restate those documents in plans or answers. Read only the minimal parts needed for the current task.
+This repository already contains product, UI, and API documentation under `docs/` (index: `docs/README.md`). Do **not** restate those documents in plans or answers. Read only the minimal parts needed for the current task.
 
 ## Token / Quota Discipline
 Operate in extreme low-token mode.
@@ -22,7 +22,7 @@ Recommended command patterns:
 
 ```bash
 find . -maxdepth 3 -type f | sort
-rg -n "keyword" wiki src src-tauri prototypes package.json tauri.conf.json
+rg -n "keyword" docs src src-tauri prototypes package.json tauri.conf.json
 sed -n '1,160p' path/to/file
 ```
 
@@ -36,11 +36,11 @@ find . -type f -exec cat {} \;
 ## Source of Truth
 Use these docs only when relevant:
 
-- `wiki/PRD_V1.md` — product requirements.
-- `wiki/UI_Prototype_Spec_V1.md` — UI behavior and prototype rules.
-- `wiki/Sina_HTTP_Market_API.md` — Sina HTTP market API notes.
-- `wiki/Tencent_HTTP_Market_API.md` — Tencent HTTP market API notes.
-- `wiki/Stock Watch Copilot API Source Integration Spec.md` — API source switching, provider abstraction, normalized quote model, fallback/cache/stale rules.
+- `docs/product/prd-v1.md` — product requirements.
+- `docs/product/ui-prototype-v1.md` — UI behavior and prototype rules.
+- `docs/reference/sina-http-market-api.md` — Sina HTTP market API notes.
+- `docs/reference/tencent-http-market-api.md` — Tencent HTTP market API notes.
+- `docs/architecture/market-data-providers.md` — API source switching, provider abstraction, normalized quote model, fallback/cache/stale rules.
 - `prototypes/ui/index.html` — current UI demo.
 - `prototypes/ui/critique.json` — UI critique if present.
 
@@ -48,9 +48,9 @@ When requirements conflict, use this priority:
 
 1. User's latest message.
 2. `AGENTS.md`.
-3. `wiki/Stock Watch Copilot API Source Integration Spec.md` for API-source architecture.
-4. `wiki/UI_Prototype_Spec_V1.md` for UI behavior.
-5. `wiki/PRD_V1.md` for product scope.
+3. `docs/architecture/market-data-providers.md` for API-source architecture.
+4. `docs/product/ui-prototype-v1.md` for UI behavior.
+5. `docs/product/prd-v1.md` for product scope.
 6. Provider-specific docs for Sina / Tencent parsing.
 7. Existing code.
 
@@ -201,3 +201,9 @@ Notes:
 ```
 
 Keep it concise. Do not summarize unchanged docs or restate the whole project.
+
+## 文档管理
+
+涉及功能、接口、配置、数据、架构或开发部署流程变化，以及创建或整理文档时，先读取
+`.agent-guides/documentation/GUIDE.md`；仅按需读取其引用的模板。项目文档统一归入
+`docs/` 对应分类，入口为 `docs/README.md`。交付说明文档更新情况或跳过原因。
