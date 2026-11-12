@@ -161,7 +161,7 @@ Persist user-owned data:
 Do not persist secrets unless explicitly needed. If API keys are introduced later, use secure storage guidance before implementation.
 
 ## Implementation Rules
-- Prefer small, incremental commits/patches.
+- 每个开发节点完成后，同步受影响的文档，验证通过后单独提交该节点的改动。提交信息说明完成的内容；仅在本地提交，不自动推送。
 - Keep domain types explicit.
 - Keep provider code isolated.
 - Keep UI components dumb where possible.
