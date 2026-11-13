@@ -9,6 +9,12 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State};
 
 pub(crate) fn initialize(db: &Connection) -> Result<(), String> {
+    let tx = db.unchecked_transaction().map_err(err)?;
+    initialize_schema(&tx)?;
+    tx.commit().map_err(err)
+}
+
+pub(crate) fn initialize_schema(db: &Connection) -> Result<(), String> {
     db.execute_batch(include_str!("schema.sql")).map_err(err)?;
     db.execute_batch(archive::SCHEMA).map_err(err)?;
     for (table, column, definition) in [

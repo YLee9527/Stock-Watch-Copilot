@@ -29,6 +29,7 @@ const AI_PROMPT_SETTINGS_SCHEMA_VERSION: &str = "011_ai_prompt_settings";
 const TECHNICAL_AI_CHART_IMAGE_SETTINGS_SCHEMA_VERSION: &str =
     "012_technical_ai_chart_image_settings";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
+const AGENT_DATA_RESET_VERSION: &str = "013_agent_cards_and_trades_only";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
 const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
@@ -2198,9 +2199,83 @@ impl StorageDb {
         }
         crate::technical_alerts::apply_schema(&mut self.connection)?;
         crate::market_intelligence::apply_schema(&mut self.connection)?;
-        crate::research::initialize(&self.connection)?;
+        if !self.migration_applied(AGENT_DATA_RESET_VERSION)? {
+            self.apply_agent_data_reset()?;
+        } else {
+            crate::research::initialize(&self.connection)?;
+        }
 
         Ok(())
+    }
+
+    fn apply_agent_data_reset(&mut self) -> Result<(), String> {
+        let tx = self
+            .connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
+        let had_business_data: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM stock_lanes) OR EXISTS(SELECT 1 FROM stock_cards)
+             OR EXISTS(SELECT 1 FROM app_settings)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        tx.execute_batch("PRAGMA defer_foreign_keys=ON;")
+            .map_err(|error| error.to_string())?;
+        let tables = tx
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .map_err(|error| error.to_string())?
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|error| error.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())?;
+        // Keep identities, complete card fields and exact decimal trade records in place.
+        // The migration marker makes this a one-time reset, including for an empty old board.
+        for table in tables {
+            if matches!(
+                table.as_str(),
+                "schema_migrations" | "stock_lanes" | "stock_cards" | "stock_trades"
+            ) {
+                continue;
+            }
+            let quoted = table.replace('"', "\"\"");
+            tx.execute_batch(&format!("DELETE FROM \"{quoted}\";"))
+                .map_err(|error| format!("failed to reset {table}: {error}"))?;
+        }
+        tx.execute_batch(
+            "DROP TABLE IF EXISTS research_runs;
+             DROP TABLE IF EXISTS research_tasks;
+             DROP TABLE IF EXISTS research_settings;
+             DROP TABLE IF EXISTS legacy_research_runs;",
+        )
+        .map_err(|error| error.to_string())?;
+        crate::research::initialize_schema(&tx)?;
+        if had_business_data {
+            // Required settings have no SQL defaults; optional columns use schema defaults.
+            tx.execute(
+                "INSERT INTO app_settings(id,active_provider_id,fallback_provider_ids,
+                 refresh_interval_ms,auto_refresh_enabled,request_timeout_ms,near_price_threshold,updated_at)
+                 VALUES('default','sina','[\"tencent\"]',3000,0,5000,0.01,?1)",
+                [now_iso()],
+            ).map_err(|error| error.to_string())?;
+        }
+        tx.execute(
+            "INSERT INTO schema_migrations(version,applied_at) VALUES(?1,?2)",
+            params![AGENT_DATA_RESET_VERSION, now_iso()],
+        )
+        .map_err(|error| error.to_string())?;
+        // Never re-import a pre-SQLite browser snapshot after discarding old auxiliary data.
+        if had_business_data {
+            tx.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version,applied_at) VALUES(?1,?2)",
+                params![LEGACY_LOCAL_STORAGE_VERSION, now_iso()],
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        tx.commit().map_err(|error| error.to_string())
     }
 
     fn apply_initial_schema(&mut self) -> Result<(), String> {
@@ -3389,6 +3464,128 @@ mod tests {
 
     static TEST_DB_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+    fn legacy_agent_database() -> StorageDb {
+        let mut db = test_db();
+        db.save_business_state(sample_state()).unwrap();
+        db.save_quote_cache(vec![sample_quote(100.0)]).unwrap();
+        db.connection.execute_batch(
+            "DELETE FROM schema_migrations WHERE version='013_agent_cards_and_trades_only';
+             DROP TABLE research_runs;
+             CREATE TABLE research_settings(id TEXT PRIMARY KEY,enabled INTEGER NOT NULL);
+             INSERT INTO research_settings VALUES('default',1);
+             CREATE TABLE research_runs(id TEXT PRIMARY KEY,stock_card_id TEXT NOT NULL REFERENCES stock_cards(id) ON DELETE CASCADE,
+               status TEXT NOT NULL,payload_json TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+             CREATE INDEX research_runs_card ON research_runs(stock_card_id,created_at);
+             CREATE UNIQUE INDEX research_one_running ON research_runs(stock_card_id) WHERE status='running';
+             INSERT INTO research_runs VALUES('old','card-a','running','{}','1','1');
+             INSERT INTO stock_trades VALUES('buy','card-a','buy','10','20.125','201.25','1','entry','1','1');
+             INSERT INTO stock_trades VALUES('sell','card-a','sell','2','25.125','50.25','2','exit','2','2');"
+        ).unwrap();
+        db
+    }
+
+    #[test]
+    fn agent_upgrade_keeps_only_cards_lanes_and_exact_trades_once() {
+        let mut db = legacy_agent_database();
+        db.connection
+            .execute_batch("PRAGMA foreign_keys=ON;")
+            .unwrap();
+        let before = db.export_backup_manifest(JsonValue::Null).unwrap();
+        db.run_migrations().unwrap();
+        let after = db.export_backup_manifest(JsonValue::Null).unwrap();
+        for table in ["stock_lanes", "stock_cards", "stock_trades"] {
+            assert_eq!(
+                before.data.tables[table], after.data.tables[table],
+                "{table}"
+            );
+        }
+        assert!(db.load_quote_cache().unwrap().is_empty());
+        assert_eq!(db.table_count("research_runs").unwrap(), 0);
+        assert_eq!(db.table_count("research_tasks").unwrap(), 0);
+        let tables: Vec<String> = db
+            .connection
+            .prepare(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        for table in tables {
+            if !matches!(
+                table.as_str(),
+                "stock_lanes"
+                    | "stock_cards"
+                    | "stock_trades"
+                    | "schema_migrations"
+                    | "app_settings"
+            ) {
+                assert_eq!(db.table_count(&table).unwrap(), 0, "{table}");
+            }
+        }
+        let state = db.load_business_state(None).unwrap().state.unwrap();
+        assert_eq!(state.cards.len(), 1);
+        assert_eq!(state.settings.quote_provider_id, "sina");
+        assert!(!state.settings.auto_refresh_enabled);
+        assert!(db.migration_applied(LEGACY_LOCAL_STORAGE_VERSION).unwrap());
+        db.connection.execute_batch(
+            "INSERT INTO research_tasks VALUES('new','CN:SZ:002594','test','card-a','{}','goal',1,NULL,0,'zh-CN');
+             INSERT INTO research_runs(id,task_id,question,created,status) VALUES('new-run','new','question',1,'completed');"
+        ).unwrap();
+        db.save_quote_cache(vec![sample_quote(101.0)]).unwrap();
+        db.run_migrations().unwrap();
+        assert_eq!(db.table_count("research_runs").unwrap(), 1);
+        assert_eq!(db.load_quote_cache().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn agent_upgrade_preserves_an_empty_board_without_reimporting_legacy_data() {
+        let mut db = legacy_agent_database();
+        let mut empty = sample_state();
+        empty.lanes.clear();
+        empty.cards.clear();
+        db.save_business_state(empty).unwrap();
+        db.run_migrations().unwrap();
+        let loaded = db.load_business_state(Some(sample_state())).unwrap();
+        assert!(!loaded.legacy_imported);
+        let state = loaded.state.unwrap();
+        assert!(state.cards.is_empty());
+        assert!(state.lanes.is_empty());
+        assert_eq!(state.settings.quote_provider_id, "sina");
+    }
+
+    #[test]
+    fn agent_upgrade_failure_rolls_back_discarded_data_and_schema() {
+        let mut db = legacy_agent_database();
+        db.connection
+            .execute_batch(
+                "CREATE TRIGGER reject_new_research_schema BEFORE INSERT ON schema_migrations
+             WHEN NEW.version='013_agent_cards_and_trades_only'
+             BEGIN SELECT RAISE(ABORT,'simulated migration failure'); END;",
+            )
+            .unwrap();
+        assert!(db
+            .run_migrations()
+            .unwrap_err()
+            .contains("simulated migration failure"));
+        assert!(!db.migration_applied(AGENT_DATA_RESET_VERSION).unwrap());
+        assert_eq!(db.table_count("stock_trades").unwrap(), 2);
+        assert_eq!(db.table_count("research_settings").unwrap(), 1);
+        assert_eq!(db.load_quote_cache().unwrap().len(), 1);
+        assert_eq!(
+            db.connection
+                .query_row("SELECT stock_card_id FROM research_runs", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "card-a"
+        );
+        db.connection
+            .execute_batch("DROP TRIGGER reject_new_research_schema;")
+            .unwrap();
+        db.run_migrations().unwrap();
+    }
+
     #[test]
     fn creates_schema_and_records_initial_migration() {
         let db = test_db();
@@ -3511,6 +3708,7 @@ mod tests {
 
     #[test]
     fn alert_migration_runs_on_existing_initial_database() {
+        // This partial fixture isolates historical schema upgrades from the Agent data reset.
         let path = test_db_path("existing-initial");
         {
             let connection = Connection::open(&path).unwrap();
@@ -3519,6 +3717,7 @@ mod tests {
                     "
                     CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
                     INSERT INTO schema_migrations (version, applied_at) VALUES ('001_initial_storage', '2026-06-02T00:00:00.000Z');
+                    INSERT INTO schema_migrations (version, applied_at) VALUES ('013_agent_cards_and_trades_only', '1');
                     CREATE TABLE app_settings (
                         id TEXT PRIMARY KEY,
                         active_provider_id TEXT NOT NULL,
@@ -3636,6 +3835,7 @@ mod tests {
 
     #[test]
     fn shared_floating_window_migration_backfills_legacy_geometry_once() {
+        // Historical geometry backfill is tested independently of the Agent data reset.
         let path = test_db_path("existing-floating");
         {
             let connection = Connection::open(&path).unwrap();
@@ -3646,6 +3846,7 @@ mod tests {
                     INSERT INTO schema_migrations (version, applied_at) VALUES ('001_initial_storage', '1');
                     INSERT INTO schema_migrations (version, applied_at) VALUES ('002_alert_notifications', '2');
                     INSERT INTO schema_migrations (version, applied_at) VALUES ('003_floating_windows_background', '3');
+                    INSERT INTO schema_migrations (version, applied_at) VALUES ('013_agent_cards_and_trades_only', '4');
                     CREATE TABLE floating_stock_windows (
                         stock_card_id TEXT PRIMARY KEY,
                         is_pinned INTEGER NOT NULL,
