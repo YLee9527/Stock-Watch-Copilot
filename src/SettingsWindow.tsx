@@ -32,7 +32,7 @@ import type {
   MarketProviderSettings
 } from "./types/domain";
 
-type SettingsSection = "general" | "market" | "notifications" | "appearance" | "ai" | "storage" | "advanced";
+type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "ai" | "storage" | "advanced";
 type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
 
 const storage = new StorageService();
@@ -44,6 +44,7 @@ const sections: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
   { id: "market", labelKey: "settings.market" },
   { id: "notifications", labelKey: "settings.notifications" },
   { id: "appearance", labelKey: "settings.appearance" },
+  { id: "models", labelKey: "settings.models" },
   { id: "ai", labelKey: "settings.aiAnalysis" },
   { id: "storage", labelKey: "settings.storage" },
   { id: "advanced", labelKey: "settings.advanced" }
@@ -504,8 +505,8 @@ export function SettingsWindow() {
             />
           </SettingsPanel>
         ) : null}
-        {section === "ai" ? (
-          <SettingsPanel title={t("settings.aiAnalysis")} description={t("settings.aiAnalysisDescription")}>
+        {section === "models" ? (
+          <SettingsPanel title={t("settings.models")} description={t("settings.modelsDescription")}>
             <ModelManager onChanged={async () => {
               const next = await storage.loadAppSettings();
               setSettings(next);
@@ -518,6 +519,10 @@ export function SettingsWindow() {
             <button className="settings-btn" type="button" onClick={() => void checkAiProviderStatus()}>
               {t("settings.checkAiProvider")}
             </button>
+          </SettingsPanel>
+        ) : null}
+        {section === "ai" ? (
+          <SettingsPanel title={t("settings.aiAnalysis")} description={t("settings.aiAnalysisDescription")}>
             {aiPromptDefaults ? (
               <>
                 <AiPromptEditor
