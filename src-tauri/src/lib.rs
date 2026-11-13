@@ -9,6 +9,7 @@ mod floating;
 mod market_intelligence;
 mod models;
 mod research;
+mod research_runtime;
 mod storage;
 mod technical_alerts;
 mod trading;
@@ -94,6 +95,7 @@ pub fn run() {
             app.manage(trading::TradingWindowState::default());
             app.manage(market_intelligence::MarketSyncCoordinator::default());
             tray::setup_tray(app)?;
+            research_runtime::recover_startup(app.handle());
             research::start(app.handle().clone());
             floating::hide_main_when_background_launch(app);
             Ok(())
@@ -164,6 +166,10 @@ pub fn run() {
             floating::hide_floating_stock_window,
             floating::show_floating_stock_window,
             floating::restore_floating_stock_windows,
+            research_runtime::get_research_runtime_status,
+            research_runtime::check_research_runtime_update,
+            research_runtime::install_research_runtime,
+            research_runtime::cancel_research_runtime_download,
             analysis::check_ai_provider_status,
             models::list_model_profiles,
             models::save_model_profile,

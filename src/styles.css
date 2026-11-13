@@ -3990,3 +3990,12 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.research-runtime-settings { display: grid; gap: 14px; }
+.research-runtime-settings p { margin: 0; }
+.runtime-versions { display: grid; gap: 10px; margin: 0; }
+.runtime-versions > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.runtime-versions dt, .runtime-note { color: var(--muted); }
+.runtime-versions dd { margin: 0; }
+.runtime-progress { display: grid; gap: 6px; }
+.runtime-progress progress { width: 100%; accent-color: var(--accent); }

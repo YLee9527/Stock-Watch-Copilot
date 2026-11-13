@@ -3,7 +3,6 @@ use std::sync::Mutex;
 use std::{
     fs,
     io::{Read, Write},
-    path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -20,45 +19,6 @@ pub(super) fn shutdown() {
     }
 }
 
-const EXPECTED_VERSION: &str = "0.2.2-rc.1";
-fn launcher(root: &Path) -> PathBuf {
-    root.join("Contents/Resources/runtime/cli/bin/dsh")
-}
-
-fn managed_runtime(home: &Path) -> Result<PathBuf, String> {
-    let target = home.join(format!("runtime-{EXPECTED_VERSION}.app"));
-    if !target.exists() {
-        let source = Path::new("/Applications/DeepSeek Harness.app");
-        if !source.exists() {
-            return Err(format!(
-                "Install DeepSeek Harness {EXPECTED_VERSION} to prepare the private runtime."
-            ));
-        }
-        let version = Command::new(launcher(source))
-            .arg("--version")
-            .output()
-            .map_err(err)?;
-        if !version.status.success()
-            || String::from_utf8_lossy(&version.stdout).trim() != EXPECTED_VERSION
-        {
-            return Err(format!("Supported DSH runtime: {EXPECTED_VERSION}"));
-        }
-        let staging = home.join("runtime-installing.app");
-        if staging.exists() {
-            fs::remove_dir_all(&staging).map_err(err)?
-        }
-        let status = Command::new("/usr/bin/ditto")
-            .arg(source)
-            .arg(&staging)
-            .status()
-            .map_err(err)?;
-        if !status.success() {
-            return Err("Could not prepare private DSH runtime".into());
-        }
-        fs::rename(staging, &target).map_err(err)?;
-    }
-    Ok(launcher(&target))
-}
 fn patch(model: &str, private: bool) -> String {
     let mut rows = String::new();
     for id in [
@@ -107,7 +67,7 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
     let home = root.join("home");
     fs::create_dir_all(&cwd).map_err(err)?;
     fs::create_dir_all(&home).map_err(err)?;
-    let bin = managed_runtime(&root)?;
+    let bin = crate::research_runtime::ready_launcher(&root)?;
     let config = root.join("research.patch.yml");
     fs::write(&config, patch(&work.model, work.private)).map_err(err)?;
     let mut command = Command::new(bin);

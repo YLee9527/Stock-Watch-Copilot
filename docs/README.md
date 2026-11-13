@@ -30,6 +30,7 @@
 | 桌面构建目标与深链接注册 | [tauri.conf.json](../src-tauri/tauri.conf.json) |
 | 领域字段与行情源协调 | [domain.ts](../src/types/domain.ts)、[MarketDataService.ts](../src/services/market/MarketDataService.ts) |
 | 模型供应商、配置与钥匙串 | [models.rs](../src-tauri/src/models.rs)、[ModelProviderService.ts](../src/services/analysis/ModelProviderService.ts)；使用说明见 [模型设置](product/a-share-agent-v1.md#92-模型设置) |
+| 研究组件下载、校验与更新 | [research_runtime.rs](../src-tauri/src/research_runtime.rs)、[ResearchRuntimeService.ts](../src/services/analysis/ResearchRuntimeService.ts)；使用说明见 [DSH 专用环境](product/a-share-agent-v1.md#91-dsh-专用环境) |
 | Widget 构建与系统要求 | [project.yml](../src-tauri/macos/project.yml)、[构建脚本](../scripts/build-macos-widget.sh) |
 | UI 原型 | [原型页面](../prototypes/ui/index.html)；设计参考，不等于当前应用 |
 

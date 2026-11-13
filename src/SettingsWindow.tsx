@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
+import { ResearchRuntimeSettings } from "./components/ResearchRuntimeSettings";
 import { ModelManager } from "./components/ModelManager";
 import { ConfirmDialog } from "./components/Popover";
 import { createDefaultAppState } from "./data/defaultState";
@@ -32,7 +33,7 @@ import type {
   MarketProviderSettings
 } from "./types/domain";
 
-type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "ai" | "storage" | "advanced";
+type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "runtime" | "ai" | "storage" | "advanced";
 type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
 
 const storage = new StorageService();
@@ -45,6 +46,7 @@ const sections: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
   { id: "notifications", labelKey: "settings.notifications" },
   { id: "appearance", labelKey: "settings.appearance" },
   { id: "models", labelKey: "settings.models" },
+  { id: "runtime", labelKey: "runtime.title" },
   { id: "ai", labelKey: "settings.aiAnalysis" },
   { id: "storage", labelKey: "settings.storage" },
   { id: "advanced", labelKey: "settings.advanced" }
@@ -519,6 +521,11 @@ export function SettingsWindow() {
             <button className="settings-btn" type="button" onClick={() => void checkAiProviderStatus()}>
               {t("settings.checkAiProvider")}
             </button>
+          </SettingsPanel>
+        ) : null}
+        {section === "runtime" ? (
+          <SettingsPanel title={t("runtime.title")} description={t("runtime.description")}>
+            <ResearchRuntimeSettings />
           </SettingsPanel>
         ) : null}
         {section === "ai" ? (
