@@ -1645,14 +1645,6 @@ export default function App() {
     }
   }
 
-  async function showFloatingFromTitlebar() {
-    try {
-      await storage.showFloatingStockWindow();
-    } catch {
-      showToast({ message: language === "zh-CN" ? "置顶浮窗打开失败。" : "Failed to show floating window.", tone: "error" });
-    }
-  }
-
   async function openMarketFromTitlebar() {
     try {
       await storage.openMarketCenterWindow();
@@ -1696,7 +1688,6 @@ export default function App() {
         workspace={workspace}
         onWorkspace={setWorkspace}
         currentTime={currentTime}
-        onShowFloating={() => void showFloatingFromTitlebar()}
         onOpenMarket={() => void openMarketFromTitlebar()}
         onOpenSettings={() => void openSettingsFromTitlebar()}
         showAppIdentity={!isTauri()}

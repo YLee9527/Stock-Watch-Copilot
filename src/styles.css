@@ -4033,6 +4033,45 @@ button {
 .portfolio-profit-values .down { color: var(--semantic-down); }
 .portfolio-profit-values .neutral { color: var(--fg); }
 .portfolio-profit .header-icon-button { width: 28px; height: 28px; align-self: center; }
+.floating-window.hanging-overlay { position: relative; display: block; width: 100vw; height: 100vh; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; pointer-events: none; }
+.hanging-rope { position: absolute; top: 0; left: 0; width: 100%; height: 140px; z-index: 0; overflow: visible; fill: none; stroke: oklch(69% .025 75); stroke-width: 2.5px; filter: drop-shadow(0 1px 1px oklch(0% 0 0 / .3)); opacity: 0; transform: translateY(-140px); transition: transform 280ms ease-in, opacity 180ms; }
+.expanded .hanging-rope { opacity: 1; transform: translateY(0); transition: transform 650ms cubic-bezier(.18,.85,.25,1.15), opacity 250ms; }
+.hanger-drop { position: absolute; z-index: 1; min-width: 0; transform: translateY(calc(-100% - 100px)); opacity: 0; transition: transform 280ms ease-in, opacity 180ms; }
+.expanded .hanger-drop { transform: translateY(0); opacity: 1; transition: transform 650ms cubic-bezier(.18,.85,.25,1.15), opacity 250ms; transition-delay: var(--hanger-delay); }
+.hanging-stock-card { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 7px 10px; min-height: 136px; padding: 32px 20px 14px; border-radius: 18px 18px 15px 15px; border: 1px solid var(--border-strong); background: var(--card-bg); box-shadow: 0 12px 24px oklch(0% 0 0 / .18), inset 0 1px oklch(100% 0 0 / .18); color: var(--fg); transform-origin: calc(100% - 22px) 16px; transform: rotate(var(--rest-angle)); }
+.expanded .hanging-stock-card { animation: hanging-wind 4.8s ease-in-out infinite; animation-delay: var(--wind-delay); }
+.hanger-eyelet { position: absolute; width: 12px; height: 12px; right: 15px; top: 9px; overflow: hidden; border: 2px solid oklch(72% .012 75); border-radius: 50%; background: oklch(22% .01 75 / .24); box-shadow: 0 0 0 1px oklch(100% 0 0 / .6), inset 0 1px 2px oklch(0% 0 0 / .35); }
+/* The right-hand strand exits across the face; the left-hand strand stays behind.
+   Clip at the card edge so it joins the continuous rope outside the card. */
+.hanger-rope-front { position: absolute; left: calc(100% - 21px); top: 13.75px; width: 300px; height: 2.5px; transform-origin: 0 50%; background: oklch(69% .025 75); transform: rotate(calc(var(--rope-angle) - var(--rest-angle))); }
+.hanger-eyelet { z-index: 1; }
+.hanger-eyelet::after { content: ""; position: absolute; width: 14px; height: 2.5px; left: calc(50% - 7px); top: calc(50% - 1.25px); background: oklch(69% .025 75); transform: rotate(calc(var(--rope-angle) - var(--rest-angle))); }
+.expanded .hanger-eyelet::after, .expanded .hanger-rope-front { animation: hanging-rope-counter-wind 4.8s ease-in-out infinite; animation-delay: var(--wind-delay); }
+
+.hanging-stock-name { grid-column: 1 / -1; font-size: 17px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.hanging-stock-price { font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.hanging-stock-change { font-size: 13px; font-variant-numeric: tabular-nums; }
+.hanging-stock-code { font-size: 11px; color: var(--muted); }
+.hanging-stock-card .stock-status { justify-self: end; }
+.hanging-stock-card.quote-up .hanging-stock-price, .hanging-stock-change.up { color: var(--semantic-up); }
+.hanging-stock-card.quote-down .hanging-stock-price, .hanging-stock-change.down { color: var(--semantic-down); }
+.hanging-stock-change.flat { color: var(--muted); }
+@keyframes hanging-wind {
+  0%,100% { transform: rotate(calc(var(--rest-angle) - 1.5deg)); }
+  25% { transform: rotate(calc(var(--rest-angle) + 2deg)); }
+  55% { transform: rotate(calc(var(--rest-angle) - 2.7deg)); }
+  78% { transform: rotate(calc(var(--rest-angle) + 1deg)); }
+}
+@keyframes hanging-rope-counter-wind {
+  0%,100% { transform: rotate(calc(var(--rope-angle) - var(--rest-angle) + 1.5deg)); }
+  25% { transform: rotate(calc(var(--rope-angle) - var(--rest-angle) - 2deg)); }
+  55% { transform: rotate(calc(var(--rope-angle) - var(--rest-angle) + 2.7deg)); }
+  78% { transform: rotate(calc(var(--rope-angle) - var(--rest-angle) - 1deg)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .expanded .hanging-stock-card, .expanded .hanger-eyelet::after, .expanded .hanger-rope-front { animation: none; }
+  .hanging-overlay .hanger-drop { transition: opacity 100ms; transform: none; }
+}
 @media (max-width: 760px) {
   .toolbar { grid-template-columns: minmax(140px, 1fr) auto; }
   .toolbar-actions { grid-column: 1 / -1; justify-content: flex-end; }

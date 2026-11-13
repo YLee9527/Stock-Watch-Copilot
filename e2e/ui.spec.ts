@@ -72,7 +72,7 @@ test("exposes header actions directly with refresh after add stock", async ({ pa
   await expect(page.locator(".toolbar-actions > button:last-child")).toHaveAccessibleName(/立即刷新|Refresh now/);
   await expect(page.getByRole("button", { name: /打开 A 股市场中心|Open A-Share Market Center/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /打开设置|Open settings/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /显示置顶浮窗|Show floating watch window/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /开启顶部悬挂卡片|Enable hanging cards/ })).toHaveCount(0);
 });
 
 test("separates remote preview from the stable market scanner", async ({ page }) => {

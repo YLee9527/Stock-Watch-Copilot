@@ -8,7 +8,7 @@ use tauri::{
     App, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
-use crate::{floating, storage::AppStorage};
+use crate::storage::AppStorage;
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
@@ -31,7 +31,6 @@ pub struct TrayMenuState {
     open_settings: MenuItem<tauri::Wry>,
     open_market: MenuItem<tauri::Wry>,
     open_analysis: MenuItem<tauri::Wry>,
-    show_floating: MenuItem<tauri::Wry>,
     refresh: MenuItem<tauri::Wry>,
     auto_refresh: MenuItem<tauri::Wry>,
     notifications: MenuItem<tauri::Wry>,
@@ -54,8 +53,6 @@ pub struct TraySummaryPayload {
     pub near_sell_count: i64,
     pub error_count: i64,
     pub last_updated_at: String,
-    #[serde(default)]
-    pub floating_pinned_count: i64,
     pub language: Option<String>,
 }
 
@@ -80,13 +77,6 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     )?;
     let open_market =
         MenuItem::with_id(app, "open_market", labels.open_market, true, None::<&str>)?;
-    let show_floating = MenuItem::with_id(
-        app,
-        "show_floating",
-        labels.show_floating,
-        false,
-        None::<&str>,
-    )?;
     let refresh = MenuItem::with_id(app, "refresh_now", labels.refresh, true, None::<&str>)?;
     let auto_refresh = MenuItem::with_id(
         app,
@@ -149,7 +139,6 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
             &open_settings,
             &open_market,
             &open_analysis,
-            &show_floating,
             &separator_a,
             &refresh,
             &auto_refresh,
@@ -170,7 +159,6 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         open_settings,
         open_market,
         open_analysis,
-        show_floating,
         refresh,
         auto_refresh,
         notifications,
@@ -306,14 +294,6 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .set_text(labels.open_market)
         .map_err(|error| format!("failed to update open-market menu: {error}"))?;
     state
-        .show_floating
-        .set_text(labels.show_floating)
-        .map_err(|error| format!("failed to update show-floating menu: {error}"))?;
-    state
-        .show_floating
-        .set_enabled(summary.floating_pinned_count > 0)
-        .map_err(|error| format!("failed to update show-floating enabled state: {error}"))?;
-    state
         .refresh
         .set_text(labels.refresh)
         .map_err(|error| format!("failed to update refresh menu: {error}"))?;
@@ -391,7 +371,6 @@ struct TrayLabels {
     open_settings: &'static str,
     open_market: &'static str,
     open_analysis: &'static str,
-    show_floating: &'static str,
     refresh: &'static str,
     auto_refresh: &'static str,
     notifications: &'static str,
@@ -412,7 +391,6 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
             open_settings: "Open Settings",
             open_market: "Open A-Share Market Center",
             open_analysis: "Open AI Analysis Center",
-            show_floating: "Show Topmost Window",
             refresh: "Refresh Now",
             auto_refresh: "Auto refresh: ",
             notifications: "System notifications: ",
@@ -432,7 +410,6 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
         open_settings: "打开设置",
         open_market: "打开 A 股市场中心",
         open_analysis: "打开 AI 分析中心",
-        show_floating: "显示置顶浮窗",
         refresh: "立即刷新",
         auto_refresh: "自动刷新：",
         notifications: "系统通知：",
@@ -473,9 +450,6 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
         }
         "open_market" => {
             let _ = crate::market_intelligence::open_market_center_window(app.clone());
-        }
-        "show_floating" => {
-            let _ = floating::show_shared_floating_window(app);
         }
         "refresh_now" => {
             let _ = app.emit(EVENT_REFRESH_REQUESTED, ());

@@ -28,7 +28,6 @@ import type {
   AiAnalysisHorizon,
   AiAnalysisType,
   AiProviderStatus,
-  FloatingWindowInitialPosition,
   MarketProviderId,
   MarketProviderSettings
 } from "./types/domain";
@@ -337,22 +336,6 @@ export function SettingsWindow() {
                   syncLaunchAtLogin: true
                 })
               }
-            />
-            <SelectRow
-              label={t("settings.floatingWindowInitialPosition")}
-              value={settings.floatingWindowInitialPosition}
-              onChange={(value) =>
-                updateSettings((current) => ({
-                  ...current,
-                  floatingWindowInitialPosition: value as FloatingWindowInitialPosition
-                }))
-              }
-              options={[
-                { value: "topLeft", label: t("settings.floatingPositionTopLeft") },
-                { value: "topRight", label: t("settings.floatingPositionTopRight") },
-                { value: "bottomLeft", label: t("settings.floatingPositionBottomLeft") },
-                { value: "bottomRight", label: t("settings.floatingPositionBottomRight") }
-              ]}
             />
             <ActionRow
               label={t("settings.refreshNow")}

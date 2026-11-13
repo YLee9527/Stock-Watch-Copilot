@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
+import { invoke } from "@tauri-apps/api/core";
 import type { FloatingStockSnapshot } from "./types/domain";
-import type { SupportedLanguage, Translate } from "./services/i18n/I18nService";
+import type { SupportedLanguage } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
 import { applyThemePreference } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
@@ -13,10 +12,8 @@ import {
   StorageService,
   type BackupImportResult
 } from "./services/storage/StorageService";
-import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import { statusLabel } from "./services/status/stockStatus";
 import { formatChangePercent, formatPrice } from "./utils/format";
-import { quoteCornerGradientColor } from "./services/board/cardQuoteGradient";
 
 const storage = new StorageService();
 
@@ -59,150 +56,80 @@ export function FloatingStockWindow() {
     return () => unlisten?.();
   }, []);
 
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
-    let unlistenMove: (() => void) | undefined;
-    let unlistenResize: (() => void) | undefined;
-    const current = getCurrentWindow();
-    const persist = debounce(() => {
-      void persistGeometry().catch(() => {});
-    }, 350);
-
-    void current.onMoved(() => persist()).then((handler) => {
-      unlistenMove = handler;
-    });
-    void current.onResized(() => persist()).then((handler) => {
-      unlistenResize = handler;
-    });
-
-    return () => {
-      unlistenMove?.();
-      unlistenResize?.();
-      persist.cancel();
-    };
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void listen<boolean>("floating-edge-visibility", event => setExpanded(event.payload))
+      .then(async handler => {
+        if (!active) { handler(); return; }
+        unlisten = handler;
+        const open = await invoke<boolean>("floating_edge_expanded");
+        if (active) setExpanded(open);
+      }).catch(() => {});
+    return () => { active = false; unlisten?.(); };
   }, []);
 
-  function startDragging(event: React.MouseEvent<HTMLElement>) {
-    if (event.button !== 0) {
-      return;
-    }
-
-    event.preventDefault();
-    void getCurrentWindow().startDragging().catch(() => {});
-  }
-
-  async function hideFloatingWindow() {
-    await persistGeometry().catch(() => {});
-    await storage.hideFloatingStockWindow().catch(() => {});
-  }
-
-  async function unpinStock(stockCardId: string) {
-    await storage.closeFloatingStockWindow(stockCardId).catch(() => {});
-    setSnapshots((current) => current.filter((snapshot) => snapshot.stockCardId !== stockCardId));
-  }
+  const [screenWidth, setScreenWidth] = useState(window.innerWidth);
+  useEffect(() => {
+    const resize = () => setScreenWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const count = Math.max(1, snapshots.length);
+  const gap = Math.min(28, screenWidth / (count * 8));
+  const cardWidth = Math.min(250, Math.max(1, (screenWidth - 80 - gap * (count - 1)) / count));
+  const start = (screenWidth - (cardWidth * count + gap * (count - 1))) / 2;
 
   return (
-    <main className="floating-window shared-floating-window">
-      <header className="floating-drag" aria-label={t("floating.drag")} onMouseDown={startDragging}>
-        <span className="floating-title">
-          <span className="app-logo floating-logo" aria-hidden="true"></span>
-          <span className="floating-name">{t("app.title")}</span>
-        </span>
-        <button
-          className="floating-close"
-          type="button"
-          aria-label={t("floating.hide")}
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={() => void hideFloatingWindow()}
-        >
-          ×
-        </button>
-      </header>
-      <OverlayScrollbarsComponent className="floating-list" options={verticalOverlayScrollbarOptions} defer>
-        {snapshots.length === 0 ? (
-          <div className="floating-empty">{t("floating.loading")}</div>
-        ) : (
-          snapshots.map((snapshot) => (
-            <FloatingStockRow
-              key={snapshot.stockCardId}
-              snapshot={snapshot}
-              language={language}
-              t={t}
-              onUnpin={() => void unpinStock(snapshot.stockCardId)}
-            />
-          ))
-        )}
-      </OverlayScrollbarsComponent>
+    <main className={`floating-window hanging-overlay ${expanded ? "expanded" : "retracted"}`} aria-label={title}>
+      <svg className="hanging-rope" viewBox={`0 0 ${screenWidth} 140`} preserveAspectRatio="none" aria-hidden="true">
+        <path d={`M 0 0 Q ${screenWidth / 2} 128 ${screenWidth} 0`} />
+      </svg>
+      {snapshots.map((snapshot, index) => {
+        const left = start + index * (cardWidth + gap);
+        const t = (left + cardWidth - 22) / screenWidth;
+        // The hole and the rotation pivot share this exact point on the rope.
+        const top = 4 * 64 * t * (1 - t) - 16;
+        return <FloatingStockRow key={snapshot.stockCardId} snapshot={snapshot}
+          language={language} index={index} left={left} top={top} width={cardWidth}
+          ropeAngle={Math.atan(256 * (1 - 2 * t) / screenWidth) * 180 / Math.PI} />;
+      })}
     </main>
   );
 }
 
-function FloatingStockRow({
-  snapshot,
-  language,
-  t,
-  onUnpin
-}: {
+function FloatingStockRow({ snapshot, language, index, left, top, width, ropeAngle }: {
   snapshot: FloatingStockSnapshot;
   language: SupportedLanguage;
-  t: Translate;
-  onUnpin: () => void;
+  index: number;
+  left: number;
+  top: number;
+  width: number;
+  ropeAngle: number;
 }) {
-  const displayName = snapshot.quote?.name ?? snapshot.card.name;
-  const changePercent = snapshot.quote?.changePercent ?? null;
-  const changeClass = changePercent === null ? "flat" : changePercent > 0 ? "up" : changePercent < 0 ? "down" : "flat";
-  const quoteCornerColor = quoteCornerGradientColor(changePercent);
-  const statusText = useMemo(
-    () => statusLabel(snapshot.status, language),
-    [language, snapshot.status]
-  );
-
-  return (
-    <article className={`stock-card floating-stock-card quote-${changeClass}`} style={quoteCornerColor ? { "--quote-corner-color": quoteCornerColor } as CSSProperties : undefined}>
-      {quoteCornerColor ? <span className="quote-corner-gradient" aria-hidden="true" /> : null}
-      <button className="floating-row-close" type="button" aria-label={t("floating.close")} onClick={onUnpin}>
-        ×
-      </button>
-      <div className="stock-top">
-        <span className="stock-name">{displayName}</span>
-      </div>
-      <div className="stock-value">
-        <span className="price">{formatPrice(snapshot.quote?.price ?? null)}</span>
-        <span className={`change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
-      </div>
-      <div className="stock-meta">
-        <span className="symbol">
-          {snapshot.card.market} {snapshot.card.symbol}
-        </span>
-        <span className={`badge ${snapshot.status}`}>{statusText}</span>
-      </div>
+  const cardRef = useRef<HTMLElement>(null);
+  const [height, setHeight] = useState(136);
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const observer = new ResizeObserver(() => setHeight(card.offsetHeight));
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
+  // Rotate a uniform card until its centre of mass sits directly below the hole.
+  const restAngle = Math.atan2(22 - width / 2, height / 2 - 16) * 180 / Math.PI;
+  const change = snapshot.quote?.changePercent ?? null;
+  const direction = change === null || change === 0 ? "flat" : change > 0 ? "up" : "down";
+  return <div className="hanger-drop" style={{ left, top, width, "--rest-angle": `${restAngle}deg`, "--rope-angle": `${ropeAngle}deg`, "--hanger-delay": `${Math.min(index, 6) * 35}ms`, "--wind-delay": `${-index * .47}s` } as CSSProperties}>
+    <article ref={cardRef} className={`hanging-stock-card quote-${direction}`}>
+      <span className="hanger-rope-front" aria-hidden="true" />
+      <span className="hanger-eyelet" aria-hidden="true" />
+      <div className="hanging-stock-name">{snapshot.quote?.name ?? snapshot.card.name}</div>
+      <div className="hanging-stock-price">{formatPrice(snapshot.quote?.price ?? null)}</div>
+      <div className={`hanging-stock-change ${direction}`}>{formatChangePercent(change)}</div>
+      <div className="hanging-stock-code">{snapshot.card.market} {snapshot.card.symbol}</div>
+      {snapshot.status !== "watching" && <span className={`stock-status ${snapshot.status}`}>{statusLabel(snapshot.status, language)}</span>}
     </article>
-  );
-}
-
-async function persistGeometry() {
-  const window = getCurrentWindow();
-  const [position, size] = await Promise.all([window.outerPosition(), window.innerSize()]);
-  await storage.saveFloatingStockWindowGeometry({
-    stockCardId: "shared",
-    x: position.x,
-    y: position.y,
-    width: size.width,
-    height: size.height
-  });
-}
-
-function debounce(callback: () => void, delayMs: number): (() => void) & { cancel: () => void } {
-  let timer: number | undefined;
-  const run = () => {
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-    }
-    timer = window.setTimeout(callback, delayMs);
-  };
-  run.cancel = () => {
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-    }
-  };
-  return run;
+  </div>;
 }

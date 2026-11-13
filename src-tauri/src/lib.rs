@@ -6,6 +6,7 @@ use tauri::{Manager, WindowEvent};
 
 mod analysis;
 mod floating;
+mod floating_edge;
 mod intraday_cache;
 mod market_intelligence;
 mod models;
@@ -98,6 +99,7 @@ pub fn run() {
             tray::setup_tray(app)?;
             research_runtime::recover_startup(app.handle());
             research::start(app.handle().clone());
+            floating_edge::start(app.handle().clone());
             floating::hide_main_when_background_launch(app);
             Ok(())
         })
@@ -114,6 +116,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             fetch_market_text,
+            floating_edge::floating_edge_expanded,
             intraday_cache::load_card_intraday_cache,
             intraday_cache::save_card_intraday_cache,
             research::research_create,

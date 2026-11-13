@@ -1,8 +1,4 @@
-use tauri::{
-    utils::{WindowEffect, WindowEffectState},
-    window::EffectsBuilder,
-    App, AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
-};
+use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use crate::storage::{
     normalize_floating_window_initial_position, AppStorage, FloatingStockWindowPayload,
@@ -11,8 +7,6 @@ use crate::storage::{
 
 const FLOATING_WINDOW_LABEL: &str = "floating-stocks";
 const DEFAULT_WIDTH: f64 = 260.0;
-const MIN_WIDTH: f64 = 220.0;
-const MAX_WIDTH: f64 = 250.0;
 const MIN_HEIGHT: f64 = 108.0;
 const MAX_HEIGHT: f64 = 520.0;
 const WINDOW_MARGIN: f64 = 24.0;
@@ -68,12 +62,12 @@ pub fn close_floating_stock_window(
 }
 
 #[tauri::command]
-pub fn hide_floating_stock_window(
-    app: AppHandle,
-    storage: tauri::State<'_, AppStorage>,
-) -> Result<(), String> {
-    storage.with_db(|db| db.set_shared_floating_window_visibility(false).map(|_| ()))?;
-    hide_shared_window(&app);
+pub fn hide_floating_stock_window(app: AppHandle) -> Result<(), String> {
+    // Legacy hide callers retract the preview without disabling pinned cards.
+    crate::floating_edge::retract(&app);
+    if let Some(window) = app.get_webview_window(FLOATING_WINDOW_LABEL) {
+        let _ = window.hide();
+    }
     Ok(())
 }
 
@@ -128,13 +122,12 @@ pub fn restore_floating_stock_windows(
             None
         } else {
             let initial_position = db.load_app_settings()?.floating_window_initial_position;
-            db.load_shared_floating_window_state()?
-                .filter(|state| state.is_visible)
-                .map(|mut state| {
-                    place_shared_state(&app, &mut state, &initial_position);
-                    state.updated_at = current_time();
-                    state
-                })
+            let mut state = db
+                .load_shared_floating_window_state()?
+                .unwrap_or_else(|| default_shared_state(&app, windows.len(), &initial_position));
+            state.is_visible = true;
+            state.updated_at = current_time();
+            Some(state)
         };
         if let Some(state) = &state {
             let _ = db.save_shared_floating_window_state(state.clone())?;
@@ -160,7 +153,9 @@ pub fn sync_after_data_import(app: &AppHandle) -> Result<(), String> {
         }
         Ok(count > 0)
     })?;
-    if !has_pinned_cards {
+    if has_pinned_cards {
+        show_shared_floating_window(app)?;
+    } else {
         hide_shared_window(app);
     }
     Ok(())
@@ -173,11 +168,10 @@ pub fn close_requested(app: &AppHandle, event: &WindowEvent, label: &str) {
 
     if let WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
-        if let Some(storage) = app.try_state::<AppStorage>() {
-            let _ =
-                storage.with_db(|db| db.set_shared_floating_window_visibility(false).map(|_| ()));
+        crate::floating_edge::retract(app);
+        if let Some(window) = app.get_webview_window(FLOATING_WINDOW_LABEL) {
+            let _ = window.hide();
         }
-        hide_shared_window(app);
     }
 }
 
@@ -193,58 +187,38 @@ pub fn hide_main_when_background_launch(app: &App) {
 
 fn open_or_focus_shared_window(
     app: &AppHandle,
-    state: &SharedFloatingWindowStatePayload,
+    _state: &SharedFloatingWindowStatePayload,
 ) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(FLOATING_WINDOW_LABEL) {
+    if app.get_webview_window(FLOATING_WINDOW_LABEL).is_none() {
+        let window = WebviewWindowBuilder::new(
+            app,
+            FLOATING_WINDOW_LABEL,
+            WebviewUrl::App("index.html#/floating".into()),
+        )
+        .title("Stock Watch Hanging Quotes")
+        .inner_size(640.0, 230.0)
+        .decorations(false)
+        .resizable(false)
+        .transparent(true)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        .map_err(|e| format!("failed to create hanging window: {e}"))?;
         window
-            .show()
-            .map_err(|error| format!("failed to show floating window: {error}"))?;
-        apply_floating_window_effects(&window);
-        let _ = window.set_always_on_top(true);
-        let _ = window.set_visible_on_all_workspaces(true);
-        let _ = window.set_shadow(false);
-        let _ = window.set_focus();
-        return Ok(());
+            .set_ignore_cursor_events(true)
+            .map_err(|e| e.to_string())?;
     }
-
-    let window = WebviewWindowBuilder::new(
-        app,
-        FLOATING_WINDOW_LABEL,
-        WebviewUrl::App("index.html#/floating".into()),
-    )
-    .title("Stock Watch Floating Quotes")
-    .inner_size(
-        state.width.clamp(MIN_WIDTH, MAX_WIDTH),
-        state.height.clamp(MIN_HEIGHT, MAX_HEIGHT),
-    )
-    .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
-    .max_inner_size(MAX_WIDTH, MAX_HEIGHT)
-    .position(state.x, state.y)
-    .decorations(false)
-    .resizable(true)
-    .transparent(true)
-    .always_on_top(true)
-    .visible_on_all_workspaces(true)
-    .skip_taskbar(true)
-    .shadow(false)
-    .build()
-    .map_err(|error| format!("failed to create floating window: {error}"))?;
-    apply_floating_window_effects(&window);
-
+    crate::floating_edge::enable();
     Ok(())
 }
 
-fn apply_floating_window_effects(window: &WebviewWindow) {
-    let _ = window.set_effects(
-        EffectsBuilder::new()
-            .effect(WindowEffect::HudWindow)
-            .state(WindowEffectState::Active)
-            .radius(14.0)
-            .build(),
-    );
-}
-
 fn hide_shared_window(app: &AppHandle) {
+    crate::floating_edge::disable(app);
     if let Some(window) = app.get_webview_window(FLOATING_WINDOW_LABEL) {
         let _ = window.hide();
     }
