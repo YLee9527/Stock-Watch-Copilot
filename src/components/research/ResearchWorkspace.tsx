@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { StockCard } from "../../types/domain";
 import type { SupportedLanguage } from "../../services/i18n/I18nService";
+import { ResearchLink, ResearchMarkdown } from "./ResearchMarkdown";
 import "./research.css";
 
 type Task = {
@@ -65,6 +66,13 @@ export function ResearchWorkspace({
   const [error, setError] = useState("");
   const [revision, refresh] = useState(0);
   const [filter, setFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [copied, setCopied] = useState("");
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(""), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const native = isTauri();
   const current = tasks.find((t) => t.id === selected);
   const stock =
@@ -132,6 +140,7 @@ export function ResearchWorkspace({
   async function submit() {
     if (
       busy ||
+      open ||
       !draft.trim() ||
       !native ||
       (selected && !current) ||
@@ -200,13 +209,19 @@ export function ResearchWorkspace({
     cancelled: l("已取消", "Cancelled"),
     interrupted: l("已中断", "Interrupted"),
   };
+  const taskName = (task: Task) => stocks.find(c => `CN:${c.market}:${c.symbol}` === task.instrument)?.name ?? task.name;
+  const visibleTasks = tasks.filter(t => (!filter || t.instrument === filter)
+    && `${taskName(t)} ${t.instrument} ${t.goal}`.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <section
       className={"research-workspace " + mode}
       aria-label={l("Agent 工作台", "Agent workspace")}
     >
       <header className="research-header">
-        <strong>{l("研究工作台", "Research workspace")}</strong>
+        <div className="research-brand"><span className="research-brand-icon" aria-hidden="true">◎</span>
+          <strong>{l("研究工作台", "Research workspace")}</strong>
+          <span className="research-header-hint">{l("发现 · 核验 · 跟踪", "Explore · Verify · Track")}</span>
+        </div>
         <div>
           <button onClick={() => onMode(mode === "split" ? "agent" : "split")}>
             {mode === "split"
@@ -226,7 +241,9 @@ export function ResearchWorkspace({
           className="research-nav"
           aria-label={l("研究任务", "Research tasks")}
         >
+          <div className="research-nav-heading"><strong>{l("我的研究", "My research")}</strong><span>{tasks.length}</span></div>
           <button
+            className="research-new-button"
             onClick={() => {
               setSelected("");
               setRuns([]);
@@ -240,11 +257,15 @@ export function ResearchWorkspace({
               {l("显示全部任务", "Show all tasks")}
             </button>
           )}
-          {tasks
-            .filter((t) => !filter || t.instrument === filter)
+          <input className="research-search" type="search" value={search} onChange={e => setSearch(e.target.value)}
+            aria-label={l("搜索研究任务", "Search research tasks")} placeholder={l("搜索股票或研究问题", "Search stocks or questions")} />
+          <div className="research-task-list">
+          {visibleTasks
             .map((t) => (
               <button
+                className="research-task"
                 key={t.id}
+                title={t.goal}
                 aria-current={selected === t.id ? "page" : undefined}
                 onClick={() => {
                   setRuns([]);
@@ -253,11 +274,14 @@ export function ResearchWorkspace({
                 }}
               >
                 <small>
-                  {t.name} · {t.instrument.split(":").pop()}
+                  {taskName(t)} <span>{t.instrument.split(":").pop()}</span>
                 </small>
-                {t.goal}
+                <span className="research-task-goal">{t.goal}</span>
+                {t.hours > 0 && <span className="research-task-tracking">{l("持续跟踪中", "Tracking enabled")}</span>}
               </button>
             ))}
+          {!visibleTasks.length && <p className="research-nav-empty">{search || filter ? l("没有匹配的任务", "No matching tasks") : l("从一个研究问题开始", "Start with a research question")}</p>}
+          </div>
         </nav>
         <div className="research-main">
           <div className="research-scroll">
@@ -299,10 +323,11 @@ export function ResearchWorkspace({
             )}
             {current ? (
               <>
+                <div className="research-task-header">
+                <div className="research-eyebrow">{l("个股研究", "STOCK RESEARCH")} · {taskName(current)} · {current.instrument.split(":").slice(1).join(" ")}</div>
                 <h2>{current.goal}</h2>
-                <div className="research-meta">
-                  {current.name} · {current.instrument}
-                </div>
+                <div className="research-task-toolbar">
+                <span className="research-meta">{runs.length} {l("次研究记录", "research runs")}</span>
                 <label className="research-schedule">
                   {l("持续跟踪", "Tracking")}{" "}
                   <select
@@ -333,27 +358,31 @@ export function ResearchWorkspace({
                     {new Date(current.nextDue * 1000).toLocaleString(language)}
                   </small>
                 )}
+                </div>
+                </div>
                 {runs.map((r) => (
-                  <article id={"research-run-" + r.id} key={r.id}>
-                    <div className="research-meta">
-                      {statuses[r.status] ?? r.status} ·{" "}
-                      {new Date(r.created * 1000).toLocaleString(language)}{" "}
-                      {r.model}
+                  <article className="research-run" id={"research-run-" + r.id} key={r.id}>
+                    <div className="research-run-toolbar">
+                    <div className="research-run-meta">
+                      <span className={"research-status " + r.status}>{statuses[r.status] ?? r.status}</span>
+                      <time dateTime={new Date(r.created * 1000).toISOString()}>{new Date(r.created * 1000).toLocaleString(language)}</time>
+                      <span>{r.model}</span>
+                    </div>
+                    {r.report && <button type="button" className="research-copy" onClick={async () => {
+                      try { await navigator.clipboard.writeText(r.report); setCopied(r.id); }
+                      catch { setError(l("复制失败，请选择报告文字复制", "Copy failed. Select and copy the report text.")); }
+                    }}>{copied === r.id ? l("已复制 Markdown", "Markdown copied") : l("复制报告", "Copy report")}</button>}
                     </div>
                     <h3>{r.question}</h3>
-                    {r.snapshot !== "{}" && (
-                      <details>
-                        <summary>{l("本次输入快照", "Input snapshot")}</summary>
-                        <pre className="research-report">
-                          {JSON.stringify(JSON.parse(r.snapshot), null, 2)}
-                        </pre>
-                      </details>
-                    )}
                     {r.reason && (
                       <p>
                         <strong>{r.reason}</strong>
                       </p>
                     )}
+                    {r.report && (
+                      <ResearchMarkdown text={r.report} />
+                    )}
+                    <div className="research-run-details">
                     {r.sources !== "[]" && (
                       <details>
                         <summary>{l("查看证据", "View evidence")}</summary>
@@ -374,14 +403,21 @@ export function ResearchWorkspace({
                               · {s.published} {s.period}
                             </small>
                             <p>{s.excerpt}</p>
-                            <code>{s.url}</code>
+                            <ResearchLink url={s.url}>{s.url}</ResearchLink>
                           </blockquote>
                         ))}
                       </details>
                     )}
-                    {r.report && (
-                      <div className="research-report">{r.report}</div>
+                    {r.snapshot !== "{}" && (
+                      <details>
+                        <summary>{l("本次输入快照", "Input snapshot")}</summary>
+                        <pre className="research-snapshot">
+                          {JSON.stringify(JSON.parse(r.snapshot), null, 2)}
+                        </pre>
+                      </details>
                     )}
+                    </div>
+                    {open && ["running", "queued"].includes(r.status) && <p className="research-run-progress" role="status">{r.status === "queued" ? l("任务已排队，等待研究组件就绪…", "Queued, waiting for the research runtime…") : l("正在检索资料、核验来源并整理报告…", "Searching, verifying sources and preparing your report…")}</p>}
                     {r.error && <p role="alert">{r.error}</p>}
                     {["running", "queued"].includes(r.status) && (
                       <button
@@ -423,8 +459,14 @@ export function ResearchWorkspace({
               </>
             ) : (
               <>
+                <div className="research-welcome">
+                <span className="research-welcome-icon" aria-hidden="true">◎</span>
+                <div className="research-eyebrow">{l("从问题到有依据的判断", "FROM QUESTIONS TO EVIDENCE")}</div>
                 <h2>{l("新建个股研究", "New stock research")}</h2>
-                <label>
+                <p>{l("选择股票，提出问题。结合公开资料形成报告，并在同一任务中继续追问或持续跟踪。", "Choose a stock and ask a question. Explore public sources, follow up on findings and track changes in one place.")}</p>
+                </div>
+                <div className="research-new-form">
+                <label className="research-security">
                   {l("研究对象", "Security")}{" "}
                   <select
                     value={stock ? `CN:${stock.market}:${stock.symbol}` : ""}
@@ -481,6 +523,11 @@ export function ResearchWorkspace({
                     />
                   </label>
                 </details>
+                <div className="research-suggestions">
+                  <span>{l("试试这些研究方向", "Explore a question")}</span>
+                  {[l("分析未来半年业务增长的驱动因素与主要风险", "Analyze growth drivers and key risks over the next six months"), l("近期股价变化有哪些可核实的原因？", "What verified factors explain recent price changes?"), l("结合最新财报，分析盈利能力与现金流质量", "Assess profitability and cash flow using the latest financial report")].map(question => <button type="button" key={question} onClick={() => setDrafts(d => ({ ...d, [key]: question }))}>{question}<span aria-hidden="true">↗</span></button>)}
+                </div>
+                </div>
               </>
             )}
           </div>
@@ -495,6 +542,12 @@ export function ResearchWorkspace({
             <textarea
               aria-label={l("研究问题", "Research question")}
               maxLength={4000}
+              onKeyDown={e => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (!open && !(Boolean(from) !== Boolean(to) || from > to)) void submit();
+                }
+              }}
               value={draft}
               onChange={(e) =>
                 setDrafts((d) => ({ ...d, [key]: e.target.value }))
@@ -519,6 +572,7 @@ export function ResearchWorkspace({
                       "Run research in the desktop app",
                     )}
               </small>
+              <small className="research-compose-shortcut">{l("⌘ / Ctrl + Enter 发送", "⌘ / Ctrl + Enter to send")}</small>
               <button
                 disabled={
                   (!current && (Boolean(from) !== Boolean(to) || from > to)) ||

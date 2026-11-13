@@ -1,0 +1,127 @@
+import { Fragment, memo, type ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
+
+export function researchLink(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+      ? url.href : null;
+  } catch { return null; }
+}
+
+export function ResearchLink({ url, children }: { url: string; children: ReactNode }) {
+  const href = researchLink(url);
+  if (!href) return <span>{children}</span>;
+  return <a href={href} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+    if (!isTauri()) return;
+    event.preventDefault();
+    void openUrl(href).catch(() => { /* Keep the selectable URL available if opening fails. */ });
+  }}>{children}</a>;
+}
+
+// A deliberately bounded Markdown subset for research reports. All source
+// content stays React text: no raw HTML, remote images, or executable URLs.
+function inline(text: string, depth = 0): ReactNode {
+  if (depth > 8) return text;
+  const tokens = /(`+)([^`\n]+?)\1|\[([^\]\n]+)\]\(([^\s)]+)\)|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|https?:\/\/[^\s<>]+/g;
+  const result: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(tokens)) {
+    const at = match.index!;
+    result.push(text.slice(last, at));
+    const [token, ticks, code, label, url, bold, strong, deleted, emphasis, italic] = match;
+    let node: ReactNode;
+    if (ticks) node = <code>{code}</code>;
+    else if (url) node = <ResearchLink url={url}>{inline(label, depth + 1)}</ResearchLink>;
+    else if (bold || strong) node = <strong>{inline(bold || strong, depth + 1)}</strong>;
+    else if (deleted) node = <del>{inline(deleted, depth + 1)}</del>;
+    else if (emphasis || italic) node = <em>{inline(emphasis || italic, depth + 1)}</em>;
+    else {
+      const address = token.replace(/[.,;，。；）]+$/, "");
+      node = <><ResearchLink url={address}>{address}</ResearchLink>{token.slice(address.length)}</>;
+    }
+    result.push(<Fragment key={at}>{node}</Fragment>);
+    last = at + token.length;
+  }
+  result.push(text.slice(last));
+  return result;
+}
+const listItem = /^(\s*)([-+*]|\d+[.)])\s+(.+)$/;
+const heading = /^(#{1,6})\s+(.+?)(?:\s+#+)?$/;
+const fence = /^\s*(`{3,}|~{3,})(.*)$/;
+const rule = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+function cells(line: string): string[] {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map(s => s.trim().replace(/\\\|/g, "|"));
+}
+function tableAt(lines: string[], i: number): boolean {
+  return lines[i]?.includes("|") && !!lines[i + 1]?.includes("|")
+    && cells(lines[i + 1]).every(cell => /^:?-{3,}:?$/.test(cell))
+    && cells(lines[i]).length === cells(lines[i + 1]).length;
+}
+function blockStart(lines: string[], i: number): boolean {
+  const line = lines[i] ?? "";
+  return !line.trim() || heading.test(line) || fence.test(line) || rule.test(line)
+    || /^>\s?/.test(line) || listItem.test(line) || tableAt(lines, i);
+}
+function blocks(source: string, depth = 0): ReactNode[] {
+  if (depth > 12) return [source];
+  const lines = source.replace(/\r\n?/g, "\n").split("\n");
+  const output: ReactNode[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const start = i, line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    const code = line.match(fence);
+    const title = line.match(heading);
+    if (code) {
+      const content: string[] = [];
+      i++;
+      while (i < lines.length && !new RegExp(`^\\s*${code[1][0]}{${code[1].length},}\\s*$`).test(lines[i])) content.push(lines[i++]);
+      i++;
+      output.push(<pre key={start}><code>{content.join("\n")}</code></pre>);
+    } else if (title) {
+      const Tag = `h${title[1].length}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+      output.push(<Tag key={start}>{inline(title[2])}</Tag>); i++;
+    } else if (rule.test(line)) { output.push(<hr key={start} />); i++; }
+    else if (tableAt(lines, i)) {
+      const headers = cells(line), dividers = cells(lines[i + 1]);
+      const align = dividers.map(s => s.startsWith(":") && s.endsWith(":") ? "center" as const : s.endsWith(":") ? "right" as const : "left" as const);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) rows.push(cells(lines[i++]));
+      output.push(<div className="research-table" tabIndex={0} key={start}><table>
+        <thead><tr>{headers.map((h, n) => <th key={n} style={{ textAlign: align[n] }}>{inline(h)}</th>)}</tr></thead>
+        <tbody>{rows.map((row, n) => <tr key={n}>{headers.map((_, c) => <td key={c} style={{ textAlign: align[c] }}>{inline(row[c] ?? "")}</td>)}</tr>)}</tbody>
+      </table></div>);
+    } else if (/^>\s?/.test(line)) {
+      const quote: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) quote.push(lines[i++].replace(/^>\s?/, ""));
+      output.push(<blockquote key={start}>{blocks(quote.join("\n"), depth + 1)}</blockquote>);
+    } else if (listItem.test(line)) {
+      const first = line.match(listItem)!;
+      const ordered = /^\d/.test(first[2]);
+      const items: ReactNode[] = [];
+      while (i < lines.length) {
+        const item = lines[i].match(listItem);
+        if (!item || item[1].length !== first[1].length || /^\d/.test(item[2]) !== ordered) break;
+        const contents = [item[3]];
+        i++;
+        while (i < lines.length && lines[i].trim() && (lines[i].match(/^\s+/)?.[0].length ?? 0) > first[1].length) {
+          contents.push(lines[i++].slice(first[1].length + 2));
+        }
+        items.push(<li key={items.length}>{blocks(contents.join("\n"), depth + 1)}</li>);
+      }
+      output.push(ordered ? <ol key={start} start={parseInt(first[2])}>{items}</ol> : <ul key={start}>{items}</ul>);
+    } else {
+      const paragraph = [line]; i++;
+      while (i < lines.length && !blockStart(lines, i)) paragraph.push(lines[i++]);
+      output.push(<p key={start}>{paragraph.map((s, n) => <Fragment key={n}>{n > 0 && <br />}{inline(s)}</Fragment>)}</p>);
+    }
+  }
+  return output;
+}
+
+export const ResearchMarkdown = memo(function ResearchMarkdown({ text }: { text: string }) {
+  return <div className="research-markdown">{blocks(text)}</div>;
+});

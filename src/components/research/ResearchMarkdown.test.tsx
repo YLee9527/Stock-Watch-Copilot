@@ -1,0 +1,30 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ResearchMarkdown, researchLink } from "./ResearchMarkdown";
+
+const render = (text: string) => renderToStaticMarkup(<ResearchMarkdown text={text} />);
+
+describe("research report Markdown", () => {
+  it("renders headings, emphasis, nested lists, quotations, code and comparison tables", () => {
+    const html = render("## 核心判断\n\n**增长**与*风险*\n\n1. 事实\n   - 子项\n2. 推断\n\n> 待核实\n\n```ts\nconst value = 1;\n```\n\n| 周期 | 观点 |\n| --- | ---: |\n| 短期 | 观察 |\n| 长期 | `增长` |\n");
+    for (const fragment of ["<h2>核心判断</h2>", "<strong>增长</strong>", "<em>风险</em>", '<ol start="1">', "<ul>", "子项", "<blockquote>", "<pre><code>const value = 1;", "<table>", '<th style="text-align:right">观点</th>', "<code>增长</code>"]) {
+      expect(html).toContain(fragment);
+    }
+  });
+  it("opens only public web links and treats HTML and image markup as text", () => {
+    const html = render('[来源](https://example.com/report)\n\n[危险](javascript:alert%281%29)\n\n<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n![图](https://example.com/pixel.png)');
+    expect(html).toContain('href="https://example.com/report"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).not.toContain('href="javascript:');
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;script&gt;");
+    for (const value of ["file:///etc/passwd", "data:text/html,test", "https://user:secret@example.com", "//example.com", "tauri://localhost"]) expect(researchLink(value)).toBeNull();
+  });
+  it("keeps legacy plain text and bare source URLs readable", () => {
+    const html = render("【核心判断】保持观察\n第一行\n第二行\n\nhttps://example.com/report。\n\n| 无表头分隔 | 保留原文 |");
+    expect(html).toContain("【核心判断】保持观察<br/>第一行<br/>第二行");
+    expect(html).toContain('href="https://example.com/report"');
+    expect(html).not.toContain("<table>");
+  });
+});
