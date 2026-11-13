@@ -1,3 +1,5 @@
+import type { NormalizedQuote } from "../types/domain";
+
 export function formatPrice(price: number | null): string {
   if (price === null) {
     return "--";
@@ -28,4 +30,12 @@ export function formatTime(iso?: string): string {
   }
 
   return date.toLocaleTimeString("zh-CN", { hour12: false });
+}
+
+export function formatQuoteAmplitude(quote?: Pick<NormalizedQuote, "high" | "low" | "previousClose">): string {
+  const { high, low, previousClose } = quote ?? {};
+  if (high == null || low == null || previousClose == null ||
+    !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(previousClose) ||
+    previousClose <= 0 || low <= 0 || high < low) return "--";
+  return `${((high - low) / previousClose * 100).toFixed(2)}%`;
 }

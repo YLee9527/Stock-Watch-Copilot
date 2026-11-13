@@ -6,7 +6,7 @@ import { useI18n } from "../services/i18n/useI18n";
 import { cardIntradaySession, completeIntraday } from "../services/market/cardIntradaySession";
 
 export const CardIntradayContext = createContext<{ cache: CardIntradayCache; enabled: boolean; autoRefresh: boolean } | null>(null);
-export function StockSparkline({ stock, quote }: { stock: StockIdentity; quote?: NormalizedQuote }) {
+export function StockSparkline({ stock, quote, snapshotData }: { stock: StockIdentity; quote?: NormalizedQuote; snapshotData?: CardIntradayResult | null }) {
   const source = useContext(CardIntradayContext), { language } = useI18n();
   const zh = language === "zh-CN", id = useId().replace(/:/g, "");
   const root = useRef<HTMLDivElement>(null);
@@ -14,11 +14,12 @@ export function StockSparkline({ stock, quote }: { stock: StockIdentity; quote?:
   const [data, setData] = useState<CardIntradayResult | null>(null);
   const [now, setNow] = useState(() => new Date());
   const session = cardIntradaySession(stock, now);
+  const result = snapshotData === undefined ? data : snapshotData;
   useEffect(() => {
-    if (!visible || !source?.enabled) return;
+    if (!visible || (!source?.enabled && snapshotData === undefined)) return;
     const timer = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(timer);
-  }, [visible, source?.enabled]);
+  }, [visible, source?.enabled, snapshotData !== undefined]);
   useEffect(() => {
     if (!root.current) return;
     if (typeof IntersectionObserver === "undefined") { setVisible(true); return; }
@@ -44,15 +45,15 @@ export function StockSparkline({ stock, quote }: { stock: StockIdentity; quote?:
     document.addEventListener("visibilitychange", resume);
     return () => { stopped = true; clearInterval(timer); document.removeEventListener("visibilitychange", resume); };
   }, [source?.cache, source?.enabled, source?.autoRefresh, visible, stock.market, stock.symbol, quote?.updatedAt, session.date, session.phase]);
-  const series = data?.series?.tradingDate === session.date ? data.series : null;
+  const series = result?.series?.tradingDate === session.date ? result.series : null;
   const geometry = useMemo(() => series && buildSparkline(series, quote), [series, quote?.previousClose, quote?.tradingDate]);
-  if (!source || stock.market === "FUTURES") return null;
+  if ((!source && snapshotData === undefined) || stock.market === "FUTURES") return null;
   const flat = session.phase === "nonTrading" || session.phase === "beforeOpen";
-  const stale = !!series && !!data?.stale;
+  const stale = !!series && !!result?.stale;
   const incomplete = !!series && session.phase === "afterClose" && !completeIntraday(series, session);
   const title = flat ? (session.phase === "nonTrading" ? (zh ? "非交易日" : "Non-trading day") : (zh ? "尚未开盘" : "Before market open"))
     : series ? `${zh ? "当日分时" : "Intraday"} · ${series.tradingDate} · ${series.chartProviderId}${stale ? (zh ? " · 刷新失败，暂保留当天已有走势" : " · Refresh failed; retaining today's data") : ""}${incomplete ? (zh ? " · 收盘数据尚未完整" : " · Closing data incomplete") : ""}`
-    : (data ? (zh ? "分时获取失败，将在下次刷新重试" : "Intraday request failed; retry on refresh") : (zh ? "正在获取当天分时" : "Loading today's intraday data"));
+    : (result ? (zh ? "分时获取失败，将在下次刷新重试" : "Intraday request failed; retry on refresh") : (zh ? "正在获取当天分时" : "Loading today's intraday data"));
   return <div ref={root} className={`stock-sparkline ${flat ? "flat" : geometry?.direction ?? "flat"}`} title={title}>
     {flat ? <svg viewBox="0 0 120 52" role="img" aria-label={title}><line x1="3" x2="117" y1="26" y2="26" stroke="currentColor" strokeWidth="1.4" strokeDasharray="5 4" /></svg>
     : geometry ? <svg viewBox="0 0 120 52" role="img" aria-label={title}>
@@ -62,7 +63,7 @@ export function StockSparkline({ stock, quote }: { stock: StockIdentity; quote?:
       <path d={geometry.line} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={geometry.lastX} cy={geometry.lastY} r="1.8" fill="currentColor" />
     </svg> : <svg viewBox="0 0 120 52" role="img" aria-label={title} className="sparkline-pending">
-      {data ? <g fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M60 18l9 16H51z M60 23v5 M60 31v1" /></g>
+      {result ? <g fill="none" stroke="currentColor" strokeWidth="1.3"><path d="M60 18l9 16H51z M60 23v5 M60 31v1" /></g>
         : <g fill="currentColor"><circle cx="54" cy="26" r="1.5"/><circle cx="60" cy="26" r="1.5"/><circle cx="66" cy="26" r="1.5"/></g>}
     </svg>}
   </div>;

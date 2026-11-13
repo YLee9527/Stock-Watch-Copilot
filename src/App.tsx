@@ -430,13 +430,16 @@ export default function App() {
       nearPriceThreshold: appState.settings.nearPriceThreshold,
       language
     });
-    void storage.emitFloatingStockSnapshots(snapshots).catch((error) => {
+    let active = true;
+    void publishFloatingSnapshots(snapshots, intradayCache, () => active).catch((error) => {
       console.error("failed to emit floating stock snapshots", error);
     });
     void storage.syncWidgetSnapshot(snapshots, appState.settings.staleAfterMs).catch((error) => {
       console.debug("widget snapshot sync is unavailable", error);
     });
+    return () => { active = false; };
   }, [
+    intradayCache,
     appState.cards,
     appState.settings.nearPriceThreshold,
     appState.settings.staleAfterMs,
@@ -452,18 +455,20 @@ export default function App() {
     }
 
     let unlisten: (() => void) | undefined;
+    let active = true;
     void listen<{ stockCardId: string }>(FLOATING_STOCK_WINDOW_READY_EVENT, () => {
-      void storage.emitFloatingStockSnapshots(
+      void publishFloatingSnapshots(
         createFloatingSnapshots({
           cards: appState.cards,
           floatingWindows,
           quotes: quotesRef.current,
           nearPriceThreshold: appState.settings.nearPriceThreshold,
           language
-        })
-      );
+        }), intradayCache, () => active
+      ).catch(error => console.error("failed to publish floating trends", error));
     })
       .then((handler) => {
+        if (!active) { handler(); return; }
         unlisten = handler;
       })
       .catch((error) => {
@@ -471,9 +476,10 @@ export default function App() {
       });
 
     return () => {
+      active = false;
       unlisten?.();
     };
-  }, [appState.cards, appState.settings.nearPriceThreshold, floatingWindows, language, loadStatus]);
+  }, [appState.cards, appState.settings.nearPriceThreshold, floatingWindows, language, loadStatus, intradayCache]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !canUseTauriEvents()) {
@@ -1998,6 +2004,21 @@ function analysisHorizonText(analysisHorizon: AiAnalysisHorizon, t: (key: any) =
 
 function formatAnalysisDateTime(iso: string | null, language: string): string {
   return iso ? new Date(iso).toLocaleString(language) : "--";
+}
+
+async function publishFloatingSnapshots(
+  snapshots: FloatingStockSnapshot[], cache: CardIntradayCache, isCurrent: () => boolean = () => true
+): Promise<void> {
+  // Share the board's cache and in-flight requests; the overlay never fetches independently.
+  const restored = await Promise.all(snapshots.map(async snapshot => ({
+    ...snapshot, intraday: await cache.restore(snapshot.card) ?? undefined
+  })));
+  if (!isCurrent()) return;
+  await storage.emitFloatingStockSnapshots(restored);
+  const refreshed = await Promise.all(snapshots.map(async snapshot => ({
+    ...snapshot, intraday: await cache.get(snapshot.card, snapshot.quote?.updatedAt)
+  })));
+  if (isCurrent()) await storage.emitFloatingStockSnapshots(refreshed);
 }
 
 function createFloatingSnapshots(input: {

@@ -1092,6 +1092,7 @@ export type SharedFloatingWindowState = {
 };
 
 export type FloatingStockSnapshot = {
+  intraday?: { series: IntradaySeries | null; stale: boolean };
   stockCardId: string;
   card: StockCard;
   quote?: NormalizedQuote;
