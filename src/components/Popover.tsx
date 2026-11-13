@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { MarketType, StockCard, StockLane } from "../types/domain";
+import type { MarketType, StockCard } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
 
 type AddLanePopoverProps = {
@@ -54,17 +54,6 @@ type ConfirmDialogProps = {
   onCancel: () => void;
   onConfirm: () => void;
 };
-
-type MoveLaneDialogProps = {
-  open: boolean;
-  card?: StockCard;
-  lanes: StockLane[];
-  selectedLaneId: string;
-  onSelectedLaneIdChange: (laneId: string) => void;
-  onCancel: () => void;
-  onSubmit: () => void;
-};
-
 
 const markets: MarketType[] = ["SZ", "SH", "BJ", "HK", "US", "ETF", "FUTURES"];
 const futuresInstruments = [{ symbol: "AU0", labelKey: "dialog.futuresGold" }] as const;
@@ -277,53 +266,6 @@ export function ConfirmDialog({ open, title, message, confirmText, destructive =
           </button>
           <button className={destructive ? "solid-btn destructive" : "solid-btn"} type="button" onClick={onConfirm} disabled={disabled}>
             {confirmText}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function MoveLaneDialog({
-  open,
-  card,
-  lanes,
-  selectedLaneId,
-  onSelectedLaneIdChange,
-  onCancel,
-  onSubmit
-}: MoveLaneDialogProps) {
-  const { t } = useI18n();
-
-  if (!open || !card) {
-    return null;
-  }
-
-  const targetLanes = lanes.filter((lane) => lane.id !== card.laneId);
-
-  return (
-    <div className="dialog-backdrop" role="presentation" onClick={onCancel}>
-      <div className="dialog" role="dialog" aria-label={t("dialog.moveLaneTitle")} onClick={(event) => event.stopPropagation()}>
-        <h3>{t("dialog.moveLaneTitle")}</h3>
-        <p className="popover-note">
-          {card.market} {card.symbol}
-        </p>
-        <label className="form-row">
-          {t("dialog.targetLane")}
-          <select value={selectedLaneId} onChange={(event) => onSelectedLaneIdChange(event.target.value)}>
-            {targetLanes.map((lane) => (
-              <option key={lane.id} value={lane.id}>
-                {lane.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="popover-actions">
-          <button className="ghost-btn" type="button" onClick={onCancel}>
-            {t("dialog.cancel")}
-          </button>
-          <button className="solid-btn" type="button" disabled={targetLanes.length === 0} onClick={onSubmit}>
-            {t("dialog.move")}
           </button>
         </div>
       </div>

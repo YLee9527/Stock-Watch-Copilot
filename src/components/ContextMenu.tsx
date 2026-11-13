@@ -12,7 +12,6 @@ type ContextMenuProps = {
   onOpenTrading: () => void;
   onToggleFloatingWindow: () => void;
   onResearch?: () => void;
-  onMove: () => void;
   onDetails: () => void;
   onDelete: () => void;
 };
@@ -26,7 +25,6 @@ export function ContextMenu({
   onOpenTrading,
   onToggleFloatingWindow,
   onResearch,
-  onMove,
   onDetails,
   onDelete
 }: ContextMenuProps) {
@@ -55,9 +53,6 @@ export function ContextMenu({
       <div className="menu-separator" role="separator" />
       <button className="menu-item" type="button" role="menuitem" onClick={onToggleFloatingWindow}>
         {getFloatingWindowMenuLabel(fixedToScreen, t)}
-      </button>
-      <button className="menu-item" type="button" role="menuitem" onClick={onMove}>
-        {t("context.move")}
       </button>
       {onResearch && (
         <button className="menu-item" type="button" role="menuitem" onClick={onResearch}>

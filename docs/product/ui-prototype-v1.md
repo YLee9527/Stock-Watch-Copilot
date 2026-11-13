@@ -458,10 +458,11 @@ abs(currentPrice - targetPrice) / targetPrice <= 0.01
 设置计划买入价
 设置计划卖出价
 标记为重点
-移动到其他卡片栏
 查看详情
 删除
 ```
+
+卡片跨栏移动与排序使用拖拽，右键菜单不提供移动入口。
 
 ### 9.4 删除项规则
 
@@ -1019,7 +1020,6 @@ When right-clicking a stock card, show a native macOS-style floating menu with:
 - 设置计划买入价
 - 设置计划卖出价
 - 标记为重点
-- 移动到其他卡片栏
 - 查看详情
 - 删除
 

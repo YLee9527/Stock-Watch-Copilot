@@ -16,7 +16,6 @@ import {
   AddLanePopover,
   AddStockPopover,
   ConfirmDialog,
-  MoveLaneDialog,
   PriceDialog,
   TextInputDialog
 } from "./components/Popover";
@@ -200,8 +199,6 @@ export default function App() {
   const [priceInput, setPriceInput] = useState("");
   const [renameLaneDialog, setRenameLaneDialog] = useState<RenameLaneDialogState | null>(null);
   const [renameLaneInput, setRenameLaneInput] = useState("");
-  const [moveCardId, setMoveCardId] = useState<string | null>(null);
-  const [moveTargetLaneId, setMoveTargetLaneId] = useState("");
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
   const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const [detailChartInterval, setDetailChartInterval] = useState<ChartInterval>("5m");
@@ -901,7 +898,6 @@ export default function App() {
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
     : undefined;
-  const moveCardTarget = moveCardId ? appState.cards.find((card) => card.id === moveCardId) : undefined;
   const deleteCardTarget =
     deleteDialog?.kind === "card" ? appState.cards.find((card) => card.id === deleteDialog.cardId) : undefined;
   const deleteLaneTarget =
@@ -1435,36 +1431,6 @@ export default function App() {
     }
   }
 
-  function requestMoveCard() {
-    if (!selectedCard) {
-      return;
-    }
-    const targetLane = appState.lanes.find((lane) => lane.id !== selectedCard.laneId);
-    setMoveCardId(selectedCard.id);
-    setMoveTargetLaneId(targetLane?.id ?? "");
-    setContextMenu(null);
-  }
-
-  function moveCardToLane() {
-    if (!moveCardId || !moveTargetLaneId) {
-      return;
-    }
-    const previous = appState.cards;
-    const next = reorderCardsByDrop(previous, {
-        activeCardId: moveCardId,
-        targetLaneId: moveTargetLaneId,
-        updatedAt: new Date().toISOString()
-      });
-    const changed = next.filter((item) => { const old = previous.find((entry) => entry.id === item.id); return !old || old.laneId !== item.laneId || old.sortOrder !== item.sortOrder; });
-    setAppState((state) => ({ ...state, cards: next }));
-    void storage.saveStockCards(changed).then((saved) => {
-      const byId = new Map(saved.map((item) => [item.id,item]));
-      setAppState((state) => ({ ...state, cards: state.cards.map((item) => byId.get(item.id) ?? item) }));
-    }).catch(() => { setAppState((state) => ({ ...state, cards: previous })); showToast({ message: language === "zh-CN" ? "移动失败，已恢复原位置。" : "Move failed and was restored.", tone: "error" }); });
-    setMoveCardId(null);
-    setMoveTargetLaneId("");
-  }
-
   async function updatePlannedPrice(
     cardId: string,
     field: "plannedBuyPrice" | "plannedSellPrice",
@@ -1781,7 +1747,6 @@ export default function App() {
             onOpenTrading={() => void openTradingWindow()}
             onToggleFloatingWindow={() => void toggleFloatingWindow()}
             onResearch={["SH","SZ","BJ"].includes(selectedCard.market)?()=>openResearch(selectedCard):undefined}
-            onMove={requestMoveCard}
             onDetails={openDetails}
             onDelete={requestDeleteCard}
           />
@@ -1855,18 +1820,6 @@ export default function App() {
         onValueChange={setRenameLaneInput}
         onCancel={() => setRenameLaneDialog(null)}
         onSubmit={saveLaneRename}
-      />
-      <MoveLaneDialog
-        open={Boolean(moveCardId)}
-        card={moveCardTarget}
-        lanes={appState.lanes}
-        selectedLaneId={moveTargetLaneId}
-        onSelectedLaneIdChange={setMoveTargetLaneId}
-        onCancel={() => {
-          setMoveCardId(null);
-          setMoveTargetLaneId("");
-        }}
-        onSubmit={moveCardToLane}
       />
       <ConfirmDialog
         open={Boolean(deleteDialog)}
