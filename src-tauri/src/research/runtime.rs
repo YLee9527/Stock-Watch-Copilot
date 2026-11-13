@@ -95,9 +95,9 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
         work.base.trim_end_matches('/'),
         "https://api.deepseek.com" | "https://api.deepseek.com/v1"
     ) {
-        return Err("Configure the DeepSeek endpoint (https://api.deepseek.com), model and API key in Settings.".into());
+        return Err("Configure the DeepSeek endpoint (https://api.deepseek.com), model and API key in Settings → Models.".into());
     }
-    let key = crate::analysis::load_openai_compatible_api_key()?;
+    let key = work.key?;
     let root = app
         .path()
         .app_data_dir()

@@ -1324,7 +1324,9 @@ impl StorageDb {
     }
 
     pub fn load_app_settings(&self) -> Result<AppSettingsPayload, String> {
-        self.load_settings()
+        let mut settings = self.load_settings()?;
+        crate::models::apply_active(&self.connection, &mut settings)?;
+        Ok(settings)
     }
 
     pub fn save_app_settings(
@@ -2204,6 +2206,7 @@ impl StorageDb {
         } else {
             crate::research::initialize(&self.connection)?;
         }
+        crate::models::initialize(&self.connection)?;
 
         Ok(())
     }

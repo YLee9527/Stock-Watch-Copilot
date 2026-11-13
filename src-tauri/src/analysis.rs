@@ -229,7 +229,7 @@ pub fn check_ai_provider_status(
     storage: tauri::State<'_, AppStorage>,
     request: CheckAiProviderStatusRequest,
 ) -> Result<AiProviderStatusPayload, String> {
-    let has_api_key = is_openai_compatible_api_key_configured_impl().unwrap_or(false);
+    let has_api_key = crate::models::active_key(&storage).is_ok_and(|key| !key.trim().is_empty());
     let status = check_openai_compatible_status(
         &request.provider_id,
         request.base_url.as_deref(),
@@ -297,8 +297,14 @@ pub async fn run_stock_analysis(
         );
     }
 
-    let settings = storage.with_db(|db| db.load_app_settings())?;
-    let api_key = match load_openai_compatible_api_key() {
+    let (settings, key) = storage.with_db(|db| {
+        let settings = db.load_app_settings()?;
+        let key = crate::models::active_account(&db.connection)?
+            .ok_or_else(|| "Select a model in Settings → Models".to_string())
+            .and_then(|account| crate::models::read_key(&account));
+        Ok((settings, key))
+    })?;
+    let api_key = match key {
         Ok(api_key) => api_key,
         Err(error) => {
             let status = check_openai_compatible_status(
@@ -403,8 +409,14 @@ pub async fn run_technical_ai_analysis(
             format!("AI provider is not implemented: {normalized_provider_id}"),
         );
     }
-    let settings = storage.with_db(|db| db.load_app_settings())?;
-    let api_key = match load_openai_compatible_api_key() {
+    let (settings, key) = storage.with_db(|db| {
+        let settings = db.load_app_settings()?;
+        let key = crate::models::active_account(&db.connection)?
+            .ok_or_else(|| "Select a model in Settings → Models".to_string())
+            .and_then(|account| crate::models::read_key(&account));
+        Ok((settings, key))
+    })?;
+    let api_key = match key {
         Ok(value) => value,
         Err(error) => {
             return save_failed_technical_report(
@@ -526,14 +538,6 @@ fn is_openai_compatible_api_key_configured_impl() -> Result<bool, String> {
     match openai_api_key_entry()?.get_password() {
         Ok(api_key) => Ok(!api_key.trim().is_empty()),
         Err(KeyringError::NoEntry) => Ok(false),
-        Err(error) => Err(format!("failed to read API key from keychain: {error}")),
-    }
-}
-
-pub(crate) fn load_openai_compatible_api_key() -> Result<String, String> {
-    match openai_api_key_entry()?.get_password() {
-        Ok(api_key) if !api_key.trim().is_empty() => Ok(api_key),
-        Ok(_) | Err(KeyringError::NoEntry) => Err("API key is not configured".to_string()),
         Err(error) => Err(format!("failed to read API key from keychain: {error}")),
     }
 }

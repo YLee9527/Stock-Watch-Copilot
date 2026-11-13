@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
+import { ModelManager } from "./components/ModelManager";
 import { ConfirmDialog } from "./components/Popover";
 import { createDefaultAppState } from "./data/defaultState";
 import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
@@ -57,10 +58,6 @@ export function SettingsWindow() {
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
   const [autostartStatus, setAutostartStatus] = useState<AutostartSyncStatus | null>(null);
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
-  const [openAiApiKey, setOpenAiApiKey] = useState("");
-  const [openAiApiKeyConfigured, setOpenAiApiKeyConfigured] = useState(false);
-  const [openAiCredentialError, setOpenAiCredentialError] = useState<string | null>(null);
-  const [openAiModelDraft, setOpenAiModelDraft] = useState("");
   const [aiPromptDefaults, setAiPromptDefaults] = useState<AiPromptDefaults | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -103,11 +100,10 @@ export function SettingsWindow() {
     }
 
     async function loadSupplementalSettings(loadedSettings: MarketProviderSettings) {
-      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedApiKeyConfigured, loadedPromptDefaults] = await Promise.allSettled([
+      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedPromptDefaults] = await Promise.allSettled([
         storage.loadStorageOverview(),
         notifications.getPermissionStatus(),
         storage.readLaunchAtLoginRuntimeState(),
-        storage.isOpenAiCompatibleApiKeyConfigured(),
         storage.loadAiPromptDefaults()
       ]);
       if (cancelled) {
@@ -128,9 +124,6 @@ export function SettingsWindow() {
               ? "synced"
               : "failed"
         );
-      }
-      if (loadedApiKeyConfigured.status === "fulfilled") {
-        setOpenAiApiKeyConfigured(loadedApiKeyConfigured.value);
       }
       if (loadedPromptDefaults.status === "fulfilled") {
         setAiPromptDefaults(loadedPromptDefaults.value);
@@ -287,56 +280,6 @@ export function SettingsWindow() {
         errorMessage: error instanceof Error ? error.message : "AI provider check failed"
       });
     }
-  }
-
-  async function saveOpenAiApiKey() {
-    try {
-      if (!openAiApiKey.trim()) {
-        return;
-      }
-      setOpenAiCredentialError(null);
-      const configured = await storage.saveOpenAiCompatibleApiKey(openAiApiKey.trim());
-      if (!configured) {
-        throw new Error("API key was not saved");
-      }
-      setOpenAiApiKeyConfigured(configured);
-      setOpenAiApiKey("");
-      setSaveStatus("saved");
-      void checkAiProviderStatus();
-    } catch (error) {
-      setOpenAiCredentialError(error instanceof Error ? error.message : "Failed to save API key");
-      setSaveStatus("error");
-    }
-  }
-
-  async function clearOpenAiApiKey() {
-    try {
-      setOpenAiCredentialError(null);
-      const configured = await storage.clearOpenAiCompatibleApiKey();
-      setOpenAiApiKeyConfigured(configured);
-      setOpenAiApiKey("");
-      setSaveStatus("saved");
-      void checkAiProviderStatus();
-    } catch (error) {
-      setOpenAiCredentialError(error instanceof Error ? error.message : "Failed to clear API key");
-      setSaveStatus("error");
-    }
-  }
-
-  function addOpenAiModel() {
-    const model = openAiModelDraft.trim();
-    if (!model) {
-      return;
-    }
-    setOpenAiModelDraft("");
-    setAiProviderStatus(null);
-    updateSettings((current) => ({ ...current, openaiCompatibleModel: model }));
-  }
-
-  function removeOpenAiModel() {
-    setOpenAiModelDraft("");
-    setAiProviderStatus(null);
-    updateSettings((current) => ({ ...current, openaiCompatibleModel: "" }));
   }
 
   const saveStatusText =
@@ -563,52 +506,18 @@ export function SettingsWindow() {
         ) : null}
         {section === "ai" ? (
           <SettingsPanel title={t("settings.aiAnalysis")} description={t("settings.aiAnalysisDescription")}>
-            <ReadOnlyGrid
-              items={[
-                [t("settings.aiProvider"), "openai-compatible"],
-                [t("settings.aiProviderStatus"), aiProviderStatus ? t(aiProviderStatusKey(aiProviderStatus.status)) : t("settings.aiStatusUnavailable")],
-                [t("settings.openAiApiKeyStatus"), openAiApiKeyConfigured ? t("settings.openAiApiKeyConfigured") : t("settings.openAiApiKeyMissing")],
-                [t("settings.aiLastCheckedAt"), formatSettingsTime(aiProviderStatus?.lastCheckedAt ?? null)],
-                [t("settings.aiErrorMessage"), openAiCredentialError ?? aiProviderStatus?.errorMessage ?? "--"]
-              ]}
-            />
-            <TextRow
-              label={t("settings.openAiBaseUrl")}
-              description={t("settings.openAiBaseUrlDescription")}
-              value={settings.openaiCompatibleBaseUrl}
-              placeholder="https://api.openai.com/v1"
-              onChange={(value) => updateSettings((current) => ({ ...current, openaiCompatibleBaseUrl: value }))}
-            />
-            <AiModelRow
-              label={t("settings.openAiModel")}
-              description={t("settings.openAiModelDescription")}
-              model={settings.openaiCompatibleModel}
-              draft={openAiModelDraft}
-              placeholder="gpt-4o-mini"
-              addText={t("settings.addOpenAiModel")}
-              removeText={t("settings.removeOpenAiModel")}
-              onDraftChange={setOpenAiModelDraft}
-              onAdd={addOpenAiModel}
-              onRemove={removeOpenAiModel}
-            />
-            <PasswordRow
-              label={t("settings.openAiApiKey")}
-              description={t("settings.openAiApiKeyDescription")}
-              value={openAiApiKey}
-              placeholder={openAiApiKeyConfigured ? t("settings.openAiApiKeyConfiguredPlaceholder") : "sk-..."}
-              onChange={setOpenAiApiKey}
-            />
-            <div className="settings-actions-row">
-              <button className="settings-btn" type="button" onClick={() => void saveOpenAiApiKey()} disabled={!openAiApiKey.trim()}>
-                {t("settings.saveOpenAiApiKey")}
-              </button>
-              <button className="settings-btn" type="button" onClick={() => void clearOpenAiApiKey()} disabled={!openAiApiKeyConfigured}>
-                {t("settings.clearOpenAiApiKey")}
-              </button>
-              <button className="settings-btn" type="button" onClick={() => void checkAiProviderStatus()}>
-                {t("settings.checkAiProvider")}
-              </button>
-            </div>
+            <ModelManager onChanged={async () => {
+              const next = await storage.loadAppSettings();
+              setSettings(next);
+              await checkAiProviderStatus(next);
+            }} />
+            <ReadOnlyGrid items={[
+              [t("settings.aiProviderStatus"), aiProviderStatus ? t(aiProviderStatusKey(aiProviderStatus.status)) : t("settings.aiStatusUnavailable")],
+              [t("settings.aiErrorMessage"), aiProviderStatus?.errorMessage ?? "--"]
+            ]} />
+            <button className="settings-btn" type="button" onClick={() => void checkAiProviderStatus()}>
+              {t("settings.checkAiProvider")}
+            </button>
             {aiPromptDefaults ? (
               <>
                 <AiPromptEditor
@@ -955,90 +864,6 @@ export function AiPromptEditor({
         </button>
       </div>
     </section>
-  );
-}
-
-export function AiModelRow({
-  label,
-  description,
-  model,
-  draft,
-  placeholder,
-  addText,
-  removeText,
-  onDraftChange,
-  onAdd,
-  onRemove
-}: {
-  label: string;
-  description: string;
-  model: string;
-  draft: string;
-  placeholder: string;
-  addText: string;
-  removeText: string;
-  onDraftChange: (value: string) => void;
-  onAdd: () => void;
-  onRemove: () => void;
-}) {
-  const configuredModel = model.trim();
-  return (
-    <div className="settings-row">
-      <div>
-        <b>{label}</b>
-        <p>{description}</p>
-      </div>
-      {configuredModel ? (
-        <div className="settings-inline-control settings-configured-model">
-          <span title={configuredModel}>{configuredModel}</span>
-          <button className="settings-btn" type="button" onClick={onRemove}>
-            {removeText}
-          </button>
-        </div>
-      ) : (
-        <div className="settings-inline-control">
-          <input
-            type="text"
-            aria-label={label}
-            value={draft}
-            placeholder={placeholder}
-            onChange={(event) => onDraftChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && draft.trim()) {
-                onAdd();
-              }
-            }}
-          />
-          <button className="settings-btn" type="button" onClick={onAdd} disabled={!draft.trim()}>
-            {addText}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PasswordRow({
-  label,
-  description,
-  value,
-  placeholder,
-  onChange
-}: {
-  label: string;
-  description?: string;
-  value: string;
-  placeholder?: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="settings-row">
-      <div>
-        <b>{label}</b>
-        {description ? <p>{description}</p> : null}
-      </div>
-      <input type="password" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-    </label>
   );
 }
 

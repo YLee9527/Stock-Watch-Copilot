@@ -7,6 +7,7 @@ use tauri::{Manager, WindowEvent};
 mod analysis;
 mod floating;
 mod market_intelligence;
+mod models;
 mod research;
 mod storage;
 mod technical_alerts;
@@ -164,6 +165,10 @@ pub fn run() {
             floating::show_floating_stock_window,
             floating::restore_floating_stock_windows,
             analysis::check_ai_provider_status,
+            models::list_model_profiles,
+            models::save_model_profile,
+            models::activate_model_profile,
+            models::delete_model_profile,
             analysis::save_openai_compatible_api_key,
             analysis::clear_openai_compatible_api_key,
             analysis::is_openai_compatible_api_key_configured,
