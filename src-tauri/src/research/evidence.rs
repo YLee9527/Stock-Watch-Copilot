@@ -19,7 +19,7 @@ pub struct Answer {
     #[serde(default)]
     pub supporting_evidence: Vec<usize>,
 }
-pub const FORMAT: &str = r#"Output only JSON {"report":"Markdown report with descriptive headings, concise paragraphs, lists, comparison tables where useful, source links and limitations; use the task language","change":"baseline|unchanged|stronger|weaker|invalidated","reason":"one sentence","supporting_evidence":[0],"evidence":[{"url":"https://...","excerpt":"verbatim supporting passage","published":"publication date","period":"reporting period"}]}. Compare against the previous report only if available. supporting_evidence contains zero-based indices of the passages that directly support the changed judgment. Omit indices when no passage supports it. A headline alone is a lead."#;
+pub const FORMAT: &str = r#"Output only JSON {"report":"Markdown report in the task language: use ## and ### headings, concise paragraphs, lists, comparison tables where useful, source links and limitations. Bold key conclusions and figures with **text**; highlight only 1-3 essential takeaways using ==text==. Keep evidence, assumptions and risks distinct; never use raw HTML or color to imply certainty","change":"baseline|unchanged|stronger|weaker|invalidated","reason":"one sentence","supporting_evidence":[0],"evidence":[{"url":"https://...","excerpt":"verbatim supporting passage","published":"publication date","period":"reporting period"}]}. Compare against the previous report only if available. supporting_evidence contains zero-based indices of the passages that directly support the changed judgment. Omit indices when no passage supports it. A headline alone is a lead."#;
 fn permitted(raw: &str) -> bool {
     let Ok(u) = reqwest::Url::parse(raw) else {
         return false;

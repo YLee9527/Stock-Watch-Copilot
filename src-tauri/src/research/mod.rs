@@ -137,8 +137,8 @@ pub fn research_history(
     task: String,
 ) -> Result<Vec<Value>, String> {
     storage.with_db(|db|{
-        let mut s=db.connection.prepare("SELECT id,question,created,status,report,error,model,snapshot,sources,reason FROM research_runs WHERE task_id=?1 ORDER BY created,rowid").map_err(err)?;
-        let rows=s.query_map([task],|r|Ok(json!({"id":r.get::<_,String>(0)?,"question":r.get::<_,String>(1)?,"created":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"report":r.get::<_,String>(4)?,"error":r.get::<_,String>(5)?,"model":r.get::<_,String>(6)?,"snapshot":r.get::<_,String>(7)?,"sources":r.get::<_,String>(8)?,"reason":r.get::<_,String>(9)?}))).map_err(err)?;
+        let mut s=db.connection.prepare("SELECT id,question,created,status,report,error,model,snapshot,sources,reason,started FROM research_runs WHERE task_id=?1 ORDER BY created,rowid").map_err(err)?;
+        let rows=s.query_map([task],|r|Ok(json!({"id":r.get::<_,String>(0)?,"question":r.get::<_,String>(1)?,"created":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"report":r.get::<_,String>(4)?,"error":r.get::<_,String>(5)?,"model":r.get::<_,String>(6)?,"snapshot":r.get::<_,String>(7)?,"sources":r.get::<_,String>(8)?,"reason":r.get::<_,String>(9)?,"started":r.get::<_,Option<i64>>(10)?,"timeoutSeconds":runtime::RESEARCH_TIMEOUT_SECS}))).map_err(err)?;
         rows.collect::<Result<Vec<_>,_>>().map_err(err)
     })
 }

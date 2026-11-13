@@ -248,7 +248,10 @@
 .research-markdown { user-select: text; font-size: 14px; line-height: 1.9; overflow-wrap: anywhere; white-space: normal; }
 .research-markdown > :first-child { margin-top: 0; }
 .research-markdown > :last-child { margin-bottom: 0; }
-.research-markdown :is(h1,h2,h3,h4,h5,h6) { font-weight: 650; line-height: 1.55; margin: 1.8em 0 .7em; color: var(--fg); }
+.research-markdown :is(h1,h2,h3,h4,h5,h6) { font-weight: 750; line-height: 1.55; margin: 1.8em 0 .7em; color: var(--fg); }
+.research-markdown strong { font-weight: 750; color: var(--fg); }
+.research-markdown mark { color: var(--fg); background: color-mix(in oklch, var(--warn) 24%, var(--card-bg)); border-radius: 3px; padding: .08em .25em; box-decoration-break: clone; -webkit-box-decoration-break: clone; font-weight: 650; }
+.research-markdown .research-section-label { color: var(--accent); }
 .research-markdown h1 { font-size: 22px; }
 .research-markdown h2 { font-size: 19px; padding-bottom: 9px; border-bottom: 1px solid var(--border); }
 .research-markdown h3 { font-size: 16px; }

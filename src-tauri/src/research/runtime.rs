@@ -9,6 +9,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 static CHILD: Mutex<Option<std::process::Child>> = Mutex::new(None);
+pub(super) const RESEARCH_TIMEOUT_SECS: u64 = 600;
 pub(super) fn shutdown() {
     if let Ok(mut child) = CHILD.lock() {
         if let Some(child) = child.as_mut() {
@@ -145,9 +146,11 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
             }
             break;
         }
-        if start.elapsed() > Duration::from_secs(180) {
+        if start.elapsed() >= Duration::from_secs(RESEARCH_TIMEOUT_SECS) {
             shutdown();
-            return Err("DSH research timeout".into());
+            return Err(format!(
+                "DSH research timeout after {RESEARCH_TIMEOUT_SECS} seconds"
+            ));
         }
         thread::sleep(Duration::from_millis(150));
     }

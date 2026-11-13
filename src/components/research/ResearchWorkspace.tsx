@@ -3,6 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { StockCard } from "../../types/domain";
 import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { ResearchLink, ResearchMarkdown } from "./ResearchMarkdown";
+import { researchElapsed, researchErrorMessage } from "./researchProgress";
 import "./research.css";
 
 type Task = {
@@ -22,6 +23,8 @@ type Run = {
   model: string;
   error: string;
   created: number;
+  started?: number | null;
+  timeoutSeconds?: number;
   snapshot: string;
   reason: string;
   sources: string;
@@ -418,7 +421,11 @@ export function ResearchWorkspace({
                     )}
                     </div>
                     {open && ["running", "queued"].includes(r.status) && <p className="research-run-progress" role="status">{r.status === "queued" ? l("任务已排队，等待研究组件就绪…", "Queued, waiting for the research runtime…") : l("正在检索资料、核验来源并整理报告…", "Searching, verifying sources and preparing your report…")}</p>}
-                    {r.error && <p role="alert">{r.error}</p>}
+                    {r.status === "running" && r.started && <p className="research-meta" role="status">
+                      {l("已运行", "Elapsed")} {researchElapsed(r.started)}
+                      {r.timeoutSeconds && <> · {l("最长", "Limit")} {r.timeoutSeconds / 60} {l("分钟", "minutes")}</>}
+                    </p>}
+                    {r.error && <p role="alert">{researchErrorMessage(r.error, zh)}</p>}
                     {["running", "queued"].includes(r.status) && (
                       <button
                         onClick={async () => {

@@ -23,8 +23,17 @@ describe("research report Markdown", () => {
   });
   it("keeps legacy plain text and bare source URLs readable", () => {
     const html = render("【核心判断】保持观察\n第一行\n第二行\n\nhttps://example.com/report。\n\n| 无表头分隔 | 保留原文 |");
-    expect(html).toContain("【核心判断】保持观察<br/>第一行<br/>第二行");
+    expect(html).toContain('<strong class="research-section-label">【核心判断】</strong>保持观察<br/>第一行<br/>第二行');
     expect(html).toContain('href="https://example.com/report"');
     expect(html).not.toContain("<table>");
+  });
+  it("highlights key takeaways while preserving bold nesting and code literals", () => {
+    const html = render("## **核心判断**\n\n==**关键风险**== 与 **==重要数字==**\n\n`==不高亮==`\n\n==<script>alert(1)</script>==");
+    expect(html).toContain("<h2><strong>核心判断</strong></h2>");
+    expect(html).toContain("<mark><strong>关键风险</strong></mark>");
+    expect(html).toContain("<strong><mark>重要数字</mark></strong>");
+    expect(html).toContain("<code>==不高亮==</code>");
+    expect(html).toContain("<mark>&lt;script&gt;alert(1)&lt;/script&gt;</mark>");
+    expect(html).not.toContain("<script>");
   });
 });

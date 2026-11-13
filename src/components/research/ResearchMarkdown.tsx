@@ -24,19 +24,21 @@ export function ResearchLink({ url, children }: { url: string; children: ReactNo
 // content stays React text: no raw HTML, remote images, or executable URLs.
 function inline(text: string, depth = 0): ReactNode {
   if (depth > 8) return text;
-  const tokens = /(`+)([^`\n]+?)\1|\[([^\]\n]+)\]\(([^\s)]+)\)|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|https?:\/\/[^\s<>]+/g;
+  const tokens = /(`+)([^`\n]+?)\1|\[([^\]\n]+)\]\(([^\s)]+)\)|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|==([^\n]+?)==|【([^】\n]{1,40})】|https?:\/\/[^\s<>]+/g;
   const result: ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(tokens)) {
     const at = match.index!;
     result.push(text.slice(last, at));
-    const [token, ticks, code, label, url, bold, strong, deleted, emphasis, italic] = match;
+    const [token, ticks, code, label, url, bold, strong, deleted, emphasis, italic, highlight, section] = match;
     let node: ReactNode;
     if (ticks) node = <code>{code}</code>;
     else if (url) node = <ResearchLink url={url}>{inline(label, depth + 1)}</ResearchLink>;
     else if (bold || strong) node = <strong>{inline(bold || strong, depth + 1)}</strong>;
     else if (deleted) node = <del>{inline(deleted, depth + 1)}</del>;
     else if (emphasis || italic) node = <em>{inline(emphasis || italic, depth + 1)}</em>;
+    else if (highlight) node = <mark>{inline(highlight, depth + 1)}</mark>;
+    else if (section) node = <strong className="research-section-label">【{section}】</strong>;
     else {
       const address = token.replace(/[.,;，。；）]+$/, "");
       node = <><ResearchLink url={address}>{address}</ResearchLink>{token.slice(address.length)}</>;
