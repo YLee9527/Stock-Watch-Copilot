@@ -12,13 +12,12 @@ use crate::storage::AppStorage;
 
 const MAIN_WINDOW_LABEL: &str = "main";
 const SETTINGS_WINDOW_LABEL: &str = "settings";
-const ANALYSIS_WINDOW_LABEL: &str = "analysis";
 const FLOATING_WINDOW_LABEL: &str = "floating-stocks";
 const TRAY_ICON_ID: &str = "stock-watch-copilot-pro-tray";
 const EVENT_REFRESH_REQUESTED: &str = "tray-refresh-requested";
 const EVENT_SETTINGS_UPDATED: &str = "app-settings-updated";
-const DARK_ICON_BYTES: &[u8] = include_bytes!("../icons/icon_dark.png");
-const LIGHT_ICON_BYTES: &[u8] = include_bytes!("../icons/icon_light.png");
+const APP_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128@2x.png");
+const MENU_ICON_BYTES: &[u8] = include_bytes!("../icons/menu-template.png");
 
 #[derive(Default)]
 struct ThemeIconState {
@@ -29,8 +28,6 @@ struct ThemeIconState {
 pub struct TrayMenuState {
     open_main: MenuItem<tauri::Wry>,
     open_settings: MenuItem<tauri::Wry>,
-    open_market: MenuItem<tauri::Wry>,
-    open_analysis: MenuItem<tauri::Wry>,
     refresh: MenuItem<tauri::Wry>,
     auto_refresh: MenuItem<tauri::Wry>,
     notifications: MenuItem<tauri::Wry>,
@@ -68,15 +65,6 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
-    let open_analysis = MenuItem::with_id(
-        app,
-        "open_analysis",
-        labels.open_analysis,
-        true,
-        None::<&str>,
-    )?;
-    let open_market =
-        MenuItem::with_id(app, "open_market", labels.open_market, true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh_now", labels.refresh, true, None::<&str>)?;
     let auto_refresh = MenuItem::with_id(
         app,
@@ -137,8 +125,6 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         &[
             &open_main,
             &open_settings,
-            &open_market,
-            &open_analysis,
             &separator_a,
             &refresh,
             &auto_refresh,
@@ -157,8 +143,6 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     app.manage(TrayMenuState {
         open_main,
         open_settings,
-        open_market,
-        open_analysis,
         refresh,
         auto_refresh,
         notifications,
@@ -174,7 +158,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .tooltip("Stock Watch Copilot Pro")
-        .icon_as_template(false)
+        .icon_as_template(cfg!(target_os = "macos"))
         .on_menu_event(handle_menu_event)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -187,7 +171,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
             }
         });
 
-    if let Ok(icon) = theme_icon("dark") {
+    if let Ok(icon) = tray_icon() {
         builder = builder.icon(icon);
     } else if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
@@ -232,14 +216,13 @@ pub fn apply_theme_icon(app: AppHandle, theme: String) -> Result<(), String> {
 
 fn apply_theme_icon_to_windows(app: &AppHandle, icon: Image<'static>) -> Result<(), String> {
     if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
-        tray.set_icon(Some(icon.clone()))
+        tray.set_icon(Some(tray_icon()?))
             .map_err(|error| format!("failed to update tray icon: {error}"))?;
     }
 
     for label in [
         MAIN_WINDOW_LABEL,
         SETTINGS_WINDOW_LABEL,
-        ANALYSIS_WINDOW_LABEL,
         FLOATING_WINDOW_LABEL,
     ] {
         if let Some(window) = app.get_webview_window(label) {
@@ -253,13 +236,19 @@ fn apply_theme_icon_to_windows(app: &AppHandle, icon: Image<'static>) -> Result<
 }
 
 fn theme_icon(theme: &str) -> Result<Image<'static>, String> {
-    let bytes = match theme {
-        "light" => LIGHT_ICON_BYTES,
-        "dark" => DARK_ICON_BYTES,
-        _ => return Err(format!("unsupported theme icon: {theme}")),
-    };
+    if !matches!(theme, "light" | "dark") {
+        return Err(format!("unsupported theme icon: {theme}"));
+    }
+    Image::from_bytes(APP_ICON_BYTES).map_err(|error| format!("failed to load app icon: {error}"))
+}
 
-    Image::from_bytes(bytes).map_err(|error| format!("failed to load theme icon: {error}"))
+fn tray_icon() -> Result<Image<'static>, String> {
+    let bytes = if cfg!(target_os = "macos") {
+        MENU_ICON_BYTES
+    } else {
+        APP_ICON_BYTES
+    };
+    Image::from_bytes(bytes).map_err(|error| format!("failed to load menu icon: {error}"))
 }
 
 pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Result<(), String> {
@@ -285,14 +274,6 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
         .open_settings
         .set_text(labels.open_settings)
         .map_err(|error| format!("failed to update open-settings menu: {error}"))?;
-    state
-        .open_analysis
-        .set_text(labels.open_analysis)
-        .map_err(|error| format!("failed to update open-analysis menu: {error}"))?;
-    state
-        .open_market
-        .set_text(labels.open_market)
-        .map_err(|error| format!("failed to update open-market menu: {error}"))?;
     state
         .refresh
         .set_text(labels.refresh)
@@ -369,8 +350,6 @@ fn provider_label(provider_id: &str) -> String {
 struct TrayLabels {
     open_main: &'static str,
     open_settings: &'static str,
-    open_market: &'static str,
-    open_analysis: &'static str,
     refresh: &'static str,
     auto_refresh: &'static str,
     notifications: &'static str,
@@ -389,8 +368,6 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
         return TrayLabels {
             open_main: "Open Stock Watch Copilot",
             open_settings: "Open Settings",
-            open_market: "Open A-Share Market Center",
-            open_analysis: "Open AI Analysis Center",
             refresh: "Refresh Now",
             auto_refresh: "Auto refresh: ",
             notifications: "System notifications: ",
@@ -408,8 +385,6 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
     TrayLabels {
         open_main: "打开 Stock Watch Copilot",
         open_settings: "打开设置",
-        open_market: "打开 A 股市场中心",
-        open_analysis: "打开 AI 分析中心",
         refresh: "立即刷新",
         auto_refresh: "自动刷新：",
         notifications: "系统通知：",
@@ -430,11 +405,6 @@ pub fn open_settings_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn open_analysis_window(app: AppHandle) -> Result<(), String> {
-    open_or_focus_analysis_window(&app)
-}
-
-#[tauri::command]
 pub fn update_tray_summary(app: AppHandle, summary: TraySummaryPayload) -> Result<(), String> {
     apply_tray_summary(&app, &summary)
 }
@@ -444,12 +414,6 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
         "open_main" => focus_main_window(app),
         "open_settings" => {
             let _ = open_or_focus_settings_window(app);
-        }
-        "open_analysis" => {
-            let _ = open_or_focus_analysis_window(app);
-        }
-        "open_market" => {
-            let _ = crate::market_intelligence::open_market_center_window(app.clone());
         }
         "refresh_now" => {
             let _ = app.emit(EVENT_REFRESH_REQUESTED, ());
@@ -473,36 +437,6 @@ pub fn focus_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
-}
-
-fn open_or_focus_analysis_window(app: &AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(ANALYSIS_WINDOW_LABEL) {
-        window
-            .unminimize()
-            .map_err(|error| format!("failed to unminimize analysis window: {error}"))?;
-        window
-            .show()
-            .map_err(|error| format!("failed to show analysis window: {error}"))?;
-        window
-            .set_focus()
-            .map_err(|error| format!("failed to focus analysis window: {error}"))?;
-        return Ok(());
-    }
-
-    WebviewWindowBuilder::new(
-        app,
-        ANALYSIS_WINDOW_LABEL,
-        WebviewUrl::App("index.html#/analysis".into()),
-    )
-    .title("AI Analysis Center")
-    .inner_size(1040.0, 720.0)
-    .min_inner_size(860.0, 560.0)
-    .decorations(true)
-    .resizable(true)
-    .build()
-    .map_err(|error| format!("failed to create analysis window: {error}"))?;
-
-    Ok(())
 }
 
 fn open_or_focus_settings_window(app: &AppHandle) -> Result<(), String> {

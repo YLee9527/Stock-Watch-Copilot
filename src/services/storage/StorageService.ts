@@ -545,14 +545,6 @@ export class StorageService {
     await invoke("open_settings_window");
   }
 
-  async openAnalysisWindow(): Promise<void> {
-    if (!canUseTauriCommands()) {
-      return;
-    }
-
-    await invoke("open_analysis_window");
-  }
-
   async openMarketCenterWindow(): Promise<void> {
     if (!canUseTauriCommands()) return;
     await invoke("open_market_center_window");

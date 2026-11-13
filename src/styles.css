@@ -37,7 +37,7 @@
   --context-bg: oklch(20% 0.017 250);
   --statusbar-bg: oklch(14% 0.015 250);
   --scrollbar-thumb: oklch(100% 0 0 / 0.18);
-  --app-logo-url: url("../src-tauri/icons/icon_dark.png");
+  --app-logo-url: url("../src-tauri/icons/128x128@2x.png");
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
 }
 
@@ -79,7 +79,7 @@
   --context-bg: oklch(100% 0.002 250);
   --statusbar-bg: oklch(96% 0.005 250);
   --scrollbar-thumb: oklch(20% 0.014 250 / 0.22);
-  --app-logo-url: url("../src-tauri/icons/icon_light.png");
+  --app-logo-url: url("../src-tauri/icons/128x128@2x.png");
 }
 
 .os-theme-stock-watch {
@@ -335,7 +335,7 @@ button {
   height: 24px;
   flex: 0 0 auto;
   border-radius: 8px;
-  background: var(--app-logo-url) center / cover no-repeat;
+  background: var(--app-logo-url) center / contain no-repeat;
   box-shadow: 0 0 0 1px var(--border), 0 10px 24px oklch(0% 0 0 / 0.18);
 }
 
@@ -631,131 +631,7 @@ button {
   color: var(--fg);
 }
 
-.analysis-center-window {
-  grid-template-columns: 280px 1fr;
-}
 
-.analysis-center-sidebar {
-  min-width: 0;
-  padding-bottom: 12px;
-}
-
-.analysis-center-search {
-  height: 32px;
-  margin: 0 6px 8px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--control-bg);
-  color: var(--fg);
-}
-
-.analysis-center-stock-list {
-  min-height: 0;
-  flex: 1;
-}
-
-.analysis-center-empty {
-  margin: 10px;
-  color: var(--subtle);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.analysis-stock-item {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  padding: 10px;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted);
-  text-align: left;
-}
-
-.analysis-stock-item:hover,
-.analysis-stock-item.active {
-  background: var(--hover-bg);
-  color: var(--fg);
-}
-
-.analysis-stock-name {
-  color: var(--fg);
-  font-weight: 700;
-}
-
-.analysis-center-content {
-  display: block;
-}
-
-.analysis-center-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
-}
-
-.analysis-center-header h1 {
-  margin: 0;
-  font-size: 24px;
-}
-
-.analysis-center-header p {
-  margin: 6px 0 0;
-  color: var(--muted);
-}
-
-.analysis-center-panel + .analysis-center-panel {
-  margin-top: 16px;
-}
-
-.analysis-center-history-list {
-  display: grid;
-  gap: 8px;
-}
-
-.analysis-center-history-item {
-  display: grid;
-  grid-template-columns: 1.2fr 1fr 0.6fr;
-  gap: 5px 12px;
-  width: 100%;
-  padding: 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--soft-bg);
-  color: var(--muted);
-  text-align: left;
-}
-
-.analysis-center-history-item:hover {
-  background: var(--hover-bg);
-}
-
-.analysis-center-history-item b {
-  color: var(--fg);
-}
-
-.analysis-center-history-item p {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
-  color: var(--fg);
-  line-height: 1.45;
-}
-
-@media (max-width: 780px) {
-  .analysis-center-window {
-    grid-template-columns: 1fr;
-  }
-
-  .analysis-center-sidebar {
-    display: none;
-  }
-
-  .analysis-center-history-item {
-    grid-template-columns: 1fr;
-  }
-}
 
 .search {
   position: relative;
@@ -3545,7 +3421,6 @@ button {
   padding: 16px;
   border-radius: 10px;
 }
-
 .form-row input,
 .form-row select,
 .settings-row input[type="number"],
@@ -3553,7 +3428,6 @@ button {
 .settings-row input[type="text"],
 .settings-row input:not([type]),
 .settings-row select,
-.analysis-center-search,
 .ai-controls select {
   height: 30px;
   border-color: var(--border);
@@ -3595,9 +3469,7 @@ button {
 .settings-panel-header {
   margin-bottom: 12px;
 }
-
-.settings-panel-header h1,
-.analysis-center-header h1 {
+.settings-panel-header h1 {
   font-size: 20px;
   font-weight: 650;
 }
@@ -3633,24 +3505,6 @@ button {
   background: var(--control-bg);
 }
 
-.analysis-center-window {
-  grid-template-columns: 240px minmax(0, 1fr);
-}
-
-.analysis-center-header {
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.analysis-center-panel + .analysis-center-panel {
-  margin-top: 12px;
-}
-
-.analysis-stock-item,
-.analysis-center-history-item {
-  border-radius: 6px;
-}
-
 .floating-window {
   border-radius: 10px;
   background: var(--overlay-bg);
@@ -3668,11 +3522,9 @@ button {
   background: var(--statusbar-bg);
   font-size: 10px;
 }
-
 .app-loading,
 .settings-loading,
 .empty-copy,
-.analysis-center-empty,
 .floating-empty {
   color: var(--muted);
 }
@@ -4088,3 +3940,6 @@ button {
 .runtime-versions dd { margin: 0; }
 .runtime-progress { display: grid; gap: 6px; }
 .runtime-progress progress { width: 100%; accent-color: var(--accent); }
+
+/* Shared application identity already includes its tile and transparent corners. */
+.app-logo { display: inline-block; flex: 0 0 auto; border-radius: 0; box-shadow: none; }

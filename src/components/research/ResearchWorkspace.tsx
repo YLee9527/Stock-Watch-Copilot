@@ -230,7 +230,7 @@ export function ResearchWorkspace({
       aria-label={l("Agent 工作台", "Agent workspace")}
     >
       <header className="research-header">
-        <div className="research-brand"><span className="research-brand-icon" aria-hidden="true">◎</span>
+        <div className="research-brand"><span className="app-logo research-brand-icon" aria-hidden="true" />
           <strong>{l("研究工作台", "Research workspace")}</strong>
           <span className="research-header-hint">{l("发现 · 核验 · 跟踪", "Explore · Verify · Track")}</span>
         </div>
@@ -476,7 +476,7 @@ export function ResearchWorkspace({
             ) : (
               <>
                 <div className="research-welcome">
-                <span className="research-welcome-icon" aria-hidden="true">◎</span>
+                <span className="app-logo research-welcome-icon" aria-hidden="true" />
                 <div className="research-eyebrow">{l("从问题到有依据的判断", "FROM QUESTIONS TO EVIDENCE")}</div>
                 <h2>{l("新建个股研究", "New stock research")}</h2>
                 <p>{l("选择股票，提出问题。结合公开资料形成报告，并在同一任务中继续追问或持续跟踪。", "Choose a stock and ask a question. Explore public sources, follow up on findings and track changes in one place.")}</p>

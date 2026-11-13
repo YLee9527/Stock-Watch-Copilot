@@ -189,7 +189,6 @@ pub fn run() {
             analysis::run_technical_ai_analysis,
             tray::apply_theme_icon,
             tray::open_settings_window,
-            tray::open_analysis_window,
             tray::update_tray_summary,
             trading::open_stock_trading_window,
             trading::load_stock_trading_context,
