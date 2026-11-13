@@ -4051,10 +4051,10 @@ button {
 
 .hanging-stock-name { grid-column: 1; grid-row: 1; font-size: 17px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .hanging-stock-price { grid-column: 1; grid-row: 2; font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
-.hanging-stock-amplitude { grid-column: 2; grid-row: 3; text-align: right; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
-.hanging-stock-amplitude.up { color: var(--semantic-up); }
-.hanging-stock-amplitude.down { color: var(--semantic-down); }
-.hanging-stock-amplitude.flat { color: var(--semantic-flat); }
+.hanging-stock-change { grid-column: 2; grid-row: 3; text-align: right; white-space: nowrap; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hanging-stock-change.up { color: var(--semantic-up); }
+.hanging-stock-change.down { color: var(--semantic-down); }
+.hanging-stock-change.flat { color: var(--semantic-flat); }
 .hanging-stock-trend { grid-column: 2; grid-row: 1 / 3; align-self: stretch; padding-top: 10px; min-width: 0; }
 .hanging-stock-trend .stock-sparkline { width: 100%; height: 100%; pointer-events: none; }
 .hanging-stock-code { grid-column: 1; grid-row: 3; white-space: nowrap; font-size: 11px; color: var(--muted); }

@@ -13,7 +13,7 @@ import {
   type BackupImportResult
 } from "./services/storage/StorageService";
 import { statusLabel } from "./services/status/stockStatus";
-import { formatQuoteAmplitude, formatPrice } from "./utils/format";
+import { formatChangePercent, formatPrice } from "./utils/format";
 
 import { StockSparkline } from "./components/StockSparkline";
 import { hangingLayout, type HangingPlacement } from "./utils/hangingLayout";
@@ -124,7 +124,7 @@ function FloatingStockRow({ snapshot, language, index, placement, onMeasure }: {
       <span className="hanger-eyelet" aria-hidden="true" />
       <div className="hanging-stock-name">{snapshot.quote?.name ?? snapshot.card.name}</div>
       <div className="hanging-stock-price">{formatPrice(snapshot.quote?.price ?? null)}</div>
-      <div className={`hanging-stock-amplitude ${direction}`}>{formatQuoteAmplitude(snapshot.quote)}</div>
+      <div className={`hanging-stock-change ${direction}`}>{formatChangePercent(change)}</div>
       <div className="hanging-stock-trend"><StockSparkline stock={snapshot.card} quote={snapshot.quote} snapshotData={snapshot.intraday ?? null} /></div>
       <div className="hanging-stock-code">{snapshot.card.market} {snapshot.card.symbol}</div>
       {snapshot.status !== "watching" && <span className={`stock-status ${snapshot.status}`}>{statusLabel(snapshot.status, language)}</span>}
