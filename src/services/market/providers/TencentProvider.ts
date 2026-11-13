@@ -18,6 +18,7 @@ import {
   success
 } from "./providerUtils";
 import { parseTencentQuotes } from "./TencentParser";
+import { cardIntradaySession, completeIntraday } from "../cardIntradaySession";
 import { parseTencentIntraday } from "./TencentIntradayParser";
 import { toProviderSymbol } from "./symbolMapper";
 import { TENCENT_CAPABILITY } from "../providerCapabilities";
@@ -74,17 +75,29 @@ export class TencentProvider implements MarketDataProvider {
     if (request.kind !== "intraday" || input.market === "FUTURES") {
       return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源T仅支持股票分时图"));
     }
-    try {
-      const response = await fetchMarketText({
-        url: `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${encodeURIComponent(toProviderSymbol(input, this.id))}`,
-        timeoutMs: this.requestTimeoutMs,
-        headers: [{ name: "Referer", value: "https://gu.qq.com/" }],
-      });
-      if (response.statusCode < 200 || response.statusCode >= 300) return failure(createProviderError(input, this.id, "chart", httpErrorCode(response.statusCode), `分时 HTTP ${response.statusCode}`));
-      return parseTencentIntraday(response.text, input);
-    } catch (error) {
-      return failure(createProviderError(input, this.id, "chart", classifyRequestError(error), error instanceof Error ? error.message : "分时请求失败"));
+    const session = cardIntradaySession(input);
+    let best: ProviderResult<NormalizedChartSeries> = failure(createProviderError(input, this.id, "chart", "not_found", "分时数据未返回"));
+    for (const endpoint of ["minute", "day"]) {
+      try {
+        const response = await fetchMarketText({
+          url: `https://web.ifzq.gtimg.cn/appstock/app/${endpoint}/query?code=${encodeURIComponent(toProviderSymbol(input, this.id))}`,
+          timeoutMs: this.requestTimeoutMs,
+          headers: [{ name: "Referer", value: "https://gu.qq.com/" }],
+        });
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          if (!best.ok) best = failure(createProviderError(input, this.id, "chart", httpErrorCode(response.statusCode), `分时 HTTP ${response.statusCode}`));
+          continue;
+        }
+        const result = parseTencentIntraday(response.text, input, session.date);
+        if (result.ok) {
+          if (!best.ok || result.data.tradingDate === session.date && (best.data.kind !== "intraday" || best.data.tradingDate !== session.date || result.data.updatedAt >= best.data.updatedAt)) best = result;
+          if (result.data.tradingDate === session.date && (session.phase !== "afterClose" || completeIntraday(result.data, session))) return result;
+        } else if (!best.ok) best = result;
+      } catch (error) {
+        if (!best.ok) best = failure(createProviderError(input, this.id, "chart", classifyRequestError(error), error instanceof Error ? error.message : "分时请求失败"));
+      }
     }
+    return best;
   }
 
   async healthCheck(): Promise<ProviderHealth> {

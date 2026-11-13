@@ -1,4 +1,6 @@
 import { HeaderIconButton } from "./HeaderIconButton";
+import { useContext } from "react";
+import { FinancialVisibilityContext } from "./FinancialVisibilityContext";
 import { useI18n } from "../services/i18n/useI18n";
 import { formatProfitTotal, type ProfitTotal } from "../services/board/portfolioProfit";
 
@@ -9,7 +11,6 @@ type ToolbarProps = {
   onAddStock: () => void;
   onRefresh: () => void;
   profitTotals: ProfitTotal[];
-  profitVisible: boolean;
   onToggleProfit: () => void;
 };
 
@@ -20,10 +21,10 @@ export function Toolbar({
   onAddStock,
   onRefresh,
   profitTotals,
-  profitVisible,
   onToggleProfit
 }: ToolbarProps) {
   const { t, language } = useI18n();
+  const profitVisible = useContext(FinancialVisibilityContext);
 
   return (
     <section className="toolbar" aria-label={t("toolbar.aria")}>

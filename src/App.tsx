@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardIntradayContext } from "./components/StockSparkline";
 import { CardIntradayCache } from "./services/market/CardIntradayCache";
+import { FinancialVisibilityContext } from "./components/FinancialVisibilityContext";
+import { nativeIntradayPersistence } from "./services/market/IntradayPersistence";
 import { portfolioProfit } from "./services/board/portfolioProfit";
 import { ResearchCardContext, type Change } from "./components/research/ResearchCardContext";
 import { invoke,isTauri } from "@tauri-apps/api/core";
@@ -237,7 +239,8 @@ export default function App() {
     finishedAt: ""
   }));
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), runtimeMarketSettings(appState.settings)));
-  const intradayCache = useMemo(() => new CardIntradayCache(input => serviceRef.current.loadChart(input, { kind: "intraday", limit: 500 })),
+  const intradayCache = useMemo(() => new CardIntradayCache(input => serviceRef.current.loadChart(input, { kind: "intraday", limit: 500 }),
+    nativeIntradayPersistence([appState.settings.quoteProviderId, ...(appState.settings.enableQuoteFallback ? appState.settings.quoteFallbackProviderIds : [])])),
     [appState.settings.quoteProviderId, appState.settings.quoteFallbackProviderIds.join(","), appState.settings.enableQuoteFallback, appState.settings.requestTimeoutMs]);
   const quotesRef = useRef(new Map<string, NormalizedQuote>());
   const alertStatesRef = useRef<AlertState[]>([]);
@@ -1687,6 +1690,7 @@ export default function App() {
   }
 
   return (
+    <FinancialVisibilityContext.Provider value={uiPreferences.showTotalProfit === true}>
     <main className={`app-window ${workspace==="agent"?"agent-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
@@ -1699,7 +1703,6 @@ export default function App() {
       />
       {workspace!=="agent"&&<Toolbar
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
-        profitVisible={uiPreferences.showTotalProfit === true}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
         onRefresh={() => void refreshFromTitlebar()}
         query={query}
@@ -1943,6 +1946,7 @@ export default function App() {
       />
       <ToastViewport />
     </main>
+    </FinancialVisibilityContext.Provider>
   );
 }
 

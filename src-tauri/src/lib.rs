@@ -6,6 +6,7 @@ use tauri::{Manager, WindowEvent};
 
 mod analysis;
 mod floating;
+mod intraday_cache;
 mod market_intelligence;
 mod models;
 mod research;
@@ -113,6 +114,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             fetch_market_text,
+            intraday_cache::load_card_intraday_cache,
+            intraday_cache::save_card_intraday_cache,
             research::research_create,
             research::archive::research_archives,
             research::archive::research_restore_archive,

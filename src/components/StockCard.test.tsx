@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { NormalizedQuote, StockPositionSummary } from "../types/domain";
 import { StockCard } from "./StockCard";
+import { FinancialVisibilityContext } from "./FinancialVisibilityContext";
 
 const card = {
   id: "card", laneId: "lane", market: "SH" as const, symbol: "600000", name: "测试股票",
@@ -19,18 +20,33 @@ const summary: StockPositionSummary = {
   realizedProfit: "50", totalBuyAmount: "2000", totalSellAmount: "1050"
 };
 
-function renderCard(positionSummary = summary, currentQuote: NormalizedQuote | undefined = quote) {
+function renderCard(positionSummary = summary, currentQuote: NormalizedQuote | undefined = quote, visible = true) {
   return renderToStaticMarkup(
+    <FinancialVisibilityContext.Provider value={visible}>
     <StockCard
       card={card} quote={currentQuote} positionSummary={positionSummary}
       selected={false} fixedToScreen={false} dragging={false} dragDisabled={false}
       expanded={false} nearPriceThreshold={1}
       onClick={() => {}} onDoubleClick={() => {}} onContextMenu={() => {}} onDragPointerDown={() => {}}
     />
+    </FinancialVisibilityContext.Provider>
   );
 }
 
 describe("StockCard position summary", () => {
+  it("masks every financial value and its profit color when global visibility is off", () => {
+    const markup = renderCard(summary, quote, false);
+    for (const label of ["持仓收益", "持仓收益率", "累计收益", "成本"]) expect(markup).toContain(`${label} ***`);
+    expect(markup).toContain("持仓 *** 股");
+    for (const value of ["¥10.00", "¥200.00", "20.00%", "¥250.00", 'class="profit"', 'class="loss"']) expect(markup).not.toContain(value);
+    expect(markup).toContain("12.00"); // Public stock price remains readable.
+  });
+  it("also masks closed-position realized profit", () => {
+    const markup = renderCard({ ...summary, isClosed: true }, quote, false);
+    expect(markup).toContain("累计收益 ***");
+    expect(markup).not.toContain("¥50.00");
+    expect(markup).not.toContain('class="profit"');
+  });
   it("shows position profit, return, open status and cumulative profit after a partial sale", () => {
     const markup = renderCard();
     expect(markup).toContain("持仓收益 +¥200.00");

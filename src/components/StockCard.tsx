@@ -9,6 +9,7 @@ import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 import { quoteCornerGradientColor } from "../services/board/cardQuoteGradient";
 import { StockSparkline } from "./StockSparkline";
+import { FinancialVisibilityContext } from "./FinancialVisibilityContext";
 import { cumulativeProfit as calculateCumulativeProfit, positionProfit } from "../services/board/portfolioProfit";
 
 type StockCardProps = {
@@ -171,12 +172,13 @@ function PositionSummary({
   summary: StockPositionSummary;
 }) {
   const { t } = useI18n();
+  const visible = useContext(FinancialVisibilityContext);
   const currency = quote?.currency === "HKD" || card.market === "HK" ? "HK$" : quote?.currency === "USD" || card.market === "US" ? "US$" : "¥";
   if (summary.isClosed) {
     return (
       <div className="stock-position-summary closed">
         <span>{t("card.positionClosed")}</span>
-        <b className={profitClass(summary.realizedProfit)}>{t("card.positionTotalProfit")} {formatMoney(summary.realizedProfit, currency, true)}</b>
+        <b className={visible ? profitClass(summary.realizedProfit) : "neutral"}>{t("card.positionTotalProfit")} {visible ? formatMoney(summary.realizedProfit, currency, true) : "***"}</b>
       </div>
     );
   }
@@ -187,12 +189,12 @@ function PositionSummary({
   const cumulativeProfit = calculateCumulativeProfit(summary, quote);
   return (
     <div className="stock-position-summary">
-      <span>{t("card.positionHolding", { quantity: formatQuantity(summary.positionQuantity) })}</span>
-      <span>{t("card.positionCost")} {formatMoney(summary.averageCost, currency)}</span>
-      <b className={profitClass(profit)}>{t("card.positionProfit")} {formatMoney(profit, currency, true)}</b>
-      <b className={profitClass(returnRate)}>{t("card.positionReturn")} {formatPercent(returnRate)}</b>
+      <span>{t("card.positionHolding", { quantity: visible ? formatQuantity(summary.positionQuantity) : "***" })}</span>
+      <span>{t("card.positionCost")} {visible ? formatMoney(summary.averageCost, currency) : "***"}</span>
+      <b className={visible ? profitClass(profit) : "neutral"}>{t("card.positionProfit")} {visible ? formatMoney(profit, currency, true) : "***"}</b>
+      <b className={visible ? profitClass(returnRate) : "neutral"}>{t("card.positionReturn")} {visible ? formatPercent(returnRate) : "***"}</b>
       <span>{t("card.positionOpen")}</span>
-      <b className={profitClass(cumulativeProfit)}>{t("card.positionTotalProfit")} {formatMoney(cumulativeProfit, currency, true)}</b>
+      <b className={visible ? profitClass(cumulativeProfit) : "neutral"}>{t("card.positionTotalProfit")} {visible ? formatMoney(cumulativeProfit, currency, true) : "***"}</b>
     </div>
   );
 }
