@@ -11,6 +11,7 @@ type ContextMenuProps = {
   onSetSellPrice: () => void;
   onOpenTrading: () => void;
   onToggleFloatingWindow: () => void;
+  onResearch?: () => void;
   onMove: () => void;
   onDetails: () => void;
   onDelete: () => void;
@@ -24,11 +25,12 @@ export function ContextMenu({
   onSetSellPrice,
   onOpenTrading,
   onToggleFloatingWindow,
+  onResearch,
   onMove,
   onDetails,
   onDelete
 }: ContextMenuProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const buyItem = getPlannedPriceMenuItem(card, "plannedBuyPrice", t);
   const sellItem = getPlannedPriceMenuItem(card, "plannedSellPrice", t);
 
@@ -57,6 +59,11 @@ export function ContextMenu({
       <button className="menu-item" type="button" role="menuitem" onClick={onMove}>
         {t("context.move")}
       </button>
+      {onResearch && (
+        <button className="menu-item" type="button" role="menuitem" onClick={onResearch}>
+          {language === "zh-CN" ? "交给 Agent 研究" : "Research with Agent"}
+        </button>
+      )}
       <button className="menu-item" type="button" role="menuitem" onClick={onDetails}>
         {t("context.details")}
       </button>

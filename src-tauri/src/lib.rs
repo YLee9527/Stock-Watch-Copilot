@@ -7,6 +7,7 @@ use tauri::{Manager, WindowEvent};
 mod analysis;
 mod floating;
 mod market_intelligence;
+mod research;
 mod storage;
 mod technical_alerts;
 mod trading;
@@ -92,6 +93,7 @@ pub fn run() {
             app.manage(trading::TradingWindowState::default());
             app.manage(market_intelligence::MarketSyncCoordinator::default());
             tray::setup_tray(app)?;
+            research::start(app.handle().clone());
             floating::hide_main_when_background_launch(app);
             Ok(())
         })
@@ -108,6 +110,17 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             fetch_market_text,
+            research::research_create,
+            research::archive::research_archives,
+            research::archive::research_restore_archive,
+            research::research_ask,
+            research::research_retry,
+            research::research_cancel,
+            research::research_changes,
+            research::research_mark_seen,
+            research::research_list,
+            research::research_history,
+            research::research_schedule,
             storage::load_business_state,
             storage::save_stock_lanes,
             storage::save_stock_cards,
@@ -184,6 +197,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Tauri application")
         .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                research::shutdown(app);
+            }
             #[cfg(target_os = "macos")]
             if matches!(event, tauri::RunEvent::Reopen { .. }) {
                 tray::focus_main_window(app);

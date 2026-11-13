@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 
 import { useI18n } from "../services/i18n/useI18n";
 
 type TitleBarProps = {
+  workspace?: "board" | "split" | "agent";
+  onWorkspace?: (mode: "board" | "agent") => void;
   currentTime: string;
   onRefresh: () => void;
   onShowFloating: () => void;
@@ -13,6 +15,8 @@ type TitleBarProps = {
 };
 
 export function TitleBar({
+  workspace,
+  onWorkspace,
   currentTime,
   onRefresh,
   onShowFloating,
@@ -21,7 +25,7 @@ export function TitleBar({
   onOpenSettings,
   showAppIdentity = true
 }: TitleBarProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -71,6 +75,16 @@ export function TitleBar({
           </div>
         ) : <div className="titlebar-spacer" aria-hidden="true" />}
         <div className="status-cluster">
+          {onWorkspace && (
+            <nav className="workspace-switch">
+              <button aria-pressed={workspace === "board"} onClick={() => onWorkspace("board")}>
+                {language === "zh-CN" ? "股票看板" : "Watchlist"}
+              </button>
+              <button aria-pressed={workspace === "agent"} onClick={() => onWorkspace("agent")}>
+                {language === "zh-CN" ? "Agent 工作台" : "Agent workspace"}
+              </button>
+            </nav>
+          )}
           <span className="pill" aria-label={t("titlebar.timeAria", { time: currentTime })}>{currentTime}</span>
           <div className="titlebar-menu-wrap" ref={menuRef}>
             <button

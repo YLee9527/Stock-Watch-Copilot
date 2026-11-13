@@ -2198,6 +2198,7 @@ impl StorageDb {
         }
         crate::technical_alerts::apply_schema(&mut self.connection)?;
         crate::market_intelligence::apply_schema(&mut self.connection)?;
+        crate::research::initialize(&self.connection)?;
 
         Ok(())
     }

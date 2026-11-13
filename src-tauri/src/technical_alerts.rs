@@ -699,6 +699,7 @@ impl StorageDb {
             .transaction()
             .map_err(|error| error.to_string())?;
         for card_id in stock_card_ids {
+            crate::research::archive::preserve(&tx, card_id)?;
             tx.execute("DELETE FROM technical_notification_outbox WHERE event_id IN (SELECT id FROM technical_alert_events WHERE stock_card_id=?1)",params![card_id]).map_err(|error| error.to_string())?;
             tx.execute(
                 "DELETE FROM technical_alert_events WHERE stock_card_id=?1",

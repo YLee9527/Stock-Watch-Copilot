@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { ResearchCardContext, type Change } from "./components/research/ResearchCardContext";
+import { invoke,isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { ResearchWorkspace, type ResearchTarget, type WorkspaceMode } from "./components/research/ResearchWorkspace";
 import { Board } from "./components/Board";
 import { AiAnalysisCompareDialog, AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
 import { ContextMenu } from "./components/ContextMenu";
@@ -166,6 +168,24 @@ export default function App() {
   const [technicalAlertSubscriptions, setTechnicalAlertSubscriptions] = useState<TechnicalAlertSubscription[]>([]);
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
   const [positionSummaries, setPositionSummaries] = useState<Map<string, StockPositionSummary>>(() => new Map());
+  const [workspace,setWorkspace]=useState<WorkspaceMode>("board");
+  const [researchTarget,setResearchTarget]=useState<ResearchTarget|null>(null);
+  const [researchWidth,setResearchWidth]=useState(42);
+  const [researchChanges,setResearchChanges]=useState<Map<string,Change>>(new Map());
+  useEffect(()=>{
+    if(!isTauri())return;
+    let active=true;
+    const load=async()=>{try{const rows=await invoke<Change[]>("research_changes");if(active)setResearchChanges(new Map(rows.reverse().map(c=>[c.instrument,c])));}catch(e){console.error("Research updates",e);}};
+    void load();const timer=setInterval(load,15000);return()=>{active=false;clearInterval(timer)};
+  },[]);
+  function openChange(change:Change){
+    const [,market,symbol]=change.instrument.split(":");
+    setResearchTarget(prev=>({market,symbol,sequence:(prev?.sequence??0)+1,task:change.task,run:change.run}));setWorkspace("split");
+  }
+  function openResearch(card:StockCard){
+    setResearchTarget(prev=>({market:card.market,symbol:card.symbol,sequence:(prev?.sequence??0)+1}));
+    setWorkspace("split");setContextMenu(null);
+  }
   const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
   const [laneName, setLaneName] = useState("");
   const [showLanePopover, setShowLanePopover] = useState(false);
@@ -1626,11 +1646,7 @@ export default function App() {
   }
 
   async function openAnalysisFromTitlebar() {
-    try {
-      await storage.openAnalysisWindow();
-    } catch {
-      showToast({ message: language === "zh-CN" ? "AI 分析中心打开失败。" : "Failed to open AI Analysis Center.", tone: "error" });
-    }
+    setWorkspace("agent");
   }
 
   async function openMarketFromTitlebar() {
@@ -1670,8 +1686,10 @@ export default function App() {
   }
 
   return (
-    <main className={`app-window ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
+    <main className={`app-window ${workspace==="agent"?"agent-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
+        workspace={workspace}
+        onWorkspace={setWorkspace}
         currentTime={currentTime}
         onRefresh={() => void refreshFromTitlebar()}
         onShowFloating={() => void showFloatingFromTitlebar()}
@@ -1680,7 +1698,7 @@ export default function App() {
         onOpenSettings={() => void openSettingsFromTitlebar()}
         showAppIdentity={!isTauri()}
       />
-      <Toolbar
+      {workspace!=="agent"&&<Toolbar
         query={query}
         onQueryChange={setQuery}
         onCreateLane={() => setShowLanePopover(true)}
@@ -1692,7 +1710,8 @@ export default function App() {
           }
           setAddStockForm({ laneId: firstLane.id, market: "SZ", symbol: "" });
         }}
-      />
+      />}
+      <div className={`research-frame ${workspace}`} style={{"--research-width":`${researchWidth}%`} as React.CSSProperties}>
       <section className="board-wrap">
         <AddLanePopover
           open={showLanePopover}
@@ -1722,7 +1741,7 @@ export default function App() {
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}
         />
-        <Board
+        <ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}
           quotes={quotes}
@@ -1747,7 +1766,7 @@ export default function App() {
           onCardContextMenu={openCardContextMenu}
           onReorderLanes={reorderLanes}
           onReorderCard={reorderCard}
-        />
+        /></ResearchCardContext.Provider>
         {contextMenu && selectedCard ? (
           <ContextMenu
             state={contextMenu}
@@ -1757,12 +1776,20 @@ export default function App() {
             onSetSellPrice={() => openPriceDialog("plannedSellPrice")}
             onOpenTrading={() => void openTradingWindow()}
             onToggleFloatingWindow={() => void toggleFloatingWindow()}
+            onResearch={["SH","SZ","BJ"].includes(selectedCard.market)?()=>openResearch(selectedCard):undefined}
             onMove={requestMoveCard}
             onDetails={openDetails}
             onDelete={requestDeleteCard}
           />
         ) : null}
       </section>
+      {workspace==="split"&&<div className="research-divider" role="separator" aria-orientation="vertical" aria-label={language==="zh-CN"?"调整研究面板宽度":"Resize research panel"} tabIndex={0}
+        aria-valuemin={30} aria-valuemax={70} aria-valuenow={researchWidth}
+        onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight")setResearchWidth(v=>Math.min(70,Math.max(30,v+(e.key==="ArrowLeft"?2:-2))));}}
+        onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setResearchWidth(Math.min(70,Math.max(30,(1-e.clientX/window.innerWidth)*100)));}}/>}
+      <ResearchWorkspace cards={appState.cards} language={language} mode={workspace} onMode={setWorkspace} target={researchTarget}/>
+      </div>
       <StatusBar
         requestedQuoteProviderId={appState.settings.quoteProviderId}
         effectiveQuoteProviderId={lastRefresh.effectiveQuoteProviderId}

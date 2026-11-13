@@ -36,6 +36,8 @@ find . -type f -exec cat {} \;
 ## Source of Truth
 Use these docs only when relevant:
 
+- `docs/product/a-share-agent-v1.md` — 本次看板与 Agent 升级的确认范围、开发现状及验收缺口；升级时优先于早期 PRD/UI 建议，完成状态须有验证证据。
+
 - `docs/product/prd-v1.md` — product requirements.
 - `docs/product/ui-prototype-v1.md` — UI behavior and prototype rules.
 - `docs/reference/sina-http-market-api.md` — Sina HTTP market API notes.

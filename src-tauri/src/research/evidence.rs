@@ -1,0 +1,129 @@
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+#[derive(Deserialize, Serialize, Debug)]
+pub struct Citation {
+    pub url: String,
+    pub excerpt: String,
+    #[serde(default)]
+    pub published: String,
+    #[serde(default)]
+    pub period: String,
+}
+#[derive(Deserialize)]
+pub struct Answer {
+    pub report: String,
+    pub change: String,
+    pub reason: String,
+    pub evidence: Vec<Citation>,
+    #[serde(default)]
+    pub supporting_evidence: Vec<usize>,
+}
+pub const FORMAT: &str = r#"Output only JSON {"report":"human-readable report, with source URLs and limitations","change":"baseline|unchanged|stronger|weaker|invalidated","reason":"one sentence","supporting_evidence":[0],"evidence":[{"url":"https://...","excerpt":"verbatim supporting passage","published":"publication date","period":"reporting period"}]}. Compare against the previous report only if available. supporting_evidence contains zero-based indices of the passages that directly support the changed judgment. Omit indices when no passage supports it. A headline alone is a lead."#;
+fn permitted(raw: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(raw) else {
+        return false;
+    };
+    u.scheme() == "https"
+        && u.username().is_empty()
+        && u.password().is_none()
+        && u.port().is_none()
+        && u.host_str().is_some_and(|h| {
+            ["sse.com.cn", "szse.cn", "bse.cn", "cninfo.com.cn"]
+                .iter()
+                .any(|d| h == *d || h.ends_with(&format!(".{d}")))
+        })
+}
+async fn check(client: &reqwest::Client, c: &Citation) -> bool {
+    if !permitted(&c.url) || !(12..=1600).contains(&c.excerpt.chars().count()) {
+        return false;
+    }
+    let Ok(mut response) = client.get(&c.url).send().await else {
+        return false;
+    };
+    if !response.status().is_success() {
+        return false;
+    }
+    let mut bytes = Vec::new();
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) if bytes.len() + chunk.len() <= 2_000_000 => {
+                bytes.extend_from_slice(&chunk)
+            }
+            Ok(None) => break,
+            _ => return false,
+        }
+    }
+    let text = crate::decode_market_text(&bytes);
+    let normalize = |s: &str| s.split_whitespace().collect::<String>();
+    normalize(&text).contains(&normalize(&c.excerpt))
+}
+pub async fn evaluate(
+    text: String,
+    prior: bool,
+    private: bool,
+) -> Result<(String, String, String, String), String> {
+    let raw = text
+        .trim()
+        .trim_start_matches("```json")
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim();
+    let parsed: Answer = serde_json::from_str(raw)
+        .map_err(|_| "Invalid research response format; request can be retried".to_string())?;
+    if parsed.report.trim().is_empty() {
+        return Err("Research report is empty".into());
+    }
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(8))
+        .build()
+        .map_err(super::err)?;
+    let mut sources = Vec::new();
+    let mut verified_indices = Vec::new();
+    for (index, c) in parsed.evidence.into_iter().take(8).enumerate() {
+        let verified = !private && check(&client, &c).await;
+        if verified {
+            verified_indices.push(index);
+        }
+        sources.push(serde_json::json!({"url":c.url,"excerpt":c.excerpt,"published":c.published,"period":c.period,"verified":verified}));
+    }
+    let changed = prior
+        && !parsed.supporting_evidence.is_empty()
+        && parsed
+            .supporting_evidence
+            .iter()
+            .all(|i| verified_indices.contains(i))
+        && !parsed.reason.trim().is_empty()
+        && matches!(
+            parsed.change.as_str(),
+            "stronger" | "weaker" | "invalidated"
+        );
+    Ok((
+        parsed.report,
+        if changed {
+            parsed.change
+        } else {
+            String::new()
+        },
+        if changed {
+            parsed.reason
+        } else {
+            String::new()
+        },
+        serde_json::Value::Array(sources).to_string(),
+    ))
+}
+#[test]
+fn verify_source_host_before_request() {
+    assert!(permitted("https://www.szse.cn/a"));
+    for url in [
+        "http://www.sse.com.cn/a",
+        "https://cninfo.com.cn.evil.test/a",
+        "https://127.0.0.1/a",
+        "https://user@www.sse.com.cn/a",
+        "https://www.sse.com.cn:444/a",
+    ] {
+        assert!(!permitted(url));
+    }
+}

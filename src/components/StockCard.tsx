@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { ResearchCardContext } from "./research/ResearchCardContext";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { NormalizedQuote, StockCard as StockCardModel, StockPositionSummary } from "../types/domain";
 import type { DropPlacement } from "../services/board/reorder";
@@ -41,6 +43,8 @@ export function StockCard({
   onDragPointerDown
 }: StockCardProps) {
   const { language, t } = useI18n();
+  const research = useContext(ResearchCardContext);
+  const change = research.changes.get(`CN:${card.market}:${card.symbol}`);
   const displayName = quote?.name ?? card.name;
   const status = computeStockCardStatus(card, quote, nearPriceThreshold);
   const changePercent = quote?.changePercent ?? null;
@@ -120,6 +124,14 @@ export function StockCard({
           <time>{t("card.quoteStaleAt", { time: formatTime(quote?.updatedAt) })}</time>
         </div>
       ) : null}
+      {change && (
+        <button className="research-card-change" title={change.reason} onClick={(event) => {
+          event.stopPropagation();
+          research.open(change);
+        }}>
+          {language === "zh-CN" ? ({ stronger: "判断增强", weaker: "判断减弱", invalidated: "判断失效" }[change.change] ?? "研究变化") : change.change}
+        </button>
+      )}
       {positionSummary?.hasTransactions ? (
         <PositionSummary card={card} quote={quote} summary={positionSummary} />
       ) : null}

@@ -530,7 +530,7 @@ fn is_openai_compatible_api_key_configured_impl() -> Result<bool, String> {
     }
 }
 
-fn load_openai_compatible_api_key() -> Result<String, String> {
+pub(crate) fn load_openai_compatible_api_key() -> Result<String, String> {
     match openai_api_key_entry()?.get_password() {
         Ok(api_key) if !api_key.trim().is_empty() => Ok(api_key),
         Ok(_) | Err(KeyringError::NoEntry) => Err("API key is not configured".to_string()),

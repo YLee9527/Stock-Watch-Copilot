@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS research_tasks(
+ id TEXT PRIMARY KEY, instrument TEXT NOT NULL, stock_name TEXT NOT NULL,
+ card TEXT NOT NULL,scope TEXT NOT NULL, goal TEXT NOT NULL, created INTEGER NOT NULL, next_due INTEGER,
+ cadence_hours INTEGER NOT NULL DEFAULT 0, language TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS research_runs(
+ id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES research_tasks(id),
+ question TEXT NOT NULL, created INTEGER NOT NULL, status TEXT NOT NULL,
+ report TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '',
+ judgment TEXT NOT NULL DEFAULT '',reason TEXT NOT NULL DEFAULT '',sources TEXT NOT NULL DEFAULT '[]',seen INTEGER NOT NULL DEFAULT 0,started INTEGER, snapshot TEXT NOT NULL DEFAULT '{}',model TEXT NOT NULL DEFAULT '', automatic INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS research_one_open_run ON research_runs(task_id)
+ WHERE status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS research_run_history ON research_runs(task_id,created);

@@ -347,6 +347,13 @@ pub fn delete_stock_trading_data(
     Ok(())
 }
 
+pub(crate) fn research_position(
+    connection: &Connection,
+    card: &str,
+) -> Result<StockPositionSummaryPayload, String> {
+    Ok(calculate_ledger(card, load_raw_trades(connection, card)?)?.summary)
+}
+
 fn load_context(db: &StorageDb, stock_card_id: &str) -> Result<StockTradingContextPayload, String> {
     let card = load_card(&db.connection, stock_card_id)?;
     let quote = load_latest_quote(&db.connection, &card.market, &card.symbol)?;

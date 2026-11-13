@@ -6,6 +6,7 @@
 
 | 分类 | 文档 | 用途与状态 |
 | --- | --- | --- |
+| 产品 | [A 股 Agent 升级](product/a-share-agent-v1.md) | 确认范围、当前节点与待验收事项 |
 | 产品 | [V1 产品需求](product/prd-v1.md) | MVP 需求基线、原始里程碑与规划 |
 | 产品 | [V1 UI 原型规格](product/ui-prototype-v1.md) | 看板、卡片、菜单与视觉设计基线 |
 | 架构 | [行情 Provider](architecture/market-data-providers.md) | 数据源隔离、切换、归一化、缓存与 stale；§1.1 优先于旧配置示例 |

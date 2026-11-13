@@ -1,0 +1,194 @@
+.workspace-switch {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  -webkit-app-region: no-drag;
+}
+.workspace-switch button,
+.research-workspace button,
+.research-workspace select {
+  font: inherit;
+  color: inherit;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.workspace-switch button[aria-pressed="true"],
+.research-nav button[aria-current="page"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.research-frame {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.research-frame .board-wrap {
+  flex: 1;
+}
+.research-frame.agent .board-wrap,
+.research-frame.board .research-workspace {
+  display: none;
+}
+.research-workspace {
+  display: flex;
+  flex-flow: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--window-bg);
+  color: inherit;
+  font-size: 13px;
+}
+.research-workspace.agent {
+  flex: 1;
+}
+.research-workspace.split {
+  width: var(--research-width, 42%);
+  border-left: 1px solid var(--border);
+}
+.research-divider {
+  width: 5px;
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--border);
+}
+.research-header,
+.research-compose footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.research-header {
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.research-header div {
+  display: flex;
+  gap: 6px;
+}
+.research-layout {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.research-nav {
+  padding: 12px;
+  width: 200px;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+}
+.research-nav button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.research-nav small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.split .research-layout {
+  flex-direction: column;
+}
+.split .research-nav {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  max-height: 70px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+.split .research-nav button {
+  width: auto;
+  max-width: 180px;
+  flex: none;
+  margin: 0;
+}
+.research-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+.research-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 20px clamp(14px, 3vw, 50px);
+}
+.research-main h2 {
+  font-size: 21px;
+  margin: 4px 0 14px;
+}
+.research-main h3 {
+  font-size: 15px;
+}
+.research-meta,
+.research-compose small,
+.research-main small {
+  color: var(--muted);
+}
+.research-schedule {
+  display: block;
+  margin: 14px 0;
+}
+.research-main article {
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+}
+.research-report {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  user-select: text;
+}
+.research-compose {
+  margin: 10px 16px 16px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--card-bg);
+}
+.research-compose textarea {
+  resize: vertical;
+  width: 100%;
+  min-height: 56px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  font: inherit;
+}
+.research-compose button:disabled {
+  opacity: 0.5;
+}
+.app-window.agent-full {
+  grid-template-rows: 40px minmax(0, 1fr) 26px;
+}
+.research-scope {
+  margin: 16px 0;
+}
+.research-scope label {
+  display: block;
+  padding: 6px 0;
+}
+.research-main blockquote {
+  margin: 10px 0;
+  border-left: 2px solid var(--accent);
+  padding: 5px 12px;
+  overflow-wrap: anywhere;
+}
+.research-card-change {
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
