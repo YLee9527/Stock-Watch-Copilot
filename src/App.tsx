@@ -1649,10 +1649,6 @@ export default function App() {
     }
   }
 
-  async function openAnalysisFromTitlebar() {
-    setWorkspace("agent");
-  }
-
   async function openMarketFromTitlebar() {
     try {
       await storage.openMarketCenterWindow();
@@ -1695,14 +1691,13 @@ export default function App() {
         workspace={workspace}
         onWorkspace={setWorkspace}
         currentTime={currentTime}
-        onRefresh={() => void refreshFromTitlebar()}
         onShowFloating={() => void showFloatingFromTitlebar()}
         onOpenMarket={() => void openMarketFromTitlebar()}
-        onOpenAnalysis={() => void openAnalysisFromTitlebar()}
         onOpenSettings={() => void openSettingsFromTitlebar()}
         showAppIdentity={!isTauri()}
       />
       {workspace!=="agent"&&<Toolbar
+        onRefresh={() => void refreshFromTitlebar()}
         query={query}
         onQueryChange={setQuery}
         onCreateLane={() => setShowLanePopover(true)}

@@ -62,6 +62,7 @@ export function StockCard({
         dropPlacement ? `drop-${dropPlacement}` : ""
       }`}
       data-card-id={card.id}
+      data-quote-status={status}
       style={quoteCornerColor ? { "--quote-corner-color": quoteCornerColor } as CSSProperties : undefined}
       onClick={() => onClick(card.id)}
       onDoubleClick={(event) => {
@@ -116,17 +117,14 @@ export function StockCard({
         <span className="symbol">
           {card.market} {card.symbol}
         </span>
-        <span className={`badge ${status}`}>{statusLabel(status, language)}</span>
+        {status !== "watching" && <span
+          className={`stock-status ${status}`}
+          role="status"
+          title={status === "stale"
+            ? `${statusLabel(status, language)} · ${t("card.quoteStaleAt", { time: formatTime(quote?.updatedAt) })}`
+            : quote?.errorMessage || statusLabel(status, language)}
+        >{statusLabel(status, language)}</span>}
       </div>
-      {status === "stale" ? (
-        <div className="quote-stale-notice" role="status">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 5.25a6.75 6.75 0 1 1-6.75 6.75A6.76 6.76 0 0 1 12 5.25Zm0 1.5a5.25 5.25 0 1 0 5.25 5.25A5.26 5.26 0 0 0 12 6.75Zm.75 1.75v3.19l2.23 1.49-.83 1.25-2.9-1.94V8.5h1.5Z" />
-          </svg>
-          <span>{t("card.quoteStale")}</span>
-          <time>{t("card.quoteStaleAt", { time: formatTime(quote?.updatedAt) })}</time>
-        </div>
-      ) : null}
       {change && (
         <button className="research-card-change" title={change.reason} onClick={(event) => {
           event.stopPropagation();

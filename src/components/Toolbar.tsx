@@ -1,3 +1,4 @@
+import { HeaderIconButton } from "./HeaderIconButton";
 import { useI18n } from "../services/i18n/useI18n";
 
 type ToolbarProps = {
@@ -5,13 +6,15 @@ type ToolbarProps = {
   onQueryChange: (value: string) => void;
   onCreateLane: () => void;
   onAddStock: () => void;
+  onRefresh: () => void;
 };
 
 export function Toolbar({
   query,
   onQueryChange,
   onCreateLane,
-  onAddStock
+  onAddStock,
+  onRefresh
 }: ToolbarProps) {
   const { t } = useI18n();
 
@@ -33,6 +36,7 @@ export function Toolbar({
         <button className="primary-btn" type="button" onClick={onAddStock}>
           {t("lane.addStock")}
         </button>
+        <HeaderIconButton icon="refresh" label={t("titlebar.refresh")} onClick={onRefresh} />
       </div>
     </section>
   );

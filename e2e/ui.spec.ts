@@ -66,13 +66,13 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
-test("opens the consolidated titlebar menu", async ({ page }) => {
+test("exposes header actions directly with refresh after add stock", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /更多操作|More actions/ }).click();
-  await expect(page.getByRole("menuitem", { name: /立即刷新|Refresh now/ })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /打开 A 股市场中心|Open A-Share Market Center/ })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /打开 AI 分析中心|Open AI Analysis Center/ })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: /打开设置|Open settings/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /更多操作|More actions/ })).toHaveCount(0);
+  await expect(page.locator(".toolbar-actions > button:last-child")).toHaveAccessibleName(/立即刷新|Refresh now/);
+  await expect(page.getByRole("button", { name: /打开 A 股市场中心|Open A-Share Market Center/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /打开设置|Open settings/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /显示置顶浮窗|Show floating watch window/ })).toBeVisible();
 });
 
 test("separates remote preview from the stable market scanner", async ({ page }) => {
