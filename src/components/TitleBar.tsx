@@ -7,7 +7,6 @@ type TitleBarProps = {
   workspace?: "board" | "split" | "agent";
   onWorkspace?: (mode: "board" | "agent") => void;
   currentTime: string;
-  onOpenMarket: () => void;
   onOpenSettings: () => void;
   showAppIdentity?: boolean;
 };
@@ -16,7 +15,6 @@ export function TitleBar({
   workspace,
   onWorkspace,
   currentTime,
-  onOpenMarket,
   onOpenSettings,
   showAppIdentity = true
 }: TitleBarProps) {
@@ -57,7 +55,6 @@ export function TitleBar({
           )}
           <span className="pill" aria-label={t("titlebar.timeAria", { time: currentTime })}>{currentTime}</span>
           <div className="header-shortcuts">
-            <HeaderIconButton icon="market" label={t("titlebar.openMarket")} onClick={onOpenMarket} />
             <HeaderIconButton icon="settings" label={t("titlebar.openSettings")} onClick={onOpenSettings} />
           </div>
         </div>

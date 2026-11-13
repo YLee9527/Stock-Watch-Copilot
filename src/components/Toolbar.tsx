@@ -10,6 +10,7 @@ type ToolbarProps = {
   onCreateLane: () => void;
   onAddStock: () => void;
   onRefresh: () => void;
+  onOpenMarket: () => void;
   profitTotals: ProfitTotal[];
   onToggleProfit: () => void;
 };
@@ -20,6 +21,7 @@ export function Toolbar({
   onCreateLane,
   onAddStock,
   onRefresh,
+  onOpenMarket,
   profitTotals,
   onToggleProfit
 }: ToolbarProps) {
@@ -53,6 +55,9 @@ export function Toolbar({
         </button>
         <button className="primary-btn" type="button" onClick={onAddStock}>
           {t("lane.addStock")}
+        </button>
+        <button className="secondary-btn" type="button" onClick={onOpenMarket} aria-label={t("titlebar.openMarket")} title={t("titlebar.openMarket")}>
+          {t("toolbar.marketCenter")}
         </button>
         <HeaderIconButton icon="refresh" label={t("titlebar.refresh")} onClick={onRefresh} />
       </div>

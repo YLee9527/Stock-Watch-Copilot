@@ -318,3 +318,5 @@
   .research-header { padding: 10px 12px; }
   .research-header .research-brand-icon { display: none; }
 }
+
+.research-header .header-icon-button { padding: 0; color: var(--muted); background: transparent; align-self: center; }

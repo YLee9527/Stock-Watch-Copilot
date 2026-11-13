@@ -6,6 +6,7 @@ import { researchStockName } from "./researchStockName";
 import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { ResearchLink, ResearchMarkdown } from "./ResearchMarkdown";
 import { researchElapsed, researchErrorMessage } from "./researchProgress";
+import { HeaderIconButton } from "../HeaderIconButton";
 import "./research.css";
 
 type Task = {
@@ -235,17 +236,11 @@ export function ResearchWorkspace({
           <span className="research-header-hint">{l("发现 · 核验 · 跟踪", "Explore · Verify · Track")}</span>
         </div>
         <div>
-          <button onClick={() => onMode(mode === "split" ? "agent" : "split")}>
-            {mode === "split"
-              ? l("展开工作台", "Expand")
-              : l("与看板并排", "Split view")}
-          </button>
-          <button
-            aria-label={l("返回看板", "Back to board")}
-            onClick={() => onMode("board")}
-          >
-            ×
-          </button>
+          <HeaderIconButton
+            icon={mode === "split" ? "expand" : "split"}
+            label={mode === "split" ? l("展开工作台", "Expand workspace") : l("与看板并排", "Split view")}
+            onClick={() => onMode(mode === "split" ? "agent" : "split")}
+          />
         </div>
       </header>
       <div className="research-layout">

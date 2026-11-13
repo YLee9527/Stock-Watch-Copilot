@@ -8,6 +8,7 @@ import { ResearchCardContext, type Change } from "./components/research/Research
 import { invoke,isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ResearchWorkspace, type ResearchTarget, type WorkspaceMode } from "./components/research/ResearchWorkspace";
+import { LaunchLanding, launchWasEntered, markLaunchEntered } from "./components/LaunchLanding";
 import { Board } from "./components/Board";
 import { AiAnalysisCompareDialog, AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
 import { ContextMenu } from "./components/ContextMenu";
@@ -165,6 +166,7 @@ export default function App() {
   const uiPreferences = useUiPreferences(storage);
   const { language, t } = useI18n(uiPreferences);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [showLanding, setShowLanding] = useState(() => !launchWasEntered());
   const [loadError, setLoadError] = useState("");
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
@@ -1617,7 +1619,7 @@ export default function App() {
     }
   }
 
-  async function openMarketFromTitlebar() {
+  async function openMarketCenter() {
     try {
       await storage.openMarketCenterWindow();
     } catch {
@@ -1636,6 +1638,19 @@ export default function App() {
   const fixedCardIds = new Set(
     floatingWindows.filter((window) => window.isPinned).map((window) => window.stockCardId)
   );
+
+  if (showLanding && loadStatus !== "error") {
+    const enter = (mode: "board" | "agent") => {
+      setWorkspace(mode);
+      markLaunchEntered();
+      setShowLanding(false);
+    };
+    return <main className="app-window launch-window" aria-label={t("app.mainAria")}>
+      <TitleBar currentTime={currentTime}
+        onOpenSettings={() => void openSettingsFromTitlebar()} showAppIdentity={!isTauri()} />
+      <LaunchLanding language={language} onEnter={enter} />
+    </main>;
+  }
 
   if (loadStatus === "loading") {
     return (
@@ -1660,11 +1675,11 @@ export default function App() {
         workspace={workspace}
         onWorkspace={setWorkspace}
         currentTime={currentTime}
-        onOpenMarket={() => void openMarketFromTitlebar()}
         onOpenSettings={() => void openSettingsFromTitlebar()}
         showAppIdentity={!isTauri()}
       />
       {workspace!=="agent"&&<Toolbar
+        onOpenMarket={() => void openMarketCenter()}
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
         onRefresh={() => void refreshFromTitlebar()}

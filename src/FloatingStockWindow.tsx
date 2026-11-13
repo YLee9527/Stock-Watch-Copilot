@@ -15,6 +15,7 @@ import {
 import { statusLabel } from "./services/status/stockStatus";
 import { formatChangePercent, formatPrice } from "./utils/format";
 
+import { connectFloatingSnapshots, floatingVisibilityGate } from "./services/storage/floatingConnection";
 import { StockSparkline } from "./components/StockSparkline";
 import { hangingLayout, type HangingPlacement } from "./utils/hangingLayout";
 
@@ -32,21 +33,11 @@ export function FloatingStockWindow() {
     document.title = title;
   }, [title]);
 
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    void listen<FloatingStockSnapshot[]>(FLOATING_STOCK_SNAPSHOTS_EVENT, (event) => {
-      setSnapshots(event.payload);
-    })
-      .then((handler) => {
-        unlisten = handler;
-      })
-      .catch(() => {});
-
-    void storage.notifyFloatingStockWindowReady("shared").catch(() => {});
-    return () => {
-      unlisten?.();
-    };
-  }, []);
+  useEffect(() => connectFloatingSnapshots(
+    () => listen<FloatingStockSnapshot[]>(FLOATING_STOCK_SNAPSHOTS_EVENT, event => setSnapshots(event.payload)),
+    () => storage.notifyFloatingStockWindowReady("shared"),
+    error => console.error("failed to connect hanging cards", error)
+  ), []);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -63,14 +54,20 @@ export function FloatingStockWindow() {
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
-    void listen<boolean>("floating-edge-visibility", event => setExpanded(event.payload))
-      .then(async handler => {
-        if (!active) { handler(); return; }
-        unlisten = handler;
-        const open = await invoke<boolean>("floating_edge_expanded");
-        if (active) setExpanded(open);
-      }).catch(() => {});
-    return () => { active = false; unlisten?.(); };
+    const visibility = floatingVisibilityGate(setExpanded);
+    const requestSnapshot = () => storage.notifyFloatingStockWindowReady("shared")
+      .catch(error => console.error("failed to refresh hanging cards", error));
+    void listen<boolean>("floating-edge-visibility", event => {
+      visibility.event(event.payload);
+      if (event.payload) void requestSnapshot();
+    }).then(async handler => {
+      if (!active) { handler(); return; }
+      unlisten = handler;
+      const open = await invoke<boolean>("floating_edge_expanded");
+      visibility.initial(open);
+      if (active && open) void requestSnapshot();
+    }).catch(error => console.error("failed to sync hanging visibility", error));
+    return () => { active = false; visibility.dispose(); unlisten?.(); };
   }, []);
 
   const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });

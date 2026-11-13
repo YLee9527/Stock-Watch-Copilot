@@ -1,5 +1,7 @@
-type HeaderIcon = "refresh" | "settings" | "market" | "eye" | "eyeOff";
+type HeaderIcon = "refresh" | "settings" | "market" | "eye" | "eyeOff" | "expand" | "split";
 const paths: Record<HeaderIcon, string> = {
+  expand: "M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5",
+  split: "M4 4h16v16H4z M12 4v16",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   eyeOff: "M3 3l18 18 M10.5 5.1A12 12 0 0 1 12 5c6.5 0 10 7 10 7a16 16 0 0 1-3 3.8 M6 6.5A17 17 0 0 0 2 12s3.5 7 10 7a11 11 0 0 0 5.5-1.5 M9.9 9.9a3 3 0 0 0 4.2 4.2",
   refresh: "M20 7v5h-5 M4 17v-5h5 M6.1 7a7 7 0 0 1 11.6-1L20 9 M4 15l2.3 3A7 7 0 0 0 17.9 17",

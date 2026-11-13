@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installMarketCenterFixture } from "./marketFixture";
 
+test.beforeEach(async ({ page }) => {
+  // Existing workspace tests start after the launch screen; launch.spec.ts covers entry itself.
+  await page.addInitScript(() => sessionStorage.setItem("stock-watch-launch-entered", "true"));
+});
+
 const UI_PREFERENCES_STORAGE_KEY = "stock-watch-copilot-pro-ui-preferences-v1";
 
 async function openBoardInTheme(page: Page, theme: "dark" | "light") {
@@ -66,11 +71,13 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
-test("exposes header actions directly with refresh after add stock", async ({ page }) => {
+test("places the market text action after add stock and before refresh", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: /更多操作|More actions/ })).toHaveCount(0);
   await expect(page.locator(".toolbar-actions > button:last-child")).toHaveAccessibleName(/立即刷新|Refresh now/);
-  await expect(page.getByRole("button", { name: /打开 A 股市场中心|Open A-Share Market Center/ })).toBeVisible();
+  await expect(page.locator(".toolbar-actions > button:nth-child(3)")).toHaveAccessibleName(/打开 A 股市场中心|Open A-Share Market Center/);
+  await expect(page.locator(".toolbar-actions > button:nth-child(3)")).toHaveText(/A 股市场中心|A-Share Market Center/);
+  await expect(page.locator(".titlebar").getByRole("button", { name: /打开 A 股市场中心|Open A-Share Market Center/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /打开设置|Open settings/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /开启顶部悬挂卡片|Enable hanging cards/ })).toHaveCount(0);
 });
