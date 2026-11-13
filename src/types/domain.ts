@@ -151,6 +151,8 @@ export type IntradaySeries = StockIdentity & {
   chartProviderId: MarketProviderId;
   points: IntradayPoint[];
   updatedAt: string;
+  tradingDate: string;
+  previousClose: number | null;
 };
 
 export type NormalizedChartSeries = KLineSeries | IntradaySeries;

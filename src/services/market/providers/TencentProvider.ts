@@ -18,6 +18,7 @@ import {
   success
 } from "./providerUtils";
 import { parseTencentQuotes } from "./TencentParser";
+import { parseTencentIntraday } from "./TencentIntradayParser";
 import { toProviderSymbol } from "./symbolMapper";
 import { TENCENT_CAPABILITY } from "../providerCapabilities";
 
@@ -69,8 +70,21 @@ export class TencentProvider implements MarketDataProvider {
     }
   }
 
-  async getChartSeries(input: StockIdentity, _request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
-    return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源T暂不支持图表数据"));
+  async getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
+    if (request.kind !== "intraday" || input.market === "FUTURES") {
+      return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源T仅支持股票分时图"));
+    }
+    try {
+      const response = await fetchMarketText({
+        url: `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${encodeURIComponent(toProviderSymbol(input, this.id))}`,
+        timeoutMs: this.requestTimeoutMs,
+        headers: [{ name: "Referer", value: "https://gu.qq.com/" }],
+      });
+      if (response.statusCode < 200 || response.statusCode >= 300) return failure(createProviderError(input, this.id, "chart", httpErrorCode(response.statusCode), `分时 HTTP ${response.statusCode}`));
+      return parseTencentIntraday(response.text, input);
+    } catch (error) {
+      return failure(createProviderError(input, this.id, "chart", classifyRequestError(error), error instanceof Error ? error.message : "分时请求失败"));
+    }
   }
 
   async healthCheck(): Promise<ProviderHealth> {

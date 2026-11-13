@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CardIntradayContext } from "./components/StockSparkline";
+import { CardIntradayCache } from "./services/market/CardIntradayCache";
 import { ResearchCardContext, type Change } from "./components/research/ResearchCardContext";
 import { invoke,isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -234,6 +236,8 @@ export default function App() {
     finishedAt: ""
   }));
   const serviceRef = useRef(new MarketDataService(new ProviderRegistry(), runtimeMarketSettings(appState.settings)));
+  const intradayCache = useMemo(() => new CardIntradayCache(input => serviceRef.current.loadChart(input, { kind: "intraday", limit: 500 })),
+    [appState.settings.quoteProviderId, appState.settings.quoteFallbackProviderIds.join(","), appState.settings.enableQuoteFallback, appState.settings.requestTimeoutMs]);
   const quotesRef = useRef(new Map<string, NormalizedQuote>());
   const alertStatesRef = useRef<AlertState[]>([]);
   const technicalAlertSubscriptionsRef = useRef<TechnicalAlertSubscription[]>([]);
@@ -1741,6 +1745,7 @@ export default function App() {
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}
         />
+        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: workspace !== "agent", autoRefresh: appState.settings.autoRefreshEnabled }}>
         <ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}
@@ -1766,7 +1771,7 @@ export default function App() {
           onCardContextMenu={openCardContextMenu}
           onReorderLanes={reorderLanes}
           onReorderCard={reorderCard}
-        /></ResearchCardContext.Provider>
+        /></ResearchCardContext.Provider></CardIntradayContext.Provider>
         {contextMenu && selectedCard ? (
           <ContextMenu
             state={contextMenu}
@@ -1788,7 +1793,7 @@ export default function App() {
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight")setResearchWidth(v=>Math.min(70,Math.max(30,v+(e.key==="ArrowLeft"?2:-2))));}}
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setResearchWidth(Math.min(70,Math.max(30,(1-e.clientX/window.innerWidth)*100)));}}/>}
-      <ResearchWorkspace cards={appState.cards} language={language} mode={workspace} onMode={setWorkspace} target={researchTarget}/>
+      <ResearchWorkspace cards={appState.cards} quotes={quotes} language={language} mode={workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
       <StatusBar
         requestedQuoteProviderId={appState.settings.quoteProviderId}

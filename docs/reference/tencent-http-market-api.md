@@ -628,3 +628,10 @@ export function getStockCardStatus(params: {
 ```text
 腾讯 HTTP 行情接口：可用于 MVP，谨慎用于正式产品；适合轻量盯盘，不适合高可靠交易级行情。
 ```
+
+
+## 卡片分时分钟序列（实现扩展）
+
+请求地址为 `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=<providerSymbol>`，通过 Rust 通用行情传输发起；符号沿用腾讯 Provider 映射。适配器预期 `code=0`，读取 `data[providerSymbol].data.date`（`YYYYMMDD` 或 `YYYY-MM-DD`）和 `.data.data` 的 `HHmm price volume` 字符串数组；昨收读取 `data[providerSymbol].qt[providerSymbol][4]`，缺失时保留为空。成交量保留供应商值，不另行推断其累计/增量口径。
+
+解析器校验日期、时间与正价格，将市场本地时间转为 UTC，并对重复分钟保留最后一个点；不填补未来数据。请求可使用沪深北、ETF、港股和美股符号，具体标的是否返回有效分时由上游决定。当前验证依据是固定响应样本和模拟传输测试，尚未完成这些市场的真实联网验收；该接口属于非官方稳定开放 API，不保证可用性或字段稳定。

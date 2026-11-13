@@ -132,12 +132,14 @@ export class MarketDataService {
   }
 
   async loadChart(input: StockIdentity, request: ChartRequest): Promise<ChartLoadResult> {
-    const requestedChartProviderId = this.settings.chartProviderId;
+    // Card timelines follow the quote source and its user-controlled fallback.
+    const intraday = request.kind === "intraday";
+    const requestedChartProviderId = intraday ? this.settings.quoteProviderId : this.settings.chartProviderId;
     const attempts: ProviderError[] = [];
     const providerIds = providerChain(
       requestedChartProviderId,
-      this.settings.chartFallbackProviderIds,
-      this.settings.enableChartFallback
+      intraday ? this.settings.quoteFallbackProviderIds : this.settings.chartFallbackProviderIds,
+      intraday ? this.settings.enableQuoteFallback : this.settings.enableChartFallback
     );
 
     for (const providerId of providerIds) {
@@ -152,7 +154,7 @@ export class MarketDataService {
           `${provider.name} does not support ${request.kind} for ${input.market}`
         );
         attempts.push(error);
-        if (!this.settings.enableChartFallback || !canFallback(error)) break;
+        if (!(intraday ? this.settings.enableQuoteFallback : this.settings.enableChartFallback) || !canFallback(error)) break;
         continue;
       }
 
@@ -172,7 +174,7 @@ export class MarketDataService {
         return { requestedChartProviderId, effectiveChartProviderId: provider.id, series: result.data, attempts };
       }
       attempts.push(result.error);
-      if (!this.settings.enableChartFallback || !canFallback(result.error)) break;
+      if (!(intraday ? this.settings.enableQuoteFallback : this.settings.enableChartFallback) || !canFallback(result.error)) break;
     }
 
     const error = attempts.at(-1) ?? createProviderError(input, requestedChartProviderId, "chart", "unknown", "Chart unavailable");

@@ -31,7 +31,7 @@ export const TENCENT_CAPABILITY: ProviderCapability = {
   supportsBatch: true,
   supportsQuote: true,
   supportsKLine: false,
-  supportsIntraday: false,
+  supportsIntraday: true,
   supportsAStock: true,
   supportsETF: true,
   supportsHK: true,
@@ -41,7 +41,8 @@ export const TENCENT_CAPABILITY: ProviderCapability = {
   requiresApiKey: false,
   unofficial: true,
   features: {
-    quote: feature([...A_SHARE_MARKETS, "ETF", "HK", "US"], true, true, true)
+    quote: feature([...A_SHARE_MARKETS, "ETF", "HK", "US"], true, true, true),
+    intraday: feature([...A_SHARE_MARKETS, "ETF", "HK", "US"], false, true, true)
   }
 };
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { StockCard } from "../../types/domain";
+import type { NormalizedQuote, StockCard } from "../../types/domain";
+import { identityKey } from "../../services/market/MarketDataService";
+import { researchStockName } from "./researchStockName";
 import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { ResearchLink, ResearchMarkdown } from "./ResearchMarkdown";
 import { researchElapsed, researchErrorMessage } from "./researchProgress";
@@ -39,12 +41,14 @@ export type ResearchTarget = {
 };
 export function ResearchWorkspace({
   cards,
+  quotes,
   language,
   mode,
   onMode,
   target,
 }: {
   cards: StockCard[];
+  quotes: ReadonlyMap<string, NormalizedQuote>;
   language: SupportedLanguage;
   mode: WorkspaceMode;
   onMode: (v: WorkspaceMode) => void;
@@ -81,6 +85,7 @@ export function ResearchWorkspace({
   const stock =
     stocks.find((c) => `CN:${c.market}:${c.symbol}` === instrument) ??
     stocks[0];
+  const stockName = (card: StockCard) => researchStockName(quotes.get(identityKey(card))?.name, card.name);
   useEffect(() => {
     if (!native || !stock || selected) {
       setArchives([]);
@@ -160,7 +165,7 @@ export function ResearchWorkspace({
           request: {
             market: stock.market,
             symbol: stock.symbol,
-            name: stock.name,
+            name: stockName(stock),
             goal: draft,
             language,
             card: stock.id,
@@ -212,7 +217,11 @@ export function ResearchWorkspace({
     cancelled: l("已取消", "Cancelled"),
     interrupted: l("已中断", "Interrupted"),
   };
-  const taskName = (task: Task) => stocks.find(c => `CN:${c.market}:${c.symbol}` === task.instrument)?.name ?? task.name;
+  const taskName = (task: Task) => researchStockName(
+    quotes.get(task.instrument.replace(/^CN:/, ""))?.name,
+    stocks.find(c => `CN:${c.market}:${c.symbol}` === task.instrument)?.name,
+    task.name,
+  );
   const visibleTasks = tasks.filter(t => (!filter || t.instrument === filter)
     && `${taskName(t)} ${t.instrument} ${t.goal}`.toLowerCase().includes(search.trim().toLowerCase()));
   return (
@@ -489,7 +498,7 @@ export function ResearchWorkspace({
                     )}
                     {stocks.map((c) => (
                       <option key={c.id} value={`CN:${c.market}:${c.symbol}`}>
-                        {c.name} · {c.symbol}
+                        {stockName(c)} · {c.symbol}
                       </option>
                     ))}
                   </select>

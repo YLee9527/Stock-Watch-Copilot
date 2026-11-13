@@ -8,6 +8,7 @@ import { useI18n } from "../services/i18n/useI18n";
 import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 import { quoteCornerGradientColor } from "../services/board/cardQuoteGradient";
+import { StockSparkline } from "./StockSparkline";
 
 type StockCardProps = {
   card: StockCardModel;
@@ -78,6 +79,7 @@ export function StockCard({
           </svg>
         </span>
       ) : null}
+      <div className="stock-primary"><div className="stock-primary-values">
       <div className="stock-top">
         <button
           className="drag-handle card-drag-handle"
@@ -109,6 +111,7 @@ export function StockCard({
         <span className="price">{formatPrice(quote?.price ?? null)}</span>
         <span className={`change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
       </div>
+      </div><StockSparkline stock={card} quote={quote} /></div>
       <div className="stock-meta">
         <span className="symbol">
           {card.market} {card.symbol}

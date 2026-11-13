@@ -24,10 +24,12 @@ Stock Watch Copilot 是一款 macOS 股票盯盘工具。用户会按卡片栏�
 
 ### 1.1 当前实现扩展
 
-- 实时行情与图表分别使用 `quoteProviderId`、`chartProviderId`，并各自维护备用源顺序和回退开关。
+- 实时行情与 K 线分别使用 `quoteProviderId`、`chartProviderId`，并各自维护备用源顺序和回退开关。卡片分时（`loadChart` 的 `intraday` 请求）跟随 `quoteProviderId`、行情备用源顺序及 `enableQuoteFallback`；不改变 K 线的选择与回退。
 - Provider 使用类型化 `ProviderResult<T>` 与 `ProviderError`；是否继续回退由中央策略按错误码决定。
 - 图表领域周期为 `5m / 15m / 30m / 60m / 1d`，Provider adapter 负责转换供应商参数。
 - `NormalizedQuote` 记录 `quoteProviderId`，图表序列记录 `chartProviderId`，UI 不混淆两类实际来源。
+- 腾讯 Provider 接入分时分钟序列；`IntradaySeries` 增加 `tradingDate`、`previousClose`，仅存供应商真实点，按市场时区归一化时间，按时间排序并去重。无效或缺失数据返回错误，不以 K 线或模拟数据代替。
+- 看板卡片仅在可见时首次读取分时。共用 `CardIntradayCache`，同一证券请求合并、30 秒缓存及失败退避、最多 3 个并发，缓存最多 500 只证券；开启自动刷新后在交易中每 30 秒更新，也会响应手动行情刷新。暂停自动刷新时不启动分时定时刷新；隐藏应用页面或进入完整研究工作台不再主动请求。行情源或回退设置变化时重建缓存，避免使用旧源响应。失败保留已有曲线并标记缓存；跨交易日数据与当前行情日期不一致时也标记缓存。缓存不写入持久数据库。
 
 本节优先于下文仍使用旧 `activeProviderId` 示例的 V1 片段。
 
