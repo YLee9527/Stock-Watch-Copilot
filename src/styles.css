@@ -4027,6 +4027,19 @@ button {
 .titlebar .pill { height: 28px; padding: 0; background: transparent; border: 0; font-size: 11px; font-variant-numeric: tabular-nums; }
 .toolbar-actions .header-icon-button { width: 30px; height: 30px; border-color: var(--border); background: var(--control-bg); }
 .toolbar-actions .header-icon-button:hover { background: var(--hover-bg); }
+.toolbar { grid-template-columns: minmax(180px, 420px) minmax(0, 1fr) auto; }
+.portfolio-profit { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; padding-left: 8px; white-space: nowrap; }
+.portfolio-profit-label { color: var(--muted); font-size: 11px; flex: none; }
+.portfolio-profit-values { display: flex; gap: 12px; min-width: 0; overflow: auto; font-size: 13px; font-variant-numeric: tabular-nums; user-select: text; }
+.portfolio-profit-values .up { color: var(--semantic-up); }
+.portfolio-profit-values .down { color: var(--semantic-down); }
+.portfolio-profit-values .neutral { color: var(--fg); }
+.portfolio-profit .header-icon-button { width: 26px; height: 26px; }
+@media (max-width: 760px) {
+  .toolbar { grid-template-columns: minmax(140px, 1fr) auto; }
+  .toolbar-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .portfolio-profit { padding-left: 0; }
+}
 .runtime-versions { display: grid; gap: 10px; margin: 0; }
 .runtime-versions > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .runtime-versions dt, .runtime-note { color: var(--muted); }

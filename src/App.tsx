@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardIntradayContext } from "./components/StockSparkline";
 import { CardIntradayCache } from "./services/market/CardIntradayCache";
+import { portfolioProfit } from "./services/board/portfolioProfit";
 import { ResearchCardContext, type Change } from "./components/research/ResearchCardContext";
 import { invoke,isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -1697,6 +1698,9 @@ export default function App() {
         showAppIdentity={!isTauri()}
       />
       {workspace!=="agent"&&<Toolbar
+        profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
+        profitVisible={uiPreferences.showTotalProfit === true}
+        onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
         onRefresh={() => void refreshFromTitlebar()}
         query={query}
         onQueryChange={setQuery}

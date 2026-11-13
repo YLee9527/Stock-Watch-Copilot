@@ -9,6 +9,7 @@ import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 import { quoteCornerGradientColor } from "../services/board/cardQuoteGradient";
 import { StockSparkline } from "./StockSparkline";
+import { cumulativeProfit as calculateCumulativeProfit, positionProfit } from "../services/board/portfolioProfit";
 
 type StockCardProps = {
   card: StockCardModel;
@@ -180,11 +181,10 @@ function PositionSummary({
     );
   }
 
-  const validQuote = quote?.status === "ok" && quote.price !== null;
   const remainingCost = Number(summary.remainingCost);
-  const profit = validQuote ? Number(summary.positionQuantity) * quote.price! - remainingCost : null;
+  const profit = positionProfit(summary, quote);
   const returnRate = profit === null || remainingCost === 0 ? null : profit / remainingCost * 100;
-  const cumulativeProfit = profit === null ? null : profit + Number(summary.realizedProfit);
+  const cumulativeProfit = calculateCumulativeProfit(summary, quote);
   return (
     <div className="stock-position-summary">
       <span>{t("card.positionHolding", { quantity: formatQuantity(summary.positionQuantity) })}</span>

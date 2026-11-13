@@ -1,5 +1,6 @@
 import { HeaderIconButton } from "./HeaderIconButton";
 import { useI18n } from "../services/i18n/useI18n";
+import { formatProfitTotal, type ProfitTotal } from "../services/board/portfolioProfit";
 
 type ToolbarProps = {
   query: string;
@@ -7,6 +8,9 @@ type ToolbarProps = {
   onCreateLane: () => void;
   onAddStock: () => void;
   onRefresh: () => void;
+  profitTotals: ProfitTotal[];
+  profitVisible: boolean;
+  onToggleProfit: () => void;
 };
 
 export function Toolbar({
@@ -14,9 +18,12 @@ export function Toolbar({
   onQueryChange,
   onCreateLane,
   onAddStock,
-  onRefresh
+  onRefresh,
+  profitTotals,
+  profitVisible,
+  onToggleProfit
 }: ToolbarProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
 
   return (
     <section className="toolbar" aria-label={t("toolbar.aria")}>
@@ -29,6 +36,16 @@ export function Toolbar({
           onChange={(event) => onQueryChange(event.target.value)}
         />
       </label>
+      <div className="portfolio-profit" aria-label={t("card.positionTotalProfit")}>
+        <span className="portfolio-profit-label">{t("card.positionTotalProfit")}</span>
+        <div className="portfolio-profit-values">
+          {profitVisible ? profitTotals.map(total => <strong key={total.currency}
+            className={total.cents === null || total.cents === 0n ? "neutral" : total.cents > 0n ? "up" : "down"}
+          >{formatProfitTotal(total, language)}</strong>) : <strong className="neutral">***</strong>}
+        </div>
+        <HeaderIconButton icon={profitVisible ? "eye" : "eyeOff"} label={t(profitVisible ? "toolbar.hideProfit" : "toolbar.showProfit")}
+          pressed={profitVisible} onClick={onToggleProfit} />
+      </div>
       <div className="toolbar-actions">
         <button className="secondary-btn" type="button" onClick={onCreateLane}>
           {t("toolbar.addLane")}

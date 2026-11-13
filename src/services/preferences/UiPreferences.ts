@@ -7,6 +7,7 @@ export type UiPreferences = {
   theme?: UiTheme | string;
   language?: SupportedLanguage;
   compactCardMode?: boolean;
+  showTotalProfit?: boolean;
   collapsedLaneIds?: string[];
   lastSearchKeyword?: string;
   lastActiveFilter?: string;
