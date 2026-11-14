@@ -1,0 +1,79 @@
+# AI 选股开发准备：代码核对与接入差距
+
+核对日期：2026-11-14。范围：当前分支的代码、契约和测试入口；未调用真实行情、模型或金融数据服务，未重新验证交易所规则、数据许可或策略有效性。
+
+本文补充实现映射，不替代 [AI 选股 PRD](../product/ai-stock-selection-prd.md)、[策略研究](../reference/a-share-stock-selection-strategies.md)和 [Agent PRD](../product/a-share-agent-v1.md)。下述新增模块均为建议，尚未实现。
+
+## 1. 整体实现与可复用边界
+
+项目为 React 19 / TypeScript + Tauri 2 / Rust，业务数据使用 SQLite。主窗口以看板、研究工作台和市场中心组合；另有设置、浮窗、交易记录及 Widget 入口。现有持仓与交易记录不意味着提供券商交易执行能力；选股不扩大这部分范围。
+
+| 领域 | 实现入口 | 对选股的意义 |
+| --- | --- | --- |
+| 主窗口与市场入口 | [App.tsx](../../src/App.tsx)、[main.tsx](../../src/main.tsx)、[MarketCenterWindow.tsx](../../src/MarketCenterWindow.tsx) | 市场中心支持嵌入主窗口，也保留 `#/market` 入口；当前内容是远端浏览与快照筛选，尚无 AI 选股视图 |
+| 看板行情 | [MarketDataService.ts](../../src/services/market/MarketDataService.ts)、[Provider 接口](../../src/services/market/MarketDataProvider.ts) | 集中选择源、回退和 stale 处理；不能假定市场中心已经共用该链路 |
+| 全市场数据 | [StorageService.ts](../../src/services/storage/StorageService.ts)、[market_intelligence.rs](../../src-tauri/src/market_intelligence.rs) | 新浪分页、证券身份映射、行情/成员 generation、完整快照提升、筛选和加入看板 |
+| 领域类型 | [domain.ts](../../src/types/domain.ts) | `MarketScreenRow` / `MarketMetricValue` / `MarketSnapshotQuery` 可作为输入适配基础；没有选股运行与候选领域实体 |
+| 技术计算 | [TechnicalAnalysisEngine.ts](../../src/services/technical/TechnicalAnalysisEngine.ts)、[CompletedBarResolver.ts](../../src/services/technical/CompletedBarResolver.ts) | 已有个股指标及已结束 K 线判定基础；不是全市场历史数据库或批量策略引擎 |
+| AI 路径 | [AiAnalysisService.ts](../../src/services/analysis/AiAnalysisService.ts)、[TechnicalAiCopilotService.ts](../../src/services/technical/TechnicalAiCopilotService.ts)、[research/mod.rs](../../src-tauri/src/research/mod.rs) | 既有个股分析、技术 AI 和 DSH 工作台是不同路径；选股按 PRD 复用 DSH，不直接套用旧个股请求模型 |
+| DSH 执行 | [runtime.rs](../../src-tauri/src/research/runtime.rs)、[research_runtime.rs](../../src-tauri/src/research_runtime.rs)、[research_plugins](../../src-tauri/src/research_plugins/mod.rs) | 已有安装校验、执行互斥、能力授权、超时、取消与使用记录；当前研究执行要求 DeepSeek 官方端点，不能从通用模型设置推断支持任意供应商 |
+| 持久化与备份 | [storage.rs](../../src-tauri/src/storage.rs)、[research/schema.sql](../../src-tauri/src/research/schema.sql) | 已有研究任务、运行和事件表；选股 schema、迁移、保留与删除策略需另设计 |
+
+## 2. 关键源码发现
+
+### 2.1 市场中心的数据源是独立边界
+
+`StorageService.loadMarketPage / refreshMarketSnapshot / loadMarketUniverse` 等调用当前显式传 `providerId: "sina"`。不能把看板设置里的新浪/腾讯切换视为全市场源切换，也不能只改这个字符串就认为已支持第二个全市场源。
+
+建议新增全市场数据能力接口，将供应商选择集中到服务层，再给选股提供归一化快照读取。沿用 [Provider 架构](../architecture/market-data-providers.md)原则，但区分“逐股行情能力”和“证券池、全市场历史及财务能力”。
+
+### 2.2 完整 generation 尚不等于合格的收盘研究快照
+
+`perform_snapshot_refresh` 按代码顺序拉取分页，检查刷新前后总数、唯一证券数与重复证券；`promote_market_generations` 在事务中提升行情和成员 generation。`query_market_snapshot` 只读取 complete 且 active/superseded 的配对版本，排序同值以 instrumentId 打破并列，可继续使用旧版本查询。
+
+这些机制解决分页完整性和查询稳定性，没有证明逐行行情属于同一有效交易日或已收盘；逐页采集也不是远端原子时间快照。现有范围筛选不自动执行选股风险门禁。新增选股预检应分别记录完整性、交易日、截止时点、字段覆盖和风险状态，不能复用一个 `complete` 标志代替全部检查。
+
+### 2.3 研究任务当前依赖看板卡片
+
+`research_create` 要求 card 与市场/代码匹配现有 `stock_cards`；`ResearchWorkspace` 接收 cards，`ResearchTarget` 没有 selectionRunId 或冻结快照引用。`research/context.rs` 从最新 quote_cache 生成上下文，未读取选股冻结输入。
+
+因此，“未加入看板的候选直接进入研究”与“保留原始选股上下文”都不能直接完成。建议增加显式证券研究目标及可选 selection 引用，公开候选不依赖卡片；私有计划/持仓仍必须有卡片及授权。继续兼容现有卡片任务、计划及删卡处理，不为 AI 核查偷偷新增看板卡片，也不把最新行情冒充原始选股输入。
+
+### 2.4 去重语义需要单独落地
+
+当前 `add_market_stock_to_lane` 只在同一栏内拒绝重复证券；测试 `watchlist_rejects_duplicates_only_within_the_same_lane` 明确允许跨栏重复。AI 选股 PRD 要求重复股票定位已有卡片，这是新行为，不能直接声称已有接口满足。
+
+建议只在选股加入流程先按 instrumentId 查找全看板；有多个既有卡片时让用户选择定位目标。不要顺带改变其他入口的跨栏规则，已有计划、持仓和置顶不可被覆盖。
+
+### 2.5 数据与运行记录仍有缺口
+
+- 当前市场行含行情、金额、换手、市值、带状态及口径的 PE/PB；没有专业策略需要的完整财务、分红、上市日、历史风险与权益事件契约。名称或代码推断不能替代权威风险字段。
+- 行业/概念节点与成员 generation 可复用，但不是具备历史有效区间的行业数据库。
+- 前端交易日历文件当前声明覆盖 2026 年；正式选股仍需核对沪深北覆盖与截止时间规则，不能越界推算。
+- DSH 已有共享运行时互斥与单子进程管理；候选批次必须加入统一调度约束，不能为提速独立并发启动并覆盖运行时配置。
+- `BACKUP_TABLES` 当前不含研究任务/运行及市场 generation；SQLite 落盘不等于纳入用户备份。选股历史、冻结输入与证据如何备份、删除和保留引用，需显式确定。
+
+## 3. 建议开发切片
+
+遵循 PRD 的 M0→M1→M2→M3，不重新定义策略参数。
+
+| 切片 | 建议代码边界 | 可验收交付 |
+| --- | --- | --- |
+| 数据预检 | 全市场 Provider 能力、字段字典、交易日与风险覆盖服务 | 固定样本报告；数据不足明确阻断或仅允许预览；记录供应商实测和许可结论 |
+| 确定性内核 | 新增 `src-tauri/src/selection/`；前端只消费归一化结果 | 请求/策略版本、冻结输入、运行/候选/淘汰原因落盘；同输入顺序一致；零匹配是正常完成 |
+| 市场中心 UI | 在现有市场中心增加选股内容，独立前端 SelectionService | 条件草案确认、就绪状态、结果与历史；自然语言不直接执行；不具备依赖的专业模板锁定 |
+| DSH 核查 | 在现有执行与授权体系内增加选股任务类型/适配层 | 仅预算内候选；逐只结构化核查；模型失败保留规则结果；支持取消、重试与中断状态 |
+| 工作台与看板 | 显式 selection 引用、证券目标与选股专用去重 | 未入看板也能公开研究；新研究保存原始引用；加入不覆盖个人数据 |
+| 专业策略及验证 | 独立数据适配、公式版本和 PIT 样本 | 逐模板放行；完整历史及验证前不声明策略有效 |
+
+冻结输入需有独立生命周期；不能仅保存可能被未来清理的 generation ID。新选股表、备份、恢复和引用删除策略应同节点设计。大型迁移与行为改动分别验证并本地提交。
+
+## 4. 验证入口与待决事项
+
+已有可复用测试：`market_intelligence.rs` 的原子提升、稳定排序、身份映射、中断恢复和去重测试；[e2e/ui.spec.ts](../../e2e/ui.spec.ts) / [marketFixture.ts](../../e2e/marketFixture.ts) 的快照筛选及加入看板 fixture。它们不是选股验收证据。
+
+首批新增验证应聚焦：混合交易日拒绝、关键风险未知、缺失/负数/过期区分、冻结输入重放、AI 部分失败与预算、取消后不再派发、无卡片研究和跨栏重复定位。之后按 [SEL 验收矩阵](../product/ai-stock-selection-prd.md#8-验收矩阵)补齐原生及真实服务验收。
+
+开工前需确认的数据源/许可、策略放行范围、数据保留和真实 DSH 验收见 [PRD 待决事项](../product/ai-stock-selection-prd.md#9-开发前待决事项)。本轮没有替用户选择付费服务或连接外部账号；交易规则与供应商条款须在接入时重新核实。
+
+本轮验证：`cargo test --offline --manifest-path src-tauri/Cargo.toml market_intelligence::tests -- --nocapture`，11 项通过；文档本地链接目标存在性与 `git diff --check` 通过。仅新增调研文档及索引，未安装前端依赖或运行前端构建。上述结果不代表应用实机、真实模型或策略回测通过。
