@@ -335,13 +335,23 @@ fn prepare_skill(root: &Path) -> Result<(), String> {
 }
 
 /// Called with the runtime lock held. Never load third-party tools for private-data runs or scheduling drafts.
+#[cfg(test)]
 pub(crate) fn compose(
     root: &Path,
     private: bool,
     draft: bool,
 ) -> Result<(String, Option<String>), String> {
+    compose_selected(root, private, draft, None)
+}
+pub(crate) fn compose_selected(
+    root: &Path,
+    private: bool,
+    draft: bool,
+    selection: Option<&[String]>,
+) -> Result<(String, Option<String>), String> {
     let state = load(root)?;
-    let active = |id| !draft && state.active(id);
+    let active =
+        |id| !draft && state.active(id) && selection.is_none_or(|ids| ids.iter().any(|v| v == id));
     let mut patch = String::new();
     let mut allowed = Vec::<String>::new();
     let mut toggle = |id: &str, on: bool| {
@@ -418,6 +428,29 @@ mod tests {
         ));
         fs::create_dir_all(&p).unwrap();
         p
+    }
+    #[test]
+    fn run_selection_limits_installed_modules_and_records_the_difference() {
+        let p = root();
+        let mut state = load(&p).unwrap();
+        for id in IDS {
+            state.installed.insert(
+                id.into(),
+                Registration {
+                    version: SUPPORTED_VERSION.into(),
+                    enabled: true,
+                },
+            );
+        }
+        save(&p, &state).unwrap();
+        let chosen = vec!["skills".to_string()];
+        let (patch, _) = compose_selected(&p, false, false, Some(&chosen)).unwrap();
+        assert!(patch.contains("id: tool-web\n  disabled: true"));
+        assert!(!patch.contains("maxActiveSubagents"));
+        let meta = usage_snapshot(&p, false, Some(&chosen)).unwrap();
+        assert_eq!(meta["plugins"][0]["requested"], false);
+        assert_eq!(meta["plugins"][2]["allowed"], true);
+        fs::remove_dir_all(p).unwrap();
     }
     #[test]
     fn defaults_are_uninstalled_and_external_tools_are_not_enabled() {
@@ -558,4 +591,20 @@ export async function apply(ctx) {
         );
         fs::remove_dir_all(p).unwrap();
     }
+}
+
+pub(crate) fn usage_snapshot(
+    root: &Path,
+    private: bool,
+    selection: Option<&[String]>,
+) -> Result<Value, String> {
+    let state = load(root)?;
+    Ok(
+        json!({"runtimeVersion":SUPPORTED_VERSION,"plugins":IDS.iter().map(|id| {
+ let requested=selection.is_none_or(|s| s.iter().any(|v|v==id));
+ let available=state.active(id) && (*id!="mcp" || state.mcp.is_some());
+ let blocked=private && matches!(*id,"web"|"mcp");
+ json!({"id":id,"version":state.installed.get(*id).map(|r|&r.version),"requested":requested,"available":available,"allowed":requested && available && !blocked,"privateBlocked":blocked})
+ }).collect::<Vec<_>>() }),
+    )
 }

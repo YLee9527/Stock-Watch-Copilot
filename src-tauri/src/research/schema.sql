@@ -13,3 +13,9 @@ CREATE TABLE IF NOT EXISTS research_runs(
 CREATE UNIQUE INDEX IF NOT EXISTS research_one_open_run ON research_runs(task_id)
  WHERE status IN ('queued','running');
 CREATE INDEX IF NOT EXISTS research_run_history ON research_runs(task_id,created);
+
+CREATE TABLE IF NOT EXISTS research_tool_events(
+ run_id TEXT NOT NULL REFERENCES research_runs(id),call_id TEXT NOT NULL,
+ tool TEXT NOT NULL, status TEXT NOT NULL, created INTEGER NOT NULL,
+ PRIMARY KEY(run_id,call_id)
+);

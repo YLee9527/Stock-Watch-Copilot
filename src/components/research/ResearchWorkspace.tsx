@@ -1,5 +1,7 @@
+import { researchPlugins, type ResearchPluginStatus, type ResearchPluginId } from "../../services/analysis/ResearchPluginService";
+import { ResearchUsage, capabilityNames, type ResearchUsageData } from "./ResearchUsage";
 import { hasScheduleIntent, type ScheduleContext } from "./taskSchedules";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { NormalizedQuote, StockCard } from "../../types/domain";
 import { identityKey } from "../../services/market/MarketDataService";
@@ -17,10 +19,12 @@ type Task = {
   goal: string;
   scope: string;
   nextDue: number | null;
+  capabilities: string | null;
   scheduled: boolean;
   scheduleEnabled: boolean;
 };
 type Run = {
+  usage?: ResearchUsageData;
   id: string;
   question: string;
   status: string;
@@ -65,6 +69,17 @@ export function ResearchWorkspace({
   const [archives, setArchives] = useState<
     { id: string; name: string; removed: number; trades: number }[]
   >([]);
+  const capabilityMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const menu = capabilityMenu.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
+  const [pluginStatus, setPluginStatus] = useState<ResearchPluginStatus | null>(null);
+  const [capabilityChoices, setCapabilityChoices] = useState<Record<string, ResearchPluginId[]>>({});
   const [tasks, setTasks] = useState<Task[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [selected, setSelected] = useState("");
@@ -112,6 +127,9 @@ export function ResearchWorkspace({
   }, [native, stock?.id, selected, revision]);
   const key = selected || `new:${stock?.market}:${stock?.symbol}`;
   const draft = drafts[key] ?? "";
+  const savedCapabilities = (() => { try { return current?.capabilities ? JSON.parse(current.capabilities) as ResearchPluginId[] | null : null; } catch { return null; } })();
+  const allowedCapabilities = capabilityChoices[key] ?? savedCapabilities ?? pluginStatus?.plugins.filter(p=>p.enabled).map(p=>p.id) ?? [];
+
   useEffect(() => {
     if (target) {
       const id = `CN:${target.market}:${target.symbol}`;
@@ -128,13 +146,15 @@ export function ResearchWorkspace({
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const [items, history] = await Promise.all([
+        const [items, history, plugins] = await Promise.all([
           invoke<Task[]>("research_list"),
           selected
             ? invoke<Run[]>("research_history", { task: selected })
             : Promise.resolve([]),
+          researchPlugins.status(),
         ]);
         if (active) {
+          setPluginStatus(plugins);
           setTasks(items);
           setRuns(history);
         }
@@ -169,7 +189,7 @@ export function ResearchWorkspace({
     setError("");
     try {
       if (current)
-        await invoke("research_ask", { task: current.id, prompt: draft });
+        await invoke("research_ask", { task: current.id, prompt: draft, capabilities: allowedCapabilities });
       else if (stock) {
         const id = await invoke<string>("research_create", {
           request: {
@@ -177,6 +197,7 @@ export function ResearchWorkspace({
             symbol: stock.symbol,
             name: stockName(stock),
             goal: draft,
+            capabilities: allowedCapabilities,
             language,
             card: stock.id,
             scope: {
@@ -413,11 +434,12 @@ export function ResearchWorkspace({
                       </details>
                     )}
                     </div>
-                    {open && ["running", "queued"].includes(r.status) && <p className="research-run-progress" role="status">{r.status === "queued" ? l("任务已排队，等待研究组件就绪…", "Queued, waiting for the research runtime…") : l("正在检索资料、核验来源并整理报告…", "Searching, verifying sources and preparing your report…")}</p>}
+                    {open && ["running", "queued"].includes(r.status) && <p className="research-run-progress" role="status">{r.status === "queued" ? l("任务已排队，等待研究组件就绪…", "Queued, waiting for the research runtime…") : l("正在分析资料并整理报告，可展开下方查看实际工具调用…", "Analyzing information and preparing your report; expand activity below for actual tool calls…")}</p>}
                     {r.status === "running" && r.started && <p className="research-meta" role="status">
                       {l("已运行", "Elapsed")} {researchElapsed(r.started)}
                       {r.timeoutSeconds && <> · {l("最长", "Limit")} {r.timeoutSeconds / 60} {l("分钟", "minutes")}</>}
                     </p>}
+                    <ResearchUsage usage={r.usage} running={r.status === "running"} zh={zh} />
                     {r.error && <p role="alert">{researchErrorMessage(r.error, zh)}</p>}
                     {["running", "queued"].includes(r.status) && (
                       <button
@@ -562,6 +584,7 @@ export function ResearchWorkspace({
               }
             />
             <footer>
+              <div className="research-compose-options">
               <small>
                 {native
                   ? privateScope
@@ -572,6 +595,23 @@ export function ResearchWorkspace({
                       "Run research in the desktop app",
                     )}
               </small>
+              <details ref={capabilityMenu} className="research-capability-menu" onKeyDown={e=>{if(e.key === "Escape") e.currentTarget.open=false;}}>
+                <summary><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 7h16M4 17h16M8 4v6M16 14v6" /></svg>{l("研究能力", "Capabilities")}<span>{allowedCapabilities.filter(id=>pluginStatus?.runtime.ready && pluginStatus.plugins.some(p=>p.id===id && p.enabled) && (id!=="mcp" || !!pluginStatus.mcp) && !(privateScope && (id==="web" || id==="mcp"))).length}</span><span aria-hidden="true" className="research-capability-chevron">⌃</span></summary>
+                <div className="research-capability-panel">
+            <fieldset className="research-capabilities" disabled={busy || open || !pluginStatus}>
+              <legend className="sr-only">{l("本次允许使用", "Allowed for this run")}</legend>
+              {Object.entries(capabilityNames).map(([raw,names])=>{
+                const id=raw as ResearchPluginId;
+                const installed=pluginStatus?.plugins.find(p=>p.id===id);
+                const privateBlocked=privateScope && (id==="web" || id==="mcp");
+                const available=installed?.enabled && pluginStatus?.runtime.ready && (id!=="mcp" || !!pluginStatus?.mcp);
+                return <label key={id} className={!available || privateBlocked ? "research-capability-unavailable" : undefined}><input type="checkbox" checked={Boolean(available && !privateBlocked && allowedCapabilities.includes(id))} disabled={!available || privateBlocked} onChange={e=>setCapabilityChoices(c=>({...c,[key]:e.target.checked?[...allowedCapabilities,id]:allowedCapabilities.filter(v=>v!==id)}))}/>{names[zh?0:1]}{(!available || privateBlocked) && <small> · {privateBlocked?l("私有资料限制","Private data"):!installed?.installedVersion?l("未安装","Not installed"):l("未就绪","Not ready")}</small>}</label>;
+              })}
+              <small>{l("按需调用，选择随任务保存。更多配置见设置 → 插件。", "Used as needed; choices are saved with the task. Configure in Settings → Plugins.")}</small>
+            </fieldset>
+                </div>
+              </details>
+              </div>
               <small className="research-compose-shortcut">{l("⌘ / Ctrl + Enter 发送", "⌘ / Ctrl + Enter to send")}</small>
               <button
                 disabled={

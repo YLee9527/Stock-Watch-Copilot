@@ -2,7 +2,7 @@ use super::{err, Work};
 use std::sync::Mutex;
 use std::{
     fs,
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -64,8 +64,34 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
     fs::create_dir_all(&home).map_err(err)?;
     let bin = crate::research_runtime::ready_launcher(&root)?;
     let config = root.join("research.patch.yml");
-    let (plugins, mcp_token) =
-        crate::research_plugins::compose(&root, work.private, work.id.is_empty())?;
+    let selection: Option<Vec<String>> = if work.id.is_empty() {
+        None
+    } else {
+        app.state::<crate::storage::AppStorage>().with_db(|db| {
+            let raw:Option<String>=db.connection.query_row("SELECT t.capabilities FROM research_tasks t JOIN research_runs r ON r.task_id=t.id WHERE r.id=?",[&work.id],|r|r.get(0)).map_err(err)?;
+            raw.map(|s|serde_json::from_str::<Option<Vec<String>>>(&s).map_err(err)).transpose().map(Option::flatten)
+        })?
+    };
+    super::usage::validate_selection(selection.as_deref())?;
+    let (plugins, mcp_token) = crate::research_plugins::compose_selected(
+        &root,
+        work.private,
+        work.id.is_empty(),
+        selection.as_deref(),
+    )?;
+    if !work.id.is_empty() {
+        let meta =
+            crate::research_plugins::usage_snapshot(&root, work.private, selection.as_deref())?;
+        app.state::<crate::storage::AppStorage>().with_db(|db| {
+            db.connection
+                .execute(
+                    "UPDATE research_runs SET plugin_usage=? WHERE id=?",
+                    rusqlite::params![meta.to_string(), work.id],
+                )
+                .map(|_| ())
+                .map_err(err)
+        })?;
+    }
     fs::write(
         &config,
         format!("{}{plugins}", patch(&work.model, work.private)),
@@ -84,6 +110,7 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
         .arg("--patch")
         .arg(config)
         .args([
+            "--json",
             "--permission-mode",
             "read-only",
             "--approval-policy",
@@ -100,12 +127,37 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
         .spawn()
         .map_err(err)?;
     let output = child.stdout.take().unwrap();
-    let reader = thread::spawn(move || {
-        let mut buf = Vec::new();
-        output
-            .take(512 * 1024 + 1)
-            .read_to_end(&mut buf)
-            .map(|_| buf)
+    let handle = app.clone();
+    let run = work.id.clone();
+    let reader = thread::spawn(move || -> Result<String, String> {
+        let mut stream = BufReader::new(output.take(4 * 1024 * 1024 + 1));
+        let mut total = 0;
+        let mut final_answer = None;
+        loop {
+            let mut line = Vec::new();
+            let n = stream.read_until(b'\n', &mut line).map_err(err)?;
+            if n == 0 {
+                break;
+            }
+            total += n;
+            if total > 4 * 1024 * 1024 || n > 1024 * 1024 {
+                return Err("DSH event stream exceeded limit".into());
+            }
+            let event: serde_json::Value =
+                serde_json::from_slice(&line).map_err(|_| "Invalid DSH event stream")?;
+            if !run.is_empty()
+                && matches!(event["type"].as_str(), Some("tool_call" | "tool_result"))
+            {
+                handle
+                    .state::<crate::storage::AppStorage>()
+                    .with_db(|db| super::usage::event(&db.connection, &run, &event))?;
+            }
+            if event["type"] == "final" {
+                final_answer = Some(super::usage::final_text(&event)?);
+            }
+            // Discard thinking, text deltas, arguments and raw results immediately.
+        }
+        final_answer.ok_or("DSH returned no completed final event".into())
     });
     let input = child
         .stdin
@@ -166,16 +218,9 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
         }
         thread::sleep(Duration::from_millis(150));
     }
-    let bytes = reader
-        .join()
-        .map_err(|_| "DSH output reader failed")?
-        .map_err(err)?;
-    if bytes.len() > 512 * 1024 {
+    let report = reader.join().map_err(|_| "DSH output reader failed")??;
+    if report.len() > 512 * 1024 {
         return Err("DSH output exceeded limit".into());
-    }
-    let report = String::from_utf8(bytes).map_err(err)?;
-    if report.trim().is_empty() {
-        return Err("DSH returned no report".into());
     }
     Ok(report)
 }

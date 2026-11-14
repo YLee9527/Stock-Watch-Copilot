@@ -3,6 +3,7 @@ mod context;
 mod evidence;
 mod runtime;
 pub(crate) mod schedules;
+mod usage;
 use crate::storage::AppStorage;
 use context::Scope;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -21,6 +22,12 @@ pub(crate) fn initialize_schema(db: &Connection) -> Result<(), String> {
     for (table, column, definition) in [
         ("research_tasks", "card", "TEXT NOT NULL DEFAULT ''"),
         ("research_tasks", "scope", "TEXT NOT NULL DEFAULT '{}'"),
+        ("research_tasks", "capabilities", "TEXT"),
+        (
+            "research_runs",
+            "plugin_usage",
+            "TEXT NOT NULL DEFAULT '{}'",
+        ),
         ("research_runs", "judgment", "TEXT NOT NULL DEFAULT ''"),
         ("research_runs", "reason", "TEXT NOT NULL DEFAULT ''"),
         ("research_runs", "sources", "TEXT NOT NULL DEFAULT '[]'"),
@@ -72,6 +79,7 @@ pub struct CreateResearch {
     language: String,
     card: String,
     scope: Scope,
+    capabilities: Option<Vec<String>>,
 }
 
 #[tauri::command]
@@ -87,7 +95,9 @@ pub fn research_create(
         language,
         card,
         scope,
+        capabilities,
     } = request;
+    usage::validate_selection(capabilities.as_deref())?;
     if !matches!(market.as_str(), "SH" | "SZ" | "BJ")
         || symbol.len() != 6
         || !symbol.bytes().all(|b| b.is_ascii_digit())
@@ -101,6 +111,7 @@ pub fn research_create(
         let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM stock_cards WHERE id=? AND market=? AND symbol=?)",params![card,market,symbol],|r|r.get(0)).map_err(err)?;
         if !exists{return Err("Refresh the watchlist and select the card again".into())}
         let id:String=tx.query_row("INSERT INTO research_tasks(id,instrument,stock_name,goal,created,language,card,scope) VALUES(lower(hex(randomblob(16))),?1,?2,?3,unixepoch(),?4,?5,?6) RETURNING id",params![format!("CN:{market}:{symbol}"),name,goal,language,card,serde_json::to_string(&scope).map_err(err)?],|r|r.get(0)).map_err(err)?;
+        tx.execute("UPDATE research_tasks SET capabilities=? WHERE id=?",params![serde_json::to_string(&capabilities).map_err(err)?,id]).map_err(err)?;
         queue(&tx,&id,goal,false)?;
         tx.commit().map_err(err)?;
         Ok(id)
@@ -111,14 +122,27 @@ pub fn research_ask(
     storage: State<'_, AppStorage>,
     task: String,
     prompt: String,
+    capabilities: Option<Vec<String>>,
 ) -> Result<(), String> {
-    storage.with_db(|db| queue(&db.connection, &task, &prompt, false))
+    usage::validate_selection(capabilities.as_deref())?;
+    storage.with_db(|db| {
+        let tx = db.connection.transaction().map_err(err)?;
+        if let Some(selection) = capabilities {
+            tx.execute(
+                "UPDATE research_tasks SET capabilities=? WHERE id=?",
+                params![serde_json::to_string(&selection).map_err(err)?, task],
+            )
+            .map_err(err)?;
+        }
+        queue(&tx, &task, &prompt, false)?;
+        tx.commit().map_err(err)
+    })
 }
 #[tauri::command]
 pub fn research_list(storage: State<'_, AppStorage>) -> Result<Vec<Value>, String> {
     storage.with_db(|db|{
-        let mut s=db.connection.prepare("SELECT id,instrument,stock_name,goal,created,next_due,cadence_hours,scope,schedule_json IS NOT NULL,schedule_enabled FROM research_tasks ORDER BY created DESC,rowid DESC").map_err(err)?;
-        let rows=s.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"instrument":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"goal":r.get::<_,String>(3)?,"created":r.get::<_,i64>(4)?,"nextDue":r.get::<_,Option<i64>>(5)?,"hours":r.get::<_,i64>(6)?,"scope":r.get::<_,String>(7)?,"scheduled":r.get::<_,bool>(8)?,"scheduleEnabled":r.get::<_,bool>(9)?}))).map_err(err)?;
+        let mut s=db.connection.prepare("SELECT id,instrument,stock_name,goal,created,next_due,cadence_hours,scope,schedule_json IS NOT NULL,schedule_enabled,capabilities FROM research_tasks ORDER BY created DESC,rowid DESC").map_err(err)?;
+        let rows=s.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"instrument":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"goal":r.get::<_,String>(3)?,"created":r.get::<_,i64>(4)?,"nextDue":r.get::<_,Option<i64>>(5)?,"hours":r.get::<_,i64>(6)?,"scope":r.get::<_,String>(7)?,"scheduled":r.get::<_,bool>(8)?,"scheduleEnabled":r.get::<_,bool>(9)?,"capabilities":r.get::<_,Option<String>>(10)?}))).map_err(err)?;
         rows.collect::<Result<Vec<_>,_>>().map_err(err)
     })
 }
@@ -129,7 +153,7 @@ pub fn research_history(
 ) -> Result<Vec<Value>, String> {
     storage.with_db(|db|{
         let mut s=db.connection.prepare("SELECT id,question,created,status,report,error,model,snapshot,sources,reason,started FROM research_runs WHERE task_id=?1 ORDER BY created,rowid").map_err(err)?;
-        let rows=s.query_map([task],|r|Ok(json!({"id":r.get::<_,String>(0)?,"question":r.get::<_,String>(1)?,"created":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"report":r.get::<_,String>(4)?,"error":r.get::<_,String>(5)?,"model":r.get::<_,String>(6)?,"snapshot":r.get::<_,String>(7)?,"sources":r.get::<_,String>(8)?,"reason":r.get::<_,String>(9)?,"started":r.get::<_,Option<i64>>(10)?,"timeoutSeconds":runtime::RESEARCH_TIMEOUT_SECS}))).map_err(err)?;
+        let rows=s.query_map([task],|r|Ok(json!({"id":r.get::<_,String>(0)?,"question":r.get::<_,String>(1)?,"created":r.get::<_,i64>(2)?,"status":r.get::<_,String>(3)?,"report":r.get::<_,String>(4)?,"error":r.get::<_,String>(5)?,"model":r.get::<_,String>(6)?,"snapshot":r.get::<_,String>(7)?,"sources":r.get::<_,String>(8)?,"reason":r.get::<_,String>(9)?,"started":r.get::<_,Option<i64>>(10)?,"timeoutSeconds":runtime::RESEARCH_TIMEOUT_SECS,"usage":usage::history(&db.connection,&r.get::<_,String>(0)?)?}))).map_err(err)?;
         rows.collect::<Result<Vec<_>,_>>().map_err(err)
     })
 }
