@@ -2,7 +2,7 @@
 
 核对日期：2026-11-14。范围：当前分支的代码、契约和测试入口；未调用真实行情、模型或金融数据服务，未重新验证交易所规则、数据许可或策略有效性。
 
-本文补充实现映射，不替代 [AI 选股 PRD](../product/ai-stock-selection-prd.md)、[策略研究](../reference/a-share-stock-selection-strategies.md)和 [Agent PRD](../product/a-share-agent-v1.md)。下述新增模块均为建议，尚未实现。
+本文补充实现映射，不替代 [AI 选股 PRD](../product/ai-stock-selection-prd.md)、[策略研究](../reference/a-share-stock-selection-strategies.md)和 [Agent PRD](../product/a-share-agent-v1.md)。功能需求已按评审确认为 PRD v0.2；下述模块划分仍为实现建议，尚未实现。
 
 ## 1. 整体实现与可复用边界
 
@@ -68,6 +68,10 @@
 
 冻结输入需有独立生命周期；不能仅保存可能被未来清理的 generation ID。新选股表、备份、恢复和引用删除策略应同节点设计。大型迁移与行为改动分别验证并本地提交。
 
+v0.2 开发门禁以 PRD §3.1/§8 为准：先完成覆盖漏斗、风险项目有效期、论点证据契约和收盘/晚间/盘中时点隔离；AI 评估另有模型未来知识污染门禁。新增实体须覆盖条件来源、可比池、逐项风险、证据转载链、变化归因、批次用量及缓存失效。先修订三套既有策略，再按六项新增队列逐个研究；旧参数仅保留实验对照，不作为修订版放行配置。
+
+工作台需支持未入看板的公开证券目标及选股冻结引用；选股专用加入流程按全看板查询，多卡片时选择定位，保留其他入口跨栏规则。共享 DSH 的调度、批次预算和单只恢复应一起设计，不能独立并发启动第二套运行内核。
+
 ## 4. 验证入口与待决事项
 
 已有可复用测试：`market_intelligence.rs` 的原子提升、稳定排序、身份映射、中断恢复和去重测试；[e2e/ui.spec.ts](../../e2e/ui.spec.ts) / [marketFixture.ts](../../e2e/marketFixture.ts) 的快照筛选及加入看板 fixture。它们不是选股验收证据。
@@ -76,4 +80,4 @@
 
 开工前需确认的数据源/许可、策略放行范围、数据保留和真实 DSH 验收见 [PRD 待决事项](../product/ai-stock-selection-prd.md#9-开发前待决事项)。本轮没有替用户选择付费服务或连接外部账号；交易规则与供应商条款须在接入时重新核实。
 
-本轮验证：`cargo test --offline --manifest-path src-tauri/Cargo.toml market_intelligence::tests -- --nocapture`，11 项通过；文档本地链接目标存在性与 `git diff --check` 通过。仅新增调研文档及索引，未安装前端依赖或运行前端构建。上述结果不代表应用实机、真实模型或策略回测通过。
+前轮源码调研验证：`cargo test --offline --manifest-path src-tauri/Cargo.toml market_intelligence::tests -- --nocapture`，11 项通过；当轮文档本地链接目标存在性与 `git diff --check` 通过。本轮仅同步 v0.2 需求及文档，不重跑应用测试；文档检查以本轮交付说明为准。未安装前端依赖或运行前端构建。上述结果不代表应用实机、真实模型或策略回测通过。
