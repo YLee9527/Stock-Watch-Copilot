@@ -1941,6 +1941,26 @@ impl StorageDb {
         })
     }
 
+    pub(crate) fn selection_source_snapshot(&self, generation_id: &str) -> Result<MarketSnapshotPage, String> {
+        let query: MarketSnapshotQuery = serde_json::from_value(serde_json::json!({
+            "quoteGenerationId":generation_id,"page":1,"pageSize":100
+        })).map_err(|e| e.to_string())?;
+        // Reuse the generation-pair guard; loading raw rows alone would admit staging generations.
+        let mut page = self.query_market_snapshot(query)?;
+        page.rows = self.load_generation_rows(generation_id)?;
+        page.total = page.rows.len();
+        let (expected_before,expected_after,actual,unique,hash): (i64,i64,i64,i64,String) = self.connection.query_row(
+            "SELECT expected_count_before,expected_count_after,actual_record_count,unique_instrument_count,code_set_hash FROM market_snapshot_generations WHERE generation_id=?",
+            [generation_id],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))).map_err(|e|e.to_string())?;
+        let members: i64 = self.connection.query_row("SELECT count(*) FROM market_universe_memberships WHERE generation_id=?",[&page.membership_generation_id],|r|r.get(0)).map_err(|e|e.to_string())?;
+        let count=page.total as i64;
+        if [expected_before,expected_after,actual,unique,members].iter().any(|n| *n != count)
+            || hash != code_set_hash(page.rows.iter().map(|r|r.instrument_id.clone())) {
+            return Err("snapshot_integrity_error".into());
+        }
+        Ok(page)
+    }
+
     fn load_generation_rows(&self, generation_id: &str) -> Result<Vec<MarketScreenRow>, String> {
         let mut statement = self.connection.prepare(
             "SELECT q.instrument_id,i.market,i.symbol,i.name,q.provider_symbol,q.price,q.previous_close,q.change_amount,q.change_percent,
@@ -2256,6 +2276,22 @@ mod tests {
         assert_eq!(freshness_at(None, &now.to_string()), "Fresh");
         assert_eq!(freshness_at(None, &(now - 120_000).to_string()), "Aging");
         assert_eq!(freshness_at(None, &(now - 600_000).to_string()), "Stale");
+    }
+
+    #[test]
+    fn selection_freeze_rejects_staging_and_corrupt_completed_generations() {
+        let path = test_db_path("selection-freeze");
+        let mut db = StorageDb::open(&path).unwrap();
+        let rows = fixture_rows();
+        let hash = code_set_hash(rows.iter().map(|r|r.screen.instrument_id.clone()));
+        db.begin_market_generations("sync-1","sina","hs_a","q-1","m-1").unwrap();
+        assert!(db.selection_source_snapshot("q-1").is_err());
+        db.promote_market_generations("sina","hs_a","q-1","m-1",2,2,&hash,&rows).unwrap();
+        assert_eq!(db.selection_source_snapshot("q-1").unwrap().rows.len(),2);
+        db.connection.execute("DELETE FROM market_quote_snapshots WHERE instrument_id=?",[&rows[0].screen.instrument_id]).unwrap();
+        assert_eq!(db.selection_source_snapshot("q-1").unwrap_err(),"snapshot_integrity_error");
+        drop(db);
+        let _=std::fs::remove_file(path);
     }
 
     #[test]

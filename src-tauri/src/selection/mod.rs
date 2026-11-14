@@ -1,0 +1,113 @@
+pub mod engine;
+mod providers;
+pub mod repository;
+pub mod types;
+
+use crate::storage::AppStorage;
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use types::*;
+
+pub use repository::initialize;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Catalogue {
+    sources: Vec<providers::DataSourceStatus>,
+    strategies: Vec<StrategyStatus>,
+    history_limit: i64,
+}
+
+#[tauri::command]
+pub fn selection_catalogue() -> Catalogue {
+    Catalogue {
+        sources: providers::registry()
+            .into_iter()
+            .map(|p| p.status())
+            .collect(),
+        strategies: engine::strategies(),
+        history_limit: repository::MAX_RUNS,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunRequest {
+    provider_id: String,
+    generation_id: String,
+    request_key: String,
+    selection: SelectionRequest,
+}
+
+#[tauri::command]
+pub fn selection_run(
+    storage: State<'_, AppStorage>,
+    request: RunRequest,
+) -> Result<repository::SavedRun, String> {
+    storage.with_db(|db| {
+        engine::validate_request(&request.selection)?;
+        if let Some(run) = repository::existing(&db.connection, &request.request_key)? {
+            if run.input.provider_id != request.provider_id
+                || run.input.quote_generation_id != request.generation_id
+                || serde_json::to_value(&run.request).map_err(|e| e.to_string())?
+                    != serde_json::to_value(&request.selection).map_err(|e| e.to_string())?
+            {
+                return Err("request_key_conflict".into());
+            }
+            return Ok(run);
+        }
+        let input = providers::freeze(db, &request.provider_id, &request.generation_id)?;
+        repository::save(
+            &mut db.connection,
+            &request.request_key,
+            input,
+            request.selection,
+        )
+    })
+}
+
+#[tauri::command]
+pub fn selection_history(
+    storage: State<'_, AppStorage>,
+) -> Result<Vec<repository::HistoryRow>, String> {
+    storage.with_db(|db| repository::history(&db.connection))
+}
+
+#[tauri::command]
+pub fn selection_load(
+    storage: State<'_, AppStorage>,
+    id: String,
+) -> Result<repository::SavedRun, String> {
+    storage.with_db(|db| repository::get(&db.connection, &id))
+}
+
+#[tauri::command]
+pub fn selection_rename(
+    storage: State<'_, AppStorage>,
+    id: String,
+    name: String,
+) -> Result<(), String> {
+    storage.with_db(|db| repository::rename(&db.connection, &id, &name))
+}
+
+#[tauri::command]
+pub fn selection_delete(
+    storage: State<'_, AppStorage>,
+    id: String,
+    confirmed: bool,
+) -> Result<(), String> {
+    if !confirmed {
+        return Err("confirm_history_deletion".into());
+    }
+    storage.with_db(|db| {
+        // Research references are introduced with the handoff node; never cascade into watchboard data.
+        let n = db
+            .connection
+            .execute("DELETE FROM selection_runs WHERE id=?", [id])
+            .map_err(|e| e.to_string())?;
+        if n != 1 {
+            return Err("selection_run_not_found".into());
+        }
+        Ok(())
+    })
+}

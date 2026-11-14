@@ -13,6 +13,7 @@ mod models;
 mod research;
 mod research_plugins;
 mod research_runtime;
+mod selection;
 mod storage;
 mod technical_alerts;
 mod trading;
@@ -116,6 +117,12 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            selection::selection_catalogue,
+            selection::selection_run,
+            selection::selection_history,
+            selection::selection_load,
+            selection::selection_rename,
+            selection::selection_delete,
             fetch_market_text,
             floating_edge::floating_edge_expanded,
             intraday_cache::load_card_intraday_cache,

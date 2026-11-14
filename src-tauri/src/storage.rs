@@ -33,7 +33,7 @@ const AGENT_DATA_RESET_VERSION: &str = "013_agent_cards_and_trades_only";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
 const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
-const BACKUP_FORMAT_VERSION: u32 = 1;
+const BACKUP_FORMAT_VERSION: u32 = 2;
 const BACKUP_TABLES: &[&str] = &[
     "stock_lanes",
     "stock_cards",
@@ -49,6 +49,7 @@ const BACKUP_TABLES: &[&str] = &[
     "technical_alert_events",
     "stock_review_entries",
     "chart_display_preferences",
+    "selection_runs",
 ];
 const BACKUP_EXCLUDED_SETTINGS_COLUMNS: &[&str] = &["launch_at_login_enabled", "codex_cli_path"];
 
@@ -393,6 +394,7 @@ pub struct BackupCounts {
     pub technical_analysis_reports: usize,
     pub technical_alerts: usize,
     pub floating_windows: usize,
+    pub selection_runs: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -494,7 +496,7 @@ fn validate_backup_header(manifest: &BackupManifestV1) -> Result<(), String> {
     if manifest.format_version > BACKUP_FORMAT_VERSION {
         return Err("this backup was created by a newer app version".to_string());
     }
-    if manifest.format_version != BACKUP_FORMAT_VERSION {
+    if !matches!(manifest.format_version, 1 | 2) {
         return Err("this backup format version is not supported".to_string());
     }
     if manifest.exported_at.trim().is_empty() || manifest.source_app_version.trim().is_empty() {
@@ -507,6 +509,11 @@ fn backup_rows<'a>(
     manifest: &'a BackupManifestV1,
     table: &str,
 ) -> Result<&'a Vec<JsonMap<String, JsonValue>>, String> {
+    // Format 1 predates selection. Restoring it deliberately restores an empty selection history.
+    static EMPTY: Vec<JsonMap<String, JsonValue>> = Vec::new();
+    if manifest.format_version == 1 && table == "selection_runs" && !manifest.data.tables.contains_key(table) {
+        return Ok(&EMPTY);
+    }
     manifest
         .data
         .tables
@@ -922,6 +929,7 @@ fn backup_preview(manifest: &BackupManifestV1) -> BackupPreview {
             technical_analysis_reports: count("technical_ai_reports"),
             technical_alerts: count("technical_alert_subscriptions"),
             floating_windows: count("floating_stock_windows"),
+            selection_runs: count("selection_runs"),
         },
     }
 }
@@ -999,7 +1007,9 @@ impl StorageDb {
         validate_backup_header(manifest)?;
         validate_ui_preferences(&manifest.data.ui_preferences)?;
 
-        let expected_tables = BACKUP_TABLES.iter().copied().collect::<HashSet<_>>();
+        let expected_tables = BACKUP_TABLES.iter().copied()
+            .filter(|table| manifest.format_version != 1 || *table != "selection_runs")
+            .collect::<HashSet<_>>();
         let actual_tables = manifest
             .data
             .tables
@@ -1012,6 +1022,9 @@ impl StorageDb {
 
         for table in BACKUP_TABLES {
             let rows = backup_rows(manifest, table)?;
+            if *table == "selection_runs" {
+                crate::selection::repository::validate_backup(rows)?;
+            }
             let columns = self.backup_manifest_columns(table)?;
             let expected_columns = columns
                 .iter()
@@ -2240,6 +2253,7 @@ impl StorageDb {
             crate::research::initialize(&self.connection)?;
         }
         crate::models::initialize(&self.connection)?;
+        crate::selection::initialize(&self.connection)?;
 
         Ok(())
     }
@@ -4145,6 +4159,8 @@ mod tests {
             .append_alert_events(vec![sample_alert_event("source-event")])
             .unwrap();
         source.save_quote_cache(vec![sample_quote(123.45)]).unwrap();
+        let (selection_input, selection_request) = crate::selection::engine::tests::fixture();
+        let selection_run = crate::selection::repository::save(&mut source.connection,"backup-selection",selection_input,selection_request).unwrap();
         source.connection.execute(
             "UPDATE app_settings SET launch_at_login_enabled = 0, codex_cli_path = 'source-local-path' WHERE id = ?1",
             params![SETTINGS_ID],
@@ -4156,6 +4172,13 @@ mod tests {
                 "lastWindowState": { "x": 88 }
             }))
             .unwrap();
+
+        let mut corrupt_selection = manifest.clone();
+        let row = &mut corrupt_selection.data.tables.get_mut("selection_runs").unwrap()[0];
+        let mut payload: JsonValue = serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
+        payload["result"]["coverage"]["matching"] = JsonValue::from(99);
+        row.insert("payload".into(),JsonValue::String(payload.to_string()));
+        assert!(source.validate_backup(&corrupt_selection).unwrap_err().contains("integrity"));
 
         assert!(!manifest.data.tables.contains_key("quote_cache"));
         assert!(manifest.data.tables["app_settings"][0]
@@ -4179,6 +4202,9 @@ mod tests {
             params![SETTINGS_ID],
         ).unwrap();
         target.import_backup(&manifest).unwrap();
+        let restored_selection = crate::selection::repository::get(&target.connection,&selection_run.id).unwrap();
+        assert_eq!(restored_selection.fingerprint,selection_run.fingerprint);
+        assert_eq!(backup_preview(&manifest).counts.selection_runs,1);
 
         let state = target.load_business_state(None).unwrap().state.unwrap();
         assert_eq!(state.lanes[0].id, "source-lane");
@@ -4193,6 +4219,11 @@ mod tests {
             row.remove("planned_sell_quantity");
         }
         target.import_backup(&legacy).unwrap();
+        let mut version_one = legacy.clone();
+        version_one.format_version = 1;
+        version_one.data.tables.remove("selection_runs");
+        target.import_backup(&version_one).unwrap();
+        assert!(crate::selection::repository::history(&target.connection).unwrap().is_empty());
         assert!(target.load_cards().unwrap()[0]
             .planned_buy_quantity
             .is_none());

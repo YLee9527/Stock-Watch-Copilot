@@ -720,7 +720,8 @@ function backupPreviewDescription(preview: BackupPreview, t: ReturnType<typeof u
     alerts: preview.counts.alerts,
     trades: preview.counts.trades,
     reviews: preview.counts.reviews,
-    analysis: preview.counts.analysisReports + preview.counts.technicalAnalysisReports
+    analysis: preview.counts.analysisReports + preview.counts.technicalAnalysisReports,
+    selections: preview.counts.selectionRuns ?? 0
   });
 }
 
