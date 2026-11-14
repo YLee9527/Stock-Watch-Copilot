@@ -1,6 +1,7 @@
-import { Fragment, memo, type ReactNode } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useI18n } from "../../services/i18n/useI18n";
 
 export function researchLink(value: string): string | null {
   try {
@@ -11,13 +12,16 @@ export function researchLink(value: string): string | null {
 }
 
 export function ResearchLink({ url, children }: { url: string; children: ReactNode }) {
+  const [failed, setFailed] = useState(false);
+  const { language } = useI18n();
   const href = researchLink(url);
   if (!href) return <span>{children}</span>;
-  return <a href={href} target="_blank" rel="noopener noreferrer" onClick={(event) => {
+  return <><a href={href} target="_blank" rel="noopener noreferrer" onClick={(event) => {
     if (!isTauri()) return;
     event.preventDefault();
-    void openUrl(href).catch(() => { /* Keep the selectable URL available if opening fails. */ });
-  }}>{children}</a>;
+    setFailed(false);
+    void openUrl(href).catch(() => setFailed(true));
+  }}>{children}</a>{failed && <small role="alert" className="research-link-error">{language === "zh-CN" ? " 无法打开浏览器，请重试或复制链接。" : " Could not open the browser. Retry or copy the link."}</small>}</>;
 }
 
 // A deliberately bounded Markdown subset for research reports. All source

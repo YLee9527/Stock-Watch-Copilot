@@ -2,7 +2,14 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default permissions for the main app window.",
-  "windows": ["main", "settings", "market-center", "floating-stocks", "floating-*", "trading-*"],
+  "windows": [
+    "main",
+    "settings",
+    "market-center",
+    "floating-stocks",
+    "floating-*",
+    "trading-*"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -18,10 +25,12 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [
-        { "url": "https://finance.sina.com.cn/*" },
-        { "url": "https://vip.stock.finance.sina.com.cn/*" },
-        { "url": "https://stock.finance.sina.com.cn/*" },
-        { "url": "https://cj.sina.cn/*" }
+        {
+          "url": "https://*"
+        },
+        {
+          "url": "http://*"
+        }
       ]
     }
   ]
