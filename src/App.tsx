@@ -8,6 +8,7 @@ import { ResearchCardContext, type Change } from "./components/research/Research
 import { invoke,isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ResearchWorkspace, type ResearchTarget, type WorkspaceMode } from "./components/research/ResearchWorkspace";
+import { OnboardingGuide, ONBOARDING_VERSION } from "./components/OnboardingGuide";
 import { LaunchLanding, launchWasEntered, markLaunchEntered } from "./components/LaunchLanding";
 import { Board } from "./components/Board";
 import { AiAnalysisCompareDialog, AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
@@ -166,6 +167,7 @@ export default function App() {
   const uiPreferences = useUiPreferences(storage);
   const { language, t } = useI18n(uiPreferences);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [showGuide, setShowGuide] = useState(() => (storage.loadUiPreferences().onboardingVersion ?? 0) < ONBOARDING_VERSION);
   const [showLanding, setShowLanding] = useState(() => !launchWasEntered());
   const [loadError, setLoadError] = useState("");
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
@@ -1639,6 +1641,15 @@ export default function App() {
     floatingWindows.filter((window) => window.isPinned).map((window) => window.stockCardId)
   );
 
+  if (showGuide && loadStatus !== "error") {
+    return <main className="app-window launch-window" aria-label={t("app.mainAria")}>
+      <OnboardingGuide language={language} onFinish={() => {
+        storage.saveUiPreferences({ ...storage.loadUiPreferences(), onboardingVersion: ONBOARDING_VERSION });
+        setShowGuide(false);
+      }} />
+    </main>;
+  }
+
   if (showLanding && loadStatus !== "error") {
     const enter = (mode: "board" | "agent") => {
       setWorkspace(mode);
@@ -1648,7 +1659,7 @@ export default function App() {
     return <main className="app-window launch-window" aria-label={t("app.mainAria")}>
       <TitleBar currentTime={currentTime}
         onOpenSettings={() => void openSettingsFromTitlebar()} showAppIdentity={!isTauri()} />
-      <LaunchLanding language={language} onEnter={enter} />
+      <LaunchLanding language={language} onStartGuide={() => setShowGuide(true)} onEnter={enter} />
     </main>;
   }
 

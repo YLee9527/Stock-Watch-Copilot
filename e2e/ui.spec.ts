@@ -3,7 +3,10 @@ import { installMarketCenterFixture } from "./marketFixture";
 
 test.beforeEach(async ({ page }) => {
   // Existing workspace tests start after the launch screen; launch.spec.ts covers entry itself.
-  await page.addInitScript(() => sessionStorage.setItem("stock-watch-launch-entered", "true"));
+  await page.addInitScript(() => {
+    sessionStorage.setItem("stock-watch-launch-entered", "true");
+    localStorage.setItem("stock-watch-copilot-pro-ui-preferences-v1", JSON.stringify({ onboardingVersion: 1 }));
+  });
 });
 
 const UI_PREFERENCES_STORAGE_KEY = "stock-watch-copilot-pro-ui-preferences-v1";
@@ -11,7 +14,7 @@ const UI_PREFERENCES_STORAGE_KEY = "stock-watch-copilot-pro-ui-preferences-v1";
 async function openBoardInTheme(page: Page, theme: "dark" | "light") {
   await page.addInitScript(
     ({ key, selectedTheme }) => {
-      window.localStorage.setItem(key, JSON.stringify({ theme: selectedTheme, language: "zh-CN" }));
+      window.localStorage.setItem(key, JSON.stringify({ theme: selectedTheme, language: "zh-CN", onboardingVersion: 1 }));
     },
     { key: UI_PREFERENCES_STORAGE_KEY, selectedTheme: theme }
   );
@@ -162,4 +165,19 @@ test("pins and releases the chart data overlay", async ({ page }) => {
   await expect(page.locator(".candle-pin-highlight")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".candle-pin-highlight")).toHaveCount(0);
+});
+
+
+test("keeps stock title and icons above quote, code and chart", async ({ page }) => {
+  await page.goto("/");
+  const card = page.locator(".stock-card").first();
+  await expect(card.locator(".stock-primary > .stock-sparkline")).toBeVisible();
+  const geometry = await card.evaluate(el => {
+    const rect = (selector: string) => el.querySelector(selector)!.getBoundingClientRect().toJSON();
+    return { title: rect(".stock-top"), value: rect(".stock-value"), code: rect(".symbol"), chart: rect(".stock-sparkline") };
+  });
+  expect(geometry.value.top).toBeGreaterThanOrEqual(geometry.title.bottom);
+  expect(geometry.code.top).toBeGreaterThanOrEqual(geometry.value.bottom);
+  expect(geometry.chart.top).toBeGreaterThanOrEqual(geometry.title.bottom);
+  expect(geometry.chart.left).toBeGreaterThanOrEqual(geometry.value.right);
 });

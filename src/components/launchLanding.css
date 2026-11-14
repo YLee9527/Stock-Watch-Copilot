@@ -56,3 +56,6 @@
 @media (max-width: 1000px) { .launch-landing { gap: 24px; padding: 32px; }.launch-copy h1 { font-size: 34px; } }
 @media (max-width: 760px) { .launch-landing { grid-template-columns: minmax(0, 1fr); align-content: start; }.launch-copy { max-width: none; }.launch-showcase { max-width: 520px; width: 100%; }.launch-eyebrow { margin-top: 22px; } }
 @media (prefers-reduced-motion: reduce) { .launch-landing *, .launch-landing *::before, .launch-landing *::after { animation: none !important; transition: none !important; }.launch-mini-trend path { stroke-dashoffset: 0; }.launch-mini-hanger { transform: rotate(-28deg); } }
+
+.launch-guide-link { display: block; margin-top: 20px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.launch-guide-link:hover { color: var(--accent); }

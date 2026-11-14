@@ -51,7 +51,10 @@ const sections: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
   { id: "advanced", labelKey: "settings.advanced" }
 ];
 
+import { OnboardingGuide } from "./components/OnboardingGuide";
+
 export function SettingsWindow() {
+  const [showGuide, setShowGuide] = useState(false);
   const uiPreferences = useUiPreferences(storage);
   const { t } = useI18n(uiPreferences);
   const [section, setSection] = useState<SettingsSection>("general");
@@ -308,6 +311,12 @@ export function SettingsWindow() {
       <>
         {section === "general" ? (
           <SettingsPanel title={t("settings.general")} description={t("settings.generalDescription")}>
+            <ActionRow
+              label={uiPreferences.language === "en-US" ? "Quick start guide" : "基本功能引导"}
+              description={uiPreferences.language === "en-US" ? "Review watchlists, research, privacy and hanging cards." : "了解看板整理、研究工作台、隐私与悬挂卡片。"}
+              buttonText={uiPreferences.language === "en-US" ? "View guide" : "查看引导"}
+              onClick={() => setShowGuide(true)}
+            />
             <ToggleRow
               label={t("settings.autoRefresh")}
               description={t("settings.autoRefreshDescription")}
@@ -633,6 +642,7 @@ export function SettingsWindow() {
 
   return (
     <main className="settings-window">
+      {showGuide && <OnboardingGuide language={uiPreferences.language ?? "zh-CN"} onFinish={() => setShowGuide(false)} />}
       <aside className="settings-sidebar">
         <div className="settings-title">
           <span className="app-logo settings-logo" aria-hidden="true"></span>

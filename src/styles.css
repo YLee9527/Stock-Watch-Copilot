@@ -1032,9 +1032,8 @@ button {
 }
 
 .screen-pin {
-  position: absolute;
-  top: 9px;
-  right: 9px;
+  position: relative;
+  flex: 0 0 auto;
   z-index: 1;
   width: 18px;
   height: 18px;
@@ -1051,9 +1050,6 @@ button {
   fill: currentColor;
 }
 
-.stock-card:has(.screen-pin) .planned-price-icons {
-  padding-right: 22px;
-}
 
 .price {
   font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
@@ -3848,8 +3844,10 @@ button {
 
 /* Intraday chart shares the card's existing quote colors. */
 .stock-primary { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.stock-primary-values { display: grid; flex: 1; min-width: 0; gap: 7px; }
-.stock-primary .stock-value { justify-content: flex-start; flex-wrap: wrap; gap: 4px 10px; }
+.stock-primary-values { display: grid; flex: 1; min-width: 0; gap: 5px; }
+.stock-primary .stock-value { justify-content: flex-start; flex-wrap: nowrap; gap: 8px; white-space: nowrap; }
+.stock-primary .stock-meta { justify-content: flex-start; flex-wrap: wrap; gap: 4px 8px; }
+.stock-primary > .stock-sparkline { flex-basis: clamp(68px, 32%, 94px); width: clamp(68px, 32%, 94px); }
 .stock-sparkline { flex: 0 0 94px; width: 94px; height: 48px; position: relative; color: var(--semantic-flat); pointer-events: auto; }
 .stock-sparkline svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .stock-sparkline.up { color: var(--semantic-up); }

@@ -8,6 +8,7 @@ export type UiPreferences = {
   language?: SupportedLanguage;
   compactCardMode?: boolean;
   showTotalProfit?: boolean;
+  onboardingVersion?: number;
   collapsedLaneIds?: string[];
   lastSearchKeyword?: string;
   lastActiveFilter?: string;

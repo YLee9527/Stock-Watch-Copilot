@@ -75,14 +75,6 @@ export function StockCard({
       aria-label={`${displayName} ${card.market} ${card.symbol}`}
     >
       {quoteCornerColor ? <span className="quote-corner-gradient" aria-hidden="true" /> : null}
-      {fixedToScreen ? (
-        <span className="screen-pin" aria-label={t("card.fixedToScreen", { value: displayName })} title={t("card.fixedToScreen", { value: displayName })}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14.7 3.4 20.6 9.3l-1.4 1.4-1.1-1.1-4.2 4.2v4.1l-1 1-3.6-3.6-4.7 4.7-1.4-1.4 4.7-4.7-3.6-3.6 1-1h4.1l4.2-4.2-1.1-1.1 1.4-1.4Z" />
-          </svg>
-        </span>
-      ) : null}
-      <div className="stock-primary"><div className="stock-primary-values">
       <div className="stock-top">
         <button
           className="drag-handle card-drag-handle"
@@ -109,23 +101,34 @@ export function StockCard({
             ) : null}
           </span>
         ) : null}
+        {fixedToScreen ? (
+          <span className="screen-pin" aria-label={t("card.fixedToScreen", { value: displayName })} title={t("card.fixedToScreen", { value: displayName })}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14.7 3.4 20.6 9.3l-1.4 1.4-1.1-1.1-4.2 4.2v4.1l-1 1-3.6-3.6-4.7 4.7-1.4-1.4 4.7-4.7-3.6-3.6 1-1h4.1l4.2-4.2-1.1-1.1 1.4-1.4Z" />
+            </svg>
+          </span>
+        ) : null}
       </div>
-      <div className="stock-value">
-        <span className="price">{formatPrice(quote?.price ?? null)}</span>
-        <span className={`change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
-      </div>
-      </div><StockSparkline stock={card} quote={quote} /></div>
-      <div className="stock-meta">
-        <span className="symbol">
-          {card.market} {card.symbol}
-        </span>
-        {status !== "watching" && <span
-          className={`stock-status ${status}`}
-          role="status"
-          title={status === "stale"
-            ? `${statusLabel(status, language)} · ${t("card.quoteStaleAt", { time: formatTime(quote?.updatedAt) })}`
-            : quote?.errorMessage || statusLabel(status, language)}
-        >{statusLabel(status, language)}</span>}
+      <div className="stock-primary">
+        <div className="stock-primary-values">
+          <div className="stock-value">
+            <span className="price">{formatPrice(quote?.price ?? null)}</span>
+            <span className={`change ${changeClass}`}>{formatChangePercent(changePercent)}</span>
+          </div>
+          <div className="stock-meta">
+            <span className="symbol">
+              {card.market} {card.symbol}
+            </span>
+            {status !== "watching" && <span
+              className={`stock-status ${status}`}
+              role="status"
+              title={status === "stale"
+                ? `${statusLabel(status, language)} · ${t("card.quoteStaleAt", { time: formatTime(quote?.updatedAt) })}`
+                : quote?.errorMessage || statusLabel(status, language)}
+            >{statusLabel(status, language)}</span>}
+          </div>
+        </div>
+        <StockSparkline stock={card} quote={quote} />
       </div>
       {change && (
         <button className="research-card-change" title={change.reason} onClick={(event) => {

@@ -10,8 +10,8 @@ export function markLaunchEntered(): void {
   try { sessionStorage.setItem(LAUNCH_ENTERED_KEY, "true"); } catch { /* Entry still works without browser storage. */ }
 }
 
-export function LaunchLanding({ language, onEnter }: {
-  language: SupportedLanguage; onEnter: (workspace: "board" | "agent") => void;
+export function LaunchLanding({ language, onEnter, onStartGuide }: {
+  language: SupportedLanguage; onStartGuide: () => void; onEnter: (workspace: "board" | "agent") => void;
 }) {
   const zh = language === "zh-CN";
   const [preview, setPreview] = useState(0);
@@ -34,6 +34,7 @@ export function LaunchLanding({ language, onEnter }: {
         <button className="solid-btn launch-primary" onClick={() => onEnter("board")}>{zh ? "进入股票看板" : "Open watchlist"}<span aria-hidden="true">↗</span></button>
         <button className="ghost-btn" onClick={() => onEnter("agent")}>{zh ? "开始研究" : "Start research"}<span aria-hidden="true">→</span></button>
       </div>
+      <button className="launch-guide-link" type="button" onClick={onStartGuide}>{zh ? "第一次使用？查看基本功能引导" : "New here? Take a quick tour"}</button>
       <p className="launch-footnote">{zh ? "持续观察 · 独立思考" : "Observe continuously · Think independently"}</p>
     </div>
     <div className="launch-showcase">

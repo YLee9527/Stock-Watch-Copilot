@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("stock-watch-copilot-pro-ui-preferences-v1", JSON.stringify({ onboardingVersion: 1 })));
+});
+
 test("shows launch previews and enters the watchlist without showing it again on reload", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /看清变化|Watch the change/ })).toBeVisible();
