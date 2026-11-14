@@ -1,3 +1,4 @@
+import { MarketCenterWindow } from "./MarketCenterWindow";
 import { TaskManager } from "./components/research/TaskManager";
 import type { ScheduleContext } from "./components/research/taskSchedules";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -179,7 +180,13 @@ export default function App() {
   const [technicalAlertSubscriptions, setTechnicalAlertSubscriptions] = useState<TechnicalAlertSubscription[]>([]);
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
   const [positionSummaries, setPositionSummaries] = useState<Map<string, StockPositionSummary>>(() => new Map());
-  const [workspace,setWorkspace]=useState<WorkspaceMode>("board");
+  const [marketOpened, setMarketOpened] = useState(false);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const subscription = listen("open-market-workspace", () => { setMarketOpened(true); setWorkspace("market"); });
+    return () => { void subscription.then(stop => stop()); };
+  }, []);
+  const [workspace,setWorkspace]=useState<WorkspaceMode | "market">("board");
   const [taskManager, setTaskManager] = useState<ScheduleContext | null>(null);
   const [researchTarget,setResearchTarget]=useState<ResearchTarget|null>(null);
   const [researchWidth,setResearchWidth]=useState(42);
@@ -1659,14 +1666,6 @@ export default function App() {
     }
   }
 
-  async function openMarketCenter() {
-    try {
-      await storage.openMarketCenterWindow();
-    } catch {
-      showToast({ message: language === "zh-CN" ? "A 股市场中心打开失败。" : "Failed to open A-Share Market Center.", tone: "error" });
-    }
-  }
-
   async function openSettingsFromTitlebar() {
     try {
       await storage.openSettingsWindow();
@@ -1719,16 +1718,15 @@ export default function App() {
 
   return (
     <FinancialVisibilityContext.Provider value={uiPreferences.showTotalProfit === true}>
-    <main className={`app-window ${workspace==="agent"?"agent-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
+    <main className={`app-window ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
-        onWorkspace={setWorkspace}
+        onWorkspace={mode => { if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => void openSettingsFromTitlebar()}
         showAppIdentity={!isTauri()}
       />
-      {workspace!=="agent"&&<Toolbar
-        onOpenMarket={() => void openMarketCenter()}
+      {(workspace==="board" || workspace==="split")&&<Toolbar
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
         onRefresh={() => void refreshFromTitlebar()}
@@ -1744,7 +1742,7 @@ export default function App() {
           setAddStockForm({ laneId: firstLane.id, market: "SZ", symbol: "" });
         }}
       />}
-      <div className={`research-frame ${workspace}`} style={{"--research-width":`${researchWidth}%`} as React.CSSProperties}>
+      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: workspace === "market" ? "none" : undefined} as React.CSSProperties}>
       <section className="board-wrap">
         <AddLanePopover
           open={showLanePopover}
@@ -1774,7 +1772,7 @@ export default function App() {
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}
         />
-        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: workspace !== "agent", autoRefresh: appState.settings.autoRefreshEnabled }}>
+        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: workspace === "board" || workspace === "split", autoRefresh: appState.settings.autoRefreshEnabled }}>
         <ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}
@@ -1821,8 +1819,9 @@ export default function App() {
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight")setResearchWidth(v=>Math.min(70,Math.max(30,v+(e.key==="ArrowLeft"?2:-2))));}}
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setResearchWidth(Math.min(70,Math.max(30,(1-e.clientX/window.innerWidth)*100)));}}/>}
-      <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} quotes={quotes} language={language} mode={workspace} onMode={setWorkspace} target={researchTarget}/>
+      <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
+      {marketOpened && <div className="market-workspace" hidden={workspace !== "market"}><MarketCenterWindow embedded /></div>}
       {taskManager && <TaskManager cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} onClose={() => setTaskManager(null)}
         onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
       <StatusBar

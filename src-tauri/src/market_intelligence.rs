@@ -13,13 +13,12 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::storage::{AppStorage, StockCardPayload, StorageDb};
 
 const SCHEMA_VERSION: &str = "012_market_intelligence";
 const PROVIDER_ID: &str = "sina";
-const MARKET_WINDOW_LABEL: &str = "market-center";
 const NODES_URL: &str =
     "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodes";
 const COUNT_URL: &str = "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeStockCount";
@@ -797,31 +796,15 @@ fn node_kind(node_id: &str) -> &'static str {
 
 #[tauri::command]
 pub fn open_market_center_window(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(MARKET_WINDOW_LABEL) {
-        window
-            .unminimize()
-            .map_err(|error| format!("failed to unminimize market window: {error}"))?;
-        window
-            .show()
-            .map_err(|error| format!("failed to show market window: {error}"))?;
-        window
-            .set_focus()
-            .map_err(|error| format!("failed to focus market window: {error}"))?;
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(
-        &app,
-        MARKET_WINDOW_LABEL,
-        WebviewUrl::App("index.html#/market".into()),
-    )
-    .title("A-Share Market Center")
-    .inner_size(1180.0, 760.0)
-    .min_inner_size(920.0, 600.0)
-    .decorations(true)
-    .resizable(true)
-    .build()
-    .map_err(|error| format!("failed to create market window: {error}"))?;
-    Ok(())
+    let window = app
+        .get_webview_window("main")
+        .ok_or("Main window unavailable")?;
+    window.unminimize().map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())?;
+    window
+        .emit("open-market-workspace", ())
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

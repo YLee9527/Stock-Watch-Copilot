@@ -4,8 +4,8 @@ import { HeaderIconButton } from "./HeaderIconButton";
 import { useI18n } from "../services/i18n/useI18n";
 
 type TitleBarProps = {
-  workspace?: "board" | "split" | "agent";
-  onWorkspace?: (mode: "board" | "agent") => void;
+  workspace?: "board" | "split" | "agent" | "market";
+  onWorkspace?: (mode: "board" | "agent" | "market") => void;
   currentTime: string;
   onOpenSettings: () => void;
   showAppIdentity?: boolean;
@@ -48,8 +48,11 @@ export function TitleBar({
               <button aria-pressed={workspace === "board"} onClick={() => onWorkspace("board")}>
                 {language === "zh-CN" ? "股票看板" : "Watchlist"}
               </button>
-              <button aria-pressed={workspace === "agent"} onClick={() => onWorkspace("agent")}>
+              <button aria-pressed={workspace === "agent" || workspace === "split"} onClick={() => onWorkspace("agent")}>
                 {language === "zh-CN" ? "Agent 工作台" : "Agent workspace"}
+              </button>
+              <button aria-pressed={workspace === "market"} onClick={() => onWorkspace("market")}>
+                {language === "zh-CN" ? "A 股市场中心" : "A-share market"}
               </button>
             </nav>
           )}
