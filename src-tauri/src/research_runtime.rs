@@ -428,7 +428,7 @@ async fn download_and_install(root: &Path) -> Result<(), String> {
     .await
     .map_err(err)?
 }
-fn run(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, String> {
+pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, String> {
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

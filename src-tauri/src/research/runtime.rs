@@ -29,15 +29,9 @@ fn patch(model: &str, private: bool) -> String {
         "tool-fs-search",
         "tool-working-directory",
         "tool-jobs",
-        "tool-subagent",
-        "tool-subagent-fork",
-        "tool-subagent-control",
-        "tool-workflow",
         "tool-plugin-manager",
         "tool-goal",
         "agent-instructions",
-        "skill-filesystem",
-        "tool-skill",
         "config-editor",
     ] {
         rows.push_str(&format!("- id: {id}\n  disabled: true\n"));
@@ -70,7 +64,13 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
     fs::create_dir_all(&home).map_err(err)?;
     let bin = crate::research_runtime::ready_launcher(&root)?;
     let config = root.join("research.patch.yml");
-    fs::write(&config, patch(&work.model, work.private)).map_err(err)?;
+    let (plugins, mcp_token) =
+        crate::research_plugins::compose(&root, work.private, work.id.is_empty())?;
+    fs::write(
+        &config,
+        format!("{}{plugins}", patch(&work.model, work.private)),
+    )
+    .map_err(err)?;
     let mut command = Command::new(bin);
     command
         .env_clear()
@@ -90,6 +90,9 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
             "never",
             "-",
         ]);
+    if let Some(token) = mcp_token {
+        command.env("STOCK_MCP_TOKEN", token);
+    }
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

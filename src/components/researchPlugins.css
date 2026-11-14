@@ -1,0 +1,20 @@
+.research-plugin-settings { display: grid; gap: 16px; }
+.research-plugin-settings > p { margin: 0; line-height: 1.65; }
+.research-plugin-runtime { font-variant-numeric: tabular-nums; color: var(--muted); }
+.research-plugin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.research-plugin-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--card-bg); min-width: 0; }
+.research-plugin-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.research-plugin-card h3, .research-plugin-card p { margin: 0; }
+.research-plugin-card h3 { font-size: 16px; }
+.research-plugin-card p { line-height: 1.65; color: var(--muted); }
+.research-plugin-card small { color: var(--muted); }
+.research-plugin-state { flex-shrink: 0; border-radius: 20px; padding: 3px 9px; font-size: 12px; background: var(--hover-bg); }
+.research-plugin-state.active { color: var(--accent); }
+.research-plugin-card details { font-size: 12px; overflow-wrap: anywhere; }
+.research-plugin-card summary { cursor: pointer; color: var(--muted); }
+.research-plugin-card ul { padding-left: 18px; line-height: 1.8; }
+.research-plugin-card .settings-actions-row { margin-top: auto; flex-wrap: wrap; }
+.research-mcp-form textarea { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; color: inherit; background: var(--card-bg); border: 1px solid var(--border); resize: vertical; }
+.research-mcp-form .research-plugin-check { display: flex; align-items: center; gap: 8px; }
+.research-mcp-form .research-plugin-check input { width: auto; }
+.research-plugin-source { justify-self: start; border: 0; padding: 0; color: var(--accent); background: none; cursor: pointer; font: inherit; }

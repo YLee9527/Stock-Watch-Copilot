@@ -3,6 +3,8 @@ export type SupportedLanguage = "zh-CN" | "en-US";
 export const defaultLanguage: SupportedLanguage = "zh-CN";
 
 const zhCN = {
+  "plugins.title": "插件",
+  "plugins.description": "管理研究工作台的官方能力扩展，按需安装并随当前 DSH 版本加载。",
   "runtime.title": "研究组件",
   "runtime.description": "下载和管理研究工作台所需的运行时，无需另外安装 DSH、Node.js 或 npm。",
   "runtime.loading": "正在读取组件状态…",
@@ -409,6 +411,8 @@ const zhCN = {
 export type TranslationKey = keyof typeof zhCN;
 
 const enUS: Record<TranslationKey, string> = {
+  "plugins.title": "Plugins",
+  "plugins.description": "Install and manage official research extensions matched to the current DSH version.",
   "runtime.title": "Research Components",
   "runtime.description": "Download and manage the research runtime. No separate DSH, Node.js or npm installation is required.",
   "runtime.loading": "Loading component status…",

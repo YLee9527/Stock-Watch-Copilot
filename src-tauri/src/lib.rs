@@ -11,6 +11,7 @@ mod intraday_cache;
 mod market_intelligence;
 mod models;
 mod research;
+mod research_plugins;
 mod research_runtime;
 mod storage;
 mod technical_alerts;
@@ -179,6 +180,9 @@ pub fn run() {
             research_runtime::check_research_runtime_update,
             research_runtime::install_research_runtime,
             research_runtime::cancel_research_runtime_download,
+            research_plugins::research_plugins_status,
+            research_plugins::research_plugin_action,
+            research_plugins::research_mcp_save,
             analysis::check_ai_provider_status,
             models::list_model_profiles,
             models::save_model_profile,
