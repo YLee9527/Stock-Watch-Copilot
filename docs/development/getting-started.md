@@ -2,7 +2,7 @@
 
 ## 环境与启动
 
-在仓库根目录执行。使用 macOS；CI 使用 Node.js 22 与 Rust stable，包管理器版本以 [package.json](../../package.json) 的 `packageManager` 为准（本次核对为 pnpm 11.2.2）。桌面构建需 Rust/Cargo 与 Xcode 工具链；Widget 另需完整 Xcode，详见 [Widget 架构](../architecture/macos-widget.md)。
+在仓库根目录执行。使用 macOS；Tag 发布流程使用 Node.js 24 与 Rust stable，包管理器版本以 [package.json](../../package.json) 的 `packageManager` 为准（当前为 pnpm 12.20.0）。桌面构建需 Rust/Cargo 与 Xcode 工具链；Widget 另需完整 Xcode，详见 [Widget 架构](../architecture/macos-widget.md)。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -31,7 +31,7 @@ pnpm tauri dev
 
 ## 验证
 
-按改动选择最小检查；完整 CI 定义见 [ci.yml](../../.github/workflows/ci.yml)。以下为现有命令，不表示本轮已执行。
+按改动选择最小检查；Tag 发布门禁定义见 [release.yml](../../.github/workflows/release.yml)，普通推送与 PR 不再自动检查。发布流程见[桌面自动发布](../operations/desktop-release.md)。以下为现有命令，不表示本轮已执行。
 
 | 命令 | 范围 |
 | --- | --- |
@@ -55,3 +55,5 @@ pnpm tauri dev
 - `pnpm deploy` 会同步版本、创建提交和标签并尝试推送；使用前审查[发布脚本](../../scripts/deploy.js)。文档整理无需执行此命令。
 
 主应用构建目标与产品支持承诺的差异见[差异记录](documentation-maintenance.md)。本指南不声明 macOS 11–13 已通过实机验收。
+
+GitHub Releases 自动构建仅由包含于 `main` 历史的版本 Tag 推送触发，先检查后打包，详情见[桌面自动发布](../operations/desktop-release.md)。

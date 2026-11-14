@@ -15,6 +15,7 @@
 | 参考 | [新浪接口](reference/sina-http-market-api.md) | 接口调研、解析和市场/资讯扩展参考；历史验证 |
 | 参考 | [腾讯接口](reference/tencent-http-market-api.md) | 接口调研、字段及示例；历史验证 |
 | 参考 | [技术分析契约](reference/technical-analysis.md) | 版本化规则、指纹、收盘确认、提醒与复盘 |
+| 发布 | [桌面自动发布](operations/desktop-release.md) | Tag/main 门禁、平台产物、签名与 GitHub Releases |
 | 开发 | [开发指南](development/getting-started.md) | 环境、启动、检查、版本与构建命令 |
 | 开发 | [Tauri 原生 Smoke](development/tauri-native-smoke.md) | 原生构建与发布前人工验收要求 |
 | 开发 | [文档维护与迁移记录](development/documentation-maintenance.md) | 旧新路径映射、差异、核对范围与未解决项 |
@@ -26,7 +27,7 @@
 | 核对对象 | 实现或配置入口 |
 | --- | --- |
 | 命令、依赖、包管理器 | [package.json](../package.json) |
-| CI 检查与环境 | [ci.yml](../.github/workflows/ci.yml) |
+| Tag 发布检查与构建 | [release.yml](../.github/workflows/release.yml) |
 | 版本主来源 | [version.properties](../version.properties)、[同步脚本](../scripts/sync-version.js) |
 | 桌面构建目标与深链接注册 | [tauri.conf.json](../src-tauri/tauri.conf.json) |
 | 领域字段与行情源协调 | [domain.ts](../src/types/domain.ts)、[MarketDataService.ts](../src/services/market/MarketDataService.ts) |
