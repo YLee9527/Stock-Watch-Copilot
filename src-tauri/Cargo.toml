@@ -1,6 +1,6 @@
 [package]
 name = "stock-watch-copilot-pro"
-version = "0.1.7"
+version = "1.0.0"
 description = "Stock Watch Copilot Pro"
 authors = ["Stock Watch Copilot Pro"]
 edition = "2021"
