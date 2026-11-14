@@ -373,7 +373,7 @@ fn load_card(connection: &Connection, stock_card_id: &str) -> Result<StockCardPa
     connection
         .query_row(
             "SELECT id, lane_id, market, symbol, name, instrument_id, planned_buy_price, planned_sell_price,
-                    sort_order, created_at, updated_at, row_version
+                    sort_order, created_at, updated_at, row_version, planned_buy_quantity, planned_sell_quantity
              FROM stock_cards WHERE id = ?1",
             params![stock_card_id],
             |row| {
@@ -386,6 +386,8 @@ fn load_card(connection: &Connection, stock_card_id: &str) -> Result<StockCardPa
                     instrument_id: row.get(5)?,
                     planned_buy_price: row.get(6)?,
                     planned_sell_price: row.get(7)?,
+                    planned_buy_quantity: row.get(12)?,
+                    planned_sell_quantity: row.get(13)?,
                     pinned: false,
                     sort_order: row.get(8)?,
                     created_at: row.get(9)?,
@@ -447,6 +449,17 @@ fn ensure_card_exists(connection: &Connection, stock_card_id: &str) -> Result<()
         .optional()
         .map_err(|error| format!("failed to validate stock card: {error}"))?;
     exists.ok_or_else(|| "stock card not found".to_string())
+}
+
+pub(crate) fn current_position_quantity(
+    connection: &Connection,
+    stock_card_id: &str,
+) -> Result<String, String> {
+    Ok(
+        calculate_ledger(stock_card_id, load_raw_trades(connection, stock_card_id)?)?
+            .summary
+            .position_quantity,
+    )
 }
 
 fn load_raw_trades(connection: &Connection, stock_card_id: &str) -> Result<Vec<RawTrade>, String> {

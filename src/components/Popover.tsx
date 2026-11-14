@@ -29,6 +29,15 @@ type PriceDialogProps = {
   value: string;
   onValueChange: (value: string) => void;
   onCancel: () => void;
+  quantity: string;
+  onQuantityChange: (value: string) => void;
+  selling: boolean;
+  holding?: string;
+  busy: boolean;
+  positionLoading: boolean;
+  error: string;
+  canClear: boolean;
+  onClear: () => void;
   onSubmit: () => void;
 };
 
@@ -160,24 +169,26 @@ function getAnchoredPopoverStyle(anchor: AddStockPopoverProps["anchor"]): CSSPro
   };
 }
 
-export function PriceDialog({ open, title, card, value, onValueChange, onCancel, onSubmit }: PriceDialogProps) {
-  const { t } = useI18n();
+export function PriceDialog({ open, title, card, value, onValueChange, quantity, onQuantityChange, selling, holding, busy, positionLoading, error, canClear, onClear, onCancel, onSubmit }: PriceDialogProps) {
+  const { t, language } = useI18n();
+  const zh = language === "zh-CN";
 
   if (!open || !card) {
     return null;
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onClick={onCancel}>
-      <div className="dialog" role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()}>
+    <div className="dialog-backdrop" role="presentation" onClick={() => { if (!busy) onCancel(); }}>
+      <div className="dialog price-plan-dialog" role="dialog" aria-busy={busy || positionLoading} aria-label={title} onClick={(event) => event.stopPropagation()}>
         <h3>{title}</h3>
         <p className="popover-note">
-          {card.market} {card.symbol}
+          {card.name} · {card.market} {card.symbol}
         </p>
         <label className="form-row">
           {t("dialog.priceLabel")}
           <input
             value={value}
+            disabled={busy}
             inputMode="decimal"
             placeholder={t("dialog.pricePlaceholder")}
             onChange={(event) => onValueChange(event.target.value)}
@@ -188,11 +199,25 @@ export function PriceDialog({ open, title, card, value, onValueChange, onCancel,
             }}
           />
         </label>
+        <label className="form-row">
+          {zh ? (selling ? "计划卖出股数" : "计划买入股数") : (selling ? "Shares to sell" : "Shares to buy")}
+          <input value={quantity} inputMode="decimal" disabled={busy || positionLoading}
+            placeholder={zh ? "输入股数" : "Share quantity"}
+            onChange={event => onQuantityChange(event.target.value)}
+            onKeyDown={event => { if (event.key === "Enter" && !busy && !positionLoading) onSubmit(); }} />
+        </label>
+        {selling && <p className="popover-note">{positionLoading ? (zh ? "正在读取最新持仓…" : "Loading current position…")
+          : holding !== undefined ? (zh ? `当前持仓 ${holding} 股，卖出股数不能超过持仓。` : `Current holding: ${holding} shares. Sell quantity cannot exceed it.`)
+          : (zh ? "持仓不可用，请重新打开弹框。" : "Position unavailable. Reopen this dialog.")}</p>}
+        {error && <p className="plan-error" role="alert">{error}</p>}
         <div className="popover-actions">
-          <button className="ghost-btn" type="button" onClick={onCancel}>
+          {canClear && <button className="ghost-btn destructive" type="button" disabled={busy} onClick={onClear}>
+            {zh ? (selling ? "撤销卖出计划" : "撤销买入计划") : "Remove plan"}
+          </button>}
+          <button className="ghost-btn" type="button" disabled={busy} onClick={onCancel}>
             {t("dialog.cancel")}
           </button>
-          <button className="solid-btn" type="button" onClick={onSubmit}>
+          <button className="solid-btn" type="button" disabled={busy || positionLoading} onClick={onSubmit}>
             {t("dialog.save")}
           </button>
         </div>

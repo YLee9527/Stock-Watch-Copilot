@@ -3941,3 +3941,8 @@ button {
 
 /* Shared application identity already includes its tile and transparent corners. */
 .app-logo { display: inline-block; flex: 0 0 auto; border-radius: 0; box-shadow: none; }
+
+.price-plan-dialog { width: min(360px, calc(100vw - 32px)); }
+.price-plan-dialog .plan-error { color: var(--danger); font-size: 12px; line-height: 1.5; }
+.price-plan-dialog .popover-actions { flex-wrap: wrap; }
+.price-plan-dialog .destructive { margin-right: auto; color: var(--danger); }

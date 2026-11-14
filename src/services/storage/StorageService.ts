@@ -789,14 +789,17 @@ export class StorageService {
     });
   }
 
-  async updateStockPlanPrices(card: StockCard, plannedBuyPrice: number | null, plannedSellPrice: number | null): Promise<{ changed: boolean; rowVersion: number }> {
-    if (!canUseTauriCommands()) return { changed: card.plannedBuyPrice !== plannedBuyPrice || card.plannedSellPrice !== plannedSellPrice, rowVersion: (card.rowVersion ?? 0) + 1 };
+  async updateStockPlanPrices(card: StockCard, plannedBuyPrice: number | null, plannedSellPrice: number | null, plannedBuyQuantity: string | null = card.plannedBuyQuantity ?? null, plannedSellQuantity: string | null = card.plannedSellQuantity ?? null): Promise<{ changed: boolean; rowVersion: number }> {
+    if (!canUseTauriCommands()) return { changed: card.plannedBuyPrice !== plannedBuyPrice || card.plannedSellPrice !== plannedSellPrice || (card.plannedBuyQuantity ?? null) !== plannedBuyQuantity || (card.plannedSellQuantity ?? null) !== plannedSellQuantity, rowVersion: (card.rowVersion ?? 0) + 1 };
     const updatedAt = new Date().toISOString();
     const result = await invoke<{ changed: boolean; rowVersion: number }>("update_stock_plan_prices", {
       request: {
         stockCardId: card.id,
         plannedBuyPrice,
         plannedSellPrice,
+        plannedBuyQuantity,
+        plannedSellQuantity,
+        expectedRowVersion: card.rowVersion,
         updatedAt,
         auditEventId: createStorageId("plan-price")
       }
@@ -1029,6 +1032,8 @@ function normalizeCard(card: StockCard | (Omit<StockCard, "name"> & { name?: str
     name: normalizeCardName(card),
     plannedBuyPrice: card.plannedBuyPrice,
     plannedSellPrice: card.plannedSellPrice,
+    plannedBuyQuantity: card.plannedBuyQuantity ?? null,
+    plannedSellQuantity: card.plannedSellQuantity ?? null,
     sortOrder: card.sortOrder,
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,

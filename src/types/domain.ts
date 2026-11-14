@@ -49,6 +49,8 @@ export type StockCard = StockIdentity & {
   name: string;
   plannedBuyPrice: number | null;
   plannedSellPrice: number | null;
+  plannedBuyQuantity?: string | null;
+  plannedSellQuantity?: string | null;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

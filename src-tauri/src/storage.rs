@@ -124,6 +124,10 @@ pub struct StockCardPayload {
     pub instrument_id: Option<String>,
     pub planned_buy_price: Option<f64>,
     pub planned_sell_price: Option<f64>,
+    #[serde(default)]
+    pub planned_buy_quantity: Option<String>,
+    #[serde(default)]
+    pub planned_sell_quantity: Option<String>,
     #[serde(default, skip_serializing)]
     pub pinned: bool,
     pub sort_order: i64,
@@ -594,6 +598,13 @@ fn restore_row_for_import(
                 .get(&column.name)
                 .cloned()
                 .ok_or_else(|| format!("local setting is unavailable: {}", column.name))?
+        } else if table == "stock_cards"
+            && matches!(
+                column.name.as_str(),
+                "planned_buy_quantity" | "planned_sell_quantity"
+            )
+        {
+            JsonValue::Null
         } else if table == "floating_stock_windows" {
             match column.name.as_str() {
                 "x" | "y" => JsonValue::from(0.0),
@@ -760,6 +771,21 @@ fn validate_backup_numeric_values(manifest: &BackupManifestV1) -> Result<(), Str
     for row in backup_rows(manifest, "stock_cards")? {
         validate_optional_positive_number(row, "stock_cards", "planned_buy_price")?;
         validate_optional_positive_number(row, "stock_cards", "planned_sell_price")?;
+        for (quantity, price) in [
+            ("planned_buy_quantity", "planned_buy_price"),
+            ("planned_sell_quantity", "planned_sell_price"),
+        ] {
+            if let Some(value) = row.get(quantity).filter(|value| !value.is_null()) {
+                let parsed = value
+                    .as_str()
+                    .and_then(|text| text.parse::<rust_decimal::Decimal>().ok());
+                if parsed.is_none_or(|value| value <= rust_decimal::Decimal::ZERO)
+                    || row.get(price).is_none_or(JsonValue::is_null)
+                {
+                    return Err(format!("backup stock_cards contains an invalid {quantity}"));
+                }
+            }
+        }
     }
     for table in ["alert_states", "alert_events"] {
         for row in backup_rows(manifest, table)? {
@@ -993,14 +1019,19 @@ impl StorageDb {
                 .collect::<HashSet<_>>();
             for (row_index, row) in rows.iter().enumerate() {
                 let actual_columns = row.keys().map(String::as_str).collect::<HashSet<_>>();
-                if actual_columns != expected_columns {
+                let missing_are_legacy_quantities =
+                    expected_columns.difference(&actual_columns).all(|name| {
+                        *table == "stock_cards"
+                            && matches!(*name, "planned_buy_quantity" | "planned_sell_quantity")
+                    });
+                if !actual_columns.is_subset(&expected_columns) || !missing_are_legacy_quantities {
                     return Err(format!(
                         "backup {table} row {} has unsupported fields",
                         row_index + 1
                     ));
                 }
                 for column in &columns {
-                    let value = row.get(&column.name).expect("columns checked");
+                    let value = row.get(&column.name).unwrap_or(&JsonValue::Null);
                     validate_json_column_value(table, row_index, column, value)?;
                 }
             }
@@ -1169,8 +1200,8 @@ impl StorageDb {
             tx.execute(
                 "INSERT INTO stock_cards (
                     id, lane_id, market, symbol, name, instrument_id, planned_buy_price, planned_sell_price,
-                    pinned, sort_order, created_at, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    pinned, sort_order, created_at, updated_at, planned_buy_quantity, planned_sell_quantity
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     card.id,
                     card.lane_id,
@@ -1183,7 +1214,9 @@ impl StorageDb {
                     bool_to_int(card.pinned),
                     card.sort_order,
                     card.created_at,
-                    card.updated_at
+                    card.updated_at,
+                    card.planned_buy_quantity,
+                    card.planned_sell_quantity
                 ],
             )
             .map_err(|error| format!("failed to insert stock card: {error}"))?;
@@ -1316,7 +1349,7 @@ impl StorageDb {
                 card.row_version = version + 1;
             } else {
                 card.row_version = 1;
-                tx.execute("INSERT INTO stock_cards(id,lane_id,market,symbol,name,instrument_id,planned_buy_price,planned_sell_price,pinned,sort_order,created_at,updated_at,row_version) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,0,?9,?10,?11,1)",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.instrument_id,card.planned_buy_price,card.planned_sell_price,card.sort_order,card.created_at,card.updated_at]).map_err(|error| error.to_string())?;
+                tx.execute("INSERT INTO stock_cards(id,lane_id,market,symbol,name,instrument_id,planned_buy_price,planned_sell_price,pinned,sort_order,created_at,updated_at,row_version,planned_buy_quantity,planned_sell_quantity) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,0,?9,?10,?11,1,?12,?13)",params![card.id,card.lane_id,card.market,card.symbol,card_name(card),card.instrument_id,card.planned_buy_price,card.planned_sell_price,card.sort_order,card.created_at,card.updated_at,card.planned_buy_quantity,card.planned_sell_quantity]).map_err(|error| error.to_string())?;
             }
         }
         tx.commit().map_err(|error| error.to_string())?;
@@ -2902,7 +2935,7 @@ impl StorageDb {
             .connection
             .prepare(
                 "SELECT id, lane_id, market, symbol, name, instrument_id, planned_buy_price, planned_sell_price,
-                    pinned, sort_order, created_at, updated_at, row_version
+                    pinned, sort_order, created_at, updated_at, row_version, planned_buy_quantity, planned_sell_quantity
                 FROM stock_cards
                 ORDER BY lane_id ASC, sort_order ASC",
             )
@@ -2919,6 +2952,8 @@ impl StorageDb {
                     instrument_id: row.get(5)?,
                     planned_buy_price: row.get(6)?,
                     planned_sell_price: row.get(7)?,
+                    planned_buy_quantity: row.get(13)?,
+                    planned_sell_quantity: row.get(14)?,
                     pinned: false,
                     sort_order: row.get(9)?,
                     created_at: row.get(10)?,
@@ -4100,6 +4135,10 @@ mod tests {
             .save_business_state(sample_state_with_lane("source-lane"))
             .unwrap();
         source
+            .connection
+            .execute("UPDATE stock_cards SET planned_buy_quantity='123.50'", [])
+            .unwrap();
+        source
             .save_alert_states(vec![sample_alert_state()])
             .unwrap();
         source
@@ -4143,6 +4182,20 @@ mod tests {
 
         let state = target.load_business_state(None).unwrap().state.unwrap();
         assert_eq!(state.lanes[0].id, "source-lane");
+        assert_eq!(
+            state.cards[0].planned_buy_quantity.as_deref(),
+            Some("123.50")
+        );
+        // Backups produced before quantities were introduced still import as price-only plans.
+        let mut legacy = manifest.clone();
+        for row in legacy.data.tables.get_mut("stock_cards").unwrap() {
+            row.remove("planned_buy_quantity");
+            row.remove("planned_sell_quantity");
+        }
+        target.import_backup(&legacy).unwrap();
+        assert!(target.load_cards().unwrap()[0]
+            .planned_buy_quantity
+            .is_none());
         assert_eq!(target.load_alert_states().unwrap().len(), 1);
         assert_eq!(target.table_count("alert_events").unwrap(), 1);
         assert_eq!(target.load_quote_cache().unwrap().len(), 0);
@@ -4286,6 +4339,8 @@ mod tests {
                 instrument_id: Some("CN:SZ:002594".to_string()),
                 planned_buy_price: Some(180.0),
                 planned_sell_price: None,
+                planned_buy_quantity: None,
+                planned_sell_quantity: None,
                 pinned: true,
                 sort_order: 0,
                 created_at: "2026-06-02T00:00:00.000Z".to_string(),

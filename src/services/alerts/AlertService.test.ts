@@ -1,9 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { defaultMarketProviderSettings } from "../../data/defaultState";
-import type { AlertState, NormalizedQuote, QuoteRefreshResult, StockCard } from "../../types/domain";
+import type { AlertState, NormalizedQuote, QuoteRefreshResult, StockCard, StockPositionSummary } from "../../types/domain";
 import { AlertService } from "./AlertService";
 
 describe("AlertService", () => {
+  it("includes planned shares and caps sell reminders to the remaining holding", () => {
+    const service = new AlertService();
+    const card = stockCard({ plannedBuyPrice: 100, plannedSellPrice: 100, plannedBuyQuantity: "200", plannedSellQuantity: "1000" });
+    const position: StockPositionSummary = { stockCardId: card.id, hasTransactions: true, isClosed: false, positionQuantity: "600", remainingCost: "0", averageCost: null, realizedProfit: "0", totalBuyAmount: "0", totalSellAmount: "0" };
+    const input = { cards: [card], quotes: quoteMap(normalizedQuote({ price: 100 })), settings: { ...defaultMarketProviderSettings, notificationsEnabled: true }, alertStates: [], refreshResult: refreshResult() };
+    const missing = service.evaluate(input);
+    expect(missing.candidates.map(item => item.alertKind)).toEqual(["near_buy"]);
+    const result = service.evaluate({ ...input, alertStates: missing.states, positionSummaries: new Map([[card.id, position]]) });
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0].quantity).toBe("600");
+    expect(result.candidates[0].body).toContain("计划卖出 600 股");
+    expect(missing.candidates[0].body).toContain("计划买入 200 股");
+    const closed = service.evaluate({ ...input, positionSummaries: new Map([[card.id, { ...position, positionQuantity: "0", isClosed: true }]]) });
+    expect(closed.candidates.map(item => item.alertKind)).toEqual(["near_buy"]);
+    const cancelled = service.evaluate({ ...input, cards: [{ ...card, plannedBuyPrice: null, plannedSellPrice: null, plannedBuyQuantity: null, plannedSellQuantity: null }], alertStates: result.states });
+    expect(cancelled.candidates).toHaveLength(0);
+  });
+
   it("creates one candidate only on the transition into near state", () => {
     const service = new AlertService();
     const settings = { ...defaultMarketProviderSettings, notificationsEnabled: true };

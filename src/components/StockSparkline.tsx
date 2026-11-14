@@ -3,6 +3,7 @@ import type { NormalizedQuote, StockIdentity } from "../types/domain";
 import { CardIntradayCache, type CardIntradayResult } from "../services/market/CardIntradayCache";
 import { buildSparkline } from "../services/market/sparkline";
 import { useI18n } from "../services/i18n/useI18n";
+import { subscribeIntradayClock } from "../services/market/intradayClock";
 import { cardIntradaySession, completeIntraday } from "../services/market/cardIntradaySession";
 
 export const CardIntradayContext = createContext<{ cache: CardIntradayCache; enabled: boolean; autoRefresh: boolean } | null>(null);
@@ -12,13 +13,13 @@ export function StockSparkline({ stock, quote, snapshotData }: { stock: StockIde
   const root = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [data, setData] = useState<CardIntradayResult | null>(null);
-  const [now, setNow] = useState(() => new Date());
-  const session = cardIntradaySession(stock, now);
+  const [, refreshSession] = useState(0);
+  // Compute from the current clock on every render, including native overlay reveals.
+  const session = cardIntradaySession(stock);
   const result = snapshotData === undefined ? data : snapshotData;
   useEffect(() => {
     if (!visible || (!source?.enabled && snapshotData === undefined)) return;
-    const timer = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(timer);
+    return subscribeIntradayClock(() => refreshSession(value => value + 1));
   }, [visible, source?.enabled, snapshotData !== undefined]);
   useEffect(() => {
     if (!root.current) return;
@@ -35,7 +36,7 @@ export function StockSparkline({ stock, quote, snapshotData }: { stock: StockIde
     let stopped = false;
     const load = () => {
       if (document.hidden) return;
-      setNow(new Date());
+      refreshSession(value => value + 1);
       void source.cache.restore(stock).then(result => { if (!stopped && result) setData(result); });
       void source.cache.get(stock, quote?.updatedAt).then(result => { if (!stopped) setData(result); });
     };

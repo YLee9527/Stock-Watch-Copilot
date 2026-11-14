@@ -6,9 +6,11 @@ import type {
   NormalizedQuote,
   QuoteRefreshResult,
   StockCard,
+  StockPositionSummary,
   TraySummary
 } from "../../types/domain";
 import { translate, type SupportedLanguage } from "../i18n/I18nService";
+import { effectivePlanQuantity } from "../plans/planQuantity";
 import { identityKey } from "../market/MarketDataService";
 
 export type PriceAlertMatch = {
@@ -17,6 +19,7 @@ export type PriceAlertMatch = {
 };
 
 export type AlertNotificationCandidate = {
+  quantity?: string | null;
   stockCardId: string;
   market: StockCard["market"];
   symbol: string;
@@ -48,6 +51,7 @@ type EvaluateInput = {
   refreshResult: QuoteRefreshResult;
   language?: SupportedLanguage;
   now?: Date;
+  positionSummaries?: ReadonlyMap<string, StockPositionSummary>;
 };
 
 export class AlertService {
@@ -68,7 +72,10 @@ export class AlertService {
         errorCount += 1;
       }
 
-      const matches = getPriceAlertMatches(card, quote, input.settings.nearPriceThreshold);
+      const position = input.positionSummaries?.get(card.id);
+      const matches = getPriceAlertMatches(card, quote, input.settings.nearPriceThreshold).filter(
+        match => match.alertKind !== "near_sell" || !card.plannedSellQuantity || effectivePlanQuantity(card, true, position) !== null
+      );
       if (matches.some((match) => match.alertKind === "near_buy")) {
         nearBuyCount += 1;
       }
@@ -101,7 +108,8 @@ export class AlertService {
           quote?.price !== undefined &&
           shouldCreateNotificationCandidate(target.alertKind, input.settings, previous, now)
         ) {
-          candidates.push(createNotificationCandidate(card, quote, target.alertKind, target.targetPrice, input.language ?? "zh-CN"));
+          const quantity = effectivePlanQuantity(card, target.alertKind === "near_sell", position);
+          candidates.push(createNotificationCandidate(card, quote, target.alertKind, target.targetPrice, input.language ?? "zh-CN", quantity));
         }
       }
     }
@@ -237,20 +245,23 @@ function createNotificationCandidate(
   quote: NormalizedQuote,
   alertKind: AlertKind,
   targetPrice: number,
-  language: SupportedLanguage
+  language: SupportedLanguage,
+  quantity: string | null
 ): AlertNotificationCandidate {
   const isBuy = alertKind === "near_buy";
   const label = translate(language, isBuy ? "notification.buyTarget" : "notification.sellTarget");
   const name = quote.name || card.name;
   const title = translate(language, "notification.title", { name, targetLabel: label, targetPrice: formatPrice(targetPrice) });
-  const body = translate(language, "notification.body", {
+  const priceMessage = translate(language, "notification.body", {
     currentPrice: formatPrice(quote.price ?? 0),
     name,
     targetLabel: label,
     targetPrice: formatPrice(targetPrice)
   });
+  const body = quantity ? `${priceMessage} ${language === "zh-CN" ? `计划${isBuy ? "买入" : "卖出"} ${quantity} 股。` : `Planned ${isBuy ? "buy" : "sell"}: ${quantity} shares.`}` : priceMessage;
 
   return {
+    quantity,
     stockCardId: card.id,
     market: card.market,
     symbol: card.symbol,

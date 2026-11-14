@@ -1,6 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::storage::{AppStorage, StorageDb};
@@ -202,6 +203,12 @@ pub struct PlanPriceUpdateRequest {
     pub stock_card_id: String,
     pub planned_buy_price: Option<f64>,
     pub planned_sell_price: Option<f64>,
+    #[serde(default)]
+    pub planned_buy_quantity: Option<String>,
+    #[serde(default)]
+    pub planned_sell_quantity: Option<String>,
+    #[serde(default)]
+    pub expected_row_version: Option<i64>,
     pub updated_at: String,
     pub audit_event_id: String,
 }
@@ -214,7 +221,68 @@ pub struct PlanPriceUpdateResult {
     pub row_version: i64,
 }
 
+fn apply_plan_quantity_schema(connection: &mut Connection) -> Result<(), String> {
+    const VERSION: &str = "023_plan_share_quantities";
+    let applied = connection
+        .query_row(
+            "SELECT 1 FROM schema_migrations WHERE version=?1",
+            params![VERSION],
+            |_| Ok(()),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .is_some();
+    if applied {
+        return Ok(());
+    }
+    let columns = connection
+        .prepare("PRAGMA table_info(stock_cards)")
+        .map_err(|e| e.to_string())?
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    // Some historical migration fixtures omit business tables. Retry once the table exists.
+    if columns.is_empty() {
+        return Ok(());
+    }
+    let tx = connection.transaction().map_err(|e| e.to_string())?;
+    for name in ["planned_buy_quantity", "planned_sell_quantity"] {
+        if !columns.iter().any(|column| column == name) {
+            tx.execute(
+                &format!("ALTER TABLE stock_cards ADD COLUMN {name} TEXT"),
+                [],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    tx.execute(
+        "INSERT INTO schema_migrations(version,applied_at) VALUES(?1,?2)",
+        params![VERSION, now_iso()],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+fn plan_quantity(price: Option<f64>, quantity: Option<String>) -> Result<Option<String>, String> {
+    if price.is_none() {
+        return Ok(None);
+    }
+    quantity
+        .map(|value| {
+            let parsed = value
+                .trim()
+                .parse::<Decimal>()
+                .map_err(|_| "invalid_plan_quantity".to_string())?;
+            if parsed <= Decimal::ZERO {
+                return Err("invalid_plan_quantity".to_string());
+            }
+            Ok(parsed.normalize().to_string())
+        })
+        .transpose()
+}
+
 pub(crate) fn apply_schema(connection: &mut Connection) -> Result<(), String> {
+    apply_plan_quantity_schema(connection)?;
     let applied = connection
         .query_row(
             "SELECT 1 FROM schema_migrations WHERE version = ?1",
@@ -564,28 +632,55 @@ impl StorageDb {
             .connection
             .transaction()
             .map_err(|error| format!("failed to start plan price transaction: {error}"))?;
-        let old: (Option<f64>, Option<f64>) = tx
-            .query_row(
-                "SELECT planned_buy_price, planned_sell_price FROM stock_cards WHERE id=?1",
-                params![request.stock_card_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .map_err(|error| format!("failed to load plan prices: {error}"))?;
-        let changed = old.0 != request.planned_buy_price || old.1 != request.planned_sell_price;
+        let old: (Option<f64>, Option<f64>, Option<String>, Option<String>, i64) = tx.query_row(
+            "SELECT planned_buy_price,planned_sell_price,planned_buy_quantity,planned_sell_quantity,row_version FROM stock_cards WHERE id=?1",
+            params![request.stock_card_id], |row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?))
+        ).map_err(|e|e.to_string())?;
+        if request
+            .expected_row_version
+            .is_some_and(|version| version != old.4)
+        {
+            return Err("row_version_conflict:plan".to_string());
+        }
+        let buy_quantity = plan_quantity(
+            request.planned_buy_price,
+            request.planned_buy_quantity.or(old.2.clone()),
+        )?;
+        let sell_quantity = plan_quantity(
+            request.planned_sell_price,
+            request.planned_sell_quantity.or(old.3.clone()),
+        )?;
+        if let Some(quantity) = &sell_quantity {
+            if old.1 != request.planned_sell_price || old.3 != sell_quantity {
+                let holding =
+                    crate::trading::current_position_quantity(&tx, &request.stock_card_id)?;
+                if quantity.parse::<Decimal>().map_err(|e| e.to_string())?
+                    > holding.parse::<Decimal>().map_err(|e| e.to_string())?
+                {
+                    return Err("sell_quantity_exceeds_position".to_string());
+                }
+            }
+        }
+        let changed = old.0 != request.planned_buy_price
+            || old.1 != request.planned_sell_price
+            || old.2 != buy_quantity
+            || old.3 != sell_quantity;
         if changed {
             tx.execute(
-                "UPDATE stock_cards SET planned_buy_price=?2, planned_sell_price=?3, updated_at=?4,row_version=row_version+1 WHERE id=?1",
-                params![request.stock_card_id,request.planned_buy_price,request.planned_sell_price,request.updated_at]
-            ).map_err(|error| format!("failed to update plan prices: {error}"))?;
+                "UPDATE stock_cards SET planned_buy_price=?2,planned_sell_price=?3,planned_buy_quantity=?4,planned_sell_quantity=?5,updated_at=?6,row_version=row_version+1 WHERE id=?1",
+                params![request.stock_card_id,request.planned_buy_price,request.planned_sell_price,buy_quantity,sell_quantity,request.updated_at]
+            ).map_err(|error| format!("failed to update plan: {error}"))?;
             let payload = serde_json::json!({
                 "oldPlannedBuyPrice": old.0, "newPlannedBuyPrice": request.planned_buy_price,
-                "oldPlannedSellPrice": old.1, "newPlannedSellPrice": request.planned_sell_price
+                "oldPlannedSellPrice": old.1, "newPlannedSellPrice": request.planned_sell_price,
+                "oldPlannedBuyQuantity": old.2, "newPlannedBuyQuantity": buy_quantity,
+                "oldPlannedSellQuantity": old.3, "newPlannedSellQuantity": sell_quantity
             });
             tx.execute(
                 "INSERT INTO stock_review_entries(id,stock_card_id,entry_kind,content,tags_json,payload_json,occurred_at,created_at,updated_at)
                  VALUES (?1,?2,'plan_price_change','','[]',?3,?4,?4,?4)",
                 params![request.audit_event_id,request.stock_card_id,payload.to_string(),request.updated_at]
-            ).map_err(|error| format!("failed to append plan price audit: {error}"))?;
+            ).map_err(|error| format!("failed to append plan audit: {error}"))?;
         }
         let row_version = tx
             .query_row(
@@ -1021,7 +1116,7 @@ mod tests {
             "CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
              CREATE TABLE stock_lanes(id TEXT PRIMARY KEY);
              CREATE TABLE stock_cards(id TEXT PRIMARY KEY, planned_buy_price REAL, planned_sell_price REAL, updated_at TEXT);
-             CREATE TABLE stock_trades(id TEXT PRIMARY KEY,stock_card_id TEXT,side TEXT,quantity TEXT,unit_price TEXT,amount TEXT,executed_at TEXT,note TEXT);
+             CREATE TABLE stock_trades(id TEXT PRIMARY KEY,stock_card_id TEXT,side TEXT,quantity TEXT,unit_price TEXT,amount TEXT,executed_at TEXT,note TEXT,created_at TEXT,updated_at TEXT);
              CREATE TABLE alert_events(id TEXT PRIMARY KEY,stock_card_id TEXT,alert_kind TEXT,target_price REAL,current_price REAL,message TEXT,created_at TEXT);
              CREATE TABLE stock_analysis_reports(id TEXT PRIMARY KEY,stock_card_id TEXT,summary TEXT,analysis_completed_at TEXT,status TEXT);
              CREATE TABLE technical_ai_reports(id TEXT PRIMARY KEY,stock_card_id TEXT,summary TEXT,analysis_completed_at TEXT,status TEXT);"
@@ -1237,6 +1332,84 @@ mod tests {
     }
 
     #[test]
+    fn plan_quantities_enforce_holdings_and_clear_atomically() {
+        let mut db = database();
+        db.connection
+            .execute(
+                "INSERT INTO stock_cards(id,updated_at) VALUES('card','old')",
+                [],
+            )
+            .unwrap();
+        let request = |quantity: &str, version: i64, audit: &str| PlanPriceUpdateRequest {
+            stock_card_id: "card".into(),
+            planned_buy_price: None,
+            planned_sell_price: Some(20.0),
+            planned_buy_quantity: None,
+            planned_sell_quantity: Some(quantity.into()),
+            expected_row_version: Some(version),
+            updated_at: "2026-01-01T00:00:00Z".into(),
+            audit_event_id: audit.into(),
+        };
+        assert_eq!(
+            db.update_plan_prices(request("100", 1, "empty"))
+                .unwrap_err(),
+            "sell_quantity_exceeds_position"
+        );
+        db.connection.execute("INSERT INTO stock_trades VALUES('buy','card','buy','200','10','2000','2026-01-01T00:00:00Z','','x','x')", []).unwrap();
+        assert_eq!(
+            db.update_plan_prices(request("201", 1, "over"))
+                .unwrap_err(),
+            "sell_quantity_exceeds_position"
+        );
+        assert_eq!(
+            db.update_plan_prices(request("200", 1, "valid"))
+                .unwrap()
+                .row_version,
+            2
+        );
+        assert_eq!(
+            db.update_plan_prices(request("100", 1, "conflict"))
+                .unwrap_err(),
+            "row_version_conflict:plan"
+        );
+        assert!(
+            db.update_plan_prices(request("100", 2, "quantity-only"))
+                .unwrap()
+                .changed
+        );
+        let payload: String = db
+            .connection
+            .query_row(
+                "SELECT payload_json FROM stock_review_entries WHERE id='quantity-only'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
+        assert_eq!(payload["oldPlannedSellQuantity"], "200");
+        assert_eq!(payload["newPlannedSellQuantity"], "100");
+        let mut clear = request("100", 3, "clear");
+        clear.planned_sell_price = None;
+        db.update_plan_prices(clear).unwrap();
+        let cleared: (Option<f64>, Option<String>) = db
+            .connection
+            .query_row(
+                "SELECT planned_sell_price,planned_sell_quantity FROM stock_cards WHERE id='card'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(cleared, (None, None));
+        assert_eq!(
+            db.connection
+                .query_row("SELECT COUNT(*) FROM stock_review_entries", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            3
+        );
+    }
+
+    #[test]
     fn plan_price_and_audit_commit_together() {
         let mut db = database();
         db.connection
@@ -1247,6 +1420,9 @@ mod tests {
                 stock_card_id: "card".into(),
                 planned_buy_price: Some(11.0),
                 planned_sell_price: None,
+                planned_buy_quantity: Some("100".into()),
+                planned_sell_quantity: None,
+                expected_row_version: None,
                 updated_at: "2026-01-01T00:00:00Z".into(),
                 audit_event_id: "audit".into(),
             })
@@ -1279,7 +1455,7 @@ mod tests {
         })
         .unwrap();
         db.connection.execute("INSERT INTO stock_review_entries VALUES('plan','card','plan_price_change','','[]','{}','2026-01-01T00:00:00Z','x','x')",[]).unwrap();
-        db.connection.execute("INSERT INTO stock_trades VALUES('trade','card','buy','1','10','10','2026-01-01T00:00:00Z','')",[]).unwrap();
+        db.connection.execute("INSERT INTO stock_trades VALUES('trade','card','buy','1','10','10','2026-01-01T00:00:00Z','','x','x')",[]).unwrap();
         let first = db.load_timeline("card", &[], None, 2).unwrap();
         assert_eq!(
             first

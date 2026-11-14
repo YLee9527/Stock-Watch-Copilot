@@ -74,6 +74,15 @@ describe("StorageService settings normalization", () => {
 });
 
 describe("business state normalization", () => {
+  it("preserves planned share quantities and accepts price-only legacy cards", () => {
+    const state = createDefaultAppState();
+    state.cards[0] = { ...state.cards[0], plannedBuyPrice: 10, plannedBuyQuantity: "100.25", plannedSellQuantity: "50" };
+    const normalized = normalizeBusinessState(state, createDefaultAppState());
+    expect(normalized.cards[0].plannedBuyQuantity).toBe("100.25");
+    expect(normalized.cards[0].plannedSellQuantity).toBe("50");
+    expect(normalized.cards[1].plannedBuyQuantity).toBeNull();
+  });
+
   it("preserves card row versions loaded from existing data", () => {
     const state = createDefaultAppState();
     state.cards = [{

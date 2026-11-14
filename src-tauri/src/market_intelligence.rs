@@ -2065,6 +2065,8 @@ impl StorageDb {
             instrument_id: Some(instrument_id.to_string()),
             planned_buy_price: None,
             planned_sell_price: None,
+            planned_buy_quantity: None,
+            planned_sell_quantity: None,
             pinned: false,
             sort_order,
             created_at: now.clone(),

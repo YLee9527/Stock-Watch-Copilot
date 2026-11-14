@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { validPlanQuantity, compareQuantities } from "./services/plans/planQuantity";
 import { CardIntradayContext } from "./components/StockSparkline";
 import { CardIntradayCache } from "./services/market/CardIntradayCache";
 import { FinancialVisibilityContext } from "./components/FinancialVisibilityContext";
@@ -201,6 +202,11 @@ export default function App() {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [priceDialog, setPriceDialog] = useState<PriceDialogState | null>(null);
   const [priceInput, setPriceInput] = useState("");
+  const [priceQuantityInput, setPriceQuantityInput] = useState("");
+  const [pricePlanError, setPricePlanError] = useState("");
+  const [pricePlanBusy, setPricePlanBusy] = useState(false);
+  const [pricePositionLoading, setPricePositionLoading] = useState(false);
+  const pricePositionRequest = useRef(0);
   const [renameLaneDialog, setRenameLaneDialog] = useState<RenameLaneDialogState | null>(null);
   const [renameLaneInput, setRenameLaneInput] = useState("");
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
@@ -545,7 +551,7 @@ export default function App() {
         settings: appState.settings,
         alertStates: alertStatesRef.current,
         refreshResult: result,
-        language
+        language, positionSummaries
       });
       const successfulCandidates: AlertNotificationCandidate[] = [];
 
@@ -576,7 +582,7 @@ export default function App() {
         console.error("failed to update tray summary", error);
       });
     },
-    [appState.cards, appState.settings, floatingWindows, language]
+    [appState.cards, appState.settings, floatingWindows, language, positionSummaries]
   );
 
   const recalculateAlertStateOnly = useCallback(
@@ -587,6 +593,7 @@ export default function App() {
         settings,
         alertStates: alertStatesRef.current,
         refreshResult: lastRefresh,
+        positionSummaries,
         language
       });
 
@@ -599,7 +606,7 @@ export default function App() {
         console.error("failed to update tray summary", error);
       });
     },
-    [appState.settings, floatingWindows, language, lastRefresh]
+    [appState.settings, floatingWindows, language, lastRefresh, positionSummaries]
   );
 
   const refreshQuotes = useCallback(async () => {
@@ -1216,13 +1223,27 @@ export default function App() {
     });
   }
 
-  function openPriceDialog(field: PriceDialogState["field"]) {
-    if (!selectedCard) {
+  function openPriceDialog(field: PriceDialogState["field"], card = selectedCard, proposedPrice?: number) {
+    if (!card) {
       return;
     }
 
-    setPriceDialog({ cardId: selectedCard.id, field });
-    setPriceInput(String(selectedCard[field] ?? ""));
+    setPriceDialog({ cardId: card.id, field });
+    setPriceInput(String(proposedPrice ?? card[field] ?? ""));
+    setPricePlanError("");
+    const selling = field === "plannedSellPrice";
+    setPriceQuantityInput((selling ? card.plannedSellQuantity : card.plannedBuyQuantity) ?? "");
+    const request = ++pricePositionRequest.current;
+    setPricePositionLoading(selling);
+    if (selling) void storage.loadStockPositionSummaries([card.id]).then(([position]) => {
+      if (request !== pricePositionRequest.current) return;
+      if (!position) throw new Error("Position unavailable");
+      setPositionSummaries(current => new Map(current).set(card.id, position));
+      const previous = card.plannedSellQuantity;
+      setPriceQuantityInput(previous && validPlanQuantity(previous) && compareQuantities(previous, position.positionQuantity) <= 0 ? previous : position.positionQuantity);
+    }).catch(() => {
+      if (request === pricePositionRequest.current) setPricePlanError(language === "zh-CN" ? "持仓读取失败，请重新打开后重试。" : "Cannot load position. Reopen to retry.");
+    }).finally(() => { if (request === pricePositionRequest.current) setPricePositionLoading(false); });
     setContextMenu(null);
   }
 
@@ -1439,25 +1460,36 @@ export default function App() {
     cardId: string,
     field: "plannedBuyPrice" | "plannedSellPrice",
     value: number | null,
-    syncAlertState: boolean
-  ) {
+    syncAlertState: boolean,
+    quantity?: string | null
+  ): Promise<boolean> {
     const card = appState.cards.find((item) => item.id === cardId);
-    if (!card) return;
+    if (!card) return false;
     const plannedBuyPrice = field === "plannedBuyPrice" ? value : card.plannedBuyPrice;
     const plannedSellPrice = field === "plannedSellPrice" ? value : card.plannedSellPrice;
+    const plannedBuyQuantity = plannedBuyPrice === null ? null : field === "plannedBuyPrice" && quantity !== undefined ? quantity : card.plannedBuyQuantity ?? null;
+    const plannedSellQuantity = plannedSellPrice === null ? null : field === "plannedSellPrice" && quantity !== undefined ? quantity : card.plannedSellQuantity ?? null;
     try {
-      const result = await storage.updateStockPlanPrices(card, plannedBuyPrice, plannedSellPrice);
+      const result = await storage.updateStockPlanPrices(card, plannedBuyPrice, plannedSellPrice, plannedBuyQuantity, plannedSellQuantity);
       const nextState = {
         ...appState,
         cards: appState.cards.map((item) =>
-          item.id === cardId ? { ...item, plannedBuyPrice, plannedSellPrice, rowVersion: result.rowVersion, updatedAt: new Date().toISOString() } : item
+          item.id === cardId ? { ...item, plannedBuyPrice, plannedSellPrice, plannedBuyQuantity, plannedSellQuantity, rowVersion: result.rowVersion, updatedAt: new Date().toISOString() } : item
         )
       };
       setAppState(nextState);
       if (syncAlertState) recalculateAlertStateOnly(nextState.cards, nextState.settings);
+      return true;
     } catch (error) {
       console.error("failed to update planned price", error);
-      showToast({ message: language === "zh-CN" ? "计划价格保存失败。" : "Failed to save plan price.", tone: "error" });
+      const reason = error instanceof Error ? error.message : String(error);
+      const message = reason.includes("sell_quantity_exceeds_position")
+        ? (language === "zh-CN" ? "卖出股数超过最新持仓，请调整数量后重试。" : "Quantity exceeds the latest holding. Adjust it and retry.")
+        : reason.includes("row_version_conflict") ? (language === "zh-CN" ? "该股票计划已变化，请刷新后重试。" : "This plan changed. Refresh and retry.")
+        : (language === "zh-CN" ? "计划保存失败，请重试。" : "Failed to save plan. Retry.");
+      setPricePlanError(message);
+      showToast({ message, tone: "error" });
+      return false;
     }
   }
 
@@ -1470,20 +1502,22 @@ export default function App() {
     setContextMenu(null);
   }
 
-  async function savePlannedPrice() {
-    if (!priceDialog) {
-      return;
+  async function savePlannedPrice(clear = false) {
+    if (!priceDialog || pricePlanBusy || (!clear && pricePositionLoading)) return;
+    const price = Number(priceInput.trim());
+    const quantity = priceQuantityInput.trim();
+    const holding = positionSummaries.get(priceDialog.cardId)?.positionQuantity;
+    if (!clear && (!Number.isFinite(price) || price <= 0 || !validPlanQuantity(quantity))) {
+      setPricePlanError(language === "zh-CN" ? "请输入有效的正数价格和股数。" : "Enter a positive price and quantity."); return;
     }
-
-    const normalized = priceInput.trim();
-    const nextValue = normalized === "" ? null : Number(normalized);
-    if (nextValue !== null && (!Number.isFinite(nextValue) || nextValue <= 0)) {
-      return;
+    if (!clear && priceDialog.field === "plannedSellPrice" && (!holding || compareQuantities(quantity, holding) > 0)) {
+      setPricePlanError(language === "zh-CN" ? "卖出股数不能超过当前持仓。" : "Sell quantity cannot exceed your position."); return;
     }
-
-    await updatePlannedPrice(priceDialog.cardId, priceDialog.field, nextValue, true);
-    setPriceDialog(null);
-    setPriceInput("");
+    setPricePlanBusy(true);
+    setPricePlanError("");
+    const saved = await updatePlannedPrice(priceDialog.cardId, priceDialog.field, clear ? null : price, true, clear ? null : quantity);
+    setPricePlanBusy(false);
+    if (saved) { setPriceDialog(null); setPriceInput(""); setPriceQuantityInput(""); }
   }
 
   async function toggleFloatingWindow() {
@@ -1609,7 +1643,8 @@ export default function App() {
       return;
     }
 
-    await updatePlannedPrice(analysisPriceConfirm.cardId, analysisPriceConfirm.field, analysisPriceConfirm.price, true);
+    const card = appState.cards.find(item => item.id === analysisPriceConfirm.cardId);
+    if (card) openPriceDialog(analysisPriceConfirm.field, card, analysisPriceConfirm.price);
     setAnalysisPriceConfirm(null);
   }
 
@@ -1833,8 +1868,17 @@ export default function App() {
         card={priceDialogCard}
         value={priceInput}
         onValueChange={setPriceInput}
-        onCancel={() => setPriceDialog(null)}
-        onSubmit={savePlannedPrice}
+        quantity={priceQuantityInput}
+        onQuantityChange={setPriceQuantityInput}
+        selling={priceDialog?.field === "plannedSellPrice"}
+        holding={priceDialog ? positionSummaries.get(priceDialog.cardId)?.positionQuantity : undefined}
+        busy={pricePlanBusy}
+        positionLoading={pricePositionLoading}
+        error={pricePlanError}
+        canClear={!!priceDialogCard && priceDialogCard[priceDialog?.field ?? "plannedBuyPrice"] !== null}
+        onClear={() => void savePlannedPrice(true)}
+        onCancel={() => { if (!pricePlanBusy) { pricePositionRequest.current++; setPriceDialog(null); } }}
+        onSubmit={() => void savePlannedPrice()}
       />
       <TextInputDialog
         open={Boolean(renameLaneDialog)}

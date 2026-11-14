@@ -1,0 +1,36 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { subscribeIntradayClock } from "./intradayClock";
+import { cardIntradaySession } from "./cardIntradaySession";
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+it("immediately switches to the weekend when a hidden chart resumes across midnight", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-13T08:00:00Z"));
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const appWindow = new EventTarget();
+  vi.stubGlobal("document", page); vi.stubGlobal("window", appWindow);
+  const phases: string[] = [];
+  const disconnect = subscribeIntradayClock(() => phases.push(cardIntradaySession({ market: "SZ", symbol: "002463" }).phase));
+  expect(phases).toEqual(["afterClose"]);
+  page.hidden = true;
+  vi.setSystemTime(new Date("2026-11-14T03:00:00Z"));
+  page.hidden = false;
+  page.dispatchEvent(new Event("visibilitychange"));
+  expect(phases).toEqual(["afterClose", "nonTrading"]);
+  disconnect();
+  appWindow.dispatchEvent(new Event("focus"));
+  vi.advanceTimersByTime(30_000);
+  expect(phases).toHaveLength(2);
+});
+it("refreshes immediately on reveal and detects Monday's open without waiting for polling", () => {
+  vi.useFakeTimers();
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const appWindow = new EventTarget();
+  vi.stubGlobal("document", page); vi.stubGlobal("window", appWindow);
+  vi.setSystemTime(new Date("2026-11-16T01:00:00Z"));
+  const phases: string[] = [];
+  const disconnect = subscribeIntradayClock(() => phases.push(cardIntradaySession({ market: "SZ", symbol: "002463" }).phase));
+  vi.setSystemTime(new Date("2026-11-16T01:30:00Z"));
+  appWindow.dispatchEvent(new Event("focus"));
+  expect(phases).toEqual(["beforeOpen", "trading"]);
+  disconnect();
+});
