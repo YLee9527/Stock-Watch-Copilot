@@ -1,3 +1,4 @@
+import { hasScheduleIntent, type ScheduleContext } from "./taskSchedules";
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { NormalizedQuote, StockCard } from "../../types/domain";
@@ -15,8 +16,9 @@ type Task = {
   name: string;
   goal: string;
   scope: string;
-  hours: number;
   nextDue: number | null;
+  scheduled: boolean;
+  scheduleEnabled: boolean;
 };
 type Run = {
   id: string;
@@ -47,6 +49,7 @@ export function ResearchWorkspace({
   mode,
   onMode,
   target,
+  onManageTasks,
 }: {
   cards: StockCard[];
   quotes: ReadonlyMap<string, NormalizedQuote>;
@@ -54,6 +57,7 @@ export function ResearchWorkspace({
   mode: WorkspaceMode;
   onMode: (v: WorkspaceMode) => void;
   target: ResearchTarget | null;
+  onManageTasks: (context?: ScheduleContext) => void;
 }) {
   const zh = language === "zh-CN";
   const l = (cn: string, en: string) => (zh ? cn : en);
@@ -156,6 +160,11 @@ export function ResearchWorkspace({
       (!current && !stock)
     )
       return;
+    if (hasScheduleIntent(draft)) {
+      const targetCard = current ? stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument) : stock;
+      onManageTasks({ task: current?.id, card: targetCard?.id, goal: current?.goal, prompt: draft });
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -259,6 +268,7 @@ export function ResearchWorkspace({
           >
             {l("＋ 新建研究", "+ New research")}
           </button>
+          <button className="ghost-btn" onClick={() => onManageTasks()}>{l("任务管理", "Task manager")}</button>
           {filter && (
             <button onClick={() => setFilter("")}>
               {l("显示全部任务", "Show all tasks")}
@@ -284,7 +294,7 @@ export function ResearchWorkspace({
                   {taskName(t)} <span>{t.instrument.split(":").pop()}</span>
                 </small>
                 <span className="research-task-goal">{t.goal}</span>
-                {t.hours > 0 && <span className="research-task-tracking">{l("持续跟踪中", "Tracking enabled")}</span>}
+                {t.scheduleEnabled && <span className="research-task-tracking">{l("持续跟踪中", "Tracking enabled")}</span>}
               </button>
             ))}
           {!visibleTasks.length && <p className="research-nav-empty">{search || filter ? l("没有匹配的任务", "No matching tasks") : l("从一个研究问题开始", "Start with a research question")}</p>}
@@ -335,34 +345,13 @@ export function ResearchWorkspace({
                 <h2>{current.goal}</h2>
                 <div className="research-task-toolbar">
                 <span className="research-meta">{runs.length} {l("次研究记录", "research runs")}</span>
-                <label className="research-schedule">
-                  {l("持续跟踪", "Tracking")}{" "}
-                  <select
-                    value={current.hours}
-                    onChange={async (e) => {
-                      const hours = Number(e.target.value);
-                      try {
-                        await invoke("research_schedule", {
-                          task: current.id,
-                          hours,
-                        });
-                        refresh((n) => n + 1);
-                      } catch (exc) {
-                        setError(String(exc));
-                      }
-                    }}
-                  >
-                    <option value={0}>{l("关闭", "Off")}</option>
-                    <option value={24}>
-                      {l("每 24 小时", "Every 24 hours")}
-                    </option>
-                    <option value={168}>{l("每 7 天", "Every 7 days")}</option>
-                  </select>
-                </label>
+                <button className="ghost-btn research-schedule" onClick={() => onManageTasks({ task: current.id, card: stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument)?.id, goal: current.goal })}>
+                  {current.scheduled ? current.scheduleEnabled ? l("定时计划已启用 · 管理", "Schedule enabled · Manage") : l("定时计划已暂停 · 管理", "Schedule paused · Manage") : l("设置定时任务", "Schedule this research")}
+                </button>
                 {current.nextDue && (
                   <small>
-                    {l("下次运行", "Next run")}{" "}
-                    {new Date(current.nextDue * 1000).toLocaleString(language)}
+                    {l("下次运行（北京时间）", "Next run (Asia/Shanghai)")}{" "}
+                    {new Date(current.nextDue * 1000).toLocaleString(language, { timeZone: "Asia/Shanghai" })}
                   </small>
                 )}
                 </div>

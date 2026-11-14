@@ -17,7 +17,7 @@ pub(crate) fn preserve(db: &Connection, card: &str) -> Result<(), String> {
         let trades:String=db.query_row("SELECT json_group_array(json_object('id',id,'side',side,'quantity',quantity,'unitPrice',unit_price,'amount',amount,'executedAt',executed_at,'note',note,'createdAt',created_at,'updatedAt',updated_at)) FROM stock_trades WHERE stock_card_id=?", [card],|r|r.get(0)).map_err(err)?;
         db.execute("INSERT INTO removed_card_archives VALUES(?1,?2,?3,?4,unixepoch(),?5,?6) ON CONFLICT(id) DO UPDATE SET removed=excluded.removed,card_json=excluded.card_json,trades_json=excluded.trades_json",params![card,market,symbol,name,original,trades]).map_err(err)?;
         db.execute(
-            "UPDATE research_tasks SET cadence_hours=0,next_due=NULL WHERE card=?",
+            "UPDATE research_tasks SET cadence_hours=0,next_due=NULL,schedule_enabled=0,schedule_error='Stock card removed' WHERE card=?",
             [card],
         )
         .map_err(err)?;

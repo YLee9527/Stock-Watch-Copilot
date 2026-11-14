@@ -1,5 +1,6 @@
-type HeaderIcon = "refresh" | "settings" | "market" | "eye" | "eyeOff" | "expand" | "split";
+type HeaderIcon = "tasks" | "refresh" | "settings" | "market" | "eye" | "eyeOff" | "expand" | "split";
 const paths: Record<HeaderIcon, string> = {
+  tasks: "M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 17h2",
   expand: "M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5",
   split: "M4 4h16v16H4z M12 4v16",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",

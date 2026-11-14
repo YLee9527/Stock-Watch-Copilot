@@ -1,7 +1,8 @@
 CREATE TABLE IF NOT EXISTS research_tasks(
  id TEXT PRIMARY KEY, instrument TEXT NOT NULL, stock_name TEXT NOT NULL,
  card TEXT NOT NULL,scope TEXT NOT NULL, goal TEXT NOT NULL, created INTEGER NOT NULL, next_due INTEGER,
- cadence_hours INTEGER NOT NULL DEFAULT 0, language TEXT NOT NULL
+ cadence_hours INTEGER NOT NULL DEFAULT 0, language TEXT NOT NULL,
+ schedule_json TEXT, schedule_enabled INTEGER NOT NULL DEFAULT 0, schedule_error TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS research_runs(
  id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES research_tasks(id),

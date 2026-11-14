@@ -1,3 +1,5 @@
+import { TaskManager } from "./components/research/TaskManager";
+import type { ScheduleContext } from "./components/research/taskSchedules";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { validPlanQuantity, compareQuantities } from "./services/plans/planQuantity";
 import { CardIntradayContext } from "./components/StockSparkline";
@@ -178,6 +180,7 @@ export default function App() {
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
   const [positionSummaries, setPositionSummaries] = useState<Map<string, StockPositionSummary>>(() => new Map());
   const [workspace,setWorkspace]=useState<WorkspaceMode>("board");
+  const [taskManager, setTaskManager] = useState<ScheduleContext | null>(null);
   const [researchTarget,setResearchTarget]=useState<ResearchTarget|null>(null);
   const [researchWidth,setResearchWidth]=useState(42);
   const [researchChanges,setResearchChanges]=useState<Map<string,Change>>(new Map());
@@ -1719,6 +1722,7 @@ export default function App() {
     <main className={`app-window ${workspace==="agent"?"agent-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
+        onOpenTasks={() => setTaskManager({})}
         onWorkspace={setWorkspace}
         currentTime={currentTime}
         onOpenSettings={() => void openSettingsFromTitlebar()}
@@ -1818,8 +1822,10 @@ export default function App() {
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight")setResearchWidth(v=>Math.min(70,Math.max(30,v+(e.key==="ArrowLeft"?2:-2))));}}
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setResearchWidth(Math.min(70,Math.max(30,(1-e.clientX/window.innerWidth)*100)));}}/>}
-      <ResearchWorkspace cards={appState.cards} quotes={quotes} language={language} mode={workspace} onMode={setWorkspace} target={researchTarget}/>
+      <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} quotes={quotes} language={language} mode={workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
+      {taskManager && <TaskManager cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} onClose={() => setTaskManager(null)}
+        onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
       <StatusBar
         requestedQuoteProviderId={appState.settings.quoteProviderId}
         effectiveQuoteProviderId={lastRefresh.effectiveQuoteProviderId}

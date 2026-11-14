@@ -8,6 +8,7 @@ type TitleBarProps = {
   onWorkspace?: (mode: "board" | "agent") => void;
   currentTime: string;
   onOpenSettings: () => void;
+  onOpenTasks?: () => void;
   showAppIdentity?: boolean;
 };
 
@@ -16,6 +17,7 @@ export function TitleBar({
   onWorkspace,
   currentTime,
   onOpenSettings,
+  onOpenTasks,
   showAppIdentity = true
 }: TitleBarProps) {
   const { t, language } = useI18n();
@@ -55,6 +57,7 @@ export function TitleBar({
           )}
           <span className="pill" aria-label={t("titlebar.timeAria", { time: currentTime })}>{currentTime}</span>
           <div className="header-shortcuts">
+            {onOpenTasks && <HeaderIconButton icon="tasks" label={language === "zh-CN" ? "任务管理" : "Task manager"} onClick={onOpenTasks} />}
             <HeaderIconButton icon="settings" label={t("titlebar.openSettings")} onClick={onOpenSettings} />
           </div>
         </div>

@@ -116,16 +116,25 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
     }
     *CHILD.lock().map_err(err)? = Some(child);
     let start = Instant::now();
+    let timeout_seconds = if work.id.is_empty() {
+        120
+    } else {
+        RESEARCH_TIMEOUT_SECS
+    };
     loop {
-        let active = app.state::<crate::storage::AppStorage>().with_db(|db| {
-            db.connection
-                .query_row(
-                    "SELECT status='running' FROM research_runs WHERE id=?",
-                    [&work.id],
-                    |r| r.get::<_, bool>(0),
-                )
-                .map_err(err)
-        });
+        let active = if work.id.is_empty() {
+            Ok(true)
+        } else {
+            app.state::<crate::storage::AppStorage>().with_db(|db| {
+                db.connection
+                    .query_row(
+                        "SELECT status='running' FROM research_runs WHERE id=?",
+                        [&work.id],
+                        |r| r.get::<_, bool>(0),
+                    )
+                    .map_err(err)
+            })
+        };
         if !active.unwrap_or(false) {
             shutdown();
             return Err("Research cancelled".into());
@@ -146,10 +155,10 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
             }
             break;
         }
-        if start.elapsed() >= Duration::from_secs(RESEARCH_TIMEOUT_SECS) {
+        if start.elapsed() >= Duration::from_secs(timeout_seconds) {
             shutdown();
             return Err(format!(
-                "DSH research timeout after {RESEARCH_TIMEOUT_SECS} seconds"
+                "DSH request timeout after {timeout_seconds} seconds"
             ));
         }
         thread::sleep(Duration::from_millis(150));

@@ -3568,7 +3568,7 @@ mod tests {
         assert!(!state.settings.auto_refresh_enabled);
         assert!(db.migration_applied(LEGACY_LOCAL_STORAGE_VERSION).unwrap());
         db.connection.execute_batch(
-            "INSERT INTO research_tasks VALUES('new','CN:SZ:002594','test','card-a','{}','goal',1,NULL,0,'zh-CN');
+            "INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,next_due,cadence_hours,language) VALUES('new','CN:SZ:002594','test','card-a','{}','goal',1,NULL,0,'zh-CN');
              INSERT INTO research_runs(id,task_id,question,created,status) VALUES('new-run','new','question',1,'completed');"
         ).unwrap();
         db.save_quote_cache(vec![sample_quote(101.0)]).unwrap();
