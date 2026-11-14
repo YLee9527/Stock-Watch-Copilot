@@ -245,6 +245,7 @@ export function ResearchWorkspace({
           <span className="research-header-hint">{l("发现 · 核验 · 跟踪", "Explore · Verify · Track")}</span>
         </div>
         <div>
+          <HeaderIconButton icon="tasks" label={l("任务管理", "Task manager")} onClick={() => onManageTasks()} />
           <HeaderIconButton
             icon={mode === "split" ? "expand" : "split"}
             label={mode === "split" ? l("展开工作台", "Expand workspace") : l("与看板并排", "Split view")}
@@ -268,7 +269,6 @@ export function ResearchWorkspace({
           >
             {l("＋ 新建研究", "+ New research")}
           </button>
-          <button className="ghost-btn" onClick={() => onManageTasks()}>{l("任务管理", "Task manager")}</button>
           {filter && (
             <button onClick={() => setFilter("")}>
               {l("显示全部任务", "Show all tasks")}

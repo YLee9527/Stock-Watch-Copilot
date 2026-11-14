@@ -1722,7 +1722,6 @@ export default function App() {
     <main className={`app-window ${workspace==="agent"?"agent-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
-        onOpenTasks={() => setTaskManager({})}
         onWorkspace={setWorkspace}
         currentTime={currentTime}
         onOpenSettings={() => void openSettingsFromTitlebar()}
