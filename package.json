@@ -15,6 +15,8 @@
     "tauri": "tauri",
     "sync-version": "node scripts/sync-version.js",
     "deploy": "node scripts/deploy.js",
+    "deploy:dry-run": "node scripts/deploy.js --dry-run",
+    "test:release": "node --test scripts/release/*.test.mjs",
     "tauri:build:appstore": "pnpm tauri:build:widget && sh scripts/install-macos-widget.sh",
     "tauri:build:widget": "sh scripts/build-macos-widget.sh"
   },

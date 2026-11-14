@@ -1,166 +1,70 @@
 #!/usr/bin/env node
+import { execFileSync, spawnSync } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { versionFiles, versionPlan, writeVersionPlan } from './release/version-files.mjs';
 
-import { execSync } from "child_process";
-import { readFileSync } from "fs";
-import { createInterface } from "readline/promises";
-import { stdin as input, stdout as output } from "process";
-import { dirname, join } from "path";
-import { fileURLToPath } from "url";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const rootDir = join(__dirname, "..");
-
-const colors = {
-  reset: "\x1b[0m",
-  green: "\x1b[32m",
-  yellow: "\x1b[33m",
-  red: "\x1b[31m",
-  blue: "\x1b[34m",
-  cyan: "\x1b[36m"
-};
-
-function log(message, color = "reset") {
-  console.log(`${colors[color]}${message}${colors.reset}`);
-}
-
-function exec(command) {
-  try {
-    return execSync(command, {
-      cwd: rootDir,
-      encoding: "utf-8",
-      stdio: "pipe"
-    });
-  } catch (error) {
-    throw new Error(`Command failed: ${command}\n${error.message}`);
+export function deploy({ cwd, dryRun = false, log = console.log }) {
+  const gitRaw = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (...args) => gitRaw(...args).trim();
+  const head = git('rev-parse', 'HEAD');
+  if (git('branch', '--show-current') !== 'main') throw new Error('只允许从 main 分支发布；请先合并并切换到 main。');
+  if (realpathSync(git('rev-parse', '--show-toplevel')) !== realpathSync(cwd)) throw new Error('发布目录必须为仓库根目录。');
+  const checkChanges = () => {
+    const tracked = gitRaw('diff', '--name-only', '-z', 'HEAD').split('\0');
+    const staged = gitRaw('diff', '--cached', '--name-only', '-z').split('\0');
+    const untracked = gitRaw('ls-files', '--others', '--exclude-standard', '-z').split('\0');
+    const unrelated = [...tracked, ...staged, ...untracked].filter(path => path && !versionFiles.includes(path));
+    if (unrelated.length) throw new Error(`请先提交或整理非版本文件：\n${[...new Set(unrelated)].join('\n')}`);
+    if (untracked.some(path => path && versionFiles.includes(path))) throw new Error('版本文件必须已被 Git 跟踪。');
+  };
+  checkChanges();
+  const plan = versionPlan(cwd);
+  const tag = `v${plan.version}`;
+  const refs = [`refs/tags/${tag}`, `refs/tags/${plan.version}`];
+  for (const ref of refs) if (git('tag', '--list', ref.slice(10))) throw new Error(`本地 Tag 已存在：${ref}；不会覆盖或删除。`);
+  const pushUrls = git('remote', 'get-url', '--push', '--all', 'origin').split('\n');
+  const fetchUrls = git('remote', 'get-url', '--all', 'origin').split('\n');
+  if (pushUrls.length !== 1 || fetchUrls.length !== 1 || pushUrls[0] !== fetchUrls[0]) {
+    throw new Error('origin 必须使用同一个唯一 fetch/push 地址，避免校验和发布到不同仓库。');
   }
-}
-
-async function confirm(message) {
-  const rl = createInterface({ input, output });
-  try {
-    const answer = await rl.question(`${message} (y/n): `);
-    return answer === "y" || answer === "Y";
-  } finally {
-    rl.close();
+  if (git('ls-remote', '--tags', 'origin', ...refs)) throw new Error(`远程已有版本 ${plan.version} 的 Tag；不会重复发布。`);
+  const remoteMain = git('ls-remote', '--heads', 'origin', 'refs/heads/main').split(/\s+/)[0];
+  if (!remoteMain) throw new Error('origin/main 不存在，无法验证发布基线。');
+  if (!dryRun) git('fetch', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main');
+  const ancestor = spawnSync('git', ['merge-base', '--is-ancestor', remoteMain, head], { cwd, encoding: 'utf8' });
+  if (ancestor.status !== 0) throw new Error('无法确认本地 main 包含远程 main；请 git fetch origin 并合并最新 main 后重试。');
+  log(`发布计划：${tag}，main → origin/main，附注 Tag 与分支原子推送。`);
+  for (const file of plan.files.filter(file => file.before !== file.after)) log(`同步：${file.path}`);
+  if (dryRun) { log('预演完成：未同步、提交、创建 Tag 或推送；已只读查询远程。'); return; }
+  writeVersionPlan(cwd, plan);
+  checkChanges();
+  if (git('rev-parse', 'HEAD') !== head) throw new Error('检查期间 HEAD 变化，请重新运行。');
+  if (git('diff', '--name-only', 'HEAD', '--', ...versionFiles)) {
+    git('add', '--', ...versionFiles);
+    git('commit', '-m', `chore: release version ${plan.version}`, '--', ...versionFiles);
   }
-}
-
-async function main() {
-  log("\nStep 1: Read release version", "cyan");
-  const versionPropertiesPath = join(rootDir, "version.properties");
-  const versionProperties = readFileSync(versionPropertiesPath, "utf-8");
-  const versionMatch = versionProperties.match(/^VERSION=(.+)$/m);
-
-  if (!versionMatch) {
-    log("Missing VERSION in version.properties", "red");
-    process.exit(1);
-  }
-
-  const version = versionMatch[1].trim();
-  log(`Version: v${version}`, "green");
-
-  log("\nStep 2: Sync version files", "cyan");
+  const commit = git('rev-parse', 'HEAD');
+  if (git('status', '--porcelain')) throw new Error('提交后工作区不干净，请检查提交钩子或并发修改后重试。');
+  const committedPlan = versionPlan(cwd);
+  if (committedPlan.version !== plan.version || committedPlan.files.some(file => file.before !== file.after)) throw new Error('提交后版本不一致，未创建 Tag。');
+  if (git('branch', '--show-current') !== 'main') throw new Error('检查期间分支变化，未创建 Tag。');
+  git('tag', '-a', tag, commit, '-m', `Release version ${plan.version}`);
   try {
-    exec("pnpm sync-version");
-    log("Version sync complete", "green");
-  } catch (error) {
-    log("Version sync failed", "red");
-    log(error.message, "red");
-    process.exit(1);
-  }
-
-  log("\nStep 3: Check git status", "cyan");
-  try {
-    const status = exec("git status --porcelain");
-    if (status.trim()) {
-      log("Files pending commit:", "yellow");
-      log(status, "yellow");
-    } else {
-      log("No pending changes", "green");
-    }
+    git('-c', 'push.followTags=false', 'push', '--atomic', 'origin', `${commit}:refs/heads/main`, `${refs[0]}:${refs[0]}`);
   } catch {
-    log("Unable to read git status. Make sure this is a git repository.", "red");
-    process.exit(1);
+    throw new Error(`推送未确认成功。保留本地提交 ${commit} 和 ${tag}；不会自动删 Tag 或回滚。\n请先 git ls-remote origin refs/heads/main ${refs[0]} 核对远程；若未发布，排除权限/分支保护等问题后执行：\ngit -c push.followTags=false push --atomic origin ${commit}:refs/heads/main ${refs[0]}:${refs[0]}`);
   }
-
-  log("\nStep 4: Check branch", "cyan");
-  const currentBranch = exec("git branch --show-current").trim();
-  log(`Current branch: ${currentBranch || "(detached)"}`, "blue");
-
-  if (currentBranch !== "main") {
-    log("Warning: releases are expected to run from main.", "yellow");
-    if (!(await confirm("Continue anyway?"))) {
-      log("Deploy cancelled", "red");
-      process.exit(1);
-    }
-  }
-
-  log("\nStep 5: Check release tag", "cyan");
-  try {
-    const tagExists = exec(`git tag -l v${version}`).trim();
-    if (tagExists) {
-      log(`Tag v${version} already exists. Use another version or delete the existing tag.`, "red");
-      process.exit(1);
-    }
-    log(`Tag v${version} is available`, "green");
-  } catch {
-    log("Unable to check tags. Make sure the git repository is healthy.", "red");
-    process.exit(1);
-  }
-
-  log("\nStep 6: Commit release version files", "cyan");
-  try {
-    exec("git add version.properties package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock");
-    exec(`git commit -m "chore: release version ${version}"`);
-    log(`Commit created: chore: release version ${version}`, "green");
-  } catch (error) {
-    if (error.message.includes("nothing to commit")) {
-      log("No release file changes to commit", "yellow");
-    } else {
-      log("Commit failed", "red");
-      log(error.message, "red");
-      process.exit(1);
-    }
-  }
-
-  log("\nStep 7: Push branch", "cyan");
-  try {
-    exec("git push");
-    log("Branch push complete", "green");
-  } catch (error) {
-    log("Branch push failed", "red");
-    log(error.message, "red");
-    process.exit(1);
-  }
-
-  log("\nStep 8: Create release tag", "cyan");
-  try {
-    exec(`git tag -a v${version} -m "Release version ${version}"`);
-    log(`Tag created: v${version}`, "green");
-  } catch (error) {
-    log("Tag creation failed", "red");
-    log(error.message, "red");
-    process.exit(1);
-  }
-
-  log("\nStep 9: Push release tag", "cyan");
-  try {
-    exec(`git push origin v${version}`);
-    log(`Tag pushed: v${version}`, "green");
-    log("\nDeploy complete.", "green");
-    log(`Version: v${version}`, "blue");
-    log(`Branch: ${currentBranch || "(detached)"}`, "blue");
-    log(`Tag: v${version}`, "blue");
-  } catch (error) {
-    log("Tag push failed", "red");
-    log(error.message, "red");
-    log(`Tag was created locally. You can push it manually with: git push origin v${version}`, "yellow");
-    process.exit(1);
-  }
+  log(`${tag} 已推送。安装包构建和发布状态请查看现有 GitHub Actions，本地脚本不代表构建成功。`);
 }
-
-main().catch((error) => {
-  log(`\nDeploy failed: ${error.message}`, "red");
-  process.exit(1);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const args = process.argv.slice(2);
+    if (args.includes('--help')) console.log('用法：pnpm deploy [--dry-run]\n先在 version.properties 设置 VERSION（可选 BUILD_NUMBER）。仅从 main 发布。');
+    else {
+      if (args.some(arg => arg !== '--dry-run')) throw new Error('仅支持 --dry-run 和 --help。');
+      deploy({ cwd: resolve(dirname(fileURLToPath(import.meta.url)), '..'), dryRun: args.includes('--dry-run') });
+    }
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}

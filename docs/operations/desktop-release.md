@@ -6,20 +6,56 @@
 
 Tag 指向的提交必须可从远程 `main` 到达，可以是 `main` 当前提交或其历史提交。Tag 事件本身没有“来自哪个分支”的可靠属性，因此先完整拉取历史并执行祖先校验；不属于 `main` 的 Tag 仅产生一个资格检查记录，后续检查、编译和发布全部跳过。轻量 Tag 和附注 Tag 均支持，删除 Tag 不发布。
 
-版本来源仍是 `version.properties`。Tag 必须为 `vX.Y.Z` 或 `X.Y.Z`，也支持 `vX.Y.Z-rc.N`；版本必须与 package.json、Tauri 配置和 Cargo.toml 一致。不一致时失败，不在 CI 中静默改版本。含预发布后缀的版本自动标记为 prerelease，不设置为 latest。
+版本来源仍是 `version.properties`。Tag 必须为 `vX.Y.Z` 或 `X.Y.Z`，也支持 `vX.Y.Z-rc.N`；CI 校验版本必须与 package.json、Tauri 配置和 Cargo.toml 一致。不一致时失败，不在 CI 中静默改版本。含预发布后缀的版本自动标记为 prerelease，不设置为 latest。
 
-先同步版本、提交并推送到 main，再在相应提交打 Tag 并推送。例如已准备好 0.1.7 版本且远程没有同名 Tag 时：
+## 本地版本发布脚本
+
+项目脚本参考 Medex 的“版本源 → 同步 → 提交 → Tag → 推送”流程，增加本项目的 Widget 版本同步、远程校验与只读预演。本节描述本地脚本，不改变现有 Actions 工作流。
+
+先合并功能代码并切换到 main，修改 `version.properties` 的 `VERSION`，再预演和发布：
 
 ```sh
 git switch main
 git pull --ff-only
-pnpm sync-version
-# 将版本变更提交并推送 main 后：
-git tag -a v0.1.7 -m "Release v0.1.7"
-git push origin v0.1.7
+# 编辑 version.properties，例如 VERSION=0.1.8
+pnpm deploy:dry-run
+pnpm deploy
 ```
 
-工作流文件与发布脚本必须包含在 Tag 指向的提交中；不要给旧版尚未包含该工作流的提交打 Tag 来启动新流程。`pnpm deploy` 仍会执行提交、分支推送与 Tag 推送；本次配置不运行该命令。
+`pnpm deploy` 会实际创建本地提交和附注 Tag，并推送到 origin。开发脚本不等于执行发布；仅在确定要发布版本时运行。脚本不在本地编译安装包，推送成功也不等于远端构建成功。
+
+| 命令 | 行为 |
+| --- | --- |
+| `pnpm sync-version` | 从唯一 VERSION 同步配置和根包锁版本，不提交或联网 |
+| `pnpm sync-version --check` | 只检查所有目标是否一致，不写入 |
+| `pnpm sync-version --dry-run` | 展示待同步文件，不写入 |
+| `pnpm deploy:dry-run` | 校验发布前置条件，只读查询远程，展示计划；不 fetch、不改文件、不提交、不打 Tag、不推送 |
+| `pnpm deploy` | 校验、同步、提交版本文件、创建附注 Tag、原子推送 main 和指定 Tag |
+| `pnpm test:release` | 在临时本地仓库执行脚本测试，不连接 GitHub |
+
+同步目标：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 中应用根包、`src-tauri/macos/project.yml`。依赖包版本不改，无需等待 Cargo 或联网生成锁文件。原生 macOS `MARKETING_VERSION` 使用不含预发布后缀的三段版本；可选正整数 `BUILD_NUMBER` 同步 `CURRENT_PROJECT_VERSION`，留空保留现值，不自动递增。App Store 分发仍须自行保证构建号满足对应要求。
+
+版本格式使用无前导零的 `X.Y.Z`，可带合法 SemVer 预发布标识，如 `0.2.0-rc.1`；本地脚本不接受 `+build` 元数据、重复 VERSION 或不合法数字预发布标识。
+
+发布前置条件：
+
+- 当前分支必须是 main；不提供非 main 的绕过确认。
+- origin 有唯一且相同的 fetch/push 地址，远程 main 存在，本地 HEAD 包含远程 main。普通发布会 fetch 最新 main 后验证；预演若缺少远程提交对象，需先手动 `git fetch origin`。
+- 工作区/暂存区只能有上述版本文件和 `version.properties` 的改动；无关文件须先单独提交或整理，版本文件须已跟踪。脚本不会 `git add .`。
+- 本地与远程均不存在 `vVERSION` 或 `VERSION` 两种形式的同版本 Tag。
+- 具有提交身份、远程推送权限；分支保护要求 PR 的仓库仍须遵守保护规则，脚本不会绕过。
+
+同步先完成全部文件读取和格式校验，再开始写入；它不是跨文件事务，磁盘写入失败时需检查差异并重跑同步。发布只提交版本文件；已经同步并提交时直接给当前 HEAD 打 Tag，不创建空提交。main 与指定 Tag 使用 Git `--atomic` 推送，不强推、不推其他本地 Tag；服务端不支持原子推送或任一引用被拒绝时整体失败，不自动降级为分次推送。原子语义参见 [Git push 文档](https://git-scm.com/docs/git-push)。
+
+### 失败与恢复
+
+- 校验失败在同步之前停止；修复分支、版本、无关改动或网络问题后重试。
+- 同步/提交失败保留已发生的本地修改，检查 `git status` 和 `git diff`，不会自动重置工作区。
+- Tag 创建后推送失败或连接中断，保留本地提交与 Tag；先按错误提示使用 `git ls-remote` 核对远程 main、Tag 及其剥离后的提交（附注 Tag 的 `^{}` 引用），确认是否已接收。
+- 确认远程尚未接收、权限/分支问题已排除后，按错误输出的准确 SHA 和引用执行原子推送恢复。重复执行 deploy 会拒绝已有本地 Tag，不会误建第二个版本。
+- 已公开版本不移动、不覆盖、不自动删 Tag；需要更正时发布新版本。脚本不自动回滚已推送的 main。
+
+工作流文件与发布脚本必须包含在 Tag 指向的提交中；不要给旧版尚未包含该工作流的提交打 Tag 来启动新流程。代码检查、macOS/Windows 安装包编译和 GitHub Releases 上传继续由以下现有工作流承担。
 
 ## 执行顺序
 
