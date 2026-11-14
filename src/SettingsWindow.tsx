@@ -1,3 +1,4 @@
+import { Select } from "./components/Select";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -893,13 +894,13 @@ function SelectRow({
   return (
     <label className="settings-row">
       <b>{label}</b>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <Select value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

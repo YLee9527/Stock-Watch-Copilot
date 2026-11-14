@@ -1,3 +1,4 @@
+import { Select } from "./Select";
 import { useEffect, useState } from "react";
 import type {
   AiAnalysisHorizon,
@@ -70,15 +71,15 @@ export function AiObservationPanel({ state, onRun, onOpenFull, onOpenHistory }: 
         </span>
       </div>
       <div className="ai-controls">
-        <select value={analysisType} onChange={(event) => setAnalysisType(event.target.value as AiAnalysisType)}>
+        <Select value={analysisType} onChange={(event) => setAnalysisType(event.target.value as AiAnalysisType)}>
           <option value="quick">{t("analysis.typeQuick")}</option>
           <option value="deep">{t("analysis.typeDeep")}</option>
-        </select>
-        <select value={analysisHorizon} onChange={(event) => setAnalysisHorizon(event.target.value as AiAnalysisHorizon)}>
+        </Select>
+        <Select value={analysisHorizon} onChange={(event) => setAnalysisHorizon(event.target.value as AiAnalysisHorizon)}>
           <option value="short">{t("analysis.horizonShort")}</option>
           <option value="medium">{t("analysis.horizonMedium")}</option>
           <option value="long">{t("analysis.horizonLong")}</option>
-        </select>
+        </Select>
       </div>
       {state.running ? <p className="ai-note">{t("analysis.analyzing")}</p> : null}
       {!state.running && state.errorMessage ? <p className="ai-note error">{state.errorMessage}</p> : null}

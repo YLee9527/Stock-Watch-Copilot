@@ -1,3 +1,4 @@
+import { Select } from "./components/Select";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -468,10 +469,10 @@ export function TradingWindow() {
             <button className="icon-button" type="button" onClick={requestCloseForm}>×</button>
           </div>
           <form onSubmit={saveTrade}>
-            <label>{copy.type}<select value={form.side} onChange={(event) => setForm({ ...form, side: event.target.value as StockTradeSide })}>
+            <label>{copy.type}<Select value={form.side} onChange={(event) => setForm({ ...form, side: event.target.value as StockTradeSide })}>
               <option value="buy">{copy.buy}</option>
               <option value="sell" disabled={!canSell && form.side !== "sell"}>{copy.sell}</option>
-            </select></label>
+            </Select></label>
             <label>{copy.quantity}<input inputMode="decimal" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} /></label>
             <label>{copy.unitPrice}<input inputMode="decimal" value={form.unitPrice} onChange={(event) => setForm({ ...form, unitPrice: event.target.value })} /></label>
             <label>{copy.amount}<input inputMode="decimal" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label>

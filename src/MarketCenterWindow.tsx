@@ -1,3 +1,4 @@
+import { Select } from "./components/Select";
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -249,11 +250,11 @@ export function MarketCenterWindow({ embedded = false }: { embedded?: boolean })
           <p>{zh ? "发现机会，筛选并加入自选" : "Explore, screen and build your watchlist"}</p>
         </div>
         <div className="market-center-actions">
-          <select value={nodeId} onChange={(event) => void changeNode(event.target.value)} aria-label={zh ? "股票池" : "Universe node"}>
+          <Select value={nodeId} onChange={(event) => void changeNode(event.target.value)} aria-label={zh ? "股票池" : "Universe node"}>
             {(selectableNodes.length ? selectableNodes : fallbackNodes()).map((node) => (
               <option key={node.nodeId} value={node.nodeId}>{node.name}</option>
             ))}
-          </select>
+          </Select>
           {sync?.syncState === "running" || sync?.syncState === "cancelling" ? (
             <button type="button" className="danger-secondary" disabled={sync.syncState === "cancelling"} onClick={() => void cancelRefresh()}>
               {sync.syncState === "cancelling" ? (zh ? "正在取消…" : "Cancelling…") : (zh ? "取消同步" : "Cancel sync")}
@@ -294,9 +295,9 @@ export function MarketCenterWindow({ embedded = false }: { embedded?: boolean })
             <button className={mode === "snapshot" ? "active" : ""} type="button" disabled={!lockedGenerationId} onClick={() => { setMode("snapshot"); setPage(1); }}>{zh ? "快照筛选" : "Screen"}</button>
           </div>
           <input aria-label={zh ? "搜索证券名称或代码" : "Search name or symbol"} value={queryText} disabled={mode === "remote"} placeholder={mode === "remote" ? (zh ? "切换快照筛选后可搜索" : "Search in snapshot mode") : (zh ? "搜索名称或代码…" : "Search name or symbol…")} onChange={(event) => setQueryText(event.target.value)} />
-          <select aria-label={zh ? "排序指标" : "Sort metric"} value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}>
+          <Select aria-label={zh ? "排序指标" : "Sort metric"} value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }}>
             {numericFilters.map(([id, zhLabel, enLabel]) => <option key={id} value={id}>{zh ? zhLabel : enLabel}</option>)}
-          </select>
+          </Select>
           <button type="button" className="market-sort-direction" aria-label={zh ? (sortDirection === "asc" ? "切换为降序" : "切换为升序") : "Toggle sort direction"} onClick={() => setSortDirection((value) => value === "asc" ? "desc" : "asc")}>
             {sortDirection === "asc" ? "↑" : "↓"}
           </button>
@@ -351,9 +352,9 @@ export function MarketCenterWindow({ embedded = false }: { embedded?: boolean })
       </div>
 
       <footer className="market-pagination">
-        <select value={laneId} onChange={(event) => setLaneId(event.target.value)} aria-label={zh ? "目标卡片栏" : "Target lane"}>
+        <Select value={laneId} onChange={(event) => setLaneId(event.target.value)} aria-label={zh ? "目标卡片栏" : "Target lane"}>
           {lanes.map((lane) => <option key={lane.id} value={lane.id}>{zh ? "加入" : "Add to"} · {lane.name}</option>)}
-        </select>
+        </Select>
         <span>{zh ? `共 ${total} 只` : `${total} instruments`} · {page}/{totalPages}</span>
         <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>{zh ? "上一页" : "Previous"}</button>
         <button type="button" disabled={page >= totalPages || loading} onClick={() => setPage((value) => value + 1)}>{zh ? "下一页" : "Next"}</button>

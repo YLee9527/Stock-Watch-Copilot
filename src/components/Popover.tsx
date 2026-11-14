@@ -1,3 +1,4 @@
+import { Select } from "./Select";
 import type { CSSProperties } from "react";
 import type { MarketType, StockCard } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
@@ -116,24 +117,24 @@ export function AddStockPopover({
       <p className="popover-note">{t("dialog.addTo", { lane: laneName })}</p>
       <label className="form-row">
         {t("dialog.market")}
-        <select value={market} onChange={(event) => onMarketChange(event.target.value as MarketType)}>
+        <Select value={market} onChange={(event) => onMarketChange(event.target.value as MarketType)}>
           {markets.map((item) => (
             <option key={item} value={item}>
               {item === "FUTURES" ? t("dialog.marketFutures") : item}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="form-row">
         {t("dialog.symbol")}
         {market === "FUTURES" ? (
-          <select value={symbol || "AU0"} onChange={(event) => onSymbolChange(event.target.value)}>
+          <Select value={symbol || "AU0"} onChange={(event) => onSymbolChange(event.target.value)}>
             {futuresInstruments.map((item) => (
               <option key={item.symbol} value={item.symbol}>
                 {t(item.labelKey)} ({item.symbol})
               </option>
             ))}
-          </select>
+          </Select>
         ) : (
           <input value={symbol} placeholder={t("dialog.symbolPlaceholder")} onChange={(event) => onSymbolChange(event.target.value)} />
         )}

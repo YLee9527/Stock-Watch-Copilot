@@ -1,3 +1,4 @@
+import { Select } from "../Select";
 import { researchPlugins, type ResearchPluginStatus, type ResearchPluginId } from "../../services/analysis/ResearchPluginService";
 import { ResearchUsage, capabilityNames, type ResearchUsageData } from "./ResearchUsage";
 import { hasScheduleIntent, type ScheduleContext } from "./taskSchedules";
@@ -490,7 +491,7 @@ export function ResearchWorkspace({
                 <div className="research-new-form">
                 <label className="research-security">
                   {l("研究对象", "Security")}{" "}
-                  <select
+                  <Select
                     value={stock ? `CN:${stock.market}:${stock.symbol}` : ""}
                     onChange={(e) => {
                       setInstrument(e.target.value);
@@ -507,7 +508,7 @@ export function ResearchWorkspace({
                         {stockName(c)} · {c.symbol}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <details className="research-scope">
                   <summary>

@@ -1,3 +1,4 @@
+import { Select } from "./Select";
 import { useState } from "react";
 import type {
   TechnicalAlertCondition,
@@ -75,16 +76,16 @@ export function TechnicalAlertPanel({
         ))}
       </div>
       <div className="ma-alert-builder">
-        <select value={fast} onChange={(event) => setFast(Number(event.target.value) as TechnicalMovingAveragePeriod)}>
+        <Select value={fast} onChange={(event) => setFast(Number(event.target.value) as TechnicalMovingAveragePeriod)}>
           {[5, 10, 20].map((period) => <option key={period} value={period}>MA{period}</option>)}
-        </select>
+        </Select>
         <span>×</span>
-        <select value={slow} onChange={(event) => setSlow(Number(event.target.value) as TechnicalMovingAveragePeriod)}>
+        <Select value={slow} onChange={(event) => setSlow(Number(event.target.value) as TechnicalMovingAveragePeriod)}>
           {[10, 20, 60].filter((period) => period > fast).map((period) => <option key={period} value={period}>MA{period}</option>)}
-        </select>
-        <select value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}>
+        </Select>
+        <Select value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}>
           <option value="both">{labels.both}</option><option value="golden">{labels.golden}</option><option value="death">{labels.death}</option>
-        </select>
+        </Select>
         <button type="button" disabled={fast >= slow} onClick={() => onCreate({ kind: "ma_cross", fastPeriod: fast, slowPeriod: slow, direction })}>
           + {labels.maCross}
         </button>

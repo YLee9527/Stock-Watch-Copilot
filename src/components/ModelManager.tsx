@@ -1,3 +1,4 @@
+import { Select } from "./Select";
 import { useEffect, useState, type FormEvent } from "react";
 import { modelProviders, type ModelProfile, type ModelProfileDraft } from "../services/analysis/ModelProviderService";
 import { useI18n } from "../services/i18n/useI18n";
@@ -54,7 +55,7 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
       </li>)}</ul>}
     {draft && <form className="model-profile-form" onSubmit={submit}>
       <h2>{t(draft.id ? "models.editTitle" : "models.addTitle")}</h2>
-      <label>{t("models.provider")}<select value="deepseek" disabled><option value="deepseek">DeepSeek</option></select></label>
+      <label>{t("models.provider")}<Select value="deepseek" disabled><option value="deepseek">DeepSeek</option></Select></label>
       <label>{t("models.name")}<input autoFocus required maxLength={80} value={draft.name} disabled={busy} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
       <label>{t("models.model")}<input required maxLength={120} value={draft.model} disabled={busy} onChange={(e) => setDraft({ ...draft, model: e.target.value })} /></label>
       <label>{t("models.key")}<input type="password" autoComplete="new-password" required={!draft.id} value={draft.apiKey ?? ""} disabled={busy} placeholder={profiles.some((p) => p.id === draft.id && p.keyConfigured) ? t("models.keyHint") : "sk-…"} onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })} /></label>
