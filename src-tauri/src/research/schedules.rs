@@ -353,6 +353,7 @@ pub async fn research_schedule_draft(
     let prompt=format!("Convert the user's stock research scheduling request into a draft. Do not execute or create jobs. Return ONLY a JSON object with keys stockQuery (the exact stock name or six-digit code explicitly present in the user request, or null when no stock is explicitly named), goal (research instructions, no scheduling wording), schedule (kind: once|daily|weekdays|weekly|trading_days, time: HH:MM, date: YYYY-MM-DD or null, weekdays: array of Monday=1 through Sunday=7, timeZone: Asia/Shanghai). If the requested recurrence cannot be represented by these kinds, return clarification instead of substituting a different recurrence. Use the selected stock only when the user does not explicitly name a stock. Never invent stockQuery; it must be a verbatim substring of the user request. Require a specific execution time: if ambiguous, return only {{\"clarification\":\"a concise Chinese question\"}}. Never equate weekdays with exchange trading days. Preserve the requested intent. Selected stock={name:?}, Beijing local now={now}. User request={text:?}");
     let work = Work {
         id: String::new(),
+        draft_id: None,
         prompt,
         model,
         base,

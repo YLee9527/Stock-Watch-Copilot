@@ -61,6 +61,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     let failCompanyRequests = false;
     const selectionBoardCards: {cardId:string;laneId:string;laneName:string}[] = [];
     let selectionResearchTasks = 0;
+    const naturalDrafts: Record<string,unknown>[] = [];
 
     const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
       taskId: "fixture-sync-run", providerId: "sina", nodeId: "hs_a", syncState,
@@ -94,6 +95,17 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return {statusCode:200,text};
       }
       if (withSelection && command.startsWith("selection_")) {
+        if (command === "selection_draft_history") return naturalDrafts;
+        if (command === "selection_draft_get") return naturalDrafts.find(job=>job.id===args.id);
+        if (command === "selection_draft_start") {
+          Object.assign(window,{selectionDraftCalls:((window as unknown as {selectionDraftCalls?:number}).selectionDraftCalls??0)+1});
+          const text="成交额至少1亿元，利润增长";
+          if(args.text!==text)throw new Error("unexpected draft fixture input");
+          const parsed={conditions:[{field:"amount",min:100000000,max:null,unit:"cny",definition:"成交额至少1亿元，换算为100000000元"}],boards:["main"],scopeExplanation:"默认沪深主板",segments:[{text:"成交额至少1亿元",state:"supported",supports:[0],explanation:"成交额含边界下限"},{text:"利润增长",state:"unsupported",supports:[],explanation:"当前未具备可用结构化财务数据"}]};
+          const job={id:"natural-fixture",createdAtMs:1794553200000,model:"fixture-model",requestText:text,status:"completed",error:"",attempted:true,draft:{version:"nl-conditions-1",draftId:"natural-fixture",requestText:text,model:"fixture-model",createdAtMs:1794553200000,parsed}};
+          naturalDrafts.unshift(job);return job;
+        }
+        if (command === "selection_draft_delete") {const index=naturalDrafts.findIndex(job=>job.id===args.id);if(index>=0)naturalDrafts.splice(index,1);return;}
         if (command === "selection_delete_impact") return {researchTasks:selectionResearchTasks,companyBundles:companyBundles.size};
         if (command === "selection_research_create") {selectionResearchTasks+=1;Object.assign(window,{selectionResearchRequest:args.request});return {task:"selection-public-task",market:"SH",symbol:"600519",draft:(args.request as {goal:string}).goal};}
         if (command === "selection_open_research") {Object.assign(window,{selectionOpenedResearch:args.task});return;}

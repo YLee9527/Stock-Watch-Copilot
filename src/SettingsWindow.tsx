@@ -723,7 +723,8 @@ function backupPreviewDescription(preview: BackupPreview, t: ReturnType<typeof u
     analysis: preview.counts.analysisReports + preview.counts.technicalAnalysisReports,
     selections: preview.counts.selectionRuns ?? 0,
     researchTasks: preview.counts.researchTasks ?? 0,
-    researchRuns: preview.counts.researchRuns ?? 0
+    researchRuns: preview.counts.researchRuns ?? 0,
+    drafts: preview.counts.conditionDrafts ?? 0
   });
 }
 

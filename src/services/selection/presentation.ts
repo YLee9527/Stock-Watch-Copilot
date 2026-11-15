@@ -2,6 +2,15 @@ import type { SelectionField } from "../../types/selection";
 
 export const selectionFields: SelectionField[] = ["price", "changePercent", "amount", "turnoverRate", "marketCap", "floatMarketCap", "pe", "pb"];
 const labels: Record<string, [string, string]> = {
+  confirm_model_draft_call: ["请先确认本次模型草案任务及费用未知状态", "Confirm the model draft task and unknown usage first"],
+  condition_draft_dropped_requirement: ["草案遗漏了原文要求，请改写或重新生成后审核", "The draft omitted part of the original request; revise or regenerate and review"],
+  condition_draft_source_not_verbatim: ["草案没有保留原文片段，未应用任何条件", "Draft source phrases were not verbatim; no conditions applied"],
+  unsupported_condition_was_applied: ["模型将不支持的要求映射为可执行条件，草案已拒绝", "The model mapped an unsupported requirement to an executable condition; draft rejected"],
+  invalid_condition_draft_format: ["模型没有返回有效条件草案，可明确要求后重试", "The model did not return a valid condition draft; clarify and retry"],
+  condition_draft_unit_or_definition_invalid: ["草案单位或定义不符合当前字段口径，未应用", "Draft units or definitions do not match available fields; not applied"],
+  condition_draft_history_full: ["草案历史已达1000份，请先删除已结束的草案", "Draft history reached 1000 jobs; delete completed history first"],
+  condition_draft_metadata_mismatch: ["草案原文或模型记录不一致，无法应用", "Draft source or model metadata differs; cannot apply"],
+  selection_references_changed: ["研究引用数量已变化，请重新查看删除影响并确认", "Research references changed; review deletion impact again"],
   price: ["价格（元）", "Price (CNY)"], changePercent: ["涨跌幅（%）", "Change (%)"], amount: ["成交额（元）", "Amount (CNY)"],
   turnoverRate: ["换手率（%）", "Turnover (%)"], marketCap: ["总市值（元）", "Market cap (CNY)"], floatMarketCap: ["流通市值（元）", "Float cap (CNY)"], pe: ["来源市盈率", "Reported PE"], pb: ["来源市净率", "Reported PB"],
   "100bnPlus": ["≥1000 亿元", "≥CNY 100bn"], "10to100bn": ["100亿–1000亿元", "CNY 10–100bn"], below10bn: ["低于100亿元", "Below CNY 10bn"],

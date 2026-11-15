@@ -140,6 +140,58 @@ pub struct SelectionRequest {
     pub descending: bool,
     pub confirmed: bool,
     pub preview: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<ConditionDraft>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConditionDraft {
+    pub version: String,
+    pub draft_id: String,
+    pub request_text: String,
+    pub model: String,
+    pub created_at_ms: i64,
+    pub parsed: ParsedDraft,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ParsedDraft {
+    pub conditions: Vec<ProposedCondition>,
+    pub boards: Vec<Board>,
+    pub scope_explanation: String,
+    pub segments: Vec<DraftSegment>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProposedCondition {
+    pub field: Field,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub unit: ConditionUnit,
+    pub definition: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ConditionUnit {
+    Cny,
+    Percent,
+    Ratio,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SegmentState {
+    Supported,
+    Unsupported,
+    Clarification,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DraftSegment {
+    pub text: String,
+    pub state: SegmentState,
+    pub supports: Vec<usize>,
+    pub explanation: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -183,6 +183,7 @@ export type BackupCounts = {
   selectionRuns: number;
   researchTasks: number;
   researchRuns: number;
+  conditionDrafts: number;
 };
 
 export type BackupPreview = {

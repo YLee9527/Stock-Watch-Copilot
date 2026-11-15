@@ -17,7 +17,8 @@ pub fn initialize(db: &Connection) -> Result<(), String> {
     );",
     )
     .map_err(err)?;
-    super::company_leads::initialize(db)
+    super::company_leads::initialize(db)?;
+    super::drafts::initialize(db)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -270,6 +271,7 @@ mod tests {
                 descending: true,
                 confirmed: true,
                 preview: true,
+                draft: None,
             },
         )
     }

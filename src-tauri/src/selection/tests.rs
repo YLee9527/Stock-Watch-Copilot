@@ -81,6 +81,7 @@ pub(crate) fn fixture() -> (FrozenUniverse, SelectionRequest) {
         descending: true,
         confirmed: true,
         preview: false,
+        draft: None,
     };
     (universe, request)
 }

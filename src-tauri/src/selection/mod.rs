@@ -1,4 +1,5 @@
 pub mod company_leads;
+pub mod drafts;
 pub mod engine;
 pub mod handoff;
 pub mod preferences;
@@ -42,6 +43,7 @@ pub fn selection_readiness(
             descending: true,
             confirmed: true,
             preview: true,
+            draft: None,
         };
         let result = engine::screen(&input, &request)?;
         Ok(Readiness {

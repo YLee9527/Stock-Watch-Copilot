@@ -216,9 +216,9 @@ mod tests {
         assert_eq!(context["frozenSecurity"]["quote"]["price"], 10.);
         assert_eq!(context["publicSourceOnly"], true);
         assert_eq!(delete_impact(db, &run.id).unwrap().research_tasks, 1);
-        let tasks=crate::research::list_tasks(db).unwrap();
-        assert_eq!(tasks[0]["publicOnly"],true);
-        assert_eq!(tasks[0]["selectionReferenceAvailable"],true);
+        let tasks = crate::research::list_tasks(db).unwrap();
+        assert_eq!(tasks[0]["publicOnly"], true);
+        assert_eq!(tasks[0]["selectionReferenceAvailable"], true);
         assert!(create(
             db,
             Request {
@@ -246,7 +246,10 @@ mod tests {
             )
             .unwrap();
         assert!(link.is_none());
-        assert_eq!(crate::research::list_tasks(db).unwrap()[0]["selectionReferenceAvailable"],false);
+        assert_eq!(
+            crate::research::list_tasks(db).unwrap()[0]["selectionReferenceAvailable"],
+            false
+        );
         drop(storage);
         let _ = std::fs::remove_file(path);
     }

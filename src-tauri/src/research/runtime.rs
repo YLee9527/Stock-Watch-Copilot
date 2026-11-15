@@ -178,7 +178,9 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
     };
     loop {
         let active = if work.id.is_empty() {
-            Ok(true)
+            if let Some(id)=&work.draft_id {
+                app.state::<crate::storage::AppStorage>().with_db(|db|db.connection.query_row("SELECT status='running' FROM selection_condition_drafts WHERE id=?",[id],|r|r.get::<_,bool>(0)).map_err(err))
+            } else {Ok(true)}
         } else {
             app.state::<crate::storage::AppStorage>().with_db(|db| {
                 db.connection

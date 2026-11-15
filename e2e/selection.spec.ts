@@ -126,3 +126,29 @@ test("creates a public research draft without a card or a model call and explain
   await expect(workspace.getByRole("alert")).toContainText("有 1 个研究任务引用本记录");
   await expect(workspace.getByRole("alert")).toContainText("独立冻结上下文会保留");
 });
+
+test("requires separate model consent, exposes unsupported financial clauses and applies without running",async({page})=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  await workspace.getByText("用自然语言生成条件草案",{exact:true}).click();
+  await workspace.getByRole("textbox",{name:"自然语言选股要求",exact:true}).fill("成交额至少1亿元，利润增长");
+  const generate=workspace.getByRole("button",{name:"调用模型生成草案",exact:true});
+  await expect(generate).toBeDisabled();
+  expect(await page.evaluate(()=>(window as unknown as {selectionDraftCalls?:number}).selectionDraftCalls??0)).toBe(0);
+  await workspace.getByRole("checkbox",{name:/确认.*草案/}).check();
+  await generate.click();
+  const review=workspace.getByRole("region",{name:"条件草案审核",exact:true});
+  await expect(review.getByText(/利润增长 · 不支持，未应用/)).toBeVisible();
+  const apply=review.getByRole("button",{name:"应用已审核条件（不运行）",exact:true});
+  await expect(apply).toBeDisabled();
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await review.getByRole("checkbox",{name:/已逐项核对原文与映射/}).check();
+  await apply.click();
+  await expect(workspace.getByRole("checkbox",{name:/确认以上范围/})).not.toBeChecked();
+  await expect(workspace.getByRole("button",{name:"生成条件预览",exact:true})).toBeDisabled();
+  await expect(workspace.getByRole("heading",{name:"已保存的筛选结果"})).toHaveCount(0);
+  expect(await page.evaluate(()=>(window as unknown as {selectionDraftCalls?:number}).selectionDraftCalls)).toBe(1);
+  await workspace.getByText("数值条件（1 项）",{exact:true}).click();
+  await expect(workspace.getByRole("spinbutton",{name:"成交额（元） 最小值",exact:true})).toHaveValue("100000000");
+  await expect(workspace.getByText("模型推断",{exact:true})).toHaveCount(1);
+});

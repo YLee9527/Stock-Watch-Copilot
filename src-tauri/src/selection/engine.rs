@@ -94,6 +94,9 @@ pub fn strategies() -> Vec<StrategyStatus> {
 }
 
 pub fn validate_request(request: &SelectionRequest) -> Result<(), String> {
+    if let Some(draft) = &request.draft {
+        super::drafts::validate_snapshot(draft)?;
+    }
     if request.strategy_id != "quote" || request.strategy_version != EXPERIMENTAL_VERSION {
         return Err("strategy_data_or_formula_not_ready".into());
     }

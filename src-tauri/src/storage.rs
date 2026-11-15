@@ -33,7 +33,7 @@ const AGENT_DATA_RESET_VERSION: &str = "013_agent_cards_and_trades_only";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
 const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
-const BACKUP_FORMAT_VERSION: u32 = 3;
+const BACKUP_FORMAT_VERSION: u32 = 4;
 const BACKUP_TABLES: &[&str] = &[
     "stock_lanes",
     "stock_cards",
@@ -56,6 +56,7 @@ const BACKUP_TABLES: &[&str] = &[
     "research_tasks",
     "research_runs",
     "research_tool_events",
+    "selection_condition_drafts",
 ];
 const BACKUP_EXCLUDED_SETTINGS_COLUMNS: &[&str] = &["launch_at_login_enabled", "codex_cli_path"];
 
@@ -403,6 +404,7 @@ pub struct BackupCounts {
     pub selection_runs: usize,
     pub research_tasks: usize,
     pub research_runs: usize,
+    pub condition_drafts: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -504,7 +506,7 @@ fn validate_backup_header(manifest: &BackupManifestV1) -> Result<(), String> {
     if manifest.format_version > BACKUP_FORMAT_VERSION {
         return Err("this backup was created by a newer app version".to_string());
     }
-    if !matches!(manifest.format_version, 1..=3) {
+    if !matches!(manifest.format_version, 1..=4) {
         return Err("this backup format version is not supported".to_string());
     }
     if manifest.exported_at.trim().is_empty() || manifest.source_app_version.trim().is_empty() {
@@ -519,8 +521,7 @@ fn backup_rows<'a>(
 ) -> Result<&'a Vec<JsonMap<String, JsonValue>>, String> {
     // Format 1 predates selection. Restoring it deliberately restores an empty selection history.
     static EMPTY: Vec<JsonMap<String, JsonValue>> = Vec::new();
-    if !manifest.data.tables.contains_key(table) && ((manifest.format_version == 1 && table.starts_with("selection_"))
-        || (manifest.format_version < 3 && crate::research::backup::TABLES.contains(&table))
+    if !manifest.data.tables.contains_key(table) && ((manifest.format_version < backup_table_version(table))
         || (manifest.format_version == 2 && matches!(table,"selection_configs"|"selection_company_leads"))) {
         return Ok(&EMPTY);
     }
@@ -529,6 +530,13 @@ fn backup_rows<'a>(
         .tables
         .get(table)
         .ok_or_else(|| format!("backup is missing table: {table}"))
+}
+
+fn backup_table_version(table:&str)->u32 {
+    if table=="selection_condition_drafts" {4}
+    else if crate::research::backup::TABLES.contains(&table) {3}
+    else if table.starts_with("selection_") {2}
+    else {1}
 }
 
 fn validate_json_column_value(
@@ -942,6 +950,7 @@ fn backup_preview(manifest: &BackupManifestV1) -> BackupPreview {
             selection_runs: count("selection_runs"),
             research_tasks: count("research_tasks"),
             research_runs: count("research_runs"),
+            condition_drafts: count("selection_condition_drafts"),
         },
     }
 }
@@ -1020,8 +1029,7 @@ impl StorageDb {
         validate_ui_preferences(&manifest.data.ui_preferences)?;
 
         let expected_tables = BACKUP_TABLES.iter().copied()
-            .filter(|table| (manifest.format_version != 1 || !table.starts_with("selection_"))
-                && (manifest.format_version >= 3 || !crate::research::backup::TABLES.contains(table)))
+            .filter(|table| manifest.format_version>=backup_table_version(table))
             .collect::<HashSet<_>>();
         let actual_tables = manifest
             .data
@@ -1045,6 +1053,7 @@ impl StorageDb {
             if *table == "selection_company_leads" {
                 crate::selection::company_leads::validate_backup(&self.connection,rows,backup_rows(manifest,"selection_runs")?)?;
             }
+            if *table == "selection_condition_drafts" {crate::selection::drafts::validate_backup(rows)?;}
             let columns = self.backup_manifest_columns(table)?;
             let expected_columns = columns
                 .iter()
@@ -1106,6 +1115,7 @@ impl StorageDb {
         }
 
         crate::research::backup::after_restore(&tx)?;
+        tx.execute("UPDATE selection_condition_drafts SET status='interrupted',error='Restored draft outcome unknown; retry explicitly' WHERE status IN ('queued','running')",[]).map_err(|e|e.to_string())?;
         tx.commit()
             .map_err(|error| format!("failed to commit backup import: {error}"))
     }
@@ -4185,7 +4195,11 @@ mod tests {
             .unwrap();
         source.save_quote_cache(vec![sample_quote(123.45)]).unwrap();
         crate::research::archive::preserve(&source.connection,&source.load_cards().unwrap()[0].id).unwrap();
-        let (selection_input, selection_request) = crate::selection::engine::tests::fixture();
+        let (selection_input, mut selection_request) = crate::selection::engine::tests::fixture();
+        let condition_draft=crate::selection::drafts::tests::sample_draft();
+        selection_request.draft=Some(condition_draft.clone());
+        source.connection.execute("INSERT INTO selection_condition_drafts(id,request_key,created_at_ms,request_text,model,status,payload,attempted) VALUES(?1,'draft-backup-key',?2,?3,?4,'completed',?5,1)",params![condition_draft.draft_id,condition_draft.created_at_ms,condition_draft.request_text,condition_draft.model,serde_json::to_string(&condition_draft).unwrap()]).unwrap();
+        source.connection.execute("INSERT INTO selection_condition_drafts(id,request_key,created_at_ms,request_text,model,status,attempted) VALUES('draft-in-flight','draft-live-key',1000,'股价30元','fixture-model','running',1)",[]).unwrap();
         let selection_run = crate::selection::repository::save(&mut source.connection,"backup-selection",selection_input,selection_request).unwrap();
         let lead_bundle=crate::selection::company_leads::save(&mut source.connection,&selection_run.id,"CN:SH:600000",crate::selection::company_leads::tests::sample_snapshot()).unwrap();
         let research_task=crate::selection::handoff::create(&mut source.connection,crate::selection::handoff::Request{
@@ -4246,6 +4260,12 @@ mod tests {
         target.import_backup(&manifest).unwrap();
         let restored_selection = crate::selection::repository::get(&target.connection,&selection_run.id).unwrap();
         assert_eq!(restored_selection.fingerprint,selection_run.fingerprint);
+        assert_eq!(crate::selection::drafts::get(&target.connection,"draft-backup").unwrap().draft.unwrap().version,crate::selection::drafts::VERSION);
+        assert_eq!(crate::selection::drafts::get(&target.connection,"draft-in-flight").unwrap().status,"interrupted");
+        let mut version_three=manifest.clone();version_three.format_version=3;version_three.data.tables.remove("selection_condition_drafts");
+        target.import_backup(&version_three).unwrap();
+        assert_eq!(target.table_count("selection_condition_drafts").unwrap(),0);
+        assert!(crate::selection::repository::get(&target.connection,&selection_run.id).unwrap().request.draft.is_some());
         assert_eq!(crate::selection::company_leads::latest(&target.connection,&selection_run.id,"CN:SH:600000").unwrap().unwrap().id,lead_bundle.id);
         assert!(!crate::selection::preferences::load(&target.connection).unwrap().unwrap().request.confirmed);
         assert_eq!(backup_preview(&manifest).counts.selection_runs,1);
@@ -4263,6 +4283,7 @@ mod tests {
         assert!(target.validate_backup(&invalid_scope).unwrap_err().contains("scope"));
         let mut version_two=manifest.clone();version_two.format_version=2;
         version_two.data.tables.retain(|table,_|!crate::research::backup::TABLES.contains(&table.as_str()));
+        version_two.data.tables.remove("selection_condition_drafts");
         target.import_backup(&version_two).unwrap();
         assert_eq!(target.table_count("research_tasks").unwrap(),0);
         assert!(crate::selection::repository::get(&target.connection,&selection_run.id).is_ok());
