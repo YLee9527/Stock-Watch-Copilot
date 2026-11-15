@@ -118,6 +118,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             selection::selection_catalogue,
+            selection::selection_company_leads_latest,
+            selection::selection_company_leads_save,
             selection::selection_readiness,
             selection::selection_defaults,
             selection::selection_save_defaults,

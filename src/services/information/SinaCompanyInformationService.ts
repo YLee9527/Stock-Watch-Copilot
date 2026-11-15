@@ -165,3 +165,6 @@ function sourceSnapshot(
 function unsupportedSource(kind: CompanyInformationKind): CompanyInformationSourceSnapshot {
   return { kind, state: "unsupported", fetchedAt: null, items: [], errorMessage: null, overviewUrl: null };
 }
+
+// Shared by watchboard details and selection: keep the same cache and failure semantics.
+export const companyInformationService = new SinaCompanyInformationService();

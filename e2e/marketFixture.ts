@@ -57,6 +57,8 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     const selectionCoverage = { universe:3,identityEligible:0,computable:0,riskChecked:0,matching:0,previewMatching:1,primaryExclusions:{board_unknown:3},missingByIndustry:{unknown:3},missingByMarket:{SH:1,SZ:1,BJ:1},missingBySize:{unknown:1,"100bnPlus":2} };
     const selectionRuns: Record<string, unknown>[] = [];
     let selectionDefaults: unknown = null;
+    const companyBundles = new Map<string,unknown>();
+    let failCompanyRequests = false;
 
     const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
       taskId: "fixture-sync-run", providerId: "sina", nodeId: "hs_a", syncState,
@@ -80,7 +82,23 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     };
 
     const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+      if (withSelection && command === "fixture_fail_company") { failCompanyRequests = true; return; }
+      if (withSelection && command === "fetch_market_text") {
+        if (failCompanyRequests) throw new Error("fixture company list unavailable");
+        const {url}=(args as {request:{url:string}}).request;
+        const text=url.includes("AllNewsStock") ? '<div>个股相关资讯</div>2026-11-14 15:01 <a href="https://finance.sina.com.cn/selection-news.shtml">公司资讯线索</a>'
+          : url.includes("AllBulletin") ? '<div>快速通道</div>2026-11-14 <a href="https://vip.stock.finance.sina.com.cn/selection-announcement.phtml">公司公告线索</a>'
+          : '<div>发布日期</div><table><tr><td>600519</td><td><a href="https://stock.finance.sina.com.cn/selection-report.phtml">公司研报线索</a></td><td>公司研究</td><td>2026-11-14</td><td>测试机构</td><td>测试作者</td></tr></table>';
+        return {statusCode:200,text};
+      }
       if (withSelection && command.startsWith("selection_")) {
+        if (command === "selection_company_leads_latest") return companyBundles.get(`${args.runId}:${args.instrumentId}`) ?? null;
+        if (command === "selection_company_leads_save") {
+          const snapshot=args.snapshot as {sources:Record<string,{state:string;items:Record<string,unknown>[]}>};
+          const leads=Object.values(snapshot.sources).flatMap(source=>source.items.map((item,index)=>({item,state:source.state,timing:"afterCutoff",referenceKey:`${item.kind}-${index}`,independentOriginVerified:false})));
+          const bundle={id:"fixture-lead-bundle",runId:args.runId,instrumentId:args.instrumentId,reviewAtMs:Date.now(),originalCutoffMs:1794553200000,sourceId:"sina-company-lists-1",snapshot,leads};
+          companyBundles.set(`${args.runId}:${args.instrumentId}`,bundle);return bundle;
+        }
         if (command === "selection_catalogue") return { sources:[{id:"sina",name:"新浪完整市场快照（实验）",experimental:true,licenseVerified:false,capabilities:["quoteConditionsPreview"]}],strategies:[{id:"quote",name:"行情条件筛选（实验）",version:"quote-conditions-1",locked:false,dependencies:[]},{id:"qg",name:"质量成长",version:"research-0.2",locked:true,dependencies:["pitFinancials"]}],historyLimit:100 };
         if (command === "selection_defaults") return selectionDefaults;
         if (command === "selection_save_defaults") { selectionDefaults=args.defaults; return; }

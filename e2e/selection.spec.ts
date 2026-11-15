@@ -70,3 +70,25 @@ test("remains usable in a narrow light window with a keyboard accessible detail 
   await detail.getByRole("button",{name:"关闭详情"}).click();
   await expect(row).toBeFocused();
 });
+
+test("reuses card company-list parsing, persists unverified leads, and retains cached lists after refresh failure",async({page})=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
+  const leads=workspace.getByRole("region",{name:"公司资料线索",exact:true});
+  await leads.getByRole("button",{name:"获取公司资料",exact:true}).click();
+  await expect(leads.getByText("已保存线索（3）",{exact:true})).toBeVisible();
+  await expect(leads.getByRole("button",{name:"公司公告线索",exact:true})).toBeVisible();
+  await expect(leads.getByText("后续资料：晚于原运行截止时点，不回填原始结果。",{exact:true})).toHaveCount(3);
+  await expect(leads.getByText("未核查 · 不计入独立支持证据",{exact:true})).toHaveCount(3);
+  await page.evaluate(async()=>{const native=(window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string)=>Promise<unknown>}}).__TAURI_INTERNALS__;await native.invoke("fixture_fail_company");});
+  await leads.getByRole("button",{name:"刷新公司资料",exact:true}).click();
+  await expect(leads.getByText(/旧缓存（刷新失败）/)).toHaveCount(3);
+  await expect(leads.getByRole("button",{name:"公司资讯线索",exact:true})).toBeVisible();
+  await workspace.getByRole("button",{name:"关闭详情",exact:true}).click();
+  await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
+  await expect(leads.getByText("已保存线索（3）",{exact:true})).toBeVisible();
+  await expect(workspace.getByText("规则已保存 · AI 未核查",{exact:true})).toBeVisible();
+});

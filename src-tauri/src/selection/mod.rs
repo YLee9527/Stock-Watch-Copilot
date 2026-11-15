@@ -1,3 +1,4 @@
+pub mod company_leads;
 pub mod engine;
 pub mod preferences;
 mod providers;
@@ -57,6 +58,25 @@ pub fn selection_defaults(
     storage: State<'_, AppStorage>,
 ) -> Result<Option<preferences::Defaults>, String> {
     storage.with_db(|db| preferences::load(&db.connection))
+}
+
+#[tauri::command]
+pub fn selection_company_leads_latest(
+    storage: State<'_, AppStorage>,
+    run_id: String,
+    instrument_id: String,
+) -> Result<Option<company_leads::Bundle>, String> {
+    storage.with_db(|db| company_leads::latest(&db.connection, &run_id, &instrument_id))
+}
+
+#[tauri::command]
+pub fn selection_company_leads_save(
+    storage: State<'_, AppStorage>,
+    run_id: String,
+    instrument_id: String,
+    snapshot: company_leads::Snapshot,
+) -> Result<company_leads::Bundle, String> {
+    storage.with_db(|db| company_leads::save(&mut db.connection, &run_id, &instrument_id, snapshot))
 }
 
 #[tauri::command]
@@ -158,13 +178,15 @@ pub fn selection_delete(
     }
     storage.with_db(|db| {
         // Research references are introduced with the handoff node; never cascade into watchboard data.
-        let n = db
-            .connection
+        let tx = db.connection.transaction().map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM selection_company_leads WHERE run_id=?", [&id])
+            .map_err(|e| e.to_string())?;
+        let n = tx
             .execute("DELETE FROM selection_runs WHERE id=?", [id])
             .map_err(|e| e.to_string())?;
         if n != 1 {
             return Err("selection_run_not_found".into());
         }
-        Ok(())
+        tx.commit().map_err(|e| e.to_string())
     })
 }

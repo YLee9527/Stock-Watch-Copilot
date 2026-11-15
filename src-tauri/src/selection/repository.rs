@@ -16,7 +16,8 @@ pub fn initialize(db: &Connection) -> Result<(), String> {
         id TEXT PRIMARY KEY CHECK(id='default'), provider_id TEXT NOT NULL, request TEXT NOT NULL
     );",
     )
-    .map_err(err)
+    .map_err(err)?;
+    super::company_leads::initialize(db)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

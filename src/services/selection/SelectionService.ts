@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
+import type { CompanyLeadBundle, SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
+import type { CompanyInformationSnapshot } from "../../types/domain";
 
 export const selectionService = {
   catalogue: () => invoke<SelectionCatalogue>("selection_catalogue"),
@@ -11,4 +12,6 @@ export const selectionService = {
   load: (id: string) => invoke<SelectionRun>("selection_load", { id }),
   rename: (id: string, name: string) => invoke<void>("selection_rename", { id, name }),
   remove: (id: string) => invoke<void>("selection_delete", { id, confirmed: true }),
+  companyLeads: (runId: string, instrumentId: string) => invoke<CompanyLeadBundle | null>("selection_company_leads_latest", { runId, instrumentId }),
+  saveCompanyLeads: (runId: string, instrumentId: string, snapshot: CompanyInformationSnapshot) => invoke<CompanyLeadBundle>("selection_company_leads_save", { runId, instrumentId, snapshot }),
 };

@@ -94,7 +94,7 @@ import { OpenAiCompatibleTechnicalProvider } from "./services/technical/OpenAiCo
 import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
 import { showToast, ToastViewport } from "./components/ToastViewport";
 import { TechnicalAlertSubscriptionService } from "./services/technical/TechnicalAlertSubscriptionService";
-import { SinaCompanyInformationService, toAiNewsSnapshot } from "./services/information/SinaCompanyInformationService";
+import { companyInformationService, toAiNewsSnapshot } from "./services/information/SinaCompanyInformationService";
 import { openValidatedExternalUrl } from "./services/information/externalUrl";
 import { installWatchlistDeepLinkHandler } from "./services/deepLink";
 
@@ -162,7 +162,6 @@ const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(s
 const technicalAnalysisEngine = new TechnicalAnalysisEngine();
 const technicalInterpretationEngine = new TechnicalInterpretationEngine();
 const technicalAiCopilotService = new TechnicalAiCopilotService(new OpenAiCompatibleTechnicalProvider(storage));
-const companyInformationService = new SinaCompanyInformationService();
 
 const technicalAlertSubscriptionService = new TechnicalAlertSubscriptionService(storage);
 const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificationService);

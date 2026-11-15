@@ -19,3 +19,5 @@
 .market-browse-content{display:flex;flex:1;flex-direction:column;min-height:0}.market-browse-content[hidden]{display:none}.selection-market-nav{flex-shrink:0}
 
 @media(max-width:850px){.selection-detail{position:fixed;left:16px;right:16px;bottom:16px;z-index:30;max-height:55vh;background:var(--surface);box-shadow:0 6px 28px #0005}}
+
+.selection-company-leads{border-block:1px solid var(--border);padding-block:8px}.selection-company-items{max-height:300px;overflow:auto;padding-left:20px}.selection-company-items li{margin:12px 0}.selection-source-link{display:block;text-align:left;color:var(--accent);white-space:normal;overflow-wrap:anywhere;width:100%}.selection-source-states small{overflow-wrap:anywhere}
