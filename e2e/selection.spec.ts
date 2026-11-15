@@ -185,3 +185,29 @@ test("batch review requires explicit preview and budget consent, saves leads bef
   await page.screenshot({path:testInfo.outputPath("batch-cancelled-light.png"),animations:"disabled"});
   await expect(workspace.getByRole("heading",{name:"已保存的筛选结果"})).toBeVisible();
 });
+
+test("observations keep missing industries unranked and overlap never strengthens recommendations", async({page},testInfo)=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  const confirm=workspace.getByRole("checkbox",{name:/确认以上范围/});
+  await confirm.check(); await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await workspace.getByText("行业内观察与候选集中度",{exact:true}).click();
+  const observations=workspace.locator(".selection-observations");
+  await expect(observations.getByText("此范围没有候选，集中度和排名均不可评估。",{exact:true})).toBeVisible();
+  await observations.getByRole("checkbox",{name:/纳入预览候选/}).check();
+  await expect(observations.getByText(/范围：含预览的匹配候选 1 只/)).toBeVisible();
+  await expect(observations.getByRole("cell",{name:"行业未知",exact:true})).toBeVisible();
+  await expect(observations.getByText("行业或版本未知的候选数：1",{exact:true})).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("observations-dark.png"),animations:"disabled"});
+  await confirm.check(); await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await workspace.getByText("与历史运行比较",{exact:true}).click();
+  await workspace.getByRole("combobox",{name:"比较运行",exact:true}).click();
+  await page.getByRole("option").last().click();
+  const overlap=workspace.getByRole("region",{name:"候选重合观察",exact:true});
+  await expect(overlap.getByText(/两次均无该范围候选/)).toBeVisible();
+  await overlap.getByRole("checkbox",{name:"重合统计包含预览候选",exact:true}).check();
+  await expect(overlap.getByText(/共同 1 只，并集 1 只/)).toBeVisible();
+  await expect(overlap.getByText(/重合不代表多份独立证据/)).toBeVisible();
+  await page.setViewportSize({width:720,height:820});
+  await page.evaluate(()=>document.documentElement.dataset.theme="light");
+  await page.screenshot({path:testInfo.outputPath("overlap-light.png"),animations:"disabled"});
+});
