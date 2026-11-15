@@ -4,6 +4,7 @@ pub mod preferences;
 mod providers;
 pub mod repository;
 pub mod types;
+pub mod watchboard;
 
 use crate::storage::AppStorage;
 use serde::{Deserialize, Serialize};

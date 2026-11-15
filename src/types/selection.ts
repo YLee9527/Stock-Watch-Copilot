@@ -18,4 +18,5 @@ export type SelectionHistoryRow = { id: string; createdAtMs: number; name: strin
 export type SelectionCatalogue = { sources: { id: string; name: string; experimental: boolean; licenseVerified: boolean; capabilities: string[] }[]; strategies: { id: string; name: string; version: string; locked: boolean; dependencies: string[] }[]; historyLimit: number };
 export type SelectionReadiness = { providerId: string; generationId: string; capturedAtMs: number; formalReady: boolean; blockers: string[]; coverage: Coverage };
 export type SelectionDefaults = { providerId: string; request: SelectionRequest };
+export type SelectionBoardTargets = { lanes: { id: string; name: string }[]; existing: { cardId: string; laneId: string; laneName: string }[] };
 export type CompanyLeadBundle = { id: string; runId: string; instrumentId: string; reviewAtMs: number; originalCutoffMs: number; sourceId: string; snapshot: CompanyInformationSnapshot; leads: { item: CompanyInformationItem; state: CompanyInformationState; timing: "beforeOrAtCutoff" | "afterCutoff" | "unknown"; referenceKey: string; independentOriginVerified: false }[] };

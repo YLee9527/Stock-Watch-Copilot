@@ -92,3 +92,17 @@ test("reuses card company-list parsing, persists unverified leads, and retains c
   await expect(leads.getByText("已保存线索（3）",{exact:true})).toBeVisible();
   await expect(workspace.getByText("规则已保存 · AI 未核查",{exact:true})).toBeVisible();
 });
+
+test("adds once then locates the existing watchboard card without overwriting it",async({page})=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
+  const action=workspace.getByRole("region",{name:"加入或定位看板",exact:true});
+  await action.getByRole("button",{name:"加入看板",exact:true}).click();
+  await expect(action.getByRole("status")).toContainText("已加入看板");
+  await expect(action.getByRole("button",{name:"加入看板",exact:true})).toHaveCount(0);
+  await action.getByRole("button",{name:"定位已有卡片",exact:true}).click();
+  expect(await page.evaluate(()=>(window as unknown as {selectionLocatedCard:string}).selectionLocatedCard)).toBe("existing-selection-card");
+});

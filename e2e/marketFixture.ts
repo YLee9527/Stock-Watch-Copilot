@@ -59,6 +59,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     let selectionDefaults: unknown = null;
     const companyBundles = new Map<string,unknown>();
     let failCompanyRequests = false;
+    const selectionBoardCards: {cardId:string;laneId:string;laneName:string}[] = [];
 
     const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
       taskId: "fixture-sync-run", providerId: "sina", nodeId: "hs_a", syncState,
@@ -92,6 +93,13 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return {statusCode:200,text};
       }
       if (withSelection && command.startsWith("selection_")) {
+        if (command === "selection_board_targets") return {lanes:[{id:"selection-lane",name:"选股观察"}],existing:selectionBoardCards};
+        if (command === "selection_add_to_board") {
+          const created=selectionBoardCards.length===0;
+          if(created)selectionBoardCards.push({cardId:"existing-selection-card",laneId:"selection-lane",laneName:"选股观察"});
+          return {created,targets:{lanes:[{id:"selection-lane",name:"选股观察"}],existing:selectionBoardCards}};
+        }
+        if (command === "selection_locate_card") {Object.assign(window,{selectionLocatedCard:args.cardId});return;}
         if (command === "selection_company_leads_latest") return companyBundles.get(`${args.runId}:${args.instrumentId}`) ?? null;
         if (command === "selection_company_leads_save") {
           const snapshot=args.snapshot as {sources:Record<string,{state:string;items:Record<string,unknown>[]}>};

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CompanyLeadBundle, SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
+import type { CompanyLeadBundle, SelectionBoardTargets, SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
 import type { CompanyInformationSnapshot } from "../../types/domain";
 
 export const selectionService = {
@@ -14,4 +14,7 @@ export const selectionService = {
   remove: (id: string) => invoke<void>("selection_delete", { id, confirmed: true }),
   companyLeads: (runId: string, instrumentId: string) => invoke<CompanyLeadBundle | null>("selection_company_leads_latest", { runId, instrumentId }),
   saveCompanyLeads: (runId: string, instrumentId: string, snapshot: CompanyInformationSnapshot) => invoke<CompanyLeadBundle>("selection_company_leads_save", { runId, instrumentId, snapshot }),
+  boardTargets: (runId: string, instrumentId: string) => invoke<SelectionBoardTargets>("selection_board_targets", { runId, instrumentId }),
+  addToBoard: (runId: string, instrumentId: string, laneId: string) => invoke<{ created: boolean; targets: SelectionBoardTargets }>("selection_add_to_board", { runId, instrumentId, laneId }),
+  locateCard: (cardId: string) => invoke<void>("selection_locate_card", { cardId }),
 };

@@ -2011,7 +2011,7 @@ impl StorageDb {
         Ok(rows)
     }
 
-    fn add_market_stock_to_lane(
+    pub(crate) fn add_market_stock_to_lane(
         &mut self,
         lane_id: &str,
         instrument_id: &str,

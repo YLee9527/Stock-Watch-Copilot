@@ -205,6 +205,18 @@ export default function App() {
     setWorkspace("split");setContextMenu(null);
   }
   const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
+  useEffect(() => {
+    if (!isTauri()) return;
+    const subscription = listen<string>("selection-locate-card", event => {
+      setQuery(""); setWorkspace("board");
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const card = Array.from(document.querySelectorAll<HTMLElement>("[data-card-id]")).find(node => node.dataset.cardId === event.payload);
+        card?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+        card?.focus({ preventScroll: true });
+      }));
+    });
+    return () => { void subscription.then(stop => stop()); };
+  }, []);
   const [laneName, setLaneName] = useState("");
   const [showLanePopover, setShowLanePopover] = useState(false);
   const [addStockForm, setAddStockForm] = useState<AddStockForm | null>(null);

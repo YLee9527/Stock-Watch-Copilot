@@ -64,6 +64,7 @@ export function StockCard({
         dropPlacement ? `drop-${dropPlacement}` : ""
       }`}
       data-card-id={card.id}
+      tabIndex={-1}
       data-quote-status={status}
       style={quoteCornerColor ? { "--quote-corner-color": quoteCornerColor } as CSSProperties : undefined}
       onClick={() => onClick(card.id)}
