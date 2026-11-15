@@ -181,6 +181,8 @@ export type BackupCounts = {
   technicalAlerts: number;
   floatingWindows: number;
   selectionRuns: number;
+  researchTasks: number;
+  researchRuns: number;
 };
 
 export type BackupPreview = {

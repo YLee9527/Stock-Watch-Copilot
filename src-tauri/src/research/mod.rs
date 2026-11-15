@@ -1,4 +1,5 @@
 pub(crate) mod archive;
+pub(crate) mod backup;
 mod context;
 mod evidence;
 mod runtime;
@@ -287,8 +288,10 @@ pub fn research_retry(storage: State<'_, AppStorage>, run: String) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+    static RUNTIME_TEST_LOCK:std::sync::Mutex<()>=std::sync::Mutex::new(());
     #[test]
     fn selection_claim_keeps_frozen_public_input_instead_of_latest_quote_cache() {
+        let _serial=RUNTIME_TEST_LOCK.lock().unwrap();
         let root=std::env::temp_dir().join(format!("selection-claim-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let storage=AppStorage::new(&root.join("db.sqlite")).unwrap();
         storage.with_db(|db| {
@@ -308,6 +311,7 @@ mod tests {
     }
     #[test]
     fn queued_research_waits_while_runtime_is_being_updated() {
+        let _serial=RUNTIME_TEST_LOCK.lock().unwrap();
         let root = std::env::temp_dir().join(format!(
             "stock-watch-runtime-queue-test-{}-{}",
             std::process::id(),
