@@ -123,6 +123,7 @@ pub fn run() {
             selection::batches::selection_review_start,
             selection::batches::selection_review_get,
             selection::batches::selection_review_history,
+            selection::batches::selection_review_latest,
             selection::batches::selection_review_cancel,
             selection::batches::selection_review_retry,
             selection::drafts::selection_draft_start,

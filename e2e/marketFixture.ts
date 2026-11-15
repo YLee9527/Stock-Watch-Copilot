@@ -86,6 +86,11 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     };
 
     const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+      if(withSelection && command === "fixture_complete_selection_review") {
+        const batch=reviewBatches[0] as {state:string;completed:number;items:{status:string;report:string;model:string;review:unknown}[]};
+        batch.state="completed";batch.completed=1;batch.items[0].status="completed";batch.items[0].report="Fixture model opinion; original documents unavailable.";batch.items[0].model="fixture-only";
+        batch.items[0].review={version:"selection-review-1",instrumentId:"CN:SH:600519",evidenceState:"insufficient",claims:[],conflicts:[],risks:[],gaps:["Fixture lacks primary documents"],invalidationConditions:[],checkedAtMs:Date.now()};return;
+      }
       if (withSelection && command === "fixture_fail_company") { failCompanyRequests = true; return; }
       if (withSelection && command === "fetch_market_text") {
         if (failCompanyRequests) throw new Error("fixture company list unavailable");
@@ -97,6 +102,10 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
       }
       if (withSelection && command.startsWith("selection_")) {
         if(command === "selection_review_history")return reviewBatches;
+        if(command === "selection_review_latest") {
+          const latest=reviewBatches.find(batch=>batch.runId===args.runId) as {id:string;items:{instrumentId:string;taskId:string;runId:string;status:string;model:string;report:string;review:{evidenceState:string;checkedAtMs:number}|null}[]}|undefined;
+          return latest?.items.map(item=>({instrumentId:item.instrumentId,batchId:latest.id,taskId:item.taskId,runId:item.runId,status:item.status,model:item.model,evidenceState:item.review?.evidenceState??null,checkedAtMs:item.review?.checkedAtMs??null,hasReport:!!item.report}))??[];
+        }
         if(command === "selection_review_plan") {
           const policy=args.policy as {includePreview:boolean};const run=selectionRuns.find(r=>r.id===args.runId) as {result:{candidates:unknown[]}}|undefined;
           const candidates=policy.includePreview ? run?.result.candidates ?? [] : [];

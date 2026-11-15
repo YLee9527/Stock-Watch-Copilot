@@ -608,7 +608,41 @@ mod tests {
         );
         let impact = handoff::delete_impact(db, &run.id).unwrap();
         assert_eq!(impact.review_batches, 1);
+        assert!(latest(db,&run.id,"wrong-fingerprint").is_err());
+        assert_eq!(
+            latest(db, &run.id, &run.fingerprint).unwrap()[0].status,
+            "cancelled"
+        );
+        let item = &batch.items[0];
+        let checked = serde_json::json!({"version":review::VERSION,"instrumentId":item.instrument_id,"evidenceState":"insufficient","checkedAtMs":300});
+        db.execute("UPDATE research_runs SET status='completed',report='fixture opinion',selection_review=?1 WHERE id=(SELECT run_id FROM selection_review_items WHERE batch_id=?2 AND instrument_id=?3)",params![checked.to_string(),batch.id,item.instrument_id]).unwrap();
+        let summary = latest(db, &run.id, &run.fingerprint).unwrap();
+        assert_eq!(summary[0].evidence_state.as_deref(), Some("insufficient"));
+        assert_eq!(summary[0].checked_at_ms, Some(300));
+        assert!(summary[0].has_report);
+        assert_eq!(
+            repository::get(db, &run.id).unwrap().result.candidates[0].evidence_state,
+            "notReviewed"
+        );
+        let newer = create(
+            db,
+            Request {
+                run_id: run.id.clone(),
+                request_key: "batch-newer".into(),
+                policy: policy.clone(),
+                confirmed: true,
+            },
+        )
+        .unwrap();
+        let newest = latest(db, &run.id, &run.fingerprint).unwrap();
+        assert!(newest
+            .iter()
+            .all(|s| s.status == "queued" && s.evidence_state.is_none()));
+        assert!(newest.iter().all(|s| s.batch_id == newer.id));
+        let impact = handoff::delete_impact(db, &run.id).unwrap();
+        assert_eq!(impact.review_batches, 2);
         handoff::delete(db, &run.id, impact.research_tasks).unwrap();
+        assert!(latest(db, &run.id, &run.fingerprint).is_err());
         assert!(get(db, &batch.id).is_err());
         assert_eq!(
             db.query_row(
@@ -617,9 +651,93 @@ mod tests {
                 |r| r.get::<_, i64>(0)
             )
             .unwrap(),
-            batch.items.len() as i64
+            (batch.items.len() + newer.items.len()) as i64
         );
         drop(storage);
         let _ = std::fs::remove_file(path);
     }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub instrument_id: String,
+    pub batch_id: String,
+    pub task_id: String,
+    pub run_id: String,
+    pub status: String,
+    pub model: String,
+    pub evidence_state: Option<String>,
+    pub checked_at_ms: Option<i64>,
+    pub has_report: bool,
+}
+/// The newest batch attempt is supplemental follow-up, never a mutation of the frozen candidate.
+pub(crate) fn latest(
+    db: &Connection,
+    parent: &str,
+    fingerprint: &str,
+) -> Result<Vec<Summary>, String> {
+    let matches: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM selection_runs WHERE id=?1 AND fingerprint=?2)",
+            params![parent, fingerprint],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    if !matches {
+        return Err("selection_reference_changed".into());
+    }
+    let mut statement=db.prepare("WITH latest AS (
+        SELECT i.instrument_id,b.id AS batch_id,i.task_id,i.run_id,r.status,r.model,
+        r.selection_review,r.report!='' AS has_report,
+        row_number() OVER(PARTITION BY i.instrument_id ORDER BY b.created_at_ms DESC,b.rowid DESC) AS ordinal
+        FROM selection_review_items i JOIN selection_review_batches b ON i.batch_id=b.id
+        JOIN research_runs r ON r.id=i.run_id WHERE b.run_id=?1)
+        SELECT instrument_id,batch_id,task_id,run_id,status,model,has_report,
+        CASE WHEN status='completed' THEN json_extract(selection_review,'$.version') END,
+        CASE WHEN status='completed' THEN json_extract(selection_review,'$.instrumentId') END,
+        CASE WHEN status='completed' THEN json_extract(selection_review,'$.evidenceState') END,
+        CASE WHEN status='completed' THEN json_extract(selection_review,'$.checkedAtMs') END
+        FROM latest WHERE ordinal=1 ORDER BY instrument_id").map_err(err)?;
+    let rows = statement
+        .query_map([parent], |row| {
+            Ok((
+                Summary {
+                    instrument_id: row.get(0)?,
+                    batch_id: row.get(1)?,
+                    task_id: row.get(2)?,
+                    run_id: row.get(3)?,
+                    status: row.get(4)?,
+                    model: row.get(5)?,
+                    has_report: row.get(6)?,
+                    evidence_state: row.get(9)?,
+                    checked_at_ms: row.get(10)?,
+                },
+                row.get::<_, Option<String>>(7)?,
+                row.get::<_, Option<String>>(8)?,
+            ))
+        })
+        .map_err(err)?;
+    rows.map(|row| {
+        let (summary, version, identity) = row.map_err(err)?;
+        if summary.evidence_state.as_ref().is_some_and(|state| {
+            !matches!(state.as_str(), "supported" | "insufficient" | "conflict")
+        }) || (summary.evidence_state.is_some()
+            && (version.as_deref() != Some(review::VERSION)
+                || identity.as_deref() != Some(summary.instrument_id.as_str())
+                || summary.checked_at_ms.is_none()))
+        {
+            return Err("selection_review_summary_invalid".into());
+        }
+        Ok(summary)
+    })
+    .collect()
+}
+#[tauri::command]
+pub fn selection_review_latest(
+    storage: State<'_, AppStorage>,
+    run_id: String,
+    fingerprint: String,
+) -> Result<Vec<Summary>, String> {
+    storage.with_db(|db| latest(&db.connection, &run_id, &fingerprint))
 }

@@ -36,3 +36,5 @@ export type SelectionReviewBatch = {
   completed: number; failed: number; totalDispatches: number; maximumDispatches: number;
   items: { instrumentId: string; name: string; taskId: string; runId: string; attempts: number; status: string; error: string; report: string; model: string; sources: { url: string; excerpt: string; published: string; period: string; verified: boolean }[]; review: SelectionCheckedReview | null; usage: import("../components/research/ResearchUsage").ResearchUsageData }[];
 };
+
+export type SelectionReviewSummary = { instrumentId: string; batchId: string; taskId: string; runId: string; status: string; model: string; evidenceState: "supported" | "insufficient" | "conflict" | null; checkedAtMs: number | null; hasReport: boolean };

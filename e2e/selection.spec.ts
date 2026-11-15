@@ -18,7 +18,7 @@ test("confirms conditions, preserves explicit preview semantics, then reopens an
   await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
   await run.click();
   await expect(workspace.getByRole("heading",{name:"已保存的筛选结果"})).toBeVisible();
-  await expect(workspace.getByText("规则已保存 · AI 未核查",{exact:true})).toBeVisible();
+  await expect(workspace.getByText("规则已保存 · 尚无批次核查记录",{exact:true})).toBeVisible();
   await expect(workspace.getByRole("row",{name:/贵州茅台/})).toBeVisible();
   await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
   await expect(workspace.getByRole("complementary",{name:"候选详情"})).toContainText("尚未核实");
@@ -90,7 +90,7 @@ test("reuses card company-list parsing, persists unverified leads, and retains c
   await workspace.getByRole("button",{name:"关闭详情",exact:true}).click();
   await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
   await expect(leads.getByText("已保存线索（3）",{exact:true})).toBeVisible();
-  await expect(workspace.getByText("规则已保存 · AI 未核查",{exact:true})).toBeVisible();
+  await expect(workspace.getByText("规则已保存 · 尚无批次核查记录",{exact:true})).toBeVisible();
 });
 
 test("adds once then locates the existing watchboard card without overwriting it",async({page})=>{
@@ -210,4 +210,31 @@ test("observations keep missing industries unranked and overlap never strengthen
   await page.setViewportSize({width:720,height:820});
   await page.evaluate(()=>document.documentElement.dataset.theme="light");
   await page.screenshot({path:testInfo.outputPath("overlap-light.png"),animations:"disabled"});
+});
+
+test("the result table follows batch status without changing frozen rules or risk checks",async({page})=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await expect(workspace.getByText("规则已保存 · 尚无批次核查记录",{exact:true})).toBeVisible();
+  await workspace.getByRole("button",{name:"批次 AI 核查…",exact:true}).click();
+  const batch=workspace.getByRole("region",{name:"批次 AI 核查",exact:true});
+  await batch.getByRole("checkbox",{name:/包含风险未核实/}).check();
+  await batch.getByRole("button",{name:"预览候选与调用上限",exact:true}).click();
+  await batch.getByRole("checkbox",{name:/我已核对候选/}).check();
+  await batch.getByRole("button",{name:"采集资料并提交核查",exact:true}).click();
+  await expect(batch.getByText(/累计应用派发 1\/2/)).toBeVisible();
+  await batch.getByRole("button",{name:"批次 AI 核查…",exact:true}).click();
+  await expect(workspace.getByRole("cell",{name:"核查排队中",exact:true})).toBeVisible();
+  await page.evaluate(async()=>{const native=(window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string)=>Promise<unknown>}}).__TAURI_INTERNALS__;await native.invoke("fixture_complete_selection_review");});
+  await expect(workspace.getByRole("cell",{name:"证据不足",exact:true})).toBeVisible();
+  await expect(workspace.getByText("规则已保存 · 已有 1 只后续批次核查记录",{exact:true})).toBeVisible();
+  await expect(workspace.getByRole("cell",{name:"规则匹配",exact:true})).toBeVisible();
+  await expect(workspace.getByRole("cell",{name:"待核实",exact:true})).toBeVisible();
+  await workspace.getByRole("button",{name:/贵州茅台/}).click();
+  const status=workspace.getByRole("region",{name:"后续批次核查状态",exact:true});
+  await expect(status.getByText("证据不足",{exact:true})).toBeVisible();
+  await expect(status.getByText(/冻结规则和风险检查不变/)).toBeVisible();
+  await status.getByRole("button",{name:"打开对应核查任务",exact:true}).click();
+  expect(await page.evaluate(()=>(window as unknown as {selectionOpenedResearch:string}).selectionOpenedResearch)).toBe("batch-task");
 });
