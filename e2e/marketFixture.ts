@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
-export async function installMarketCenterFixture(page: Page) {
-  await page.addInitScript(() => {
+export async function installMarketCenterFixture(page: Page, withSelection = false) {
+  await page.addInitScript((withSelection: boolean) => {
     type Callback = (payload: unknown) => void;
     type FixtureRow = {
       instrumentId: string;
@@ -54,6 +54,9 @@ export async function installMarketCenterFixture(page: Page) {
     let cancelled = false;
     let quoteGenerationId = "quote-generation-001";
     let membershipGenerationId = "membership-generation-001";
+    const selectionCoverage = { universe:3,identityEligible:0,computable:0,riskChecked:0,matching:0,previewMatching:1,primaryExclusions:{board_unknown:3},missingByIndustry:{unknown:3},missingByMarket:{SH:1,SZ:1,BJ:1},missingBySize:{unknown:1,"100bnPlus":2} };
+    const selectionRuns: Record<string, unknown>[] = [];
+    let selectionDefaults: unknown = null;
 
     const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
       taskId: "fixture-sync-run", providerId: "sina", nodeId: "hs_a", syncState,
@@ -77,6 +80,23 @@ export async function installMarketCenterFixture(page: Page) {
     };
 
     const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+      if (withSelection && command.startsWith("selection_")) {
+        if (command === "selection_catalogue") return { sources:[{id:"sina",name:"新浪完整市场快照（实验）",experimental:true,licenseVerified:false,capabilities:["quoteConditionsPreview"]}],strategies:[{id:"quote",name:"行情条件筛选（实验）",version:"quote-conditions-1",locked:false,dependencies:[]},{id:"qg",name:"质量成长",version:"research-0.2",locked:true,dependencies:["pitFinancials"]}],historyLimit:100 };
+        if (command === "selection_defaults") return selectionDefaults;
+        if (command === "selection_save_defaults") { selectionDefaults=args.defaults; return; }
+        if (command === "selection_readiness") return { providerId:"sina",generationId:quoteGenerationId,capturedAtMs:1794553200000,formalReady:false,blockers:["provider_license_not_verified","quote_date_unknown"],coverage:selectionCoverage };
+        if (command === "selection_run") {
+          const selection = (args.request as { selection: unknown }).selection;
+          const run = { id:`selection-${selectionRuns.length+1}`,createdAtMs:1794553200000,name:"",fingerprint:"fixture-only",request:selection,
+            input:{version:1,providerId:"sina",nodeId:"hs_a",quoteGenerationId,membershipGenerationId,marketDate:null,informationCutoffMs:1794553200000,capturedAtMs:1794553200000,mode:"unverified",complete:true,completedSession:false,calendarVerified:false,licenseVerified:false,rows:[{quote:rows[0],board:null,listedTradingDays:null,industry:null,industryVersion:null,quoteDate:null,risks:[]}]},
+            result:{engineVersion:"selection-1",formalReady:false,blockers:["provider_license_not_verified","quote_date_unknown"],coverage:selectionCoverage,candidates:[{instrumentId:rows[0].instrumentId,name:rows[0].name,market:"SH",symbol:rows[0].symbol,industry:null,rules:[{field:"price",value:1688,min:1000,max:null,state:"matching"}],ruleState:"matching",riskState:"unknown",risks:[{item:"audit",state:"unknown",source:null,checkedAtMs:null,validUntilMs:null,reason:"missing_or_duplicate_check"}],reasons:["board_unknown","risk_unknown"],formal:false,previewEligible:true,evidenceState:"notReviewed"}]} };
+          selectionRuns.unshift(run); return run;
+        }
+        if (command === "selection_history") return selectionRuns.map(run => ({id:run.id,createdAtMs:run.createdAtMs,name:run.name,strategyId:"quote",marketDate:null,mode:"unverified",preview:true,matching:0,previewMatching:1}));
+        if (command === "selection_load") return selectionRuns.find(r=>r.id===args.id);
+        if (command === "selection_rename") { const run=selectionRuns.find(r=>r.id===args.id); if(run)run.name=args.name; return; }
+        if (command === "selection_delete") { const index=selectionRuns.findIndex(r=>r.id===args.id); if(index>=0)selectionRuns.splice(index,1); return; }
+      }
       if (command === "plugin:event|listen") {
         const eventArgs = args as { event: string; handler: number };
         listeners.set(eventArgs.event, [...(listeners.get(eventArgs.event) ?? []), eventArgs.handler]);
@@ -174,5 +194,5 @@ export async function installMarketCenterFixture(page: Page) {
         }
       }
     });
-  });
+  }, withSelection);
 }

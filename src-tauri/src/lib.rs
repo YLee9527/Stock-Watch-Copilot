@@ -118,6 +118,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             selection::selection_catalogue,
+            selection::selection_readiness,
+            selection::selection_defaults,
+            selection::selection_save_defaults,
             selection::selection_run,
             selection::selection_history,
             selection::selection_load,

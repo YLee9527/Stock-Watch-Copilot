@@ -12,7 +12,7 @@ export default defineConfig({
     }
   },
   envPrefix: ["VITE_", "TAURI_"],
-  test: { exclude: ["e2e/**", "node_modules/**", "dist/**", "src-tauri/**"] },
+  test: { exclude: ["e2e/**", "node_modules/**", "dist/**", "src-tauri/**", "scripts/release/**"] },
   build: {
     target: "es2022",
     minify: false

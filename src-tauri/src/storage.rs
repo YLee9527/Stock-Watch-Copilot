@@ -50,6 +50,7 @@ const BACKUP_TABLES: &[&str] = &[
     "stock_review_entries",
     "chart_display_preferences",
     "selection_runs",
+    "selection_configs",
 ];
 const BACKUP_EXCLUDED_SETTINGS_COLUMNS: &[&str] = &["launch_at_login_enabled", "codex_cli_path"];
 
@@ -511,7 +512,7 @@ fn backup_rows<'a>(
 ) -> Result<&'a Vec<JsonMap<String, JsonValue>>, String> {
     // Format 1 predates selection. Restoring it deliberately restores an empty selection history.
     static EMPTY: Vec<JsonMap<String, JsonValue>> = Vec::new();
-    if manifest.format_version == 1 && table == "selection_runs" && !manifest.data.tables.contains_key(table) {
+    if manifest.format_version == 1 && table.starts_with("selection_") && !manifest.data.tables.contains_key(table) {
         return Ok(&EMPTY);
     }
     manifest
@@ -1008,7 +1009,7 @@ impl StorageDb {
         validate_ui_preferences(&manifest.data.ui_preferences)?;
 
         let expected_tables = BACKUP_TABLES.iter().copied()
-            .filter(|table| manifest.format_version != 1 || *table != "selection_runs")
+            .filter(|table| manifest.format_version != 1 || !table.starts_with("selection_"))
             .collect::<HashSet<_>>();
         let actual_tables = manifest
             .data
@@ -1024,6 +1025,9 @@ impl StorageDb {
             let rows = backup_rows(manifest, table)?;
             if *table == "selection_runs" {
                 crate::selection::repository::validate_backup(rows)?;
+            }
+            if *table == "selection_configs" {
+                crate::selection::preferences::validate_backup(rows)?;
             }
             let columns = self.backup_manifest_columns(table)?;
             let expected_columns = columns
@@ -4161,6 +4165,9 @@ mod tests {
         source.save_quote_cache(vec![sample_quote(123.45)]).unwrap();
         let (selection_input, selection_request) = crate::selection::engine::tests::fixture();
         let selection_run = crate::selection::repository::save(&mut source.connection,"backup-selection",selection_input,selection_request).unwrap();
+        crate::selection::preferences::save(&source.connection,crate::selection::preferences::Defaults{
+            provider_id:"sina".into(),request:selection_run.request.clone()
+        }).unwrap();
         source.connection.execute(
             "UPDATE app_settings SET launch_at_login_enabled = 0, codex_cli_path = 'source-local-path' WHERE id = ?1",
             params![SETTINGS_ID],
@@ -4204,6 +4211,7 @@ mod tests {
         target.import_backup(&manifest).unwrap();
         let restored_selection = crate::selection::repository::get(&target.connection,&selection_run.id).unwrap();
         assert_eq!(restored_selection.fingerprint,selection_run.fingerprint);
+        assert!(!crate::selection::preferences::load(&target.connection).unwrap().unwrap().request.confirmed);
         assert_eq!(backup_preview(&manifest).counts.selection_runs,1);
 
         let state = target.load_business_state(None).unwrap().state.unwrap();
@@ -4222,8 +4230,10 @@ mod tests {
         let mut version_one = legacy.clone();
         version_one.format_version = 1;
         version_one.data.tables.remove("selection_runs");
+        version_one.data.tables.remove("selection_configs");
         target.import_backup(&version_one).unwrap();
         assert!(crate::selection::repository::history(&target.connection).unwrap().is_empty());
+        assert!(crate::selection::preferences::load(&target.connection).unwrap().is_none());
         assert!(target.load_cards().unwrap()[0]
             .planned_buy_quantity
             .is_none());

@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+import { installMarketCenterFixture } from "./marketFixture";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("stock-watch-copilot-pro-ui-preferences-v1", JSON.stringify({ theme:"dark",language:"zh-CN",onboardingVersion:1 })));
+  await installMarketCenterFixture(page,true);
+  await page.goto("/#/market");
+  await page.getByRole("button",{name:"AI 选股",exact:true}).click();
+});
+
+test("confirms conditions, preserves explicit preview semantics, then reopens and deletes history",async({page},testInfo)=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  const run=workspace.getByRole("button",{name:"生成条件预览",exact:true});
+  await expect(run).toBeDisabled();
+  await workspace.getByText("数值条件（0 项）",{exact:true}).click();
+  await workspace.getByRole("spinbutton",{name:"价格（元） 最小值",exact:true}).fill("1000");
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await run.click();
+  await expect(workspace.getByRole("heading",{name:"已保存的筛选结果"})).toBeVisible();
+  await expect(workspace.getByText("规则已保存 · AI 未核查",{exact:true})).toBeVisible();
+  await expect(workspace.getByRole("row",{name:/贵州茅台/})).toBeVisible();
+  await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
+  await expect(workspace.getByRole("complementary",{name:"候选详情"})).toContainText("尚未核实");
+  await workspace.getByRole("complementary",{name:"候选详情"}).scrollIntoViewIfNeeded();
+  await page.screenshot({path:testInfo.outputPath("selection-dark.png")});
+  await workspace.getByRole("button",{name:"正式候选",exact:true}).click();
+  await expect(workspace.locator("tbody tr")).toHaveCount(0);
+  await workspace.getByRole("textbox",{name:"运行名称"}).fill("固定样本研究");
+  await workspace.getByRole("button",{name:"保存名称",exact:true}).click();
+  await page.getByRole("button",{name:"市场概览 / 股票筛选",exact:true}).click();
+  await page.getByRole("button",{name:"AI 选股",exact:true}).click();
+  await workspace.getByText("运行历史（1/100）",{exact:true}).click();
+  await workspace.getByRole("button",{name:/固定样本研究 · 预览 1/}).click();
+  await workspace.getByRole("button",{name:"删除本次历史…",exact:true}).click();
+  await expect(workspace.getByRole("alert")).toContainText("不会删除看板股票");
+  await workspace.getByRole("button",{name:"确认删除历史",exact:true}).click();
+  await expect(workspace.getByRole("heading",{name:"已保存的筛选结果"})).toHaveCount(0);
+});
+
+test("edits reset confirmation and saved defaults cannot authorize a new run",async({page})=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  const confirmation=workspace.getByRole("checkbox",{name:/确认以上范围/});
+  await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  await confirmation.check();
+  await workspace.getByRole("checkbox",{name:"科创板",exact:true}).check();
+  await expect(confirmation).not.toBeChecked();
+  await workspace.getByRole("button",{name:"保存条件",exact:true}).click();
+  await expect(workspace.getByRole("status")).toContainText("条件已保存");
+  await page.getByRole("button",{name:"市场概览 / 股票筛选",exact:true}).click();
+  await page.getByRole("button",{name:"AI 选股",exact:true}).click();
+  await expect(workspace.getByRole("checkbox",{name:"科创板",exact:true})).toBeChecked();
+  await expect(confirmation).not.toBeChecked();
+  await expect(workspace.getByRole("button",{name:"生成条件预览",exact:true})).toBeDisabled();
+});
+
+test("remains usable in a narrow light window with a keyboard accessible detail drawer",async({page},testInfo)=>{
+  await page.setViewportSize({width:720,height:820});
+  await page.evaluate(()=>document.documentElement.dataset.theme="light");
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  const row=workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button");
+  await row.click();
+  const detail=workspace.getByRole("complementary",{name:"候选详情"});
+  await expect(detail).toBeFocused();
+  await page.screenshot({path:testInfo.outputPath("selection-light-narrow.png")});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await detail.getByRole("button",{name:"关闭详情"}).click();
+  await expect(row).toBeFocused();
+});

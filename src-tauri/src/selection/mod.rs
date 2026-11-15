@@ -1,4 +1,5 @@
 pub mod engine;
+pub mod preferences;
 mod providers;
 pub mod repository;
 pub mod types;
@@ -9,6 +10,62 @@ use tauri::State;
 use types::*;
 
 pub use repository::initialize;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Readiness {
+    provider_id: String,
+    generation_id: String,
+    captured_at_ms: i64,
+    formal_ready: bool,
+    blockers: Vec<String>,
+    coverage: Coverage,
+}
+
+#[tauri::command]
+pub fn selection_readiness(
+    storage: State<'_, AppStorage>,
+    provider_id: String,
+    generation_id: String,
+) -> Result<Readiness, String> {
+    storage.with_db(|db| {
+        let input = providers::freeze(db, &provider_id, &generation_id)?;
+        let request = SelectionRequest {
+            strategy_id: "quote".into(),
+            strategy_version: engine::EXPERIMENTAL_VERSION.into(),
+            boards: vec![Board::Main],
+            conditions: vec![],
+            sort_by: Field::Price,
+            descending: true,
+            confirmed: true,
+            preview: true,
+        };
+        let result = engine::screen(&input, &request)?;
+        Ok(Readiness {
+            provider_id,
+            generation_id,
+            captured_at_ms: input.captured_at_ms,
+            formal_ready: result.formal_ready,
+            blockers: result.blockers,
+            coverage: result.coverage,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn selection_defaults(
+    storage: State<'_, AppStorage>,
+) -> Result<Option<preferences::Defaults>, String> {
+    storage.with_db(|db| preferences::load(&db.connection))
+}
+
+#[tauri::command]
+pub fn selection_save_defaults(
+    storage: State<'_, AppStorage>,
+    defaults: preferences::Defaults,
+) -> Result<(), String> {
+    storage.with_db(|db| preferences::save(&db.connection, defaults))
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

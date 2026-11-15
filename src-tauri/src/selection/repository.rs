@@ -11,7 +11,10 @@ pub fn initialize(db: &Connection) -> Result<(), String> {
         id TEXT PRIMARY KEY, request_key TEXT NOT NULL UNIQUE,
         created_at_ms INTEGER NOT NULL, name TEXT NOT NULL,
         fingerprint TEXT NOT NULL, payload TEXT NOT NULL
-    ); CREATE INDEX IF NOT EXISTS selection_history ON selection_runs(created_at_ms DESC,id);",
+    ); CREATE INDEX IF NOT EXISTS selection_history ON selection_runs(created_at_ms DESC,id);
+    CREATE TABLE IF NOT EXISTS selection_configs(
+        id TEXT PRIMARY KEY CHECK(id='default'), provider_id TEXT NOT NULL, request TEXT NOT NULL
+    );",
     )
     .map_err(err)
 }

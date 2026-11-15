@@ -1,4 +1,5 @@
 import { Select } from "./components/Select";
+import { SelectionWorkspace } from "./components/selection/SelectionWorkspace";
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -46,6 +47,7 @@ type SnapshotUpdated = {
 };
 
 export function MarketCenterWindow({ embedded = false }: { embedded?: boolean }) {
+  const [section, setSection] = useState<"market" | "selection">("market");
   const preferences = useUiPreferences(storage);
   const { language } = useI18n(preferences);
   const zh = language === "zh-CN";
@@ -265,6 +267,11 @@ export function MarketCenterWindow({ embedded = false }: { embedded?: boolean })
         </div>
       </header>
 
+      <nav className="selection-market-nav" aria-label={zh ? "市场中心内容" : "Market center content"}>
+        <button type="button" aria-pressed={section === "market"} onClick={() => setSection("market")}>{zh ? "市场概览 / 股票筛选" : "Market / Screen"}</button>
+        <button type="button" aria-pressed={section === "selection"} onClick={() => setSection("selection")}>{zh ? "AI 选股" : "AI selection"}</button>
+      </nav>
+      <div className="market-browse-content" hidden={section !== "market"}>
       <div className="market-center-content">
         {sync?.syncState === "running" || sync?.syncState === "cancelling" ? (
           <section className="market-sync-banner">
@@ -359,6 +366,8 @@ export function MarketCenterWindow({ embedded = false }: { embedded?: boolean })
         <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>{zh ? "上一页" : "Previous"}</button>
         <button type="button" disabled={page >= totalPages || loading} onClick={() => setPage((value) => value + 1)}>{zh ? "下一页" : "Next"}</button>
       </footer>
+      </div>
+      {section === "selection" && <SelectionWorkspace generationId={snapshot?.quoteGenerationId ?? null} providerId={snapshot?.providerId ?? null} zh={zh} />}
     </section>
   );
 }

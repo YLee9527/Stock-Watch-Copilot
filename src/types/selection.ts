@@ -1,0 +1,20 @@
+import type { MarketScreenRow } from "./domain";
+
+export type SelectionField = "price" | "changePercent" | "amount" | "turnoverRate" | "marketCap" | "floatMarketCap" | "pe" | "pb";
+export type SelectionBoard = "main" | "growth" | "star" | "beijing";
+export type SnapshotMode = "close" | "evening" | "intraday" | "unverified";
+export type RiskState = "checked" | "unknown" | "excluded" | "notApplicable";
+export type RuleState = "matching" | "unmatched" | "insufficientData";
+export type Condition = { field: SelectionField; min: number | null; max: number | null; origin: "user" | "template" | "model" };
+export type SelectionRequest = { strategyId: string; strategyVersion: string; boards: SelectionBoard[]; conditions: Condition[]; sortBy: SelectionField; descending: boolean; confirmed: boolean; preview: boolean };
+export type RiskCheck = { item: string; state: RiskState; source: string | null; checkedAtMs: number | null; validUntilMs: number | null; reason: string };
+export type SelectionInstrument = { quote: MarketScreenRow; board: SelectionBoard | null; listedTradingDays: number | null; industry: string | null; industryVersion: string | null; quoteDate: string | null; risks: RiskCheck[] };
+export type FrozenUniverse = { version: number; providerId: string; nodeId: string; quoteGenerationId: string; membershipGenerationId: string; marketDate: string | null; informationCutoffMs: number; capturedAtMs: number; mode: SnapshotMode; complete: boolean; completedSession: boolean; calendarVerified: boolean; licenseVerified: boolean; rows: SelectionInstrument[] };
+export type Candidate = { instrumentId: string; name: string; market: string; symbol: string; industry: string | null; rules: { field: SelectionField; value: number | null; min: number | null; max: number | null; state: RuleState }[]; ruleState: RuleState; riskState: RiskState; risks: RiskCheck[]; reasons: string[]; formal: boolean; previewEligible: boolean; evidenceState: string };
+export type Coverage = { universe: number; identityEligible: number; computable: number; riskChecked: number; matching: number; previewMatching: number; primaryExclusions: Record<string, number>; missingByIndustry: Record<string, number>; missingByMarket: Record<string, number>; missingBySize: Record<string, number> };
+export type SelectionResult = { engineVersion: string; formalReady: boolean; blockers: string[]; coverage: Coverage; candidates: Candidate[] };
+export type SelectionRun = { id: string; createdAtMs: number; name: string; fingerprint: string; request: SelectionRequest; input: FrozenUniverse; result: SelectionResult };
+export type SelectionHistoryRow = { id: string; createdAtMs: number; name: string; strategyId: string; marketDate: string | null; mode: SnapshotMode; preview: boolean; matching: number; previewMatching: number };
+export type SelectionCatalogue = { sources: { id: string; name: string; experimental: boolean; licenseVerified: boolean; capabilities: string[] }[]; strategies: { id: string; name: string; version: string; locked: boolean; dependencies: string[] }[]; historyLimit: number };
+export type SelectionReadiness = { providerId: string; generationId: string; capturedAtMs: number; formalReady: boolean; blockers: string[]; coverage: Coverage };
+export type SelectionDefaults = { providerId: string; request: SelectionRequest };
