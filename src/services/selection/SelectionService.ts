@@ -1,8 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CompanyLeadBundle, ConditionDraftJob, SelectionBoardTargets, SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
+import type { SelectionReviewPolicy, SelectionReviewPlan, SelectionReviewBatch, CompanyLeadBundle, ConditionDraftJob, SelectionBoardTargets, SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
 import type { CompanyInformationSnapshot } from "../../types/domain";
 
 export const selectionService = {
+  reviewPlan: (runId: string, policy: SelectionReviewPolicy) => invoke<SelectionReviewPlan>("selection_review_plan", { runId, policy }),
+  reviewStart: (runId: string, policy: SelectionReviewPolicy, requestKey: string) => invoke<SelectionReviewBatch>("selection_review_start", { request: { runId, policy, requestKey, confirmed: true } }),
+  reviewGet: (id: string) => invoke<SelectionReviewBatch>("selection_review_get", { id }),
+  reviewHistory: (runId: string) => invoke<SelectionReviewBatch[]>("selection_review_history", { runId }),
+  reviewCancel: (id: string) => invoke<void>("selection_review_cancel", { id }),
+  reviewRetry: (id: string, instrumentId: string) => invoke<SelectionReviewBatch>("selection_review_retry", { id, instrumentId, confirmed: true }),
   catalogue: () => invoke<SelectionCatalogue>("selection_catalogue"),
   readiness: (providerId: string, generationId: string) => invoke<SelectionReadiness>("selection_readiness", { providerId, generationId }),
   defaults: () => invoke<SelectionDefaults | null>("selection_defaults"),

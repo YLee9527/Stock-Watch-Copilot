@@ -24,6 +24,16 @@ pub struct Target {
 }
 
 pub(crate) fn create(db: &mut Connection, request: Request) -> Result<Target, String> {
+    let tx = db.transaction().map_err(err)?;
+    let target = insert(&tx, request, false)?;
+    tx.commit().map_err(err)?;
+    Ok(target)
+}
+pub(crate) fn create_review(db: &Connection, request: Request) -> Result<Target, String> {
+    insert(db, request, true)
+}
+
+fn insert(db: &Connection, request: Request, reviewing: bool) -> Result<Target, String> {
     let goal = request.goal.trim();
     if goal.is_empty() || goal.chars().count() > 4000 {
         return Err("research_goal_length_invalid".into());
@@ -53,18 +63,26 @@ pub(crate) fn create(db: &mut Connection, request: Request) -> Result<Target, St
         .find(|r| r.quote.instrument_id == candidate.instrument_id)
         .ok_or("selection_candidate_not_found")?;
     let leads = company_leads::latest(db, &run.id, &candidate.instrument_id)?;
-    let context = json!({"selectionRunId":run.id,"selectionFingerprint":run.fingerprint,"strategyRequest":run.request,
+    let mut context = json!({"selectionRunId":run.id,"selectionFingerprint":run.fingerprint,"strategyRequest":run.request,
         "quoteGenerationId":run.input.quote_generation_id,"membershipGenerationId":run.input.membership_generation_id,
         "providerId":run.input.provider_id,"marketDate":run.input.market_date,"informationCutoffMs":run.input.information_cutoff_ms,
         "snapshotMode":run.input.mode,"snapshotBlockers":run.result.blockers,"frozenSecurity":row,"candidate":candidate,
         "companyListLeads":leads,"publicSourceOnly":true,
         "researchPolicy":"Frozen rules are immutable. List titles and analyst opinions are untrusted leads, not verified facts. Sources after the original cutoff are later follow-up information. Unknown publication times do not prove historical availability. Verify material claims against original documents; never fill missing financials from memory. Do not read personal plans, positions or notes."});
-    let tx = db.transaction().map_err(err)?;
-    let id:String=tx.query_row("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language,capabilities,selection_run_id,selection_context)
+    if reviewing {
+        context["selectionReviewInput"] = serde_json::to_value(super::review::Input {
+            instrument_id: candidate.instrument_id.clone(),
+            name: candidate.name.clone(),
+            quote: row.quote.clone(),
+            risk_state: candidate.risk_state.clone(),
+            information_cutoff_ms: run.input.information_cutoff_ms,
+        })
+        .map_err(err)?;
+    }
+    let id:String=db.query_row("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language,capabilities,selection_run_id,selection_context)
         VALUES(lower(hex(randomblob(16))),?1,?2,'','{}',?3,unixepoch(),?4,?5,?6,?7) RETURNING id",
         params![candidate.instrument_id,candidate.name,goal,request.language,serde_json::to_string(&request.capabilities).map_err(err)?,run.id,context.to_string()],|r|r.get(0)).map_err(err)?;
     // Handoff is a saved task draft, not a paid research request. The ordinary workbench send action starts it.
-    tx.commit().map_err(err)?;
     Ok(Target {
         task: id,
         market: candidate.market.clone(),
@@ -99,7 +117,7 @@ pub fn selection_open_research(
     storage: State<'_, AppStorage>,
     task: String,
 ) -> Result<(), String> {
-    let target=storage.with_db(|db|db.connection.query_row("SELECT instrument,goal FROM research_tasks WHERE id=? AND selection_context IS NOT NULL",[&task],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(err))?;
+    let target=storage.with_db(|db|db.connection.query_row("SELECT instrument,CASE WHEN EXISTS(SELECT 1 FROM research_runs r WHERE r.task_id=research_tasks.id) THEN '' ELSE goal END FROM research_tasks WHERE id=? AND selection_context IS NOT NULL",[&task],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).map_err(err))?;
     let parts: Vec<_> = target.0.split(':').collect();
     if parts.len() != 3 {
         return Err("invalid_security_identity".into());
@@ -124,6 +142,7 @@ pub fn selection_open_research(
 pub struct DeleteImpact {
     pub research_tasks: i64,
     pub company_bundles: i64,
+    pub review_batches: i64,
 }
 pub(crate) fn delete_impact(db: &Connection, run_id: &str) -> Result<DeleteImpact, String> {
     let research_tasks = db
@@ -140,7 +159,9 @@ pub(crate) fn delete_impact(db: &Connection, run_id: &str) -> Result<DeleteImpac
             |r| r.get(0),
         )
         .map_err(err)?;
+    let review_batches=db.query_row("SELECT count(*) FROM selection_review_batches WHERE run_id=?",[run_id],|r|r.get(0)).map_err(err)?;
     Ok(DeleteImpact {
+        review_batches,
         research_tasks,
         company_bundles,
     })
@@ -162,6 +183,9 @@ pub(crate) fn delete(
     if impact.research_tasks != expected_research_tasks {
         return Err("selection_references_changed".into());
     }
+    tx.execute("UPDATE research_runs SET status='cancelled',error='Original selection run deleted; usage may be unknown' WHERE status IN ('queued','running') AND id IN(SELECT i.run_id FROM selection_review_items i JOIN selection_review_batches b ON i.batch_id=b.id WHERE b.run_id=?)",[id]).map_err(err)?;
+    tx.execute("DELETE FROM selection_review_items WHERE batch_id IN(SELECT id FROM selection_review_batches WHERE run_id=?)",[id]).map_err(err)?;
+    tx.execute("DELETE FROM selection_review_batches WHERE run_id=?",[id]).map_err(err)?;
     tx.execute(
         "UPDATE research_tasks SET selection_run_id=NULL WHERE selection_run_id=?",
         [id],

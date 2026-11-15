@@ -1,3 +1,4 @@
+pub mod batches;
 pub mod company_leads;
 pub mod drafts;
 pub mod engine;
@@ -5,6 +6,7 @@ pub mod handoff;
 pub mod preferences;
 mod providers;
 pub mod repository;
+pub mod review;
 pub mod types;
 pub mod watchboard;
 

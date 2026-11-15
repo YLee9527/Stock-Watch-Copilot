@@ -61,6 +61,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     let failCompanyRequests = false;
     const selectionBoardCards: {cardId:string;laneId:string;laneName:string}[] = [];
     let selectionResearchTasks = 0;
+    const reviewBatches: Record<string,unknown>[] = [];
     const naturalDrafts: Record<string,unknown>[] = [];
 
     const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
@@ -95,6 +96,20 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return {statusCode:200,text};
       }
       if (withSelection && command.startsWith("selection_")) {
+        if(command === "selection_review_history")return reviewBatches;
+        if(command === "selection_review_plan") {
+          const policy=args.policy as {includePreview:boolean};const run=selectionRuns.find(r=>r.id===args.runId) as {result:{candidates:unknown[]}}|undefined;
+          const candidates=policy.includePreview ? run?.result.candidates ?? [] : [];
+          return {candidates,initialDispatches:candidates.length,maximumDispatches:candidates.length*2,preview:policy.includePreview};
+        }
+        if(command === "selection_review_start") {
+          const request=args.request as {runId:string;policy:unknown};
+          if(!companyBundles.has(request.runId+":CN:SH:600519"))throw new Error("Company leads must be collected first");
+          Object.assign(window,{selectionBatchDispatches:((window as unknown as {selectionBatchDispatches?:number}).selectionBatchDispatches??0)+1});
+          const batch={id:"review-batch",runId:request.runId,createdAtMs:Date.now(),state:"reviewing",policy:request.policy,completed:0,failed:0,totalDispatches:1,maximumDispatches:2,items:[{instrumentId:"CN:SH:600519",name:"贵州茅台",taskId:"batch-task",runId:"batch-run",attempts:1,status:"queued",error:"",report:"",model:"",sources:[],review:null,usage:{snapshot:null,events:[]}}]};reviewBatches.unshift(batch);return batch;
+        }
+        if(command === "selection_review_cancel") {const batch=reviewBatches[0] as {state:string;failed:number;items:{status:string}[]};batch.state="cancelled";batch.failed=1;batch.items[0].status="cancelled";return;}
+        if(command === "selection_review_retry") {const batch=reviewBatches[0] as {state:string;failed:number;totalDispatches:number;items:{status:string;attempts:number}[]};batch.state="reviewing";batch.failed=0;batch.totalDispatches=2;batch.items[0].status="queued";batch.items[0].attempts=2;return batch;}
         if (command === "selection_draft_history") return naturalDrafts;
         if (command === "selection_draft_get") return naturalDrafts.find(job=>job.id===args.id);
         if (command === "selection_draft_start") {

@@ -22,3 +22,17 @@ export type SelectionReadiness = { providerId: string; generationId: string; cap
 export type SelectionDefaults = { providerId: string; request: SelectionRequest };
 export type SelectionBoardTargets = { lanes: { id: string; name: string }[]; existing: { cardId: string; laneId: string; laneName: string }[] };
 export type CompanyLeadBundle = { id: string; runId: string; instrumentId: string; reviewAtMs: number; originalCutoffMs: number; sourceId: string; snapshot: CompanyInformationSnapshot; leads: { item: CompanyInformationItem; state: CompanyInformationState; timing: "beforeOrAtCutoff" | "afterCutoff" | "unknown"; referenceKey: string; independentOriginVerified: false }[] };
+
+export type SelectionReviewPolicy = { limit: 5 | 10 | 20; includePreview: boolean; capabilities: string[]; language: string; goal: string };
+export type SelectionReviewPlan = { candidates: Candidate[]; initialDispatches: number; maximumDispatches: number; preview: boolean };
+export type SelectionCheckedReview = {
+  version: string; instrumentId: string; evidenceState: "supported" | "insufficient" | "conflict";
+  claims: { claim: { text: string; kind: "sourceQuote" | "interpretation"; polarity: "supporting" | "counter" | "neutral"; topic: string; period: string; evidenceIndices: number[] }; matched: boolean; reason: string; publicationTimeVerified: boolean }[];
+  conflicts: { field: SelectionField; frozenValue: number | null; modelValue: number | null; reportedAsOfMs: number | null; frozenCutoffMs: number }[];
+  risks: string[]; gaps: string[]; invalidationConditions: string[]; checkedAtMs: number;
+};
+export type SelectionReviewBatch = {
+  id: string; runId: string; createdAtMs: number; state: string; policy: SelectionReviewPolicy;
+  completed: number; failed: number; totalDispatches: number; maximumDispatches: number;
+  items: { instrumentId: string; name: string; taskId: string; runId: string; attempts: number; status: string; error: string; report: string; model: string; sources: { url: string; excerpt: string; published: string; period: string; verified: boolean }[]; review: SelectionCheckedReview | null; usage: import("../components/research/ResearchUsage").ResearchUsageData }[];
+};

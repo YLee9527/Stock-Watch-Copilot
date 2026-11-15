@@ -18,6 +18,8 @@ pub struct Answer {
     pub evidence: Vec<Citation>,
     #[serde(default)]
     pub supporting_evidence: Vec<usize>,
+    #[serde(default)]
+    pub selection_review: Option<crate::selection::review::DraftReview>,
 }
 pub const FORMAT: &str = r#"Output only JSON {"report":"Markdown report in the task language: use ## and ### headings, concise paragraphs, lists, comparison tables where useful, source links and limitations. Bold key conclusions and figures with **text**; highlight only 1-3 essential takeaways using ==text==. Keep evidence, assumptions and risks distinct; never use raw HTML or color to imply certainty","change":"baseline|unchanged|stronger|weaker|invalidated","reason":"one sentence","supporting_evidence":[0],"evidence":[{"url":"https://...","excerpt":"verbatim supporting passage","published":"publication date","period":"reporting period"}]}. Compare against the previous report only if available. supporting_evidence contains zero-based indices of the passages that directly support the changed judgment. Omit indices when no passage supports it. A headline alone is a lead."#;
 fn permitted(raw: &str) -> bool {
@@ -62,7 +64,8 @@ pub async fn evaluate(
     text: String,
     prior: bool,
     private: bool,
-) -> Result<(String, String, String, String), String> {
+    review_input: Option<&crate::selection::review::Input>,
+) -> Result<(String, String, String, String, Option<String>), String> {
     let raw = text
         .trim()
         .trim_start_matches("```json")
@@ -99,6 +102,11 @@ pub async fn evaluate(
             parsed.change.as_str(),
             "stronger" | "weaker" | "invalidated"
         );
+    let selection_review=if let Some(input)=review_input {
+        let draft=parsed.selection_review.ok_or("selection_review_missing_structured_output")?;
+        let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(super::err)?.as_millis() as i64;
+        Some(serde_json::to_string(&crate::selection::review::evaluate(input,draft,&sources,now)?).map_err(super::err)?)
+    } else {None};
     Ok((
         parsed.report,
         if changed {
@@ -112,6 +120,7 @@ pub async fn evaluate(
             String::new()
         },
         serde_json::Value::Array(sources).to_string(),
+        selection_review,
     ))
 }
 #[test]

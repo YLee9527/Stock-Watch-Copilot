@@ -152,3 +152,36 @@ test("requires separate model consent, exposes unsupported financial clauses and
   await expect(workspace.getByRole("spinbutton",{name:"成交额（元） 最小值",exact:true})).toHaveValue("100000000");
   await expect(workspace.getByText("模型推断",{exact:true})).toHaveCount(1);
 });
+
+test("batch review requires explicit preview and budget consent, saves leads before queueing and retries only once",async({page},testInfo)=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await workspace.getByRole("button",{name:"批次 AI 核查…",exact:true}).click();
+  const batch=workspace.getByRole("region",{name:"批次 AI 核查",exact:true});
+  await batch.getByRole("button",{name:"预览候选与调用上限",exact:true}).click();
+  await expect(batch.getByText(/该范围没有候选/)).toBeVisible();
+  await expect(batch.getByRole("button",{name:"采集资料并提交核查",exact:true})).toBeDisabled();
+  await batch.getByRole("checkbox",{name:/包含风险未核实/}).check();
+  await batch.getByRole("button",{name:"预览候选与调用上限",exact:true}).click();
+  await expect(batch.getByText(/初次最多派发 1 个/)).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("batch-confirmation-dark.png"),animations:"disabled"});
+  await expect(batch.getByRole("button",{name:"采集资料并提交核查",exact:true})).toBeDisabled();
+  expect(await page.evaluate(()=>(window as unknown as {selectionBatchDispatches?:number}).selectionBatchDispatches??0)).toBe(0);
+  await batch.getByRole("checkbox",{name:/我已核对候选/}).check();
+  await batch.getByRole("button",{name:"采集资料并提交核查",exact:true}).click();
+  await expect(batch.getByText(/累计应用派发 1\/2/)).toBeVisible();
+  await batch.getByRole("button",{name:"取消本批次未完成核查",exact:true}).click();
+  await batch.getByText("贵州茅台 · 已取消 · 尚无核查结论",{exact:true}).click();
+  await batch.getByRole("button",{name:"重试此项…",exact:true}).click();
+  await expect(batch.getByRole("alert")).toContainText("可能继续产生费用");
+  await batch.getByRole("button",{name:"确认重试一次",exact:true}).click();
+  await expect(batch.getByText(/累计应用派发 2\/2/)).toBeVisible();
+  await batch.getByRole("button",{name:"取消本批次未完成核查",exact:true}).click();
+  await expect(batch.getByRole("button",{name:"重试此项…",exact:true})).toHaveCount(0);
+  await page.setViewportSize({width:720,height:820});
+  await page.evaluate(()=>document.documentElement.dataset.theme="light");
+  await expect(batch.getByText(/累计应用派发 2\/2/)).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath("batch-cancelled-light.png"),animations:"disabled"});
+  await expect(workspace.getByRole("heading",{name:"已保存的筛选结果"})).toBeVisible();
+});

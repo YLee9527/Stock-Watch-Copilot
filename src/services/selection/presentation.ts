@@ -2,6 +2,11 @@ import type { SelectionField } from "../../types/selection";
 
 export const selectionFields: SelectionField[] = ["price", "changePercent", "amount", "turnoverRate", "marketCap", "floatMarketCap", "pe", "pb"];
 const labels: Record<string, [string, string]> = {
+  selection_review_no_eligible_candidates: ["本次范围没有可核查候选，请重新查看范围", "No review candidates; check the scope"],
+  selection_review_history_full: ["已达 250 个核查批次，请先清理选股历史", "Review history reached 250 batches; delete selection history first"],
+  selection_review_retry_not_allowed: ["此项仍在进行、已完成或已用完一次重试", "Item is active, complete, or its single retry is used"],
+  selection_review_task_changed_create_new_batch: ["该任务的问题或能力已在工作台修改，请重新预览并确认新批次", "Task settings changed in the workspace; preview and confirm a new batch"],
+  selection_review_missing_structured_output: ["模型未返回可核查的结构化结果；原筛选保留，可单独确认重试", "Model omitted structured review; screening is retained and retry requires confirmation"],
   confirm_model_draft_call: ["请先确认本次模型草案任务及费用未知状态", "Confirm the model draft task and unknown usage first"],
   condition_draft_dropped_requirement: ["草案遗漏了原文要求，请改写或重新生成后审核", "The draft omitted part of the original request; revise or regenerate and review"],
   condition_draft_source_not_verbatim: ["草案没有保留原文片段，未应用任何条件", "Draft source phrases were not verbatim; no conditions applied"],

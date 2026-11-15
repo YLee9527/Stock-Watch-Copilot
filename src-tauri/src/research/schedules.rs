@@ -354,6 +354,7 @@ pub async fn research_schedule_draft(
     let work = Work {
         id: String::new(),
         draft_id: None,
+        review_input: None,
         prompt,
         model,
         base,
