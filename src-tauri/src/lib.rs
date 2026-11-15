@@ -118,6 +118,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             selection::selection_catalogue,
+            selection::financials::selection_financial_validate,
             selection::batches::selection_review_plan,
             selection::batches::selection_review_start,
             selection::batches::selection_review_get,

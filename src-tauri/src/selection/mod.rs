@@ -2,6 +2,7 @@ pub mod batches;
 pub mod company_leads;
 pub mod drafts;
 pub mod engine;
+pub mod financials;
 pub mod handoff;
 pub mod preferences;
 mod providers;
