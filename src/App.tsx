@@ -207,6 +207,14 @@ export default function App() {
   const [query, setQuery] = useState(() => storage.loadUiPreferences().lastSearchKeyword ?? "");
   useEffect(() => {
     if (!isTauri()) return;
+    const subscription = listen<{ task: string; market: string; symbol: string; draft: string }>("selection-open-research", event => {
+      setResearchTarget(previous => ({ ...event.payload, sequence: (previous?.sequence ?? 0) + 1 }));
+      setWorkspace("agent");
+    });
+    return () => { void subscription.then(stop => stop()); };
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
     const subscription = listen<string>("selection-locate-card", event => {
       setQuery(""); setWorkspace("board");
       requestAnimationFrame(() => requestAnimationFrame(() => {

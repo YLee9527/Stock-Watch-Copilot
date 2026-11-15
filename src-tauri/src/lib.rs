@@ -118,6 +118,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             selection::selection_catalogue,
+            selection::handoff::selection_research_create,
+            selection::handoff::selection_open_research,
+            selection::handoff::selection_delete_impact,
             selection::watchboard::selection_board_targets,
             selection::watchboard::selection_add_to_board,
             selection::watchboard::selection_locate_card,

@@ -60,6 +60,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     const companyBundles = new Map<string,unknown>();
     let failCompanyRequests = false;
     const selectionBoardCards: {cardId:string;laneId:string;laneName:string}[] = [];
+    let selectionResearchTasks = 0;
 
     const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
       taskId: "fixture-sync-run", providerId: "sina", nodeId: "hs_a", syncState,
@@ -93,6 +94,9 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return {statusCode:200,text};
       }
       if (withSelection && command.startsWith("selection_")) {
+        if (command === "selection_delete_impact") return {researchTasks:selectionResearchTasks,companyBundles:companyBundles.size};
+        if (command === "selection_research_create") {selectionResearchTasks+=1;Object.assign(window,{selectionResearchRequest:args.request});return {task:"selection-public-task",market:"SH",symbol:"600519",draft:(args.request as {goal:string}).goal};}
+        if (command === "selection_open_research") {Object.assign(window,{selectionOpenedResearch:args.task});return;}
         if (command === "selection_board_targets") return {lanes:[{id:"selection-lane",name:"选股观察"}],existing:selectionBoardCards};
         if (command === "selection_add_to_board") {
           const created=selectionBoardCards.length===0;
@@ -123,6 +127,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         if (command === "selection_rename") { const run=selectionRuns.find(r=>r.id===args.id); if(run)run.name=args.name; return; }
         if (command === "selection_delete") { const index=selectionRuns.findIndex(r=>r.id===args.id); if(index>=0)selectionRuns.splice(index,1); return; }
       }
+      if (withSelection && command === "research_plugins_status") return {runtime:{ready:false},plugins:[],mcp:null};
       if (command === "plugin:event|listen") {
         const eventArgs = args as { event: string; handler: number };
         listeners.set(eventArgs.event, [...(listeners.get(eventArgs.event) ?? []), eventArgs.handler]);

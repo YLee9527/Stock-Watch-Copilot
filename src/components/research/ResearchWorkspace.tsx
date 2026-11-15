@@ -15,6 +15,8 @@ import "./research.css";
 
 type Task = {
   id: string;
+  publicOnly?: boolean;
+  selectionReferenceAvailable?: boolean;
   instrument: string;
   name: string;
   goal: string;
@@ -44,6 +46,7 @@ export type ResearchTarget = {
   market: string;
   symbol: string;
   sequence: number;
+  draft?: string;
   task?: string;
   run?: string;
 };
@@ -137,6 +140,7 @@ export function ResearchWorkspace({
       setInstrument(id);
       setFilter(id);
       setSelected(target.task ?? "");
+      if (target.task && target.draft) setDrafts(previous => ({ ...previous, [target.task!]: previous[target.task!] ?? target.draft! }));
       setRuns([]);
       setError("");
     }
@@ -366,8 +370,9 @@ export function ResearchWorkspace({
                 <div className="research-eyebrow">{l("个股研究", "STOCK RESEARCH")} · {taskName(current)} · {current.instrument.split(":").slice(1).join(" ")}</div>
                 <h2>{current.goal}</h2>
                 <div className="research-task-toolbar">
+                {current.publicOnly && <p className="research-meta">{l("来自选股的公开研究：保留原始规则和资料上下文，不读取计划价、持仓或交易。", "Public selection research retains original rules and source context; plans, positions and trades are not read.")}{current.selectionReferenceAvailable === false && l(" 原选股链接已不可用，任务仍保留独立冻结上下文。", " The original selection link is unavailable; this task retains its independent frozen context.")}</p>}
                 <span className="research-meta">{runs.length} {l("次研究记录", "research runs")}</span>
-                <button className="ghost-btn research-schedule" onClick={() => onManageTasks({ task: current.id, card: stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument)?.id, goal: current.goal })}>
+                <button className="ghost-btn research-schedule" disabled={current.publicOnly} title={current.publicOnly ? l("公开候选研究暂不设定时任务", "Public candidate research is not scheduled") : undefined} onClick={() => onManageTasks({ task: current.id, card: stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument)?.id, goal: current.goal })}>
                   {current.scheduled ? current.scheduleEnabled ? l("定时计划已启用 · 管理", "Schedule enabled · Manage") : l("定时计划已暂停 · 管理", "Schedule paused · Manage") : l("设置定时任务", "Schedule this research")}
                 </button>
                 {current.nextDue && (

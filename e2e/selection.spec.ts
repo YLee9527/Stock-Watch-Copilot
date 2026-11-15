@@ -106,3 +106,23 @@ test("adds once then locates the existing watchboard card without overwriting it
   await action.getByRole("button",{name:"定位已有卡片",exact:true}).click();
   expect(await page.evaluate(()=>(window as unknown as {selectionLocatedCard:string}).selectionLocatedCard)).toBe("existing-selection-card");
 });
+
+test("creates a public research draft without a card or a model call and explains reference deletion",async({page})=>{
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
+  await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
+  const action=workspace.getByRole("region",{name:"转交研究工作台",exact:true});
+  await action.getByRole("button",{name:"交给工作台研究…",exact:true}).click();
+  await action.getByRole("textbox",{name:"研究问题",exact:true}).fill("核查增长来源和反证");
+  await action.getByRole("button",{name:"保存研究草案并打开工作台",exact:true}).click();
+  await expect(action.getByRole("status")).toContainText("尚未调用模型");
+  const request=await page.evaluate(()=>(window as unknown as {selectionResearchRequest:Record<string,unknown>}).selectionResearchRequest);
+  expect(request.instrumentId).toBe("CN:SH:600519");expect(request).not.toHaveProperty("card");expect(request).not.toHaveProperty("position");
+  expect(await page.evaluate(()=>(window as unknown as {selectionOpenedResearch:string}).selectionOpenedResearch)).toBe("selection-public-task");
+  await workspace.getByRole("button",{name:"关闭详情",exact:true}).click();
+  await workspace.getByRole("button",{name:"删除本次历史…",exact:true}).click();
+  await expect(workspace.getByRole("alert")).toContainText("有 1 个研究任务引用本记录");
+  await expect(workspace.getByRole("alert")).toContainText("独立冻结上下文会保留");
+});

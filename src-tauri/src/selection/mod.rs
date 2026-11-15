@@ -1,5 +1,6 @@
 pub mod company_leads;
 pub mod engine;
+pub mod handoff;
 pub mod preferences;
 mod providers;
 pub mod repository;
@@ -173,21 +174,16 @@ pub fn selection_delete(
     storage: State<'_, AppStorage>,
     id: String,
     confirmed: bool,
+    expected_research_tasks: Option<i64>,
 ) -> Result<(), String> {
     if !confirmed {
         return Err("confirm_history_deletion".into());
     }
     storage.with_db(|db| {
-        // Research references are introduced with the handoff node; never cascade into watchboard data.
-        let tx = db.connection.transaction().map_err(|e| e.to_string())?;
-        tx.execute("DELETE FROM selection_company_leads WHERE run_id=?", [&id])
-            .map_err(|e| e.to_string())?;
-        let n = tx
-            .execute("DELETE FROM selection_runs WHERE id=?", [id])
-            .map_err(|e| e.to_string())?;
-        if n != 1 {
-            return Err("selection_run_not_found".into());
-        }
-        tx.commit().map_err(|e| e.to_string())
+        handoff::delete(
+            &mut db.connection,
+            &id,
+            expected_research_tasks.unwrap_or(0),
+        )
     })
 }
