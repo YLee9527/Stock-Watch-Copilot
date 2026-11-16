@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+#[path = "evidence_text.rs"]
+mod document_text;
+
 #[derive(Deserialize, Serialize, Debug)]
 pub struct Citation {
     pub url: String,
@@ -46,6 +49,17 @@ async fn check(client: &reqwest::Client, c: &Citation) -> bool {
     if !response.status().is_success() {
         return false;
     }
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    if !document_text::supported_type(&content_type)
+        || response.content_length().is_some_and(|size| size > 2_000_000)
+    {
+        return false;
+    }
     let mut bytes = Vec::new();
     loop {
         match response.chunk().await {
@@ -56,7 +70,9 @@ async fn check(client: &reqwest::Client, c: &Citation) -> bool {
             _ => return false,
         }
     }
-    let text = crate::decode_market_text(&bytes);
+    let Some(text) = document_text::extract(&content_type, &bytes) else {
+        return false;
+    };
     let normalize = |s: &str| s.split_whitespace().collect::<String>();
     normalize(&text).contains(&normalize(&c.excerpt))
 }
@@ -89,7 +105,7 @@ pub async fn evaluate(
         if verified {
             verified_indices.push(index);
         }
-        sources.push(serde_json::json!({"url":c.url,"excerpt":c.excerpt,"published":c.published,"period":c.period,"verified":verified}));
+        sources.push(serde_json::json!({"url":c.url,"excerpt":c.excerpt,"published":c.published,"period":c.period,"verified":verified,"sourceCheckVersion":"document-text-1"}));
     }
     let changed = prior
         && !parsed.supporting_evidence.is_empty()

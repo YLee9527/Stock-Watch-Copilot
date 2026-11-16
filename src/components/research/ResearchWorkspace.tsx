@@ -416,12 +416,15 @@ export function ResearchWorkspace({
                             published: string;
                             period: string;
                             verified: boolean;
+                            sourceCheckVersion?: string;
                           }[]
                         ).map((s, i) => (
                           <blockquote key={i}>
                             <small>
                               {s.verified
-                                ? l("原文片段已匹配", "Excerpt matched")
+                                ? s.sourceCheckVersion === "document-text-1"
+                                  ? l("原文片段已匹配", "Excerpt matched")
+                                  : l("旧版片段匹配，尚未按当前规则复核", "Earlier excerpt check; not rechecked under current rules")
                                 : l("待核实线索", "Unverified lead")}{" "}
                               · {s.published} {s.period}
                             </small>
