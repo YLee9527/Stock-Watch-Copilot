@@ -70,7 +70,7 @@ export function SelectionBatchReview({ runId, zh }: { runId: string; zh: boolean
         <label><input type="checkbox" checked={preview} onChange={e => setPreview(e.target.checked)} />{zh ? "包含风险未核实的预览候选（不代表正式入选）" : "Include unverified preview candidates (not formal selections)"}</label>
         <textarea aria-label={zh ? "批次核查问题" : "Batch review question"} value={goal} maxLength={4000} onChange={e => setGoal(e.target.value)} />
         {plugins?.plugins.map(p => <label key={p.id}><input type="checkbox" checked={capabilities.includes(p.id)} disabled={!p.enabled || !p.compatible} onChange={() => setCapabilities(current => current.includes(p.id) ? current.filter(id => id !== p.id) : [...current, p.id])} />{capabilityNames[p.id][zh ? 0 : 1]}{!p.enabled || !p.compatible ? (zh ? "（未就绪）" : " (not ready)") : ""}</label>)}
-        <button type="button" disabled={!goal.trim()} onClick={() => void perform(async () => setPlan(await selectionService.reviewPlan(runId, policy)))}>{zh ? "预览候选与调用上限" : "Preview candidates and call limits"}</button>
+        <button type="button" disabled={!goal.trim()} onClick={() => void perform(async () => { setPlan(null); setConfirmed(false); setPlan(await selectionService.reviewPlan(runId, policy)); })}>{zh ? "预览候选与调用上限" : "Preview candidates and call limits"}</button>
       </fieldset>
       {plan && <div>
         <p>{zh ? `初次最多派发 ${plan.initialDispatches} 个研究任务；逐项手动重试一次后，本批次累计最多 ${plan.maximumDispatches} 次应用派发。模型内部调用、工具调用、Token 和实际费用无法预估。不会自动重试。` : `Initially ${plan.initialDispatches} research dispatches; at most ${plan.maximumDispatches} including one explicit retry per item. Internal model calls, tools, tokens and fees cannot be estimated. No automatic retries.`}</p>

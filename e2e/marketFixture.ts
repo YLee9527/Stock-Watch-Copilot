@@ -67,6 +67,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     const studyRecords:StudyView[]=[];const sealedInputs=new Map<string,StudyInputView[]>();
     const reviewBatches: Record<string,unknown>[] = [];
     const naturalDrafts: Record<string,unknown>[] = [];
+    let selectionModelMissing=false;
 
     const syncStatus = (syncState: "running" | "cancelling" | "failed" | "complete", pagesCompleted: number, error: unknown = null) => ({
       taskId: "fixture-sync-run", providerId: "sina", nodeId: "hs_a", syncState,
@@ -90,6 +91,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     };
 
     const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+      if(withSelection && command === "fixture_selection_model_missing"){selectionModelMissing=!!args.missing;return;}
       if(withSelection && command === "fixture_selection_lanes_empty"){selectionLanesAvailable=false;return;}
       if(withSelection && command === "fixture_selection_lane_created"){selectionLanesAvailable=true;return;}
       if(withSelection && command === "fixture_selection_generation")return quoteGenerationId;
@@ -136,6 +138,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         if(command === "selection_review_plan") {
           const policy=args.policy as {includePreview:boolean};const run=selectionRuns.find(r=>r.id===args.runId) as {result:{candidates:unknown[]}}|undefined;
           const candidates=policy.includePreview ? run?.result.candidates ?? [] : [];
+          if(candidates.length && selectionModelMissing)throw new Error("Select a model in Settings → Models");
           return {candidates,initialDispatches:candidates.length,maximumDispatches:candidates.length*2,preview:policy.includePreview};
         }
         if(command === "selection_review_start") {

@@ -165,6 +165,15 @@ test("batch review requires explicit preview and budget consent, saves leads bef
   await batch.getByRole("checkbox",{name:/包含风险未核实/}).check();
   await batch.getByRole("button",{name:"预览候选与调用上限",exact:true}).click();
   await expect(batch.getByText(/初次最多派发 1 个/)).toBeVisible();
+  await batch.getByRole("checkbox",{name:/我已核对候选/}).check();
+  await page.evaluate(async()=>{await (window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string,args:unknown)=>Promise<unknown>}}).__TAURI_INTERNALS__.invoke("fixture_selection_model_missing",{missing:true});});
+  await batch.getByRole("button",{name:"预览候选与调用上限",exact:true}).click();
+  await expect(batch.getByRole("alert")).toHaveText("尚未选择 AI 模型，请先在设置 → 模型中配置并选择。");
+  await expect(batch.getByRole("button",{name:"采集资料并提交核查",exact:true})).toHaveCount(0);
+  expect(await page.evaluate(()=>(window as unknown as {selectionBatchDispatches?:number}).selectionBatchDispatches??0)).toBe(0);
+  await page.evaluate(async()=>{await (window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string,args:unknown)=>Promise<unknown>}}).__TAURI_INTERNALS__.invoke("fixture_selection_model_missing",{missing:false});});
+  await batch.getByRole("button",{name:"预览候选与调用上限",exact:true}).click();
+  await expect(batch.getByRole("checkbox",{name:/我已核对候选/})).not.toBeChecked();
   await page.screenshot({path:testInfo.outputPath("batch-confirmation-dark.png"),animations:"disabled"});
   await expect(batch.getByRole("button",{name:"采集资料并提交核查",exact:true})).toBeDisabled();
   expect(await page.evaluate(()=>(window as unknown as {selectionBatchDispatches?:number}).selectionBatchDispatches??0)).toBe(0);

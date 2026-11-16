@@ -2,6 +2,7 @@ import type { SelectionField } from "../../types/selection";
 
 export const selectionFields: SelectionField[] = ["price", "changePercent", "amount", "turnoverRate", "marketCap", "floatMarketCap", "pe", "pb"];
 const labels: Record<string, [string, string]> = {
+  "Select a model in Settings → Models": ["尚未选择 AI 模型，请先在设置 → 模型中配置并选择。", "Select and configure an AI model in Settings → Models first."],
   quote:["行情条件筛选（实验）","Quote conditions (experimental)"],sina:["新浪行情","Sina quotes"],tencent:["腾讯行情","Tencent quotes"],
   study_protocol_invalid:["请检查名称、评价窗口、基准口径、抽样上限与费用假设", "Check the name, horizons, benchmark, sample limit and costs"],
   study_input_not_eligible:["只能封存登记之后的新行情，且来源和执行条件须一致；未核实输入还需协议明确允许", "Seal only new post-registration data with matching source and execution parameters; unverified inputs require explicit protocol permission"],

@@ -104,6 +104,13 @@ pub(crate) fn plan(db: &Connection, run_id: &str, policy: &Policy) -> Result<Pla
         preview: policy.include_preview,
     })
 }
+fn prepared_plan(db: &Connection, run_id: &str, policy: &Policy) -> Result<Plan, String> {
+    let result=plan(db,run_id,policy)?;
+    if !result.candidates.is_empty() && crate::models::active_account(db)?.is_none() {
+        return Err("Select a model in Settings → Models".into());
+    }
+    Ok(result)
+}
 pub(crate) fn create(db: &mut Connection, request: Request) -> Result<Batch, String> {
     if !request.confirmed {
         return Err("confirm_selection_review_budget".into());
@@ -349,11 +356,14 @@ pub(crate) fn retry(
 
 #[tauri::command]
 pub fn selection_review_plan(
+    app: AppHandle,
     storage: State<'_, AppStorage>,
     run_id: String,
     policy: Policy,
 ) -> Result<Plan, String> {
-    storage.with_db(|db| plan(&db.connection, &run_id, &policy))
+    let result=storage.with_db(|db| prepared_plan(&db.connection, &run_id, &policy))?;
+    if !result.candidates.is_empty() { crate::research_runtime::require_queue_environment(&app)?; }
+    Ok(result)
 }
 #[tauri::command]
 pub fn selection_review_start(
@@ -585,6 +595,11 @@ mod tests {
             language: "zh-CN".into(),
             goal: "核查原始披露和反证".into(),
         };
+        assert_eq!(prepared_plan(db,&run.id,&policy).unwrap_err(),"Select a model in Settings → Models");
+        assert_eq!(db.query_row("SELECT count(*) FROM research_tasks",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+        db.execute("INSERT INTO model_profiles VALUES('fixture','fixture','deepseek','fixture-model','fixture-no-key',1)",[]).unwrap();
+        assert!(!prepared_plan(db,&run.id,&policy).unwrap().candidates.is_empty());
+        db.execute("DELETE FROM model_profiles WHERE id='fixture'",[]).unwrap();
         let make = |confirmed| Request {
             run_id: run.id.clone(),
             request_key: "batch-key".into(),
