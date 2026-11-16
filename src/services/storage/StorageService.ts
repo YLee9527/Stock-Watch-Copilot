@@ -223,12 +223,12 @@ export class StorageService {
     }
 
     const legacyState = this.readLegacyBusinessState(fallback);
-    const response = await invoke<LoadBusinessStateResponse>("load_business_state", { legacyState });
+    const response = await invoke<LoadBusinessStateResponse>("load_business_state", { legacyState, initialSettings: fallback.settings });
     if (response.legacyImported) {
       window.localStorage.removeItem(LEGACY_BUSINESS_STORAGE_KEY);
     }
 
-    return response.state ? normalizeBusinessState(response.state, fallback) : fallback;
+    return response.state ? normalizeBusinessState(response.state, fallback) : { ...fallback, lanes: [], cards: [] };
   }
 
   async saveStockLanes(lanes: AppState["lanes"]): Promise<AppState["lanes"]> {

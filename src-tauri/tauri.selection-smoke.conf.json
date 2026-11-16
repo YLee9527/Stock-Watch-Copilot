@@ -1,0 +1,21 @@
+{
+  "productName": "Stock Watch Copilot Pro Selection Smoke",
+  "identifier": "com.stockwatch.copilot.pro.selection-smoke",
+  "app": {
+    "windows": [{
+      "label": "main",
+      "title": "Stock Watch Copilot Pro · Selection Smoke",
+      "titleBarStyle": "Overlay",
+      "decorations": true,
+      "width": 1280,
+      "height": 800,
+      "minWidth": 980,
+      "minHeight": 680
+    }]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["stockwatch-selection-smoke"] }
+    }
+  }
+}

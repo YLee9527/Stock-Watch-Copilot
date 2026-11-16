@@ -300,6 +300,25 @@ mod tests {
     }
 
     #[test]
+    fn fractional_market_values_round_trip_through_sqlite_without_changing_fingerprints() {
+        let mut db=Connection::open_in_memory().unwrap();initialize(&db).unwrap();
+        let (mut input,request)=sample();let prototype=input.rows[0].clone();input.rows.clear();
+        let mut state=0x517cc1b727220a95_u64;
+        for i in 0..128 {
+            state=state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let value=f64::from_bits(((1023+state%20)<<52)|(state>>12));
+            let mut row=prototype.clone();row.quote.symbol=format!("{:06}",600000+i);row.quote.instrument_id=format!("CN:SH:{}",row.quote.symbol);
+            row.quote.price=Some(value/100.);row.quote.amount=Some(value*1e6);row.quote.market_cap=Some(value*1e8);row.quote.float_market_cap=Some(value*7.3e7);row.quote.change_percent=Some(value%20.-10.);row.quote.turnover_rate=Some(value/3.);
+            input.rows.push(row);
+        }
+        let saved=save(&mut db,"fractional-market",input,request).unwrap();
+        let loaded=get(&db,&saved.id).expect("A stored frozen market snapshot must replay exactly after JSON parsing");
+        assert_eq!(loaded.fingerprint,saved.fingerprint);
+        for (a,b) in loaded.input.rows.iter().zip(&saved.input.rows){assert_eq!(a.quote.amount.unwrap().to_bits(),b.quote.amount.unwrap().to_bits());assert_eq!(a.quote.market_cap.unwrap().to_bits(),b.quote.market_cap.unwrap().to_bits());}
+        rename(&db,&saved.id,"fractional round-trip").unwrap();assert_eq!(get(&db,&saved.id).unwrap().name,"fractional round-trip");
+        assert_eq!(save(&mut db,"fractional-market",saved.input.clone(),saved.request.clone()).unwrap().id,saved.id);
+    }
+    #[test]
     fn corruption_is_detected_and_key_reuse_cannot_change_request() {
         let mut db = Connection::open_in_memory().unwrap();
         initialize(&db).unwrap();

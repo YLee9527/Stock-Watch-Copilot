@@ -1217,7 +1217,20 @@ impl StorageDb {
         &mut self,
         legacy_state: Option<BusinessStatePayload>,
     ) -> Result<LoadBusinessStateResponse, String> {
+        self.load_business_state_with_defaults(legacy_state, None)
+    }
+
+    pub fn load_business_state_with_defaults(
+        &mut self,
+        legacy_state: Option<BusinessStatePayload>,
+        initial_settings: Option<AppSettingsPayload>,
+    ) -> Result<LoadBusinessStateResponse, String> {
+        // Legacy import must run before initializing settings, otherwise a fresh
+        // settings row would incorrectly make an existing legacy board ineligible.
         let legacy_imported = self.import_legacy_if_eligible(legacy_state)?;
+        if let Some(settings) = initial_settings {
+            self.write_app_settings(settings, false)?;
+        }
         let state = if self.business_tables_have_data()? {
             Some(BusinessStatePayload {
                 schema_version: Some(2),
@@ -1427,6 +1440,14 @@ impl StorageDb {
         &mut self,
         settings: AppSettingsPayload,
     ) -> Result<AppSettingsPayload, String> {
+        self.write_app_settings(settings, true)
+    }
+
+    fn write_app_settings(
+        &mut self,
+        settings: AppSettingsPayload,
+        overwrite_existing: bool,
+    ) -> Result<AppSettingsPayload, String> {
         let quote_fallback_provider_ids =
             serde_json::to_string(&settings.quote_fallback_provider_ids)
                 .map_err(|error| format!("failed to encode fallback providers: {error}"))?;
@@ -1475,7 +1496,7 @@ impl StorageDb {
                     default_analysis_type = excluded.default_analysis_type,
                     default_analysis_horizon = excluded.default_analysis_horizon,
                     technical_ai_include_chart_image = excluded.technical_ai_include_chart_image,
-                    updated_at = excluded.updated_at",
+                    updated_at = excluded.updated_at WHERE ?32=1",
                 params![
                     SETTINGS_ID,
                     settings.quote_provider_id,
@@ -1507,7 +1528,8 @@ impl StorageDb {
                     normalize_analysis_type(&settings.default_analysis_type),
                     normalize_analysis_horizon(&settings.default_analysis_horizon),
                     bool_to_int(settings.technical_ai_include_chart_image),
-                    now_iso()
+                    now_iso(),
+                    bool_to_int(overwrite_existing)
                 ],
             )
             .map_err(|error| format!("failed to save app settings: {error}"))?;
@@ -3244,8 +3266,12 @@ pub fn import_backup(
 pub fn load_business_state(
     storage: tauri::State<'_, AppStorage>,
     legacy_state: Option<BusinessStatePayload>,
+    initial_settings: Option<AppSettingsPayload>,
 ) -> Result<LoadBusinessStateResponse, String> {
-    storage.with_db(|db| db.load_business_state(legacy_state))
+    storage.with_db(|db| match initial_settings {
+        Some(settings) => db.load_business_state_with_defaults(legacy_state, Some(settings)),
+        None => db.load_business_state(legacy_state),
+    })
 }
 
 #[tauri::command]
@@ -3738,6 +3764,33 @@ mod tests {
         assert_eq!(db.table_count("stock_trades").unwrap(), 0);
     }
 
+    #[test]
+    fn native_initial_settings_create_an_empty_persisted_board_without_seeding_demo_cards() {
+        let mut db=test_db();let settings=sample_state().settings;
+        let first=db.load_business_state_with_defaults(None,Some(settings.clone())).unwrap();let state=first.state.unwrap();
+        assert!(state.lanes.is_empty());assert!(state.cards.is_empty());assert!(!first.legacy_imported);
+        assert_eq!(state.settings.quote_provider_id,settings.quote_provider_id);assert_eq!(db.table_count("app_settings").unwrap(),1);
+        let lane=sample_state().lanes[0].clone();db.save_stock_lanes(vec![lane.clone()]).unwrap();
+        let mut another=settings;another.quote_provider_id="sina".into();
+        let reloaded=db.load_business_state_with_defaults(None,Some(another)).unwrap().state.unwrap();
+        assert_eq!(reloaded.lanes[0].id,lane.id);assert_eq!(reloaded.settings.quote_provider_id,"tencent");assert!(reloaded.cards.is_empty());
+        assert!(crate::models::active_account(&db.connection).unwrap().is_none());
+    }
+    #[test]
+    fn initial_defaults_never_prevent_legacy_import_or_overwrite_existing_settings() {
+        let mut db=test_db();let legacy=sample_state();let mut defaults=legacy.settings.clone();defaults.quote_provider_id="sina".into();
+        let imported=db.load_business_state_with_defaults(Some(legacy.clone()),Some(defaults.clone())).unwrap();
+        assert!(imported.legacy_imported);let state=imported.state.unwrap();assert_eq!(state.cards[0].id,legacy.cards[0].id);assert_eq!(state.settings.quote_provider_id,"tencent");
+        let again=db.load_business_state_with_defaults(Some(sample_state_with_lane("must-not-reseed")),Some(defaults)).unwrap().state.unwrap();
+        assert_eq!(again.lanes[0].id,legacy.lanes[0].id);assert_eq!(again.settings.quote_provider_id,"tencent");
+    }
+    #[test]
+    fn native_defaults_preserve_a_deliberately_empty_board_after_restart() {
+        let mut db=test_db();let initial=sample_state().settings;
+        db.load_business_state_with_defaults(None,Some(initial.clone())).unwrap();
+        let response=db.load_business_state_with_defaults(Some(sample_state()),Some(initial)).unwrap();
+        assert!(!response.legacy_imported);let state=response.state.unwrap();assert!(state.lanes.is_empty()&&state.cards.is_empty());
+    }
     #[test]
     fn saves_and_loads_business_state() {
         let mut db = test_db();

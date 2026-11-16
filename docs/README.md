@@ -22,7 +22,7 @@
 | 参考 | [选股观察协议与封存](reference/selection-observation-protocol.md) | 规则前向观察登记、独立输入、分层抽样与备份；不等于收益或 AI 评价完成 |
 | 参考 | [选股财务输入与诊断](reference/selection-financial-data-contract.md) | PIT 财务 Provider 契约、只读校验和公式金样本；未接真实源、不放行专业评分 |
 | 开发 | [AI 选股开发准备](development/ai-stock-selection-readiness.md) | 源码接入映射、数据与工作台差距、开发切片；不代表功能已实现 |
-| 开发 | [Tauri 原生 Smoke](development/tauri-native-smoke.md) | 原生构建与发布前人工验收要求 |
+| 开发 | [Tauri 原生 Smoke](development/tauri-native-smoke.md) | 隔离选股产物、真实验收记录与发布前系统检查 |
 | 开发 | [文档维护与迁移记录](development/documentation-maintenance.md) | 旧新路径映射、差异、核对范围与未解决项 |
 
 ## 权威来源与读取顺序

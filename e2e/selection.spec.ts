@@ -276,3 +276,17 @@ test("registers explicit observation assumptions, seals a later preview and reta
   await studies.getByRole("button",{name:"确认删除观察记录",exact:true}).click();
   await expect(studies.getByText(/固定方法观察 ·/)).toHaveCount(0);
 });
+
+test("refreshes newly created board lanes while the candidate detail stays open",async({page})=>{
+  await page.evaluate(async()=>{const native=(window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string)=>Promise<unknown>}}).__TAURI_INTERNALS__;await native.invoke("fixture_selection_lanes_empty");});
+  const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
+  await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();
+  await workspace.getByRole("button",{name:/贵州茅台/}).click();
+  const board=workspace.getByRole("region",{name:"加入或定位看板",exact:true});
+  await expect(board.getByText("请先在看板创建分类栏，再刷新看板位置。",{exact:true})).toBeVisible();
+  await page.evaluate(async()=>{const native=(window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string)=>Promise<unknown>}}).__TAURI_INTERNALS__;await native.invoke("fixture_selection_lane_created");});
+  await board.getByRole("button",{name:"刷新看板位置",exact:true}).click();
+  await expect(board.getByRole("button",{name:"加入看板",exact:true})).toBeEnabled();
+  await board.getByRole("button",{name:"加入看板",exact:true}).click();
+  await expect(board.getByRole("button",{name:"定位已有卡片",exact:true})).toBeVisible();
+});

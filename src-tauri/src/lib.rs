@@ -80,13 +80,15 @@ fn decode_market_text(bytes: &[u8]) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    let application_name = context.config().product_name.clone().unwrap_or_else(|| "Stock Watch Copilot Pro".into());
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .args(["--background"])
-                .app_name("Stock Watch Copilot Pro")
+                .app_name(application_name)
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
@@ -253,7 +255,7 @@ pub fn run() {
             market_intelligence::add_market_stock_to_lane,
             widget::sync_widget_snapshot
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {

@@ -43,6 +43,7 @@ pnpm tauri dev
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Rust 测试 |
 | `pnpm test:widget` | Bridge 与 Widget Reader 原生测试 |
 | `pnpm smoke:tauri` | 原生测试与 debug app 构建，之后仍需人工验收 |
+| `pnpm smoke:selection` | 独立应用标识/数据目录的选股 debug 产物构建，之后执行隔离桌面验收 |
 
 浏览器测试不能替代[原生 Smoke 验收](tauri-native-smoke.md)。失败时保留命令输出，分别检查依赖安装、工具链和系统权限；脚本结束不代表人工检查通过。
 

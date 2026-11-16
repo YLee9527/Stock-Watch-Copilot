@@ -12,6 +12,7 @@
     "test:widget": "sh scripts/test-macos-widget.sh",
     "test:e2e": "playwright test",
     "smoke:tauri": "sh scripts/tauri-smoke.sh",
+    "smoke:selection": "sh scripts/selection-native-smoke.sh",
     "tauri": "tauri",
     "sync-version": "node scripts/sync-version.js",
     "deploy": "node scripts/deploy.js",

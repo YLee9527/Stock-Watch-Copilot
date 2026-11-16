@@ -60,6 +60,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     let selectionDefaults: unknown = null;
     const companyBundles = new Map<string,unknown>();
     let failCompanyRequests = false;
+    let selectionLanesAvailable=true;
     const selectionBoardCards: {cardId:string;laneId:string;laneName:string}[] = [];
     let selectionResearchTasks = 0;
     let selectionTime=1794553200000;
@@ -89,6 +90,8 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     };
 
     const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+      if(withSelection && command === "fixture_selection_lanes_empty"){selectionLanesAvailable=false;return;}
+      if(withSelection && command === "fixture_selection_lane_created"){selectionLanesAvailable=true;return;}
       if(withSelection && command === "fixture_selection_generation")return quoteGenerationId;
       if(withSelection && command === "fixture_complete_selection_review") {
         const batch=reviewBatches[0] as {state:string;completed:number;items:{status:string;report:string;model:string;review:unknown}[]};
@@ -152,7 +155,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         if (command === "selection_delete_impact") return {researchTasks:selectionResearchTasks,companyBundles:companyBundles.size,studyReferences:studyRecords.filter(v=>v.study.protocol.baselineRunId===args.id).length+[...sealedInputs.values()].flat().filter(v=>v.sourceRunId===args.id).length};
         if (command === "selection_research_create") {selectionResearchTasks+=1;Object.assign(window,{selectionResearchRequest:args.request});return {task:"selection-public-task",market:"SH",symbol:"600519",draft:(args.request as {goal:string}).goal};}
         if (command === "selection_open_research") {Object.assign(window,{selectionOpenedResearch:args.task});return;}
-        if (command === "selection_board_targets") return {lanes:[{id:"selection-lane",name:"选股观察"}],existing:selectionBoardCards};
+        if (command === "selection_board_targets") return {lanes:selectionLanesAvailable?[{id:"selection-lane",name:"选股观察"}]:[],existing:selectionBoardCards};
         if (command === "selection_add_to_board") {
           const created=selectionBoardCards.length===0;
           if(created)selectionBoardCards.push({cardId:"existing-selection-card",laneId:"selection-lane",laneName:"选股观察"});
