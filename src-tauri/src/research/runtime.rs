@@ -83,13 +83,7 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
         let meta =
             crate::research_plugins::usage_snapshot(&root, work.private, selection.as_deref())?;
         app.state::<crate::storage::AppStorage>().with_db(|db| {
-            db.connection
-                .execute(
-                    "UPDATE research_runs SET plugin_usage=? WHERE id=?",
-                    rusqlite::params![meta.to_string(), work.id],
-                )
-                .map(|_| ())
-                .map_err(err)
+            super::usage::set_snapshot(&db.connection, &work.id, meta)
         })?;
     }
     fs::write(
@@ -146,7 +140,7 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
             let event: serde_json::Value =
                 serde_json::from_slice(&line).map_err(|_| "Invalid DSH event stream")?;
             if !run.is_empty()
-                && matches!(event["type"].as_str(), Some("tool_call" | "tool_result"))
+                && matches!(event["type"].as_str(), Some("tool_call" | "tool_result" | "session" | "status" | "final"))
             {
                 handle
                     .state::<crate::storage::AppStorage>()

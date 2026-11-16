@@ -44,6 +44,7 @@ pub struct Item {
     pub sources: serde_json::Value,
     pub review: Option<review::CheckedReview>,
     pub usage: serde_json::Value,
+    pub attempt_usage: Vec<serde_json::Value>,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -169,6 +170,7 @@ pub(crate) fn create(db: &mut Connection, request: Request) -> Result<Batch, Str
             )
             .map_err(err)?;
         tx.execute("INSERT INTO selection_review_items(batch_id,instrument_id,name,task_id,run_id,attempts) VALUES(?1,?2,?3,?4,?5,1)",params![id,candidate.instrument_id,candidate.name,task.task,run_id]).map_err(err)?;
+        crate::research::selection_mark_attempt(&tx, &run_id, &id, &candidate.instrument_id, 1)?;
     }
     tx.commit().map_err(err)?;
     get(db, &id)
@@ -217,6 +219,7 @@ pub(crate) fn get(db: &Connection, id: &str) -> Result<Batch, String> {
                     .map(|raw| serde_json::from_str(&raw).map_err(err))
                     .transpose()?;
                 let usage = crate::research::selection_usage(db, &run_id)?;
+                let attempt_usage = crate::research::selection_attempt_usage(db, &task_id, id, &instrument_id, &run_id)?;
                 Ok(Item {
                     instrument_id,
                     name,
@@ -230,6 +233,7 @@ pub(crate) fn get(db: &Connection, id: &str) -> Result<Batch, String> {
                     sources: serde_json::from_str(&sources).map_err(err)?,
                     review,
                     usage,
+                    attempt_usage,
                 })
             },
         )
@@ -333,6 +337,7 @@ pub(crate) fn retry(
         )
         .map_err(err)?;
     tx.execute("UPDATE selection_review_items SET run_id=?1,attempts=2 WHERE batch_id=?2 AND instrument_id=?3",params![run,id,instrument]).map_err(err)?;
+    crate::research::selection_mark_attempt(&tx, &run, id, instrument, 2)?;
     tx.execute(
         "UPDATE selection_review_batches SET state='active' WHERE id=?",
         [id],
@@ -473,6 +478,12 @@ pub(crate) fn validate_backup(
     }
     let mut seen = std::collections::BTreeSet::new();
     let mut runs = std::collections::BTreeSet::new();
+    let mut attempts_by_task = std::collections::BTreeMap::<&str, Vec<&serde_json::Map<String, Value>>>::new();
+    for run in rows("research_runs") {
+        if let Some(task) = run.get("task_id").and_then(Value::as_str) {
+            attempts_by_task.entry(task).or_default().push(run);
+        }
+    }
     for item in items {
         let batch = text(item, "batch_id")?;
         let instrument = text(item, "instrument_id")?;
@@ -480,7 +491,7 @@ pub(crate) fn validate_backup(
             .get(&batch)
             .ok_or("selection_review_backup_batch_reference")?;
         if !allowed.contains(&(instrument.clone(), text(item, "name")?))
-            || !seen.insert((batch, instrument.clone()))
+            || !seen.insert((batch.clone(), instrument.clone()))
             || !matches!(item.get("attempts").and_then(Value::as_i64), Some(1 | 2))
         {
             return Err("selection_review_backup_item".into());
@@ -512,6 +523,19 @@ pub(crate) fn validate_backup(
             serde_json::from_value(context["selectionReviewInput"].clone()).map_err(err)?;
         if input.instrument_id != instrument || input.quote.instrument_id != instrument {
             return Err("selection_review_backup_identity".into());
+        }
+        let mut attempt_numbers = std::collections::BTreeSet::new();
+        for attempt in attempts_by_task.get(task_id.as_str()).into_iter().flatten() {
+            let meta: Value = serde_json::from_str(attempt.get("plugin_usage").and_then(Value::as_str).unwrap_or("{}")).map_err(err)?;
+            if let Some(marker) = meta.get("selectionAttempt") {
+                let number = marker["attempt"].as_i64().ok_or("selection_review_backup_attempt")?;
+                if marker["batchId"] != batch || marker["instrumentId"] != instrument
+                    || number > item["attempts"].as_i64().unwrap_or(0)
+                    || !attempt_numbers.insert(number)
+                    || (attempt["id"] == item["run_id"] && marker["attempt"] != item["attempts"]) {
+                    return Err("selection_review_backup_attempt".into());
+                }
+            }
         }
         if let Some(raw) = run.get("selection_review").and_then(Value::as_str) {
             if raw.len() > 256 * 1024 {
@@ -572,6 +596,7 @@ mod tests {
         assert!(!batch.items.is_empty());
         assert_eq!(create(db, make(true)).unwrap().id, batch.id);
         assert_eq!(batch.total_dispatches, batch.items.len() as i64);
+        assert!(batch.items.iter().all(|item| item.attempt_usage.len() == 1));
         let manifest = storage
             .export_backup_manifest(serde_json::json!({}))
             .unwrap();
@@ -600,6 +625,8 @@ mod tests {
         assert!(retry(db, &batch.id, &batch.items[0].instrument_id, false).is_err());
         let retried = retry(db, &batch.id, &batch.items[0].instrument_id, true).unwrap();
         assert_eq!(retried.items[0].attempts, 2);
+        assert_eq!(retried.items[0].attempt_usage.len(), 2);
+        assert_eq!(retried.items[0].attempt_usage[0]["runId"],batch.items[0].run_id);
         cancel(db, &batch.id).unwrap();
         assert!(retry(db, &batch.id, &batch.items[0].instrument_id, true).is_err());
         assert_eq!(
@@ -613,6 +640,27 @@ mod tests {
             latest(db, &run.id, &run.fingerprint).unwrap()[0].status,
             "cancelled"
         );
+        let accounting = serde_json::json!({"version":"root-tokens-1","sessionId":"fixture-session","finalized":true,"completed":true,"invalid":false,"truncated":false,
+            "steps":{"1:1":{"ended":true,"sample":{"inputTokens":10,"outputTokens":5,"totalTokens":15,"cacheReadTokens":null,"cacheWriteTokens":null,"reasoningTokens":null}}}});
+        db.execute("UPDATE research_runs SET plugin_usage=json_set(plugin_usage,'$.tokenAccounting',json(?1)) WHERE id=?2",params![accounting.to_string(),batch.items[0].run_id]).unwrap();
+        let retry_manifest = storage.export_backup_manifest(serde_json::json!({})).unwrap();
+        storage.validate_backup(&retry_manifest).unwrap();
+        let mut bad_marker = retry_manifest.clone();
+        let row = bad_marker.data.tables.get_mut("research_runs").unwrap().iter_mut().find(|r|r["id"]==batch.items[0].run_id).unwrap();
+        let mut meta: serde_json::Value = serde_json::from_str(row["plugin_usage"].as_str().unwrap()).unwrap();
+        meta["selectionAttempt"]["instrumentId"] = serde_json::json!("CN:SH:600001");
+        row.insert("plugin_usage".into(),serde_json::json!(meta.to_string()));
+        assert!(storage.validate_backup(&bad_marker).is_err());
+        meta["selectionAttempt"]["instrumentId"] = serde_json::json!(batch.items[0].instrument_id);
+        meta["tokenAccounting"]["steps"]["1:1"]["sample"]["totalTokens"] = serde_json::json!(1);
+        let row = bad_marker.data.tables.get_mut("research_runs").unwrap().iter_mut().find(|r|r["id"]==batch.items[0].run_id).unwrap();
+        row.insert("plugin_usage".into(),serde_json::json!(meta.to_string()));
+        assert!(storage.validate_backup(&bad_marker).is_err());
+        storage.import_backup(&retry_manifest).unwrap();
+        let db = &mut storage.connection;
+        let recovered = get(db,&batch.id).unwrap();
+        assert_eq!(recovered.items[0].attempt_usage.len(),2);
+        assert_eq!(recovered.items[0].attempt_usage[0]["usage"]["tokens"]["reportedTotalTokens"],15);
         let item = &batch.items[0];
         let checked = serde_json::json!({"version":review::VERSION,"instrumentId":item.instrument_id,"evidenceState":"insufficient","checkedAtMs":300});
         db.execute("UPDATE research_runs SET status='completed',report='fixture opinion',selection_review=?1 WHERE id=(SELECT run_id FROM selection_review_items WHERE batch_id=?2 AND instrument_id=?3)",params![checked.to_string(),batch.id,item.instrument_id]).unwrap();

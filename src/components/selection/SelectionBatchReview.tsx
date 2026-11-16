@@ -3,7 +3,8 @@ import { selectionService } from "../../services/selection/SelectionService";
 import { companyInformationService } from "../../services/information/SinaCompanyInformationService";
 import { researchPlugins, type ResearchPluginId, type ResearchPluginStatus } from "../../services/analysis/ResearchPluginService";
 import { selectionError, selectionLabel as label } from "../../services/selection/presentation";
-import { capabilityNames, ResearchUsage } from "../research/ResearchUsage";
+import { capabilityNames, ResearchUsage, ResearchTokens } from "../research/ResearchUsage";
+import { batchTokenUsage } from "../../services/selection/tokenAccounting";
 import { ResearchMarkdown, ResearchLink } from "../research/ResearchMarkdown";
 import type { SelectionReviewBatch, SelectionReviewPlan, SelectionReviewPolicy } from "../../types/selection";
 
@@ -83,6 +84,10 @@ export function SelectionBatchReview({ runId, zh }: { runId: string; zh: boolean
       {batches.map(batch => <details key={batch.id} open>
         <summary>{new Date(batch.createdAtMs).toLocaleString()} · {status(batch.state)} · {batch.completed}/{batch.items.length}</summary>
         <p>{zh ? `累计应用派发 ${batch.totalDispatches}/${batch.maximumDispatches}；失败/中断/取消 ${batch.failed} 项。` : `App dispatches ${batch.totalDispatches}/${batch.maximumDispatches}; ${batch.failed} failed/interrupted/cancelled.`}</p>
+        <details><summary>{zh ? "本批次累计用量（包含重试）" : "Cumulative batch usage (including retries)"}</summary>
+          <p>{zh ? `已关联 ${batchTokenUsage(batch).recordedAttempts}/${batch.totalDispatches} 次派发的使用记录；旧记录缺少关联时不推测补齐。` : `Usage records linked for ${batchTokenUsage(batch).recordedAttempts}/${batch.totalDispatches} dispatches; missing historical links are not inferred.`}</p>
+          <ResearchTokens tokens={batchTokenUsage(batch).tokens} zh={zh}/>
+        </details>
         {batch.state === "reviewing" && <button type="button" disabled={busy} onClick={() => void perform(async () => { await selectionService.reviewCancel(batch.id); setBatches(await selectionService.reviewHistory(runId)); })}>{zh ? "取消本批次未完成核查" : "Cancel unfinished reviews"}</button>}
         {batch.items.map(item => <details key={item.instrumentId}>
           <summary>{item.name} · {status(item.status)} · {item.review ? (item.review.evidenceState === "supported" ? (zh ? "原文引文匹配" : "Source quotes matched") : item.review.evidenceState === "conflict" ? (zh ? "数值差异待核对" : "Numeric differences") : (zh ? "证据不足" : "Insufficient evidence")) : (zh ? "尚无核查结论" : "No checked evidence")}</summary>
@@ -96,6 +101,7 @@ export function SelectionBatchReview({ runId, zh }: { runId: string; zh: boolean
           </>}
           {item.report && <ResearchMarkdown text={item.report} />}
           <ResearchUsage usage={item.usage} running={item.status === "running"} zh={zh} />
+          {item.attemptUsage && item.attemptUsage.length > 1 && <details><summary>{zh ? "此前尝试的使用记录" : "Earlier attempt usage"}</summary>{item.attemptUsage.filter(attempt=>attempt.runId!==item.runId).map(attempt=><div key={attempt.runId}><p>{status(attempt.status)}</p><ResearchUsage usage={attempt.usage} running={false} zh={zh}/></div>)}</details>}
           <p>{item.model || (zh ? "尚未派发模型" : "Model not dispatched")}</p>
           <button type="button" onClick={() => void selectionService.openResearch(item.taskId).catch(e => setError(selectionError(e, zh)))}>{zh ? "在工作台查看与继续研究" : "Open research workspace"}</button>
           {item.attempts < 2 && ["failed", "interrupted", "cancelled"].includes(item.status) && <button type="button" disabled={busy} onClick={() => setRetry({ batch: batch.id, instrument: item.instrumentId })}>{zh ? "重试此项…" : "Retry item…"}</button>}

@@ -93,6 +93,10 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
       if(withSelection && command === "fixture_selection_lanes_empty"){selectionLanesAvailable=false;return;}
       if(withSelection && command === "fixture_selection_lane_created"){selectionLanesAvailable=true;return;}
       if(withSelection && command === "fixture_selection_generation")return quoteGenerationId;
+      if(withSelection && command === "fixture_selection_token_usage") {
+        const batch=reviewBatches[0] as {items:{usage:Record<string,unknown>}[]};
+        batch.items[0].usage.tokens={version:"root-tokens-1",scope:"rootAgent",steps:2,reportedSteps:1,complete:false,truncated:false,invalid:false,uncachedInputTokens:10,outputTokens:5,reportedTotalTokens:35,cacheReadTokens:20,cacheWriteTokens:0,reasoningTokens:3,actualCost:null};return;
+      }
       if(withSelection && command === "fixture_complete_selection_review") {
         const batch=reviewBatches[0] as {state:string;completed:number;items:{status:string;report:string;model:string;review:unknown}[]};
         batch.state="completed";batch.completed=1;batch.items[0].status="completed";batch.items[0].report="Fixture model opinion; original documents unavailable.";batch.items[0].model="fixture-only";
@@ -137,10 +141,15 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
           const request=args.request as {runId:string;policy:unknown};
           if(!companyBundles.has(request.runId+":CN:SH:600519"))throw new Error("Company leads must be collected first");
           Object.assign(window,{selectionBatchDispatches:((window as unknown as {selectionBatchDispatches?:number}).selectionBatchDispatches??0)+1});
-          const batch={id:"review-batch",runId:request.runId,createdAtMs:Date.now(),state:"reviewing",policy:request.policy,completed:0,failed:0,totalDispatches:1,maximumDispatches:2,items:[{instrumentId:"CN:SH:600519",name:"贵州茅台",taskId:"batch-task",runId:"batch-run",attempts:1,status:"queued",error:"",report:"",model:"",sources:[],review:null,usage:{snapshot:null,events:[]}}]};reviewBatches.unshift(batch);return batch;
+          const initialUsage={snapshot:null,events:[]};
+          const batch={id:"review-batch",runId:request.runId,createdAtMs:Date.now(),state:"reviewing",policy:request.policy,completed:0,failed:0,totalDispatches:1,maximumDispatches:2,items:[{instrumentId:"CN:SH:600519",name:"贵州茅台",taskId:"batch-task",runId:"batch-run",attempts:1,status:"queued",error:"",report:"",model:"",sources:[],review:null,usage:initialUsage,attemptUsage:[{runId:"batch-run",status:"queued",usage:initialUsage}]}]};reviewBatches.unshift(batch);return batch;
         }
         if(command === "selection_review_cancel") {const batch=reviewBatches[0] as {state:string;failed:number;items:{status:string}[]};batch.state="cancelled";batch.failed=1;batch.items[0].status="cancelled";return;}
-        if(command === "selection_review_retry") {const batch=reviewBatches[0] as {state:string;failed:number;totalDispatches:number;items:{status:string;attempts:number}[]};batch.state="reviewing";batch.failed=0;batch.totalDispatches=2;batch.items[0].status="queued";batch.items[0].attempts=2;return batch;}
+        if(command === "selection_review_retry") {
+          const batch=reviewBatches[0] as {state:string;failed:number;totalDispatches:number;items:{runId:string;status:string;attempts:number;usage:unknown;attemptUsage:{runId:string;status:string;usage:unknown}[]}[]};
+          const item=batch.items[0];item.attemptUsage[0].status=item.status;
+          batch.state="reviewing";batch.failed=0;batch.totalDispatches=2;item.status="queued";item.attempts=2;item.runId="batch-run-retry";item.usage={snapshot:null,events:[]};item.attemptUsage.push({runId:item.runId,status:"queued",usage:item.usage});return batch;
+        }
         if (command === "selection_draft_history") return naturalDrafts;
         if (command === "selection_draft_get") return naturalDrafts.find(job=>job.id===args.id);
         if (command === "selection_draft_start") {

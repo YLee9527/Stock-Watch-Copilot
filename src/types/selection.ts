@@ -34,7 +34,7 @@ export type SelectionCheckedReview = {
 export type SelectionReviewBatch = {
   id: string; runId: string; createdAtMs: number; state: string; policy: SelectionReviewPolicy;
   completed: number; failed: number; totalDispatches: number; maximumDispatches: number;
-  items: { instrumentId: string; name: string; taskId: string; runId: string; attempts: number; status: string; error: string; report: string; model: string; sources: { url: string; excerpt: string; published: string; period: string; verified: boolean; sourceCheckVersion?: string }[]; review: SelectionCheckedReview | null; usage: import("../components/research/ResearchUsage").ResearchUsageData }[];
+  items: { instrumentId: string; name: string; taskId: string; runId: string; attempts: number; status: string; error: string; report: string; model: string; sources: { url: string; excerpt: string; published: string; period: string; verified: boolean; sourceCheckVersion?: string }[]; review: SelectionCheckedReview | null; usage: import("../components/research/ResearchUsage").ResearchUsageData; attemptUsage?: {runId:string;status:string;usage:import("../components/research/ResearchUsage").ResearchUsageData}[] }[];
 };
 
 export type SelectionReviewSummary = { instrumentId: string; batchId: string; taskId: string; runId: string; status: string; model: string; evidenceState: "supported" | "insufficient" | "conflict" | null; checkedAtMs: number | null; hasReport: boolean };

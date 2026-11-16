@@ -130,6 +130,7 @@ pub fn validate(
         {
             return Err("Invalid research run snapshot".into());
         }
+        super::usage::validate_metadata(&json(run, "plugin_usage", 128 * 1024)?)?;
     }
     let mut calls = BTreeSet::new();
     let mut counts = BTreeMap::<&str, usize>::new();

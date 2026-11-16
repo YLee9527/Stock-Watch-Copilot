@@ -64,6 +64,8 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 pub(crate) fn validate_capabilities(ids:Option<&[String]>)->Result<(),String>{ usage::validate_selection(ids) }
 pub(crate) fn selection_usage(db:&Connection,run:&str)->Result<Value,String>{usage::history(db,run).map_err(err)}
+pub(crate) fn selection_mark_attempt(db:&Connection,run:&str,batch:&str,instrument:&str,attempt:u8)->Result<(),String>{usage::mark_attempt(db,run,batch,instrument,attempt)}
+pub(crate) fn selection_attempt_usage(db:&Connection,task:&str,batch:&str,instrument:&str,current:&str)->Result<Vec<Value>,String>{usage::attempts(db,task,batch,instrument,current)}
 pub(crate) async fn execute_condition_draft(app:AppHandle,id:String,text:String)->Result<String,String> {
     let root=crate::research_runtime::root(&app)?;
     let guard=crate::research_runtime::execution_guard(&root)?;
