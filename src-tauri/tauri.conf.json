@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "backgroundThrottling": "disabled",
         "title": "Stock Watch Copilot Pro",
         "titleBarStyle": "Overlay",
         "decorations": true,

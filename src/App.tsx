@@ -2052,19 +2052,23 @@ function formatAnalysisDateTime(iso: string | null, language: string): string {
   return iso ? new Date(iso).toLocaleString(language) : "--";
 }
 
+let floatingSnapshotRevision = 0;
+
 async function publishFloatingSnapshots(
   snapshots: FloatingStockSnapshot[], cache: CardIntradayCache, isCurrent: () => boolean = () => true
 ): Promise<void> {
+  const revision = ++floatingSnapshotRevision;
+  const current = () => revision === floatingSnapshotRevision && isCurrent();
   // Share the board's cache and in-flight requests; the overlay never fetches independently.
   const restored = await Promise.all(snapshots.map(async snapshot => ({
     ...snapshot, intraday: await cache.restore(snapshot.card) ?? undefined
   })));
-  if (!isCurrent()) return;
+  if (!current()) return;
   await storage.emitFloatingStockSnapshots(restored);
   const refreshed = await Promise.all(snapshots.map(async snapshot => ({
     ...snapshot, intraday: await cache.get(snapshot.card, snapshot.quote?.updatedAt)
   })));
-  if (isCurrent()) await storage.emitFloatingStockSnapshots(refreshed);
+  if (current()) await storage.emitFloatingStockSnapshots(refreshed);
 }
 
 function createFloatingSnapshots(input: {

@@ -196,6 +196,7 @@ fn open_or_focus_shared_window(
             WebviewUrl::App("index.html#/floating".into()),
         )
         .title("Stock Watch Hanging Quotes")
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .inner_size(640.0, 230.0)
         .decorations(false)
         .resizable(false)

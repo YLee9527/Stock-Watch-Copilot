@@ -1,9 +1,26 @@
+use crate::display_awake;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static EXPANDED: AtomicBool = AtomicBool::new(false);
+static DISPLAY_AWAKE: std::sync::Mutex<Option<display_awake::Assertion>> =
+    std::sync::Mutex::new(None);
+
+fn set_expanded(expanded: bool) -> bool {
+    let mut assertion = DISPLAY_AWAKE.lock().unwrap_or_else(|e| e.into_inner());
+    let expanded = expanded && ENABLED.load(Ordering::Acquire);
+    EXPANDED.store(expanded, Ordering::Release);
+    if expanded {
+        if assertion.is_none() {
+            *assertion = display_awake::Assertion::acquire();
+        }
+    } else {
+        *assertion = None;
+    }
+    expanded
+}
 const LABEL: &str = "floating-stocks";
 const EVENT: &str = "floating-edge-visibility";
 pub fn enable() {
@@ -14,7 +31,7 @@ pub fn disable(app: &AppHandle) {
     retract(app);
 }
 pub fn retract(app: &AppHandle) {
-    EXPANDED.store(false, Ordering::Release);
+    set_expanded(false);
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.emit(EVENT, false);
     }
@@ -89,6 +106,7 @@ pub fn start(app: AppHandle) {
                 continue;
             }
             let Some(window) = app.get_webview_window(LABEL) else {
+                set_expanded(false);
                 trigger = Trigger::default();
                 continue;
             };
@@ -132,16 +150,17 @@ pub fn start(app: AppHandle) {
                         })
                         .and_then(|_| window.set_ignore_cursor_events(true))
                         .and_then(|_| window.show());
-                    if shown.is_ok() && ENABLED.load(Ordering::Acquire) {
-                        EXPANDED.store(true, Ordering::Release);
+                    if shown.is_ok() && set_expanded(true) {
                         let _ = window.emit(EVENT, true);
                     } else {
+                        set_expanded(false);
                         trigger = Trigger::default();
                         let _ = window.hide();
                     }
                 }
                 Action::Retract => {
-                    if EXPANDED.swap(false, Ordering::AcqRel) {
+                    if EXPANDED.load(Ordering::Acquire) {
+                        set_expanded(false);
                         let _ = window.emit(EVENT, false);
                         hide_at = Some(Instant::now() + Duration::from_millis(320));
                     }

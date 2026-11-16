@@ -7,6 +7,7 @@ use tauri::{Manager, WindowEvent};
 mod analysis;
 mod floating;
 mod floating_edge;
+mod display_awake;
 mod intraday_cache;
 mod market_intelligence;
 mod models;
