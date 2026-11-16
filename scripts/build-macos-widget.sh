@@ -22,7 +22,7 @@ if ! /usr/bin/xcodebuild -version >/dev/null 2>&1; then
   exit 1
 fi
 
-MACOS_CARGO_LINKER=${STOCKWATCH_CARGO_LINKER:-$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang}
+MACOS_CARGO_LINKER=${STOCKWATCH_CARGO_LINKER:-$(/usr/bin/xcrun --find clang)}
 CARGO_JOBS=${STOCKWATCH_CARGO_BUILD_JOBS:-4}
 
 if command -v xcodegen >/dev/null 2>&1; then

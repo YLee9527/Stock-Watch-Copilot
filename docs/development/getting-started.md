@@ -51,6 +51,7 @@ pnpm tauri dev
 
 - 普通桌面构建：`pnpm tauri build`。
 - Widget 构建：`pnpm tauri:build:widget`；签名、App Group 与系统版本要求见 [Widget 架构](../architecture/macos-widget.md)。
+- Widget 构建通过 `xcrun --find clang` 查找链接器，无需手动设置 `DEVELOPER_DIR`；可用 `STOCKWATCH_CARGO_LINKER` 覆盖链接器路径。
 - `pnpm tauri:build:appstore` 实际构建后替换本机已安装应用、注册 Widget 并启动；名称不代表完成 App Store 分发。
 - 版本以 [version.properties](../../version.properties) 为来源；修改后执行 `pnpm sync-version`。具体同步目标以[脚本](../../scripts/sync-version.js)为准。
 - `pnpm deploy` 会同步版本、创建提交和标签并尝试推送；使用前审查[发布脚本](../../scripts/deploy.js)。文档整理无需执行此命令。
