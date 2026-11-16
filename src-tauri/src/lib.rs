@@ -118,6 +118,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             selection::selection_catalogue,
+            selection::studies::selection_study_create,
+            selection::studies::selection_study_seal,
+            selection::studies::selection_study_list,
+            selection::studies::selection_study_inputs,
+            selection::studies::selection_study_delete,
             selection::financials::selection_financial_validate,
             selection::batches::selection_review_plan,
             selection::batches::selection_review_start,

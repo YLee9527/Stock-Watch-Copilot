@@ -9,6 +9,7 @@ mod providers;
 pub mod repository;
 pub mod review;
 pub mod types;
+pub mod studies;
 pub mod watchboard;
 
 use crate::storage::AppStorage;
@@ -180,6 +181,7 @@ pub fn selection_delete(
     id: String,
     confirmed: bool,
     expected_research_tasks: Option<i64>,
+    expected_study_references: Option<i64>,
 ) -> Result<(), String> {
     if !confirmed {
         return Err("confirm_history_deletion".into());
@@ -189,6 +191,7 @@ pub fn selection_delete(
             &mut db.connection,
             &id,
             expected_research_tasks.unwrap_or(0),
+            expected_study_references.unwrap_or(0),
         )
     })
 }

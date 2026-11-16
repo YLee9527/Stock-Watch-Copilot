@@ -641,7 +641,7 @@ mod tests {
         assert!(newest.iter().all(|s| s.batch_id == newer.id));
         let impact = handoff::delete_impact(db, &run.id).unwrap();
         assert_eq!(impact.review_batches, 2);
-        handoff::delete(db, &run.id, impact.research_tasks).unwrap();
+        handoff::delete(db, &run.id, impact.research_tasks, 0).unwrap();
         assert!(latest(db, &run.id, &run.fingerprint).is_err());
         assert!(get(db, &batch.id).is_err());
         assert_eq!(

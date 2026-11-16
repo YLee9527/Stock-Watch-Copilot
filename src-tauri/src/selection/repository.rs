@@ -19,7 +19,8 @@ pub fn initialize(db: &Connection) -> Result<(), String> {
     .map_err(err)?;
     super::company_leads::initialize(db)?;
     super::drafts::initialize(db)?;
-    super::batches::initialize(db)
+    super::batches::initialize(db)?;
+    super::studies::initialize(db)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

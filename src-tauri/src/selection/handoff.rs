@@ -143,6 +143,7 @@ pub struct DeleteImpact {
     pub research_tasks: i64,
     pub company_bundles: i64,
     pub review_batches: i64,
+    pub study_references: i64,
 }
 pub(crate) fn delete_impact(db: &Connection, run_id: &str) -> Result<DeleteImpact, String> {
     let research_tasks = db
@@ -160,7 +161,9 @@ pub(crate) fn delete_impact(db: &Connection, run_id: &str) -> Result<DeleteImpac
         )
         .map_err(err)?;
     let review_batches=db.query_row("SELECT count(*) FROM selection_review_batches WHERE run_id=?",[run_id],|r|r.get(0)).map_err(err)?;
+    let study_references=super::studies::references(db,run_id)?;
     Ok(DeleteImpact {
+        study_references,
         review_batches,
         research_tasks,
         company_bundles,
@@ -177,10 +180,11 @@ pub(crate) fn delete(
     db: &mut Connection,
     id: &str,
     expected_research_tasks: i64,
+    expected_study_references: i64,
 ) -> Result<(), String> {
     let tx = db.transaction().map_err(err)?;
     let impact = delete_impact(&tx, id)?;
-    if impact.research_tasks != expected_research_tasks {
+    if impact.research_tasks != expected_research_tasks || impact.study_references!=expected_study_references {
         return Err("selection_references_changed".into());
     }
     tx.execute("UPDATE research_runs SET status='cancelled',error='Original selection run deleted; usage may be unknown' WHERE status IN ('queued','running') AND id IN(SELECT i.run_id FROM selection_review_items i JOIN selection_review_batches b ON i.batch_id=b.id WHERE b.run_id=?)",[id]).map_err(err)?;
@@ -254,11 +258,11 @@ mod tests {
             }
         )
         .is_err());
-        assert!(delete(db, &run.id, 0)
+        assert!(delete(db, &run.id, 0, 0)
             .unwrap_err()
             .contains("references_changed"));
         assert!(repository::get(db, &run.id).is_ok());
-        delete(db, &run.id, 1).unwrap();
+        delete(db, &run.id, 1, 0).unwrap();
         assert!(repository::get(db, &run.id).is_err());
         let retained = super::context(db, &task.task).unwrap().unwrap();
         assert_eq!(retained["frozenSecurity"]["quote"]["price"], 10.);

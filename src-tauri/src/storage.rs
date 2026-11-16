@@ -33,7 +33,7 @@ const AGENT_DATA_RESET_VERSION: &str = "013_agent_cards_and_trades_only";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
 const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
-const BACKUP_FORMAT_VERSION: u32 = 5;
+const BACKUP_FORMAT_VERSION: u32 = 6;
 const BACKUP_TABLES: &[&str] = &[
     "stock_lanes",
     "stock_cards",
@@ -59,6 +59,8 @@ const BACKUP_TABLES: &[&str] = &[
     "selection_condition_drafts",
     "selection_review_batches",
     "selection_review_items",
+    "selection_studies",
+    "selection_study_inputs",
 ];
 const BACKUP_EXCLUDED_SETTINGS_COLUMNS: &[&str] = &["launch_at_login_enabled", "codex_cli_path"];
 
@@ -408,6 +410,8 @@ pub struct BackupCounts {
     pub research_runs: usize,
     pub condition_drafts: usize,
     pub review_batches: usize,
+    pub studies: usize,
+    pub study_inputs: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -509,7 +513,7 @@ fn validate_backup_header(manifest: &BackupManifestV1) -> Result<(), String> {
     if manifest.format_version > BACKUP_FORMAT_VERSION {
         return Err("this backup was created by a newer app version".to_string());
     }
-    if !matches!(manifest.format_version, 1..=5) {
+    if !matches!(manifest.format_version, 1..=6) {
         return Err("this backup format version is not supported".to_string());
     }
     if manifest.exported_at.trim().is_empty() || manifest.source_app_version.trim().is_empty() {
@@ -536,7 +540,8 @@ fn backup_rows<'a>(
 }
 
 fn backup_table_version(table:&str)->u32 {
-    if matches!(table,"selection_review_batches"|"selection_review_items") {5}
+    if matches!(table,"selection_studies"|"selection_study_inputs") {6}
+    else if matches!(table,"selection_review_batches"|"selection_review_items") {5}
     else if table=="selection_condition_drafts" {4}
     else if crate::research::backup::TABLES.contains(&table) {3}
     else if table.starts_with("selection_") {2}
@@ -958,6 +963,8 @@ fn backup_preview(manifest: &BackupManifestV1) -> BackupPreview {
             research_runs: count("research_runs"),
             condition_drafts: count("selection_condition_drafts"),
             review_batches: count("selection_review_batches"),
+            studies: count("selection_studies"),
+            study_inputs: count("selection_study_inputs"),
         },
     }
 }
@@ -1088,6 +1095,7 @@ impl StorageDb {
 
         crate::research::backup::validate(&self.connection,&manifest.data.tables)?;
         crate::selection::batches::validate_backup(&manifest.data.tables)?;
+        crate::selection::studies::validate_backup(&manifest.data.tables)?;
         validate_backup_ids_and_references(manifest)?;
         validate_backup_numeric_values(manifest)
     }

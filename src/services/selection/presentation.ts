@@ -2,6 +2,17 @@ import type { SelectionField } from "../../types/selection";
 
 export const selectionFields: SelectionField[] = ["price", "changePercent", "amount", "turnoverRate", "marketCap", "floatMarketCap", "pe", "pb"];
 const labels: Record<string, [string, string]> = {
+  quote:["行情条件筛选（实验）","Quote conditions (experimental)"],sina:["新浪行情","Sina quotes"],tencent:["腾讯行情","Tencent quotes"],
+  study_protocol_invalid:["请检查名称、评价窗口、基准口径、抽样上限与费用假设", "Check the name, horizons, benchmark, sample limit and costs"],
+  study_input_not_eligible:["只能封存登记之后的新行情，且来源和执行条件须一致；未核实输入还需协议明确允许", "Seal only new post-registration data with matching source and execution parameters; unverified inputs require explicit protocol permission"],
+  study_clock_order_unknown:["本机时序无法确认，请核对系统时间和输入时间", "Local ordering cannot be confirmed; check the system and input times"],
+  study_history_full:["已达 250 份观察协议，请先清理记录", "250 protocols reached; delete unwanted records first"],
+  study_input_history_full:["封存输入已达 1000 份或 256 MiB，请先清理观察记录", "Sealed inputs reached 1000 records or 256 MiB; clean observation records first"],
+  study_input_too_large:["单份封存输入超过 16 MiB，无法保存", "A sealed input exceeds 16 MiB"],
+  study_generation_already_sealed:["该行情与成员版本已经封存，不重复计为新样本", "This quote and membership generation is already sealed; it is not another sample"],
+  study_inputs_changed:["封存数量已变化，请刷新记录后重新确认删除", "Input count changed; refresh and confirm deletion again"],
+  study_source_changed:["相同运行的输入指纹发生变化，原封存副本不覆盖", "The source fingerprint changed; the sealed copy is retained"],
+  study_integrity_failed:["观察协议校验失败，无法使用", "Protocol integrity validation failed"],
   selection_reference_changed:["原运行已删除或输入指纹已变化，请重新打开历史运行", "Original run was removed or its fingerprint changed; reopen the saved run"],
   pitFinancials:["按公开时点保留版本的财务数据","Financials with publication versions"], comparableValuation:["同口径估值","Comparable valuation"], revisedFormulaValidation:["修订公式验证","Revised formula validation"], adjustedHistory:["权益事件一致的历史行情","Event-consistent price history"], industryTotalReturn:["行业总收益","Industry total return"], pitDividends:["按时点区分状态的分红历史","Dated dividend history"], capitalExpenditure:["资本开支口径","Capital expenditure"], cashFlow:["可比现金流","Comparable cash flow"], enterpriseValue:["企业价值口径","Enterprise value"], formulaValidation:["公式与参数验证","Formula validation"], pitQuarterlyFinancials:["按公开时点保留的单季财务","Dated quarterly financials"], benchmarkTotalReturn:["一致基准总收益","Comparable benchmark return"], cashCoverage:["可归属的现金覆盖","Attributable cash coverage"], primaryEventDocuments:["事件原始披露","Primary event disclosures"], eventStateValidation:["事件阶段验证","Event state validation"], sectorFinancials:["行业专用财务口径","Sector financial definitions"], sectorRiskRules:["行业专用风险规则","Sector risk rules"],
   selection_review_no_eligible_candidates: ["本次范围没有可核查候选，请重新查看范围", "No review candidates; check the scope"],

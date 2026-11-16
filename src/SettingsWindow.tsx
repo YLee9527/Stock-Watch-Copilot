@@ -725,7 +725,9 @@ function backupPreviewDescription(preview: BackupPreview, t: ReturnType<typeof u
     researchTasks: preview.counts.researchTasks ?? 0,
     researchRuns: preview.counts.researchRuns ?? 0,
     drafts: preview.counts.conditionDrafts ?? 0,
-    reviewBatches: preview.counts.reviewBatches ?? 0
+    reviewBatches: preview.counts.reviewBatches ?? 0,
+    studies: preview.counts.studies ?? 0,
+    studyInputs: preview.counts.studyInputs ?? 0
   });
 }
 

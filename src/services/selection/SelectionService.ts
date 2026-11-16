@@ -1,8 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { SelectionReviewSummary, SelectionReviewPolicy, SelectionReviewPlan, SelectionReviewBatch, CompanyLeadBundle, ConditionDraftJob, SelectionBoardTargets, SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
+import type { StudyView, StudyInputView, SelectionStudy, StudyPlan, SelectionReviewSummary, SelectionReviewPolicy, SelectionReviewPlan, SelectionReviewBatch, CompanyLeadBundle, ConditionDraftJob, SelectionBoardTargets, SelectionCatalogue, SelectionDefaults, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun } from "../../types/selection";
 import type { CompanyInformationSnapshot } from "../../types/domain";
 
 export const selectionService = {
+  studyList: () => invoke<StudyView[]>("selection_study_list"),
+  studyCreate: (baselineRunId: string, plan: StudyPlan, requestKey: string) => invoke<SelectionStudy>("selection_study_create", {request:{baselineRunId,plan,requestKey,confirmed:true}}),
+  studySeal: (studyId: string, runId: string) => invoke<StudyInputView>("selection_study_seal", {studyId,runId,confirmed:true}),
+  studyInputs: (studyId: string) => invoke<StudyInputView[]>("selection_study_inputs", {studyId}),
+  studyDelete: (id: string, expectedInputs: number) => invoke<void>("selection_study_delete", {id,expectedInputs,confirmed:true}),
   reviewPlan: (runId: string, policy: SelectionReviewPolicy) => invoke<SelectionReviewPlan>("selection_review_plan", { runId, policy }),
   reviewStart: (runId: string, policy: SelectionReviewPolicy, requestKey: string) => invoke<SelectionReviewBatch>("selection_review_start", { request: { runId, policy, requestKey, confirmed: true } }),
   reviewGet: (id: string) => invoke<SelectionReviewBatch>("selection_review_get", { id }),
@@ -18,8 +23,8 @@ export const selectionService = {
   history: () => invoke<SelectionHistoryRow[]>("selection_history"),
   load: (id: string) => invoke<SelectionRun>("selection_load", { id }),
   rename: (id: string, name: string) => invoke<void>("selection_rename", { id, name }),
-  remove: (id: string, expectedResearchTasks = 0) => invoke<void>("selection_delete", { id, confirmed: true, expectedResearchTasks }),
-  deleteImpact: (id: string) => invoke<{ researchTasks: number; companyBundles: number }>("selection_delete_impact", { id }),
+  remove: (id: string, expectedResearchTasks = 0, expectedStudyReferences = 0) => invoke<void>("selection_delete", { id, confirmed: true, expectedResearchTasks, expectedStudyReferences }),
+  deleteImpact: (id: string) => invoke<{ researchTasks: number; companyBundles: number; studyReferences?: number }>("selection_delete_impact", { id }),
   createResearch: (request: { runId: string; instrumentId: string; goal: string; language: string; capabilities: string[] }) => invoke<{ task: string; market: string; symbol: string; draft: string }>("selection_research_create", { request }),
   openResearch: (task: string) => invoke<void>("selection_open_research", { task }),
   draftStart: (text: string, requestKey: string) => invoke<ConditionDraftJob>("selection_draft_start", { text, requestKey, confirmed: true }),

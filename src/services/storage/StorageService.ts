@@ -185,6 +185,8 @@ export type BackupCounts = {
   researchRuns: number;
   conditionDrafts: number;
   reviewBatches?: number;
+  studies?: number;
+  studyInputs?: number;
 };
 
 export type BackupPreview = {

@@ -38,3 +38,10 @@ export type SelectionReviewBatch = {
 };
 
 export type SelectionReviewSummary = { instrumentId: string; batchId: string; taskId: string; runId: string; status: string; model: string; evidenceState: "supported" | "insufficient" | "conflict" | null; checkedAtMs: number | null; hasReport: boolean };
+
+export type StudyCosts = { commissionBps: number; minimumCommissionCny: number; sellStampTaxBps: number; transferBps: number; slippageBps: number[]; participationLimit: number };
+export type StudyPlan = { name: string; horizonsTradingDays: number[]; benchmarkName: string; benchmarkVersion: string; costs: StudyCosts; sampleLimit: number; seed: string; allowUnverified: boolean };
+export type SelectionStudy = { id: string; fingerprint: string; protocol: StudyPlan & { version: string; createdAtMs: number; baselineRunId: string; baselineFingerprint: string; baselineQuoteGeneration: string; baselineMembershipGeneration: string; parameters: SelectionRequest; engineVersion: string; providerId: string; nodeId: string; aiEvaluation: false } };
+export type StudyView = { study: SelectionStudy; inputCount: number; originalReferenceAvailable: boolean };
+export type StudySample = { version: string; seed: string; population: number; selected: { instrumentId: string; stratum: string }[]; strata: { key: string; industry: string | null; industryVersion: string | null; riskState: RiskState; listBand: string; population: number; selected: number; withinStratumExpansion: number | null }[]; allStrataCovered: boolean };
+export type StudyInputView = { id: string; studyId: string; fingerprint: string; sourceRunId: string; sealedAtMs: number; marketDate: string | null; formalInput: boolean; sampling: StudySample; originalReferenceAvailable: boolean };

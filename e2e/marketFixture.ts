@@ -1,3 +1,4 @@
+import type { StudyView, StudyInputView, StudyPlan, SelectionRun } from "../src/types/selection";
 import type { Page } from "@playwright/test";
 
 export async function installMarketCenterFixture(page: Page, withSelection = false) {
@@ -61,6 +62,8 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     let failCompanyRequests = false;
     const selectionBoardCards: {cardId:string;laneId:string;laneName:string}[] = [];
     let selectionResearchTasks = 0;
+    let selectionTime=1794553200000;
+    const studyRecords:StudyView[]=[];const sealedInputs=new Map<string,StudyInputView[]>();
     const reviewBatches: Record<string,unknown>[] = [];
     const naturalDrafts: Record<string,unknown>[] = [];
 
@@ -86,6 +89,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     };
 
     const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+      if(withSelection && command === "fixture_selection_generation")return quoteGenerationId;
       if(withSelection && command === "fixture_complete_selection_review") {
         const batch=reviewBatches[0] as {state:string;completed:number;items:{status:string;report:string;model:string;review:unknown}[]};
         batch.state="completed";batch.completed=1;batch.items[0].status="completed";batch.items[0].report="Fixture model opinion; original documents unavailable.";batch.items[0].model="fixture-only";
@@ -101,6 +105,21 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return {statusCode:200,text};
       }
       if (withSelection && command.startsWith("selection_")) {
+        if(command === "selection_study_list")return studyRecords.map(view=>({...view,originalReferenceAvailable:selectionRuns.some(r=>r.id===view.study.protocol.baselineRunId)}));
+        if(command === "selection_study_create") {
+          const request=args.request as {baselineRunId:string;plan:StudyPlan};const base=selectionRuns.find(r=>r.id===request.baselineRunId) as unknown as SelectionRun;
+          const study={id:"study-"+(studyRecords.length+1),fingerprint:"study-fixture-fingerprint",protocol:{...request.plan,version:"selection-forward-rules-1",createdAtMs:selectionTime+1,baselineRunId:base.id,baselineFingerprint:base.fingerprint,baselineQuoteGeneration:base.input.quoteGenerationId,baselineMembershipGeneration:base.input.membershipGenerationId,parameters:base.request,engineVersion:base.result.engineVersion,providerId:base.input.providerId,nodeId:base.input.nodeId,aiEvaluation:false as const}};
+          studyRecords.unshift({study,inputCount:0,originalReferenceAvailable:true});return study;
+        }
+        if(command === "selection_study_inputs")return (sealedInputs.get(String(args.studyId))??[]).map(input=>({...input,originalReferenceAvailable:selectionRuns.some(r=>r.id===input.sourceRunId)}));
+        if(command === "selection_study_seal") {
+          const view=studyRecords.find(r=>r.study.id===args.studyId)!;const run=selectionRuns.find(r=>r.id===args.runId) as unknown as SelectionRun;
+          if(run.input.informationCutoffMs<=view.study.protocol.createdAtMs||run.input.quoteGenerationId===view.study.protocol.baselineQuoteGeneration)throw new Error("study_input_not_eligible");
+          const previous=sealedInputs.get(view.study.id)??[];const existing=previous.find(r=>r.sourceRunId===run.id);if(existing)return existing;
+          const input:StudyInputView={id:"sealed-"+(previous.length+1),studyId:view.study.id,fingerprint:"sealed-fixture-fingerprint",sourceRunId:run.id,sealedAtMs:selectionTime+10,marketDate:null,formalInput:false,originalReferenceAvailable:true,sampling:{version:"selection-stratified-1",seed:view.study.protocol.seed,population:1,selected:[{instrumentId:"CN:SH:600519",stratum:"fixture-layer"}],strata:[{key:"fixture-layer",industry:null,industryVersion:null,riskState:"unknown",listBand:"front",population:1,selected:1,withinStratumExpansion:1}],allStrataCovered:true}};
+          sealedInputs.set(view.study.id,[input,...previous]);view.inputCount++;return input;
+        }
+        if(command === "selection_study_delete") {const index=studyRecords.findIndex(r=>r.study.id===args.id);if(index>=0){sealedInputs.delete(studyRecords[index].study.id);studyRecords.splice(index,1);}return;}
         if(command === "selection_review_history")return reviewBatches;
         if(command === "selection_review_latest") {
           const latest=reviewBatches.find(batch=>batch.runId===args.runId) as {id:string;items:{instrumentId:string;taskId:string;runId:string;status:string;model:string;report:string;review:{evidenceState:string;checkedAtMs:number}|null}[]}|undefined;
@@ -130,7 +149,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
           naturalDrafts.unshift(job);return job;
         }
         if (command === "selection_draft_delete") {const index=naturalDrafts.findIndex(job=>job.id===args.id);if(index>=0)naturalDrafts.splice(index,1);return;}
-        if (command === "selection_delete_impact") return {researchTasks:selectionResearchTasks,companyBundles:companyBundles.size};
+        if (command === "selection_delete_impact") return {researchTasks:selectionResearchTasks,companyBundles:companyBundles.size,studyReferences:studyRecords.filter(v=>v.study.protocol.baselineRunId===args.id).length+[...sealedInputs.values()].flat().filter(v=>v.sourceRunId===args.id).length};
         if (command === "selection_research_create") {selectionResearchTasks+=1;Object.assign(window,{selectionResearchRequest:args.request});return {task:"selection-public-task",market:"SH",symbol:"600519",draft:(args.request as {goal:string}).goal};}
         if (command === "selection_open_research") {Object.assign(window,{selectionOpenedResearch:args.task});return;}
         if (command === "selection_board_targets") return {lanes:[{id:"selection-lane",name:"选股观察"}],existing:selectionBoardCards};
@@ -153,8 +172,8 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         if (command === "selection_readiness") return { providerId:"sina",generationId:quoteGenerationId,capturedAtMs:1794553200000,formalReady:false,blockers:["provider_license_not_verified","quote_date_unknown"],coverage:selectionCoverage };
         if (command === "selection_run") {
           const selection = (args.request as { selection: unknown }).selection;
-          const run = { id:`selection-${selectionRuns.length+1}`,createdAtMs:1794553200000,name:"",fingerprint:"fixture-only",request:selection,
-            input:{version:1,providerId:"sina",nodeId:"hs_a",quoteGenerationId,membershipGenerationId,marketDate:null,informationCutoffMs:1794553200000,capturedAtMs:1794553200000,mode:"unverified",complete:true,completedSession:false,calendarVerified:false,licenseVerified:false,rows:[{quote:rows[0],board:null,listedTradingDays:null,industry:null,industryVersion:null,quoteDate:null,risks:[]}]},
+          const run = { id:`selection-${selectionRuns.length+1}`,createdAtMs:selectionTime,name:"",fingerprint:"fixture-only",request:selection,
+            input:{version:1,providerId:"sina",nodeId:"hs_a",quoteGenerationId,membershipGenerationId,marketDate:null,informationCutoffMs:selectionTime,capturedAtMs:selectionTime,mode:"unverified",complete:true,completedSession:false,calendarVerified:false,licenseVerified:false,rows:[{quote:rows[0],board:null,listedTradingDays:null,industry:null,industryVersion:null,quoteDate:null,risks:[]}]},
             result:{engineVersion:"selection-1",formalReady:false,blockers:["provider_license_not_verified","quote_date_unknown"],coverage:selectionCoverage,candidates:[{instrumentId:rows[0].instrumentId,name:rows[0].name,market:"SH",symbol:rows[0].symbol,industry:null,rules:[{field:"price",value:1688,min:1000,max:null,state:"matching"}],ruleState:"matching",riskState:"unknown",risks:[{item:"audit",state:"unknown",source:null,checkedAtMs:null,validUntilMs:null,reason:"missing_or_duplicate_check"}],reasons:["board_unknown","risk_unknown"],formal:false,previewEligible:true,evidenceState:"notReviewed"}]} };
           selectionRuns.unshift(run); return run;
         }
@@ -218,6 +237,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         window.setTimeout(() => { if (!cancelled) emitEvent("market-sync-progress", syncStatus("running", 1)); }, 150);
         window.setTimeout(() => {
           if (cancelled) return;
+          selectionTime+=1000;
           quoteGenerationId = "quote-generation-002";
           membershipGenerationId = "membership-generation-002";
           emitEvent("market-sync-progress", syncStatus("complete", 2));
