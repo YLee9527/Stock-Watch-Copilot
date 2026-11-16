@@ -6,7 +6,6 @@ import { selectionError, selectionFields, selectionLabel as label, selectionNumb
 import { compareSelectionRuns } from "../../services/selection/comparison";
 import type { Candidate, ConditionDraft, Coverage, SelectionBoard, SelectionCatalogue, SelectionField, SelectionHistoryRow, SelectionReadiness, SelectionRequest, SelectionRun, SelectionReviewSummary } from "../../types/selection";
 import "./selection.css";
-import { SelectionStudies } from "./SelectionStudies";
 import { useSelectionReviewSummaries, SelectionReviewStatus } from "./SelectionReviewStatus";
 import { reviewStatusLabel } from "../../services/selection/reviewStatus";
 import { SelectionObservations, SelectionOverlap } from "./SelectionObservations";
@@ -144,7 +143,6 @@ export function SelectionWorkspace({ generationId, providerId, zh }: { generatio
       <div className="selection-run-confirm"><label><input type="checkbox" checked={request.confirmed} onChange={e => setRequest(r => ({ ...r, confirmed: e.target.checked }))} />{zh ? "确认以上范围、数值、排序及数据限制；本次仅筛选，不新增模型调用或模型费用。" : "Confirm scope, values, ordering and data limits. This step only screens, without additional model calls or charges."}</label><button type="button" className="primary-button" disabled={!readiness || !request.confirmed || !request.boards.length} onClick={() => void execute()}>{busy ? (zh ? "正在筛选并保存…" : "Screening and saving…") : (zh ? "生成条件预览" : "Run condition preview")}</button></div>
     </fieldset>
     <details className="selection-history"><summary>{zh ? `运行历史（${history.length}/${catalogue?.historyLimit ?? 100}）` : `Run history (${history.length}/${catalogue?.historyLimit ?? 100})`}</summary>{history.length === 0 ? <p>{zh ? "尚无已保存运行" : "No saved runs"}</p> : <ul>{history.map(h => <li key={h.id}><button type="button" disabled={busy} onClick={() => void perform(async () => adoptRun(await selectionService.load(h.id)))}>{h.name || new Date(h.createdAtMs).toLocaleString()} · {h.preview ? (zh ? "预览" : "Preview") : (zh ? "正式" : "Formal")} {h.preview ? h.previewMatching : h.matching}</button></li>)}</ul>}</details>
-    <SelectionStudies run={run} zh={zh} />
     {run && <>
       <header className="selection-result-header"><h3>{zh ? "已保存的筛选结果" : "Saved screening results"}</h3><span>{new Date(run.createdAtMs).toLocaleString()} · {label(run.input.mode, zh)}</span><span>{zh ? (reviewSummaries.loaded ? (reviewSummaries.rows.length ? `规则已保存 · 已有 ${reviewSummaries.rows.length} 只后续批次核查记录` : "规则已保存 · 尚无批次核查记录") : "规则已保存 · 核查状态未确认") : (reviewSummaries.loaded ? `Rules saved · ${reviewSummaries.rows.length} follow-up batch review records` : "Rules saved · Review status unconfirmed")}</span></header>
       <p className="selection-notice">{zh ? "规则匹配不代表值得买。正式候选、数据不足预览与 AI 证据状态分开显示；未核查不等于不合格。" : "Matching is not a purchase recommendation. Formal candidates, incomplete previews and AI evidence are separate; unreviewed does not mean unsuitable."}</p>

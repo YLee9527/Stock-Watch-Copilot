@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
 test("confirms conditions, preserves explicit preview semantics, then reopens and deletes history",async({page},testInfo)=>{
   const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
   await expect(workspace.getByText("当前仅可生成条件预览")).toBeVisible();
+  await expect(workspace.getByRole("region",{name:"前向观察与抽样",exact:true})).toHaveCount(0);
   const run=workspace.getByRole("button",{name:"生成条件预览",exact:true});
   await expect(run).toBeDisabled();
   await workspace.getByText("数值条件（0 项）",{exact:true}).click();
@@ -18,6 +19,7 @@ test("confirms conditions, preserves explicit preview semantics, then reopens an
   await workspace.getByRole("checkbox",{name:/确认以上范围/}).check();
   await run.click();
   await expect(workspace.getByRole("heading",{name:"已保存的筛选结果"})).toBeVisible();
+  await expect(workspace.getByRole("button",{name:"前向观察与抽样…",exact:true})).toHaveCount(0);
   await expect(workspace.getByText("规则已保存 · 尚无批次核查记录",{exact:true})).toBeVisible();
   await expect(workspace.getByRole("row",{name:/贵州茅台/})).toBeVisible();
   await workspace.getByRole("row",{name:/贵州茅台/}).getByRole("button").click();
@@ -260,7 +262,8 @@ test("the result table follows batch status without changing frozen rules or ris
   expect(await page.evaluate(()=>(window as unknown as {selectionOpenedResearch:string}).selectionOpenedResearch)).toBe("batch-task");
 });
 
-test("registers explicit observation assumptions, seals a later preview and retains its independent copy",async({page},testInfo)=>{
+// Deferred by the approved simple-release scope; native persistence/backup tests remain active.
+test.skip("registers explicit observation assumptions, seals a later preview and retains its independent copy",async({page},testInfo)=>{
   const workspace=page.getByRole("region",{name:"AI 选股",exact:true});
   const confirm=workspace.getByRole("checkbox",{name:/确认以上范围/});
   await confirm.check();await workspace.getByRole("button",{name:"生成条件预览",exact:true}).click();

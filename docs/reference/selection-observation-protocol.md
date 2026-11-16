@@ -1,8 +1,8 @@
 # 选股规则前向观察协议与封存输入
 
-状态：`selection-forward-rules-1` 已实现本地协议登记、后续输入封存和分层抽样。**不是收益评估器或 AI 前向验证器**；没有收益、评价日期、置信区间或有效性结论。实现：[studies](../../src-tauri/src/selection/studies/mod.rs)、[抽样](../../src-tauri/src/selection/studies/sampling.rs)、[界面](../../src/components/selection/SelectionStudies.tsx)。
+状态：后续版本储备。按 2026-11-16 确认的[简洁版范围](../product/ai-stock-selection-prd.md#3-版本范围与交付顺序)，当前页面不开放前向观察入口；底层与 v6 备份兼容保留，不删除已有记录。`selection-forward-rules-1` 已实现本地协议登记、后续输入封存和分层抽样，但**不是收益评估器或 AI 前向验证器**。实现：[studies](../../src-tauri/src/selection/studies/mod.rs)、[抽样](../../src-tauri/src/selection/studies/sampling.rs)、[预留界面](../../src/components/selection/SelectionStudies.tsx)。
 
-## 使用流程
+## 后续恢复入口时的流程（当前不可用）
 
 1. 市场中心 → AI 选股 → 创建/打开规则运行 → “前向观察与抽样”。已有观察记录即使原筛选历史删除，仍能从此入口查看和单独清理。
 2. 从当前条件登记名称、评价窗口、基准口径/版本、费用与成交假设、抽样上限。费用初始为空，未知不能自动按零处理；用户可以明确登记零成本场景。滑点 10/30/50 基点来自研究方案的敏感性假设，不是实际成交成本。
