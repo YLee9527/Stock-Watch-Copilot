@@ -215,10 +215,7 @@ pub fn apply_theme_icon(app: AppHandle, theme: String) -> Result<(), String> {
 }
 
 fn apply_theme_icon_to_windows(app: &AppHandle, icon: Image<'static>) -> Result<(), String> {
-    if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
-        tray.set_icon(Some(tray_icon()?))
-            .map_err(|error| format!("failed to update tray icon: {error}"))?;
-    }
+    // The tray uses a fixed template image; replacing it here clears macOS template mode.
 
     for label in [
         MAIN_WINDOW_LABEL,
