@@ -238,6 +238,11 @@ test("the result table follows batch status without changing frozen rules or ris
   await expect(workspace.getByText("规则已保存 · 已有 1 只后续批次核查记录",{exact:true})).toBeVisible();
   await expect(workspace.getByRole("cell",{name:"规则匹配",exact:true})).toBeVisible();
   await expect(workspace.getByRole("cell",{name:"待核实",exact:true})).toBeVisible();
+  await workspace.getByRole("button",{name:"批次 AI 核查…",exact:true}).click();
+  await batch.getByText("贵州茅台 · 已完成 · 证据不足",{exact:true}).click();
+  await expect(batch.getByText("资料类型（AI 判断）",{exact:true})).toBeVisible();
+  await expect(batch.getByText(/财务报表 · 未读取正文，初步判断/)).toBeVisible();
+  await expect(batch.getByRole("button",{name:"读取财报字段",exact:true})).toHaveCount(0);
   await workspace.getByRole("button",{name:/贵州茅台/}).click();
   const status=workspace.getByRole("region",{name:"后续批次核查状态",exact:true});
   await expect(status.getByText("证据不足",{exact:true})).toBeVisible();

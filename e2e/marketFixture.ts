@@ -98,9 +98,10 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         batch.items[0].usage.tokens={version:"root-tokens-1",scope:"rootAgent",steps:2,reportedSteps:1,complete:false,truncated:false,invalid:false,uncachedInputTokens:10,outputTokens:5,reportedTotalTokens:35,cacheReadTokens:20,cacheWriteTokens:0,reasoningTokens:3,actualCost:null};return;
       }
       if(withSelection && command === "fixture_complete_selection_review") {
-        const batch=reviewBatches[0] as {state:string;completed:number;items:{status:string;report:string;model:string;review:unknown}[]};
+        const batch=reviewBatches[0] as {state:string;completed:number;items:{status:string;report:string;model:string;review:unknown;sources:unknown[]}[]};
         batch.state="completed";batch.completed=1;batch.items[0].status="completed";batch.items[0].report="Fixture model opinion; original documents unavailable.";batch.items[0].model="fixture-only";
-        batch.items[0].review={version:"selection-review-1",instrumentId:"CN:SH:600519",evidenceState:"insufficient",claims:[],conflicts:[],risks:[],gaps:["Fixture lacks primary documents"],invalidationConditions:[],checkedAtMs:Date.now()};return;
+        batch.items[0].sources=[{url:"https://www.sse.com.cn/disclosure/fixture.pdf",excerpt:"Fixture annual report title only",published:"2026-11-14",period:"",verified:false}];
+        batch.items[0].review={version:"selection-review-1",instrumentId:"CN:SH:600519",evidenceState:"insufficient",documents:[{evidenceIndex:0,kind:"financialReport",contentRead:false,reason:"仅有年度报告标题，尚未取得正文。"}],claims:[],conflicts:[],risks:[],gaps:["Fixture lacks primary documents"],invalidationConditions:[],checkedAtMs:Date.now()};return;
       }
       if (withSelection && command === "fixture_fail_company") { failCompanyRequests = true; return; }
       if (withSelection && command === "fetch_market_text") {

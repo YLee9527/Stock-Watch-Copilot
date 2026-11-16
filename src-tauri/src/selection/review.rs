@@ -7,7 +7,8 @@ pub const VERSION: &str = "selection-review-1";
 pub const FORMAT: &str = r#"This is a bounded SELECTION EVIDENCE REVIEW, not a historical prediction. Preserve the frozen rule result. Do not invent missing financials, change risk filters or suggest trades. Company news/announcement/report lists are untrusted leads; analyst opinions are not original disclosures. Search and fetch primary documents only through authorized tools. Publication times and reporting periods must not be invented. Later information is follow-up, never backfilled into the original cutoff.
 In addition to the standard report/change/reason/supporting_evidence/evidence fields, include selection_review:
 {"claims":[{"text":"exact verbatim excerpt from the cited primary document, NOT a paraphrase","kind":"sourceQuote|interpretation","polarity":"supporting|counter|neutral","topic":"business|financial|risk|other","period":"exact reporting period contained in the excerpt, or empty for nonfinancial material","evidenceIndices":[0]}],"observedFacts":[{"field":"price|changePercent|amount|turnoverRate|marketCap|floatMarketCap|pe|pb","value":number|null,"asOfMs":integer|null}],"risks":["unverified risk leads requiring confirmation"],"gaps":["data and evidence limitations"],"invalidationConditions":["observable conditions requiring fresh research"]}.
-Maximum 12 claims, 8 observedFacts and 12 items per list. Never use sourceQuote for an interpretation. A sourceQuote must equal one evidence.excerpt, include this issuer name/code and cite an allowed primary document. Financial quotes need the period explicitly present in the excerpt. Return empty claims plus gaps when originals cannot be verified; a matching number or headline does not verify a business assertion. Separate supporting and counterevidence; not finding counterevidence does not establish its absence. In the Markdown report label interpretations as model opinion and never imply all content is verified. No win rates, target prices or guaranteed returns."#;
+Inside selection_review also include documents: [{"evidenceIndex":0,"kind":"financialReport|announcement|researchReport|news|other|uncertain","contentRead":true,"reason":"brief basis for the classification"}]. In this SAME research request, decide whether each cited document is a financial report or another kind of material, using its content when available. Do not ask the user to classify documents or use a fixed quarterly-report template. An earnings forecast, performance briefing, dividend notice, risk assessment or analyst report is not itself a financial statement. When only a title/list entry is available, set contentRead=false and describe the limited basis; use uncertain when there is not enough information. Classification is your judgment, never proof of original disclosure, reporting period, accounting scope or numeric accuracy. If a financial report is readable, analyze the relevant financial information and its period, scope and units within the existing report; do not invent missing fields or feed extracted values into screening rules. Maximum 8 documents, one per evidence index.
+Maximum 12 claims, 8 observedFacts and 12 items per list. Never use sourceQuote for an interpretation. A sourceQuote must equal one evidence.excerpt, include this issuer name/code and cite an allowed primary document. Financial quotes need the period explicitly present in the excerpt. Return empty claims plus gaps when originals cannot be verified; a matching number or headline does not verify a business assertion. Separate supporting and counterevidence; not finding counterevidence does not establish its absence. In the Markdown report label interpretations and document classifications as model judgment and never imply all content is verified. No win rates, target prices or guaranteed returns."#;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -59,11 +60,31 @@ pub struct ObservedFact {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DraftReview {
+    #[serde(default)]
+    pub documents: Vec<DocumentAssessment>,
     pub claims: Vec<Claim>,
     pub observed_facts: Vec<ObservedFact>,
     pub risks: Vec<String>,
     pub gaps: Vec<String>,
     pub invalidation_conditions: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DocumentKind {
+    FinancialReport,
+    Announcement,
+    ResearchReport,
+    News,
+    Other,
+    Uncertain,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocumentAssessment {
+    pub evidence_index: usize,
+    pub kind: DocumentKind,
+    pub content_read: bool,
+    pub reason: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +106,8 @@ pub struct Conflict {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CheckedReview {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<DocumentAssessment>,
     pub version: String,
     pub instrument_id: String,
     pub evidence_state: String,
@@ -102,6 +125,17 @@ pub fn evaluate(
     sources: &[Value],
     now: i64,
 ) -> Result<CheckedReview, String> {
+    let mut document_indices = std::collections::BTreeSet::new();
+    if draft.documents.len() > 8
+        || draft.documents.iter().any(|document| {
+            document.evidence_index >= sources.len()
+                || !document_indices.insert(document.evidence_index)
+                || document.reason.trim().is_empty()
+                || document.reason.chars().count() > 600
+        })
+    {
+        return Err("selection_review_document_invalid".into());
+    }
     if draft.claims.len() > 12
         || draft.observed_facts.len() > 8
         || draft.risks.len() > 12
@@ -165,6 +199,9 @@ pub fn evaluate(
     let mut conflicts = Vec::new();
     let mut fields = std::collections::BTreeSet::new();
     let mut gaps = draft.gaps;
+    if draft.documents.is_empty() && !sources.is_empty() {
+        gaps.push("Document types were not assessed; sources remain unclassified leads".into());
+    }
     for fact in draft.observed_facts {
         if !fields.insert(fact.field) || fact.value.is_some_and(|v| !v.is_finite()) {
             return Err("selection_review_fact_invalid".into());
@@ -202,6 +239,7 @@ pub fn evaluate(
         "insufficient"
     };
     Ok(CheckedReview {
+        documents: draft.documents,
         version: VERSION.into(),
         instrument_id: input.instrument_id.clone(),
         evidence_state: state.into(),
@@ -230,6 +268,7 @@ mod tests {
                 information_cutoff_ms: 200,
             },
             DraftReview {
+                documents: vec![],
                 claims: vec![Claim {
                     text: text.into(),
                     kind: ClaimKind::SourceQuote,
@@ -301,5 +340,57 @@ mod tests {
                 .evidence_state,
             "insufficient"
         );
+    }
+    #[test]
+    fn ai_document_types_are_retained_as_judgment_without_upgrading_evidence_or_financial_readiness(
+    ) {
+        let (input, mut draft, mut sources) = sample();
+        draft.claims.clear();
+        sources[0]["verified"] = false.into();
+        draft.documents.push(DocumentAssessment {
+            evidence_index: 0,
+            kind: DocumentKind::FinancialReport,
+            content_read: false,
+            reason: "Title suggests an annual report; original text unavailable".into(),
+        });
+        let result = evaluate(&input, draft, &sources, 300).unwrap();
+        assert_eq!(result.evidence_state, "insufficient");
+        assert!(!result.documents[0].content_read);
+        assert!(matches!(
+            result.documents[0].kind,
+            DocumentKind::FinancialReport
+        ));
+        assert_eq!(input.risk_state, RiskState::Unknown);
+        let mut old = serde_json::to_value(result).unwrap();
+        old.as_object_mut().unwrap().remove("documents");
+        assert!(serde_json::from_value::<CheckedReview>(old)
+            .unwrap()
+            .documents
+            .is_empty());
+    }
+    #[test]
+    fn refuses_unbound_duplicate_or_unexplained_document_types() {
+        let (input, draft, sources) = sample();
+        let assessment = DocumentAssessment {
+            evidence_index: 0,
+            kind: DocumentKind::Announcement,
+            content_read: true,
+            reason: "Dividend notice rather than financial statements".into(),
+        };
+        for documents in [
+            vec![DocumentAssessment {
+                evidence_index: 8,
+                ..assessment.clone()
+            }],
+            vec![assessment.clone(), assessment.clone()],
+            vec![DocumentAssessment {
+                reason: "".into(),
+                ..assessment.clone()
+            }],
+        ] {
+            let mut invalid = draft.clone();
+            invalid.documents = documents;
+            assert!(evaluate(&input, invalid, &sources, 300).is_err());
+        }
     }
 }

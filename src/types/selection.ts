@@ -26,6 +26,7 @@ export type CompanyLeadBundle = { id: string; runId: string; instrumentId: strin
 export type SelectionReviewPolicy = { limit: 5 | 10 | 20; includePreview: boolean; capabilities: string[]; language: string; goal: string };
 export type SelectionReviewPlan = { candidates: Candidate[]; initialDispatches: number; maximumDispatches: number; preview: boolean };
 export type SelectionCheckedReview = {
+  documents?: {evidenceIndex:number;kind:"financialReport"|"announcement"|"researchReport"|"news"|"other"|"uncertain";contentRead:boolean;reason:string}[];
   version: string; instrumentId: string; evidenceState: "supported" | "insufficient" | "conflict";
   claims: { claim: { text: string; kind: "sourceQuote" | "interpretation"; polarity: "supporting" | "counter" | "neutral"; topic: string; period: string; evidenceIndices: number[] }; matched: boolean; reason: string; publicationTimeVerified: boolean }[];
   conflicts: { field: SelectionField; frozenValue: number | null; modelValue: number | null; reportedAsOfMs: number | null; frozenCutoffMs: number }[];
