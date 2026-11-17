@@ -46,3 +46,7 @@ Both standard AI analysis and technical AI interpretation support a stored syste
 - The persisted `armed/matched` edge state prevents repeated events while a condition remains true. Event idempotency is enforced by a database unique key containing subscription, revision, match key and completed bar time.
 - Startup recovery evaluates at most 60 completed bars in order and records a recovery gap when older history cannot be checked.
 - Timeline identity is `sourceType + sourceId`; ordering is `occurredAt`, fixed `sourceRank`, then `sourceId`, all descending.
+
+## WeChat delivery
+
+Subscribe specific technical conditions in stock details. Settings → Notifications controls independent WeChat routing, stock scope, cooldown and event delivery limits; it does not redefine the technical condition. The channel forwards persisted current-revision events and applies the existing completed-bar freshness window without changing system-notification receipts. See [WeChat channel](weixin-channel.md) for configuration ownership and validation limits.

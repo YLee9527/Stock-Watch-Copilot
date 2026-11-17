@@ -38,3 +38,7 @@ open "src-tauri/target/debug/bundle/macos/Stock Watch Copilot Pro Selection Smok
 - 当前桌面验收阻塞：Mac 锁定，需用户手动解锁。未绕过系统锁定；后续原生操作、观察封存、系统备份选择器和真实模型均未计为通过。隔离库模型配置/研究运行数检查为 0，没有配置密钥或发起模型请求。
 
 这些是有限范围的真实样本证据，不证明完整发布验收、数据授权、专业策略或历史效果通过。
+
+## 微信深度集成隔离检查（2026-11-17）
+
+使用独立标识 `com.stockwatch.copilot.pro.messaging-smoke`、独立深链接 `stockwatch-messaging-smoke` 和产品名 `Stock Watch Copilot Pro Messaging Smoke` 的 debug app，避免使用已有微信凭据和用户任务。已通过桌面操作核验通知配置保存/读取、任务自由描述提示、全自选范围、本地行情快照、暂停计划保存、立即执行和工作台报告。实例未绑定微信、未配置模型；无真实微信投递和模型调用。任务运行的 `model=local-data-snapshot`，报告明确显示空范围/缓存数据边界。具体配置与限制见[微信通信](../reference/weixin-channel.md)。

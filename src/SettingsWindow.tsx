@@ -5,6 +5,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { ResearchRuntimeSettings } from "./components/ResearchRuntimeSettings";
+import "./components/researchPlugins.css";
+import { WeixinNotificationSettings } from "./components/WeixinNotificationSettings";
 import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
 import { ModelManager } from "./components/ModelManager";
 import { ConfirmDialog } from "./components/Popover";
@@ -478,6 +480,7 @@ export function SettingsWindow() {
               value={settings.nearPriceThreshold}
               onChange={(value) => updateSettings((current) => ({ ...current, nearPriceThreshold: value }))}
             />
+            <WeixinNotificationSettings />
           </SettingsPanel>
         ) : null}
         {section === "appearance" ? (

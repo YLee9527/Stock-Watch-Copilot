@@ -25,6 +25,12 @@ pub struct SaveSchedule {
     pub language: String,
     pub schedule: Schedule,
     pub enabled: bool,
+    #[serde(default)]
+    pub target: Option<super::task_targets::Target>,
+    #[serde(default)]
+    pub delivery: Option<super::task_targets::Delivery>,
+    #[serde(default)]
+    pub task_mode: Option<String>,
 }
 
 pub fn initialize(db: &Connection) -> Result<(), String> {
@@ -158,8 +164,9 @@ fn cancel_queued(db: &Connection, task: &str) -> Result<(), String> {
     db.execute("UPDATE research_runs SET status='cancelled',error='Schedule paused or removed' WHERE task_id=? AND automatic=1 AND status='queued'",[task]).map_err(err)?;
     Ok(())
 }
-fn save(db: &Connection, r: SaveSchedule, now: i64) -> Result<String, String> {
+pub(crate) fn save(db: &Connection, r: SaveSchedule, now: i64) -> Result<String, String> {
     question(&r.goal)?;
+    if r.task_mode.as_deref().is_some_and(|m|!matches!(m,"snapshot"|"research")){return Err("Invalid task execution mode".into())}
     validate(db, &r.schedule)?;
     let due = if r.enabled {
         next_due(db, &r.schedule, now)?
@@ -169,29 +176,29 @@ fn save(db: &Connection, r: SaveSchedule, now: i64) -> Result<String, String> {
         None
     };
     let tx = db.unchecked_transaction().map_err(err)?;
-    let (market, symbol, name): (String, String, String) = tx
-        .query_row(
-            "SELECT market,symbol,name FROM stock_cards WHERE id=?",
-            [&r.card],
-            |v| Ok((v.get(0)?, v.get(1)?, v.get(2)?)),
-        )
-        .map_err(err)?;
-    if !matches!(market.as_str(), "SH" | "SZ" | "BJ") {
-        return Err("Select an A-share card".into());
-    }
+    let target=r.target.clone().unwrap_or(super::task_targets::Target::Stock{card:r.card.clone()});
+    let (instrument,name,target_card)=super::task_targets::identity(&tx,&target)?;
+    if let Some(d)=&r.delivery {d.validate()?;}
     let id = if let Some(id) = r.task {
         let card: String = tx
             .query_row("SELECT card FROM research_tasks WHERE id=?", [&id], |v| {
                 v.get(0)
             })
             .map_err(err)?;
-        if card != r.card {
+        let previous=super::task_targets::for_task(&tx,&id)?.unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
+        if previous != target {
             return Err("Task security cannot be changed".into());
         }
         id
     } else {
-        tx.query_row("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language) VALUES(lower(hex(randomblob(16))),?1,?2,?3,'{}',?4,?5,?6) RETURNING id",params![format!("CN:{market}:{symbol}"),name,r.card,r.goal,now,r.language],|v|v.get::<_,String>(0)).map_err(err)?
+        tx.query_row("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language) VALUES(lower(hex(randomblob(16))),?1,?2,?3,'{}',?4,?5,?6) RETURNING id",params![instrument,name,target_card,r.goal,now,r.language],|v|v.get::<_,String>(0)).map_err(err)?
     };
+    if let Some(delivery)=&r.delivery {
+        let scope:String=tx.query_row("SELECT scope FROM research_tasks WHERE id=?",[&id],|r|r.get(0)).map_err(err)?;
+        let scope:super::context::Scope=serde_json::from_str(&scope).map_err(err)?;
+        if scope.private() && (delivery.success||delivery.failure){return Err("Private research cannot be sent to WeChat".into())}
+    }
+    tx.execute("UPDATE research_tasks SET target_json=?2,delivery_json=COALESCE(?3,delivery_json),task_mode=COALESCE(?4,task_mode) WHERE id=?1",params![id,serde_json::to_string(&target).map_err(err)?,r.delivery.as_ref().map(serde_json::to_string).transpose().map_err(err)?,r.task_mode]).map_err(err)?;
     let serialized = serde_json::to_string(&r.schedule).map_err(err)?;
     tx.execute("UPDATE research_tasks SET goal=?2,schedule_json=?3,schedule_enabled=?4,next_due=?5,cadence_hours=0,schedule_error='' WHERE id=?1",params![id,r.goal,serialized,r.enabled,due]).map_err(err)?;
     cancel_queued(&tx, &id)?;
@@ -214,8 +221,8 @@ pub fn research_schedule_save(
 #[tauri::command]
 pub fn research_schedules(storage: State<'_, AppStorage>) -> Result<Vec<Value>, String> {
     storage.with_db(|db| {
-    let mut stmt=db.connection.prepare("SELECT t.id,t.card,t.instrument,t.stock_name,t.goal,t.schedule_json,t.schedule_enabled,t.next_due,t.schedule_error,EXISTS(SELECT 1 FROM stock_cards c WHERE c.id=t.card),(SELECT status FROM research_runs r WHERE r.task_id=t.id ORDER BY created DESC,rowid DESC LIMIT 1),(SELECT created FROM research_runs r WHERE r.task_id=t.id ORDER BY created DESC,rowid DESC LIMIT 1),(SELECT error FROM research_runs r WHERE r.task_id=t.id ORDER BY created DESC,rowid DESC LIMIT 1) FROM research_tasks t WHERE t.schedule_json IS NOT NULL ORDER BY t.created DESC,t.rowid DESC").map_err(err)?;
-    let rows=stmt.query_map([],|r| {let s:String=r.get(5)?;Ok(json!({"id":r.get::<_,String>(0)?,"card":r.get::<_,String>(1)?,"instrument":r.get::<_,String>(2)?,"name":r.get::<_,String>(3)?,"goal":r.get::<_,String>(4)?,"schedule":serde_json::from_str::<Value>(&s).unwrap_or(Value::Null),"enabled":r.get::<_,bool>(6)?,"nextDue":r.get::<_,Option<i64>>(7)?,"error":r.get::<_,String>(8)?,"cardExists":r.get::<_,bool>(9)?,"lastStatus":r.get::<_,Option<String>>(10)?,"lastRun":r.get::<_,Option<i64>>(11)?,"lastError":r.get::<_,Option<String>>(12)?}))}).map_err(err)?;
+    let mut stmt=db.connection.prepare("SELECT t.id,t.card,t.instrument,t.stock_name,t.goal,t.schedule_json,t.schedule_enabled,t.next_due,t.schedule_error,(t.target_json IS NOT NULL OR EXISTS(SELECT 1 FROM stock_cards c WHERE c.id=t.card)),(SELECT status FROM research_runs r WHERE r.task_id=t.id ORDER BY created DESC,rowid DESC LIMIT 1),(SELECT created FROM research_runs r WHERE r.task_id=t.id ORDER BY created DESC,rowid DESC LIMIT 1),(SELECT error FROM research_runs r WHERE r.task_id=t.id ORDER BY created DESC,rowid DESC LIMIT 1),t.target_json,t.delivery_json,t.task_mode FROM research_tasks t WHERE t.schedule_json IS NOT NULL ORDER BY t.created DESC,t.rowid DESC").map_err(err)?;
+    let rows=stmt.query_map([],|r| {let s:String=r.get(5)?;Ok(json!({"id":r.get::<_,String>(0)?,"card":r.get::<_,String>(1)?,"instrument":r.get::<_,String>(2)?,"name":r.get::<_,String>(3)?,"goal":r.get::<_,String>(4)?,"schedule":serde_json::from_str::<Value>(&s).unwrap_or(Value::Null),"enabled":r.get::<_,bool>(6)?,"nextDue":r.get::<_,Option<i64>>(7)?,"error":r.get::<_,String>(8)?,"cardExists":r.get::<_,bool>(9)?,"lastStatus":r.get::<_,Option<String>>(10)?,"lastRun":r.get::<_,Option<i64>>(11)?,"lastError":r.get::<_,Option<String>>(12)?,"taskMode":r.get::<_,String>(15)?,"target":r.get::<_,Option<String>>(13)?.map(|s|serde_json::from_str::<Value>(&s).unwrap_or(Value::Null)),"delivery":r.get::<_,Option<String>>(14)?.map(|s|serde_json::from_str::<Value>(&s).unwrap_or(Value::Null))}))}).map_err(err)?;
     rows.collect::<Result<Vec<_>,_>>().map_err(err)
 })
 }
@@ -238,10 +245,11 @@ fn change_schedule(db: &Connection, task: &str, action: &str, now: i64) -> Resul
     let (goal,raw):(String,String)=tx.query_row("SELECT goal,schedule_json FROM research_tasks WHERE id=? AND schedule_json IS NOT NULL",[task],|r|Ok((r.get(0)?,r.get(1)?))).map_err(err)?;
     match action {
         "run" | "resume" => {
-            let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM stock_cards c JOIN research_tasks t ON c.id=t.card WHERE t.id=?)",[task],|r|r.get(0)).map_err(err)?;
+            let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM research_tasks t WHERE t.id=? AND (t.target_json IS NOT NULL OR EXISTS(SELECT 1 FROM stock_cards c WHERE c.id=t.card)))",[task],|r|r.get(0)).map_err(err)?;
             if !exists {
                 return Err("Stock card removed".into());
             }
+            if let Some(target)=super::task_targets::for_task(&tx,task)? {super::task_targets::validate(&tx,&target)?;}
             if action == "run" {
                 queue(&tx, task, &goal, false)?;
                 tx.execute("UPDATE research_runs SET notify_on_finish=1 WHERE task_id=? AND status='queued'", [task]).map_err(err)?;
@@ -268,7 +276,8 @@ pub fn enqueue_due(db: &Connection) -> Result<(), String> {
     enqueue_at(db, now)
 }
 fn enqueue_at(db: &Connection, now: i64) -> Result<(), String> {
-    db.execute("UPDATE research_tasks SET schedule_enabled=0,next_due=NULL,schedule_error='Stock card removed' WHERE schedule_json IS NOT NULL AND NOT EXISTS(SELECT 1 FROM stock_cards c WHERE c.id=research_tasks.card)",[]).map_err(err)?;
+    db.execute("UPDATE research_tasks SET schedule_enabled=0,next_due=NULL,schedule_error='Stock card removed' WHERE schedule_json IS NOT NULL AND (target_json IS NULL OR json_extract(target_json,'$.kind')='stock') AND NOT EXISTS(SELECT 1 FROM stock_cards c WHERE c.id=research_tasks.card)",[]).map_err(err)?;
+    db.execute("UPDATE research_tasks SET schedule_enabled=0,next_due=NULL,schedule_error='Task lane removed' WHERE schedule_json IS NOT NULL AND json_extract(target_json,'$.kind')='lane' AND NOT EXISTS(SELECT 1 FROM stock_lanes l WHERE l.id=json_extract(target_json,'$.lane'))",[]).map_err(err)?;
     // An automatic run waiting for budget must not turn into a later day's recap.
     db.execute("UPDATE research_runs SET status='cancelled',error='Missed recurring occurrence expired' WHERE automatic=1 AND status='queued' AND date(created,'unixepoch','+8 hours')<date(?1,'unixepoch','+8 hours') AND task_id IN (SELECT id FROM research_tasks WHERE schedule_json IS NOT NULL AND json_extract(schedule_json,'$.kind')!='once')",[now]).map_err(err)?;
     let mut stmt=db.prepare("SELECT id,schedule_json,next_due FROM research_tasks WHERE schedule_enabled=1 AND schedule_json IS NOT NULL AND (next_due IS NULL OR next_due<=?1)").map_err(err)?;
@@ -296,7 +305,7 @@ fn enqueue_at(db: &Connection, now: i64) -> Result<(), String> {
             false
         };
         if due.is_some() && (s.kind == "once" || same_day) {
-            db.execute("INSERT INTO research_runs(id,task_id,question,created,status,automatic) SELECT lower(hex(randomblob(16))),id,goal,?2,'queued',1 FROM research_tasks t WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM research_runs r WHERE r.task_id=t.id AND r.status IN ('queued','running'))",params![id,now]).map_err(err)?;
+            db.execute("INSERT INTO research_runs(id,task_id,question,created,status,automatic,delivery_json,task_mode) SELECT lower(hex(randomblob(16))),id,goal,?2,'queued',1,delivery_json,task_mode FROM research_tasks t WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM research_runs r WHERE r.task_id=t.id AND r.status IN ('queued','running'))",params![id,now]).map_err(err)?;
             let open:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM research_runs WHERE task_id=? AND status IN ('queued','running'))",[&id],|r|r.get(0)).map_err(err)?;
             if !open {
                 continue;
@@ -324,6 +333,7 @@ pub async fn research_schedule_draft(
     storage: State<'_, AppStorage>,
     text: String,
     card: String,
+    target: Option<super::task_targets::Target>,
 ) -> Result<Value, String> {
     question(&text)?;
     let root = crate::research_runtime::root(&app)?;
@@ -333,12 +343,8 @@ pub async fn research_schedule_draft(
         let account = crate::models::active_account(&db.connection)?
             .ok_or("Select a model in Settings → Models")?;
         let key = crate::models::read_key(&account)?;
-        let name: String = db
-            .connection
-            .query_row("SELECT name FROM stock_cards WHERE id=?", [&card], |r| {
-                r.get(0)
-            })
-            .map_err(err)?;
+        let selected=target.clone().unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
+        let (_,name,_)=super::task_targets::identity(&db.connection,&selected)?;
         let now: String = db
             .connection
             .query_row("SELECT datetime('now','+8 hours')", [], |r| r.get(0))
@@ -351,7 +357,8 @@ pub async fn research_schedule_draft(
             now,
         ))
     })?;
-    let prompt=format!("Convert the user's stock research scheduling request into a draft. Do not execute or create jobs. Return ONLY a JSON object with keys stockQuery (the exact stock name or six-digit code explicitly present in the user request, or null when no stock is explicitly named), goal (research instructions, no scheduling wording), schedule (kind: once|daily|weekdays|weekly|trading_days, time: HH:MM, date: YYYY-MM-DD or null, weekdays: array of Monday=1 through Sunday=7, timeZone: Asia/Shanghai). If the requested recurrence cannot be represented by these kinds, return clarification instead of substituting a different recurrence. Use the selected stock only when the user does not explicitly name a stock. Never invent stockQuery; it must be a verbatim substring of the user request. Require a specific execution time: if ambiguous, return only {{\"clarification\":\"a concise Chinese question\"}}. Never equate weekdays with exchange trading days. Preserve the requested intent. Selected stock={name:?}, Beijing local now={now}. User request={text:?}");
+    let selected_scope=target.clone().unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
+    let prompt=format!("Convert the user's flexible scheduled report/research request into a draft. The selected scope may be a stock, an entire category lane, or the full watchlist. Preserve the user's arbitrary read-only task instructions; do not substitute a fixed report template. Do not execute or create jobs. Return ONLY a JSON object with keys delivery (object with success/failure booleans and content: summary|full when the user explicitly requests WeChat sending; otherwise null), taskMode (snapshot only when the user explicitly requests a raw quote snapshot with no AI; research only when explicitly requesting AI processing; otherwise null), stockQuery (the exact stock name or six-digit code explicitly present in the user request, or null when no stock is explicitly named), goal (research instructions, no scheduling wording), schedule (kind: once|daily|weekdays|weekly|trading_days, time: HH:MM, date: YYYY-MM-DD or null, weekdays: array of Monday=1 through Sunday=7, timeZone: Asia/Shanghai). If the requested recurrence cannot be represented by these kinds, return clarification instead of substituting a different recurrence. Use the selected stock only when the user does not explicitly name a stock. Never invent stockQuery; it must be a verbatim substring of the user request. Require a specific execution time: if ambiguous, return only {{\"clarification\":\"a concise Chinese question\"}}. Never equate weekdays with exchange trading days. Preserve the requested intent. Never substitute a single stock for a requested lane/watchlist scope; if the request requires a different scope, return clarification asking the user to change the data scope selector. Selected scope={selected_scope:?}, selected name={name:?}, Beijing local now={now}. User request={text:?}");
     let work = Work {
         id: String::new(),
         draft_id: None,
@@ -368,15 +375,16 @@ pub async fn research_schedule_draft(
         .await
         .map_err(err)??;
     let (mut draft, s) = parse_draft(&raw)?;
+    if let Some(object)=draft.as_object_mut(){object.remove("card");object.remove("target");}
     storage.with_db(|db| {
         validate(&db.connection, &s)?;
         question(draft["goal"].as_str().ok_or("Missing research goal")?)?;
-        draft["card"] = json!(resolve_card(
-            &db.connection,
-            &card,
-            &text,
-            draft["stockQuery"].as_str()
-        )?);
+        if let Some(value)=draft.get("delivery").filter(|v|!v.is_null()){let d:super::task_targets::Delivery=serde_json::from_value(value.clone()).map_err(err)?;d.validate()?;}
+        if let Some(value)=draft.get("taskMode").filter(|v|!v.is_null()){if !matches!(value.as_str(),Some("research"|"snapshot")){return Err("Invalid draft execution mode".into())}}
+        if target.as_ref().is_none_or(|t| matches!(t,super::task_targets::Target::Stock{..})) {
+            draft["card"] = json!(resolve_card(&db.connection,&card,&text,draft["stockQuery"].as_str())?);
+        }
+        draft["target"] = serde_json::to_value(&target).map_err(err)?;
         Ok(())
     })?;
     Ok(draft)
@@ -387,7 +395,7 @@ mod tests {
     use super::*;
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch("CREATE TABLE stock_cards(id TEXT PRIMARY KEY,market TEXT,symbol TEXT,name TEXT); INSERT INTO stock_cards VALUES('card','SZ','002463','沪电股份');").unwrap();
+        db.execute_batch("CREATE TABLE stock_lanes(id TEXT PRIMARY KEY,name TEXT); CREATE TABLE stock_cards(id TEXT PRIMARY KEY,market TEXT,symbol TEXT,name TEXT); INSERT INTO stock_cards VALUES('card','SZ','002463','沪电股份');").unwrap();
         super::super::initialize(&db).unwrap();
         db
     }
@@ -414,6 +422,9 @@ mod tests {
                 language: "zh-CN".into(),
                 schedule: schedule(kind),
                 enabled: true,
+                target: None,
+                delivery: None,
+                task_mode: None,
             },
             now,
         )
@@ -678,6 +689,9 @@ mod tests {
                 language: "zh-CN".into(),
                 schedule: s,
                 enabled: true,
+                target: None,
+                delivery: None,
+                task_mode: None,
             },
             now,
         )
@@ -761,9 +775,9 @@ pub fn notify_result(app: &AppHandle, storage: &AppStorage, run: &str, status: &
         let (title, body) = if language == "zh-CN" {
             (
                 if completed {
-                    "定时研究已完成"
+                    "定时任务已完成"
                 } else {
-                    "定时研究未完成"
+                    "定时任务未完成"
                 },
                 format!(
                     "{name}：{}",

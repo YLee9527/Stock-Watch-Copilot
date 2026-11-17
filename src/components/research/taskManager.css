@@ -35,3 +35,6 @@
 .schedule-preview { color: var(--accent); font-size: 12px; line-height: 1.6; }
 .task-schedule-editor small { color: var(--muted); font-size: 11px; line-height: 1.6; }
 @media (max-width: 760px) { .task-manager-backdrop { padding: 8px; } .task-manager-body { display: block; overflow: auto; } .task-manager-list { overflow: visible; } .task-schedule-editor { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--border); } }
+
+.task-schedule-editor .task-delivery-options { display: grid; gap: 10px; margin: 16px 0; min-width: 0; }
+.task-schedule-editor .task-delivery-options label { display: flex; align-items: center; text-align: left; gap: 8px; }

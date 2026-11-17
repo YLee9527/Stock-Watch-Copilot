@@ -180,19 +180,20 @@ export function getPriceAlertMatches(
   quote: NormalizedQuote | undefined,
   nearPriceThreshold = 0.01
 ): PriceAlertMatch[] {
-  if (!quote || quote.status !== "ok" || quote.price === null) {
-    return [];
-  }
+  return getPlanPriceSignals(card, quote, nearPriceThreshold).flatMap(signal =>
+    signal.kind === "near_buy" || signal.kind === "near_sell" ? [{ alertKind: signal.kind, targetPrice: signal.targetPrice }] : []);
+}
 
-  const matches: PriceAlertMatch[] = [];
-  if (card.plannedSellPrice !== null && isNearPrice(quote.price, card.plannedSellPrice, nearPriceThreshold)) {
-    matches.push({ alertKind: "near_sell", targetPrice: card.plannedSellPrice });
+export type PlanSignalKind = AlertKind | "buy_reached" | "sell_reached";
+export function getPlanPriceSignals(card: StockCard, quote: NormalizedQuote | undefined, threshold = 0.01): Array<{ kind: PlanSignalKind; targetPrice: number }> {
+  if (!quote || quote.status !== "ok" || quote.price === null || !Number.isFinite(quote.price) || quote.price <= 0) return [];
+  const signals: Array<{ kind: PlanSignalKind; targetPrice: number }> = [];
+  for (const [target, near, reached, buy] of [[card.plannedBuyPrice, "near_buy", "buy_reached", true], [card.plannedSellPrice, "near_sell", "sell_reached", false]] as const) {
+    if (target === null || !Number.isFinite(target) || target <= 0) continue;
+    if (isNearPrice(quote.price, target, threshold)) signals.push({ kind: near, targetPrice: target });
+    if (buy ? quote.price <= target : quote.price >= target) signals.push({ kind: reached, targetPrice: target });
   }
-  if (card.plannedBuyPrice !== null && isNearPrice(quote.price, card.plannedBuyPrice, nearPriceThreshold)) {
-    matches.push({ alertKind: "near_buy", targetPrice: card.plannedBuyPrice });
-  }
-
-  return matches;
+  return signals;
 }
 
 export function isNearPrice(currentPrice: number, targetPrice: number, threshold = 0.01): boolean {

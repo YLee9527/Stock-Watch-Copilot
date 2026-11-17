@@ -18,3 +18,12 @@
 .research-mcp-form .research-plugin-check { display: flex; align-items: center; gap: 8px; }
 .research-mcp-form .research-plugin-check input { width: auto; }
 .research-plugin-source { justify-self: start; border: 0; padding: 0; color: var(--accent); background: none; cursor: pointer; font: inherit; }
+
+.weixin-notification-settings { display: grid; gap: 12px; min-width: 0; margin: 20px 0; }
+.weixin-notification-settings details { min-width: 0; }
+.weixin-notification-settings label:not(.research-plugin-check) { display: grid; gap: 7px; margin: 10px 0; }
+.weixin-notification-settings input:not([type="checkbox"]), .weixin-notification-settings select { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 7px; color: var(--fg); background: var(--control-bg); border: 1px solid var(--border); border-radius: 6px; }
+.weixin-notification-settings select[multiple] { min-height: 100px; }
+
+.weixin-notification-settings .research-plugin-check { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; }
+.weixin-notification-settings .research-plugin-check input { margin: 3px 0 0; flex: none; }

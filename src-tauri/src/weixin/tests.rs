@@ -117,6 +117,11 @@ fn disabled_commands_expired_drafts_and_failed_confirmation_do_not_create_work()
 #[test]
 fn public_reports_are_deduplicated_and_private_data_never_leaves_app() {
     let db = db();
+    db.execute(
+        r#"UPDATE weixin_notification_settings SET settings='{"defaultTaskSuccess":true}'"#,
+        [],
+    )
+    .unwrap();
     apply(&db, incoming("1", "owner", "研究 002463 核查增长"), true);
     let id = draft_id(&db);
     apply(&db, incoming("2", "owner", &format!("确认 {id}")), true);
@@ -129,6 +134,14 @@ fn public_reports_are_deduplicated_and_private_data_never_leaves_app() {
         .unwrap();
     collect_results(&db).unwrap();
     let n = count(&db, "weixin_outbox");
+    let public_body: String = db
+        .query_row(
+            "SELECT body FROM weixin_outbox WHERE id LIKE 'result-%' AND status='pending'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(public_body.contains("Public report"));
     collect_results(&db).unwrap();
     assert_eq!(count(&db, "weixin_outbox"), n);
     db.execute("DELETE FROM weixin_outbox WHERE id LIKE 'result-%'", [])
@@ -182,4 +195,76 @@ fn restart_and_restore_never_replay_unknown_deliveries() {
         .unwrap(),
         0
     );
+}
+
+#[test]
+fn full_results_and_conditional_delivery_preserve_task_owned_preferences() {
+    let db = db();
+    db.execute(r#"UPDATE weixin_notification_settings SET settings='{"defaultTaskSuccess":true,"defaultTaskContent":"full"}'"#,[]).unwrap();
+    apply(
+        &db,
+        incoming("full-1", "owner", "研究 002463 任意自由任务"),
+        true,
+    );
+    let id = draft_id(&db);
+    apply(
+        &db,
+        incoming("full-2", "owner", &format!("确认 {id}")),
+        true,
+    );
+    let task: String = db
+        .query_row("SELECT id FROM research_tasks", [], |r| r.get(0))
+        .unwrap();
+    db.execute(
+        "UPDATE research_runs SET status='completed',report=?",
+        ["报告内容。".repeat(1200)],
+    )
+    .unwrap();
+    // Changing defaults cannot disable a task or a queued run's frozen preferences.
+    db.execute("UPDATE weixin_config SET results=0", [])
+        .unwrap();
+    db.execute("UPDATE weixin_notification_settings SET settings='{}'", [])
+        .unwrap();
+    collect_results(&db).unwrap();
+    let parts: i64 = db
+        .query_row(
+            "SELECT count(*) FROM weixin_outbox WHERE id LIKE 'result-%' AND status='pending'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(parts >= 3);
+    let longest: i64 = db
+        .query_row("SELECT max(length(body)) FROM weixin_outbox", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert!(longest <= 1800);
+    let before = count(&db, "weixin_outbox");
+    collect_results(&db).unwrap();
+    assert_eq!(count(&db, "weixin_outbox"), before);
+    crate::research::queue(&db, &task, "仅有重要变化时发送", false).unwrap();
+    db.execute(
+        "INSERT INTO weixin_runs SELECT id,task_id FROM research_runs WHERE status='queued'",
+        [],
+    )
+    .unwrap();
+    db.execute("UPDATE research_runs SET status='completed',report='No material change; saved locally',delivery_decision=0 WHERE status='queued'",[]).unwrap();
+    collect_results(&db).unwrap();
+    let suppressed: i64 = db
+        .query_row(
+            "SELECT count(*) FROM weixin_outbox WHERE id LIKE 'result-%' AND status='suppressed'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(suppressed, 1);
+    let saved: i64 = db
+        .query_row(
+            "SELECT count(*) FROM research_runs WHERE report='No material change; saved locally'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(saved, 1);
 }

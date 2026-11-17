@@ -6,7 +6,7 @@ import { ConfirmDialog } from "./Popover";
 
 export function WeixinCard({ status, language, busy, onConfigure, onConnect, onDisconnect, onTest }: {
   status: WeixinStatus | null; language: "zh-CN" | "en-US"; busy: boolean;
-  onConfigure: (value: Pick<WeixinStatus, "enabled" | "results" | "commands">) => void;
+  onConfigure: (value: Pick<WeixinStatus, "enabled" | "commands">) => void;
   onConnect: () => void; onDisconnect: () => void; onTest: () => void;
 }) {
   const l = (zh: string, en: string) => language === "zh-CN" ? zh : en;
@@ -17,7 +17,7 @@ export function WeixinCard({ status, language, busy, onConfigure, onConnect, onD
     <p className="runtime-note">{l("消息和公开报告摘要将发送到微信服务及扫码绑定的账号。研究与追问在微信中再次确认后入队并使用当前模型额度；不开放交易或任意命令，含个人计划、持仓、交易的研究不会回传。凭据保存在系统钥匙串，不进入备份。", "Messages and public report summaries are sent through WeChat to the paired account. Confirm research or follow-ups in chat before queueing paid model use. No trading or shell commands; research with personal plans, positions or trades is excluded. Credentials stay in Keychain and are excluded from backups.")}</p>
     {status?.connected ? <>
       <label className="research-plugin-check"><input type="checkbox" checked={status.enabled} disabled={busy} onChange={e => onConfigure({ ...status, enabled: e.target.checked })} />{l("启用微信通信", "Enable WeChat channel")}</label>
-      <label className="research-plugin-check"><input type="checkbox" checked={status.results} disabled={busy} onChange={e => onConfigure({ ...status, results: e.target.checked })} />{l("任务完成或失败时发送微信通知与公开报告摘要", "Send task results and public report summaries to WeChat")}</label>
+      <p>{l("价格、技术提醒和新任务默认值请在“设置 → 通知”配置；每个任务的结果发送在任务管理中配置。", "Configure price/technical alerts and new-task defaults in Settings → Notifications; configure individual results in Task manager.")}</p>
       <label className="research-plugin-check"><input type="checkbox" checked={status.commands} disabled={busy} onChange={e => onConfigure({ ...status, commands: e.target.checked })} />{l("允许绑定账号在微信中提问和创建任务", "Allow the paired account to ask questions and create tasks")}</label>
       {!status.conversationReady && <p role="status">{l("请先在微信中给机器人发送“帮助”，建立回复会话。", "Send 帮助 to the bot in WeChat first to establish the reply context.")}</p>}
       <div className="settings-actions-row"><button type="button" className="settings-btn" disabled={busy || !status.enabled || !status.conversationReady} onClick={onTest}>{l("发送测试消息", "Send test message")}</button><button type="button" className="settings-btn" disabled={busy} onClick={onDisconnect}>{l("断开连接", "Disconnect")}</button></div>

@@ -34,7 +34,7 @@ const TASK_NOTIFICATION_SCHEMA_VERSION: &str = "014_task_notification_settings";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
 const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
-const BACKUP_FORMAT_VERSION: u32 = 6;
+const BACKUP_FORMAT_VERSION: u32 = 7;
 const BACKUP_TABLES: &[&str] = &[
     "stock_lanes",
     "stock_cards",
@@ -516,7 +516,7 @@ fn validate_backup_header(manifest: &BackupManifestV1) -> Result<(), String> {
     if manifest.format_version > BACKUP_FORMAT_VERSION {
         return Err("this backup was created by a newer app version".to_string());
     }
-    if !matches!(manifest.format_version, 1..=6) {
+    if !matches!(manifest.format_version, 1..=BACKUP_FORMAT_VERSION) {
         return Err("this backup format version is not supported".to_string());
     }
     if manifest.exported_at.trim().is_empty() || manifest.source_app_version.trim().is_empty() {
@@ -3672,6 +3672,7 @@ mod tests {
                     | "schema_migrations"
                     | "app_settings"
                     | "weixin_config"
+                    | "weixin_notification_settings"
             ) {
                 assert_eq!(db.table_count(&table).unwrap(), 0, "{table}");
             }
@@ -4292,6 +4293,26 @@ mod tests {
 
         assert!(!response.legacy_imported);
         assert_eq!(response.state.unwrap().lanes[0].id, "sqlite-lane");
+    }
+
+    #[test]
+    fn flexible_task_backup_preserves_scope_and_mode_without_replaying_wechat_results() {
+        let mut source=test_db();source.save_business_state(sample_state_with_lane("task-lane")).unwrap();
+        let task=crate::research::schedules::save(&source.connection,crate::research::schedules::SaveSchedule{
+            task:None,card:String::new(),goal:"按自由要求处理栏目".into(),language:"zh-CN".into(),
+            schedule:crate::research::schedules::Schedule{kind:"daily".into(),time:"18:00".into(),date:None,weekdays:vec![],time_zone:"Asia/Shanghai".into()},enabled:false,
+            target:Some(crate::research::task_targets::Target::Lane{lane:"task-lane".into()}),
+            delivery:Some(crate::research::task_targets::Delivery{success:true,failure:false,content:"full".into()}),task_mode:Some("snapshot".into())
+        },1_790_000_000).unwrap();
+        crate::research::queue(&source.connection,&task,"自由标题",false).unwrap();crate::research::task_targets::run_snapshots(&source.connection).unwrap();
+        let manifest=source.export_backup_manifest(serde_json::json!({})).unwrap();
+        assert!(!manifest.data.tables.contains_key("weixin_notification_settings"));
+        let mut target=test_db();target.save_business_state(sample_state_with_lane("before-restore")).unwrap();target.import_backup(&manifest).unwrap();
+        let (scope,mode):(String,String)=target.connection.query_row("SELECT target_json,task_mode FROM research_tasks WHERE id=?",[&task],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+        assert!(scope.contains("task-lane"));assert_eq!(mode,"snapshot");
+        let suppressed:i64=target.connection.query_row("SELECT count(*) FROM weixin_outbox WHERE id LIKE 'result-%' AND status='suppressed'",[],|r|r.get(0)).unwrap();assert_eq!(suppressed,1);
+        let enabled:bool=target.connection.query_row("SELECT enabled FROM weixin_config",[],|r|r.get(0)).unwrap();assert!(!enabled);
+        let mut invalid=manifest.clone();invalid.data.tables.get_mut("research_tasks").unwrap()[0].insert("task_mode".into(),JsonValue::String("shell".into()));assert!(target.validate_backup(&invalid).is_err());
     }
 
     #[test]

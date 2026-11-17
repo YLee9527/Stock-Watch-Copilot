@@ -5,7 +5,10 @@ export type ResearchSchedule = {
   weekdays: number[];
   timeZone: "Asia/Shanghai";
 };
+export type TaskTarget = { kind: "stock"; card: string } | { kind: "lane"; lane: string } | { kind: "watchlist" };
+export type TaskDelivery = { success: boolean; failure: boolean; content: "summary" | "full" };
 export type ManagedTask = {
+  taskMode?: "snapshot" | "research"; target?: TaskTarget | null; delivery?: TaskDelivery | null;
   id: string; card: string; instrument: string; name: string; goal: string;
   schedule: ResearchSchedule; enabled: boolean; nextDue: number | null; error: string;
   cardExists: boolean; lastStatus: string | null; lastRun: number | null; lastError: string | null;

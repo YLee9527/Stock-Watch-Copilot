@@ -21,7 +21,7 @@
 | 开发 | [开发指南](development/getting-started.md) | 环境、启动、检查、版本与构建命令 |
 | 参考 | [选股观察协议与封存](reference/selection-observation-protocol.md) | 后续版本储备，简洁版不开放入口；保留底层与备份兼容，不等于收益或 AI 评价完成 |
 | 参考 | [选股财务输入与诊断](reference/selection-financial-data-contract.md) | PIT 财务 Provider 契约、只读校验和公式金样本；未接真实源、不放行专业评分 |
-| 参考 | [个人微信通信](reference/weixin-channel.md) | 扫码绑定、文字研究/计划确认、公开结果推送、凭据及去重边界 |
+| 参考 | [个人微信通信](reference/weixin-channel.md) | 扫码绑定、价格/技术微信通知、灵活任务与运行级结果发送、凭据及去重边界 |
 | 参考 | [研究用量记录](reference/research-usage-accounting.md) | 主研究步骤 Token 记录、批次重试累计与缺失边界；实际金额仍未知 |
 | 开发 | [AI 选股开发准备](development/ai-stock-selection-readiness.md) | 源码接入映射、数据与工作台差距、开发切片；不代表功能已实现 |
 | 开发 | [Tauri 原生 Smoke](development/tauri-native-smoke.md) | 隔离选股产物、真实验收记录与发布前系统检查 |

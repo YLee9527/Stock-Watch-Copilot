@@ -1,6 +1,7 @@
 //! App-owned personal WeChat channel. Never loads a second agent or executes message text as code.
 mod api;
 mod commands;
+pub(crate) mod notifications;
 #[cfg(test)]
 mod tests;
 use crate::storage::AppStorage;
@@ -59,11 +60,14 @@ fn read_credential(account: &str) -> Result<Option<Credential>, String> {
 }
 pub(crate) fn initialize(db: &Connection) -> Result<(), String> {
     db.execute_batch(include_str!("schema.sql")).map_err(err)?;
+    notifications::initialize(db)?;
+    db.execute("UPDATE research_tasks SET delivery_json=json_object('success',json(CASE WHEN (SELECT results FROM weixin_config)=1 THEN 'true' ELSE 'false' END),'failure',json(CASE WHEN (SELECT results FROM weixin_config)=1 THEN 'true' ELSE 'false' END),'content','summary') WHERE schedule_json IS NOT NULL AND delivery_json IS NULL",[]).map_err(err)?;
+    db.execute("UPDATE research_runs SET delivery_json=(SELECT delivery_json FROM research_tasks t WHERE t.id=research_runs.task_id) WHERE status IN ('queued','running') AND delivery_json IS NULL",[]).map_err(err)?;
     db.execute("UPDATE weixin_outbox SET status='unknown',error='Delivery interrupted; not retried to avoid duplicates' WHERE status='sending'",[]).map_err(err)?;
     Ok(())
 }
 pub(crate) fn after_restore(db: &Connection) -> Result<(), String> {
-    db.execute_batch("DELETE FROM weixin_drafts; DELETE FROM weixin_runs; UPDATE weixin_outbox SET status='cancelled' WHERE status='pending'; UPDATE weixin_config SET enabled=0,commands=0,results=0,error='Backup restored; re-enable the channel before using it';").map_err(err)
+    db.execute_batch("UPDATE weixin_notification_settings SET settings='{}',revision=revision+1,states='[]',state_revision=state_revision+1; DELETE FROM weixin_drafts; DELETE FROM weixin_runs; UPDATE weixin_outbox SET status='cancelled' WHERE status='pending'; UPDATE weixin_config SET enabled=0,commands=0,results=0,error='Backup restored; re-enable the channel before using it';INSERT OR IGNORE INTO weixin_outbox(id,body,status,created) SELECT 'result-'||id,'','suppressed',unixepoch() FROM research_runs WHERE status IN ('completed','failed');").map_err(err)
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -202,7 +206,6 @@ pub fn weixin_configure(
     storage: State<'_, AppStorage>,
     state: State<'_, WeixinState>,
     enabled: bool,
-    results: bool,
     commands: bool,
 ) -> Result<(), String> {
     let mut g = state.session.lock().map_err(err)?;
@@ -210,9 +213,9 @@ pub fn weixin_configure(
         return Err("Connect WeChat first".into());
     }
     storage.with_db(|db|{let tx=db.connection.transaction().map_err(err)?;
-        tx.execute("UPDATE weixin_config SET enabled=?1,results_since=CASE WHEN results=0 AND ?2=1 THEN unixepoch() ELSE results_since END,results=?2,commands=?3,error=''",params![enabled,results,commands]).map_err(err)?;
+        tx.execute("UPDATE weixin_config SET enabled=?1,commands=?2,error=''",params![enabled,commands]).map_err(err)?;
         if !enabled{tx.execute("UPDATE weixin_outbox SET status='cancelled' WHERE status='pending'",[]).map_err(err)?;}
-        if !results{tx.execute("UPDATE weixin_outbox SET status='cancelled' WHERE status='pending' AND id LIKE 'result-%'",[]).map_err(err)?;}
+
         if !commands{tx.execute("DELETE FROM weixin_drafts",[]).map_err(err)?;}
         tx.commit().map_err(err)})?;
     g.epoch += 1;
@@ -228,6 +231,7 @@ pub fn weixin_disconnect(
         Ok(()) | Err(keyring::Error::NoEntry) => {}
         Err(_) => return Err("Could not remove WeChat credential from Keychain".into()),
     }
+    storage.with_db(|db| {db.connection.execute("UPDATE weixin_notification_settings SET settings='{}',revision=revision+1,states='[]',state_revision=state_revision+1",[]).map_err(err)?;Ok(())})?;
     g.credential = None;
     g.qr = None;
     g.epoch += 1;
@@ -335,53 +339,33 @@ fn ingest(db: &Connection, v: &Value, c: &Credential, commands: bool) -> Result<
         .map_err(err)?;
     tx.commit().map_err(err)
 }
-fn collect_results(db: &Connection) -> Result<(), String> {
-    let enabled: bool = db
-        .query_row("SELECT results FROM weixin_config", [], |r| r.get(0))
-        .map_err(err)?;
-    if !enabled {
-        return Ok(());
-    }
-    // Only completions after connection are eligible. A local notification switch does not control WeChat.
-    let mut s=db.prepare("SELECT r.id,t.id,t.stock_name,r.status,r.report,t.scope FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.status IN ('completed','failed') AND (r.automatic=1 OR r.notify_on_finish=1 OR EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id)) AND NOT EXISTS(SELECT 1 FROM weixin_outbox o WHERE o.id='result-'||r.id) AND r.created>=?1 ORDER BY r.created,r.rowid LIMIT 10").map_err(err)?;
-    let since: i64 = db
-        .query_row(
-            "SELECT results_since FROM weixin_config WHERE id=1",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(err)?;
-    let rows = s
-        .query_map([since], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, String>(3)?,
-                r.get::<_, String>(4)?,
-                r.get::<_, String>(5)?,
-            ))
-        })
-        .map_err(err)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(err)?;
-    for (run, task, name, status, report, scope) in rows {
-        let scope: crate::research::context::Scope = serde_json::from_str(&scope).map_err(err)?;
-        if scope.private() {
-            db.execute("INSERT OR IGNORE INTO weixin_outbox(id,body,status,created) VALUES(?1,'','suppressed',?2)",params![format!("result-{run}"),now()]).map_err(err)?;
-            continue;
-        }
-        let body = if status == "completed" {
-            format!(
-                "{name} 研究已完成\n任务：{task}\n\n{}\n\n完整报告请在 Agent 工作台查看。",
-                report.chars().take(1400).collect::<String>()
-            )
+fn collect_results(db:&Connection)->Result<(),String>{
+    let (default_send,since):(bool,i64)=db.query_row("SELECT results,results_since FROM weixin_config",[],|r|Ok((r.get(0)?,r.get(1)?))).map_err(err)?;
+    let mut s=db.prepare("SELECT r.id,t.id,t.stock_name,r.status,r.report,t.scope,r.delivery_json,r.delivery_decision FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.status IN ('completed','failed') AND (r.automatic=1 OR r.notify_on_finish=1 OR EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id)) AND (r.delivery_json IS NOT NULL OR (?1=1 AND r.created>=?2 AND EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id))) AND NOT EXISTS(SELECT 1 FROM weixin_outbox o WHERE o.id='result-'||r.id) ORDER BY r.created,r.rowid LIMIT 10").map_err(err)?;
+    let rows=s.query_map(params![default_send,since],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,String>(5)?,r.get::<_,Option<String>>(6)?,r.get::<_,bool>(7)?))).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
+    for (run,task,name,status,report,scope,delivery,decision) in rows {
+        let scope:crate::research::context::Scope=serde_json::from_str(&scope).map_err(err)?;
+        let d=delivery.map(|s|serde_json::from_str::<crate::research::task_targets::Delivery>(&s).map_err(err)).transpose()?.unwrap_or(crate::research::task_targets::Delivery{success:default_send,failure:default_send,content:"summary".into()});
+        d.validate()?;
+        let id=format!("result-{run}");
+        let tx=db.unchecked_transaction().map_err(err)?;
+        if scope.private() || (status=="completed" && (!d.success||!decision)) || (status=="failed" && !d.failure) {
+            tx.execute("INSERT OR IGNORE INTO weixin_outbox(id,body,status,created) VALUES(?1,'','suppressed',?2)",params![id,now()]).map_err(err)?;
         } else {
-            format!("{name} 研究未完成\n任务：{task}\n请在应用任务管理中查看失败原因。")
-        };
-        enqueue(db, &format!("result-{run}"), &body)?;
-    }
-    Ok(())
+            let body=if status=="completed" {
+                let limit=if d.content=="full"{32000}else{1400};
+                let content=report.chars().take(limit).collect::<String>();
+                format!("{name} 任务已完成\n任务：{task}\n\n{content}\n\n{}",if report.chars().count()>limit{"内容已截取，完整报告请在 Agent 工作台查看。"}else{"可在 Agent 工作台继续追问。"})
+            } else {format!("{name} 任务未完成\n任务：{task}\n请在应用任务管理中查看失败原因。")};
+            let chars:Vec<_>=body.chars().collect();
+            let parts=chars.chunks(1650).collect::<Vec<_>>();
+            for (index,chunk) in parts.iter().enumerate(){
+                let part_id=if index==0{id.clone()}else{format!("{id}-{}",index+1)};
+                enqueue(&tx,&part_id,&format!("{}{}",if parts.len()>1{format!("[{}/{}]\n",index+1,parts.len())}else{String::new()},chunk.iter().collect::<String>()))?;
+            }
+        }
+        tx.commit().map_err(err)?;
+    }Ok(())
 }
 pub fn start(app: AppHandle) {
     let account = format!("weixin-{}", app.config().identifier);
@@ -459,8 +443,8 @@ async fn tick(app: &AppHandle, client: &reqwest::Client) -> Result<(), String> {
             if g.epoch != epoch {
                 return Ok(());
             }
-            storage.with_db(|db|{collect_results(&db.connection)?;
-                let item:Option<(String,String)>=db.connection.query_row("SELECT id,body FROM weixin_outbox WHERE status='pending' ORDER BY created,rowid LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(err)?;
+            storage.with_db(|db|{collect_results(&db.connection)?; notifications::collect_technical(&db.connection)?; db.connection.execute("UPDATE weixin_outbox SET status='expired' WHERE status='pending' AND expires IS NOT NULL AND expires<=unixepoch()",[]).map_err(err)?;
+                let item:Option<(String,String)>=db.connection.query_row("SELECT id,body FROM weixin_outbox WHERE status='pending' ORDER BY priority DESC,created,rowid LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(err)?;
                 if let Some((id,_))=&item{db.connection.execute("UPDATE weixin_outbox SET status='sending' WHERE id=?",[id]).map_err(err)?;}
                 Ok(item)})?
         };

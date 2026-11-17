@@ -72,6 +72,7 @@ import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { runtimeMarketSettings } from "./services/market/runtimeMarketSettings";
 import { AlertService, type AlertNotificationCandidate } from "./services/alerts/AlertService";
 import { computeStockCardStatus } from "./services/status/stockStatus";
+import { WeixinPriceNotifications } from "./services/notifications/WeixinNotifications";
 import { NotificationService } from "./services/notifications/NotificationService";
 import {
   APP_DATA_IMPORTED_EVENT,
@@ -158,6 +159,7 @@ type AnalysisCompareDialogState = {
 const storage = new StorageService();
 const alertService = new AlertService();
 const notificationService = new NotificationService();
+const weixinPriceNotifications = new WeixinPriceNotifications();
 const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(storage));
 const technicalAnalysisEngine = new TechnicalAnalysisEngine();
 const technicalInterpretationEngine = new TechnicalInterpretationEngine();
@@ -574,6 +576,7 @@ export default function App() {
 
   const evaluateAlerts = useCallback(
     async (result: QuoteRefreshResult, quoteMap: Map<string, NormalizedQuote>) => {
+      void weixinPriceNotifications.evaluate(appState.cards, quoteMap, positionSummaries).catch(error => console.error("WeChat price alert evaluation failed", error));
       const evaluation = alertService.evaluate({
         cards: appState.cards,
         quotes: quoteMap,
@@ -1841,7 +1844,7 @@ export default function App() {
       <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
       {marketOpened && <div className="market-workspace" hidden={workspace !== "market"}><MarketCenterWindow embedded /></div>}
-      {taskManager && <TaskManager cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}
+      {taskManager && <TaskManager lanes={appState.lanes} cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}
         onEnableNotifications={async () => {
           if (!(await notificationService.requestPermission())) return false;
           const current = await storage.loadAppSettings();
@@ -1849,7 +1852,7 @@ export default function App() {
           setAppState(current => ({ ...current, settings }));
           return true;
         }} onClose={() => setTaskManager(null)}
-        onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
+        onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, instrument: task.instrument, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
       <StatusBar
         requestedQuoteProviderId={appState.settings.quoteProviderId}
         effectiveQuoteProviderId={lastRefresh.effectiveQuoteProviderId}

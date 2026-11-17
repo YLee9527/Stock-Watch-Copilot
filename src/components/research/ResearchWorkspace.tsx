@@ -23,10 +23,11 @@ type Task = {
   scope: string;
   nextDue: number | null;
   capabilities: string | null;
-  scheduled: boolean;
+  scheduled: boolean; taskMode?: "research" | "snapshot";
   scheduleEnabled: boolean;
 };
 type Run = {
+  deliveryDecision?: boolean; wechatDelivery?: string | null;
   usage?: ResearchUsageData;
   id: string;
   question: string;
@@ -43,6 +44,7 @@ type Run = {
 };
 export type WorkspaceMode = "board" | "split" | "agent";
 export type ResearchTarget = {
+  instrument?: string;
   market: string;
   symbol: string;
   sequence: number;
@@ -136,7 +138,7 @@ export function ResearchWorkspace({
 
   useEffect(() => {
     if (target) {
-      const id = `CN:${target.market}:${target.symbol}`;
+      const id = target.instrument ?? `CN:${target.market}:${target.symbol}`;
       setInstrument(id);
       setFilter(id);
       setSelected(target.task ?? "");
@@ -317,7 +319,7 @@ export function ResearchWorkspace({
                 }}
               >
                 <small>
-                  {taskName(t)} <span>{t.instrument.split(":").pop()}</span>
+                  {taskName(t)} <span>{t.instrument.startsWith("TASK:") ? "" : t.instrument.split(":").pop()}</span>
                 </small>
                 <span className="research-task-goal">{t.goal}</span>
                 {t.scheduleEnabled && <span className="research-task-tracking">{l("持续跟踪中", "Tracking enabled")}</span>}
@@ -367,11 +369,11 @@ export function ResearchWorkspace({
             {current ? (
               <>
                 <div className="research-task-header">
-                <div className="research-eyebrow">{l("个股研究", "STOCK RESEARCH")} · {taskName(current)} · {current.instrument.split(":").slice(1).join(" ")}</div>
+                <div className="research-eyebrow">{current.instrument.startsWith("TASK:") ? l("定时任务", "SCHEDULED TASK") : l("个股研究", "STOCK RESEARCH")} · {taskName(current)}{current.instrument.startsWith("TASK:") ? "" : ` · ${current.instrument.split(":").slice(1).join(" ")}`}</div>
                 <h2>{current.goal}</h2>
                 <div className="research-task-toolbar">
                 {current.publicOnly && <p className="research-meta">{l("来自选股的公开研究：保留原始规则和资料上下文，不读取计划价、持仓或交易。", "Public selection research retains original rules and source context; plans, positions and trades are not read.")}{current.selectionReferenceAvailable === false && l(" 原选股链接已不可用，任务仍保留独立冻结上下文。", " The original selection link is unavailable; this task retains its independent frozen context.")}</p>}
-                <span className="research-meta">{runs.length} {l("次研究记录", "research runs")}</span>
+                <span className="research-meta">{runs.length} {current.instrument.startsWith("TASK:") || current.taskMode === "snapshot" ? l("次执行记录", "runs") : l("次研究记录", "research runs")}</span>
                 <button className="ghost-btn research-schedule" disabled={current.publicOnly} title={current.publicOnly ? l("公开候选研究暂不设定时任务", "Public candidate research is not scheduled") : undefined} onClick={() => onManageTasks({ task: current.id, card: stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument)?.id, goal: current.goal })}>
                   {current.scheduled ? current.scheduleEnabled ? l("定时计划已启用 · 管理", "Schedule enabled · Manage") : l("定时计划已暂停 · 管理", "Schedule paused · Manage") : l("设置定时任务", "Schedule this research")}
                 </button>
@@ -389,7 +391,8 @@ export function ResearchWorkspace({
                     <div className="research-run-meta">
                       <span className={"research-status " + r.status}>{statuses[r.status] ?? r.status}</span>
                       <time dateTime={new Date(r.created * 1000).toISOString()}>{new Date(r.created * 1000).toLocaleString(language)}</time>
-                      <span>{r.model}</span>
+                      <span>{r.model === "local-data-snapshot" ? l("行情快照", "Quote snapshot") : r.model}</span>
+                      {r.wechatDelivery && <span>{l("微信：", "WeChat: ")}{r.wechatDelivery === "suppressed" && r.deliveryDecision === false ? l("未满足发送条件", "Delivery condition not met") : ({ sent: l("已发送", "Sent"), pending: l("待发送", "Pending"), sending: l("发送中", "Sending"), unknown: l("投递结果未知", "Delivery unknown"), failed: l("投递失败", "Failed"), cancelled: l("已取消发送", "Cancelled"), suppressed: l("未发送", "Not sent") } as Record<string, string>)[r.wechatDelivery] ?? r.wechatDelivery}</span>}
                     </div>
                     {r.report && <button type="button" className="research-copy" onClick={async () => {
                       try { await navigator.clipboard.writeText(r.report); setCopied(r.id); }
@@ -403,7 +406,7 @@ export function ResearchWorkspace({
                       </p>
                     )}
                     {r.report && (
-                      <ResearchMarkdown text={r.report} />
+                      <ResearchMarkdown text={r.model === "local-data-snapshot" && r.report.startsWith(`## ${r.question}\n`) ? r.report.slice(r.question.length + 4).trimStart() : r.report} />
                     )}
                     <div className="research-run-details">
                     {r.sources !== "[]" && (
@@ -585,7 +588,7 @@ export function ResearchWorkspace({
               }
               placeholder={
                 current
-                  ? l("继续追问这项研究…", "Ask a follow-up…")
+                  ? current.taskMode === "snapshot" ? l("输入新标题可重新生成行情快照；分析请在任务管理切换为模型报告。", "Enter a title to regenerate quotes; switch to model reporting in Task manager for analysis.") : l("继续追问这项研究…", "Ask a follow-up…")
                   : l(
                       "你想了解这只股票的什么？",
                       "What would you like to research?",
@@ -633,7 +636,7 @@ export function ResearchWorkspace({
                   (!stock && !current)
                 }
               >
-                {current ? l("追问", "Ask") : l("开始研究", "Start research")}
+                {current ? current.taskMode === "snapshot" ? l("生成快照", "Generate snapshot") : l("追问", "Ask") : l("开始研究", "Start research")}
               </button>
             </footer>
           </form>

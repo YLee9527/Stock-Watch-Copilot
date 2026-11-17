@@ -2,6 +2,8 @@ use super::{err, now};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
+fn default_delivery(db:&Connection)->Result<String,String>{let c=super::notifications::load(db)?.0;serde_json::to_string(&crate::research::task_targets::Delivery{success:c.default_task_success,failure:c.default_task_failure,content:c.default_task_content}).map_err(err)}
+
 pub const HELP: &str = "股票研究助手（仅绑定账号可用）\n研究 002463 近期基本面如何？\n追问 <完整任务ID> 进一步核查订单\n定时 002463 每天 16:00 收盘复盘\n定时支持：每天、工作日、交易日\n任务 — 查看最近任务\n报告 <完整任务ID> — 查看公开报告\n确认 <草案编号> — 确认执行或保存计划（10分钟有效）\n研究与追问会使用模型额度；仅支持已加入看板的 A 股。";
 fn card(db: &Connection, query: &str) -> Result<(String, String, String, String), String> {
     let mut s=db.prepare("SELECT id,market,symbol,name FROM stock_cards WHERE market IN ('SH','SZ','BJ') AND (symbol=?1 OR name=?1) ORDER BY id LIMIT 2").map_err(err)?;
@@ -98,7 +100,7 @@ pub fn handle(db: &Connection, text: &str, enabled: bool) -> Result<String, Stri
             let (card, market, symbol, name) =
                 card(db, body["query"].as_str().ok_or("Invalid draft")?)?;
             let goal = body["goal"].as_str().ok_or("Invalid draft")?;
-            let task:String=db.query_row("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language) VALUES(lower(hex(randomblob(16))),?1,?2,?3,'{}',?4,?5,'zh-CN') RETURNING id",params![format!("CN:{market}:{symbol}"),name,card,goal,now()],|r|r.get(0)).map_err(err)?;
+            let task:String=db.query_row("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language,delivery_json) VALUES(lower(hex(randomblob(16))),?1,?2,?3,'{}',?4,?5,'zh-CN',?6) RETURNING id",params![format!("CN:{market}:{symbol}"),name,card,goal,now(),default_delivery(db)?],|r|r.get(0)).map_err(err)?;
             if body["kind"] == "schedule" {
                 let schedule: crate::research::schedules::Schedule =
                     serde_json::from_value(body["schedule"].clone()).map_err(err)?;
