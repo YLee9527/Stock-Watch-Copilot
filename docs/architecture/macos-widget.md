@@ -15,7 +15,7 @@ The static desktop scheme is `stockwatch`. The only accepted route is `stockwatc
 
 ## Build
 
-1. Install full Xcode or `/Applications/Xcode-beta.app`; the scripts automatically use Xcode Beta when it is present.
+1. Install full Xcode. Widget build/test scripts preserve an explicit `DEVELOPER_DIR`, otherwise use the active full Xcode, then try `/Applications/Xcode.app` and `/Applications/Xcode-beta.app` in that order. A global Command Line Tools selection therefore does not block an installed full Xcode. Selection is local to the script and does not change `xcode-select`. For a custom installation, set `DEVELOPER_DIR=/path/to/Xcode.app/Contents/Developer`. Xcode must have completed first-launch setup and accepted its license.
 2. The local macOS App Group uses the development Team ID prefix and does not require Developer Portal registration. Switch to a registered `group.*` identifier before App Store or cross-platform distribution.
 3. Run `pnpm tauri:build:widget` to build only, or `pnpm tauri:build:appstore` to build, safely replace the installed app, register the Widget extension, and launch it. Override `STOCKWATCH_DEVELOPMENT_TEAM` or `STOCKWATCH_CODE_SIGN_IDENTITY` when needed.
 

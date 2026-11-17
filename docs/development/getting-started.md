@@ -51,7 +51,7 @@ pnpm tauri dev
 
 - 普通桌面构建：`pnpm tauri build`。
 - Widget 构建：`pnpm tauri:build:widget`；签名、App Group 与系统版本要求见 [Widget 架构](../architecture/macos-widget.md)。
-- Widget 构建通过 `xcrun --find clang` 查找链接器，无需手动设置 `DEVELOPER_DIR`；可用 `STOCKWATCH_CARGO_LINKER` 覆盖链接器路径。
+- Widget 构建与测试共用 Xcode 发现逻辑：优先显式 `DEVELOPER_DIR`，其次当前选中的完整 Xcode，再查找 `/Applications/Xcode.app`、`/Applications/Xcode-beta.app`；不会修改系统的 `xcode-select`。仅选中 Command Line Tools 但已安装完整 Xcode 时也能自动构建。非标准安装路径可显式设置 `DEVELOPER_DIR`。链接器仍通过 `xcrun --find clang` 查找，可用 `STOCKWATCH_CARGO_LINKER` 覆盖。
 - 默认复用 Xcode 为 Widget 选择的签名证书指纹，避免同名证书歧义；可用 `STOCKWATCH_CODE_SIGN_IDENTITY` 显式指定签名身份。
 - `pnpm tauri:build:appstore` 实际构建后替换本机已安装应用、注册 Widget 并启动；名称不代表完成 App Store 分发。
 - 版本以 [version.properties](../../version.properties) 为来源；修改后执行 `pnpm sync-version`。具体同步目标以[脚本](../../scripts/sync-version.js)为准。

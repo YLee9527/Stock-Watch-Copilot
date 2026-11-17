@@ -12,13 +12,12 @@ BUILD_PRODUCTS="$DERIVED_DATA/Build/Products/Release"
 TEAM_ID=${STOCKWATCH_DEVELOPMENT_TEAM:-53SR5957F4}
 SIGN_IDENTITY=${STOCKWATCH_CODE_SIGN_IDENTITY:-}
 
-if [ -z "${DEVELOPER_DIR:-}" ] && [ -d "/Applications/Xcode-beta.app/Contents/Developer" ]; then
-  DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer
-  export DEVELOPER_DIR
-fi
+. "$SCRIPT_DIR/select-xcode.sh"
+stockwatch_select_xcode
 
 if ! /usr/bin/xcodebuild -version >/dev/null 2>&1; then
-  echo "Full Xcode is required. Install Xcode and select it with xcode-select before building the widget." >&2
+  echo "Unable to run full Xcode. Install Xcode, or set DEVELOPER_DIR to its Contents/Developer directory." >&2
+  /usr/bin/xcodebuild -version >&2 || true
   exit 1
 fi
 
