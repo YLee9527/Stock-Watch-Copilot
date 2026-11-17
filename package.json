@@ -30,12 +30,14 @@
     "@tauri-apps/plugin-opener": "^2.5.4",
     "overlayscrollbars": "^2.16.0",
     "overlayscrollbars-react": "^0.5.6",
+    "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.9.2",
     "@playwright/test": "^1.55.0",
+    "@tauri-apps/cli": "^2.9.2",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",

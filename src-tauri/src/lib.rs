@@ -20,6 +20,7 @@ mod technical_alerts;
 mod trading;
 mod tray;
 mod widget;
+mod weixin;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,6 +105,7 @@ pub fn run() {
             tray::setup_tray(app)?;
             research_runtime::recover_startup(app.handle());
             research::start(app.handle().clone());
+            weixin::start(app.handle().clone());
             floating_edge::start(app.handle().clone());
             floating::hide_main_when_background_launch(app);
             Ok(())
@@ -159,6 +161,12 @@ pub fn run() {
             floating_edge::floating_edge_expanded,
             intraday_cache::load_card_intraday_cache,
             intraday_cache::save_card_intraday_cache,
+            weixin::weixin_status,
+            weixin::weixin_login_start,
+            weixin::weixin_login_poll,
+            weixin::weixin_configure,
+            weixin::weixin_disconnect,
+            weixin::weixin_test,
             research::research_create,
             research::archive::research_archives,
             research::archive::research_restore_archive,

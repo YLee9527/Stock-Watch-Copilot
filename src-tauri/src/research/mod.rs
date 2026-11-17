@@ -1,6 +1,6 @@
 pub(crate) mod archive;
 pub(crate) mod backup;
-mod context;
+pub(crate) mod context;
 mod evidence;
 mod runtime;
 pub(crate) mod schedules;

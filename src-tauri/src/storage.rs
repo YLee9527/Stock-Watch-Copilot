@@ -1134,6 +1134,7 @@ impl StorageDb {
         }
 
         crate::research::backup::after_restore(&tx)?;
+        crate::weixin::after_restore(&tx)?;
         tx.execute("UPDATE selection_condition_drafts SET status='interrupted',error='Restored draft outcome unknown; retry explicitly' WHERE status IN ('queued','running')",[]).map_err(|e|e.to_string())?;
         tx.commit()
             .map_err(|error| format!("failed to commit backup import: {error}"))
@@ -2336,6 +2337,7 @@ impl StorageDb {
         } else {
             crate::research::initialize(&self.connection)?;
         }
+        crate::weixin::initialize(&self.connection)?;
         crate::models::initialize(&self.connection)?;
         crate::selection::initialize(&self.connection)?;
 
@@ -3669,10 +3671,13 @@ mod tests {
                     | "stock_trades"
                     | "schema_migrations"
                     | "app_settings"
+                    | "weixin_config"
             ) {
                 assert_eq!(db.table_count(&table).unwrap(), 0, "{table}");
             }
         }
+        let channel_enabled: bool = db.connection.query_row("SELECT enabled OR results OR commands FROM weixin_config", [], |r| r.get(0)).unwrap();
+        assert!(!channel_enabled);
         let state = db.load_business_state(None).unwrap().state.unwrap();
         assert_eq!(state.cards.len(), 1);
         assert_eq!(state.settings.quote_provider_id, "sina");

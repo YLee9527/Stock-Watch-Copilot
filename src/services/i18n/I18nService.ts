@@ -4,7 +4,7 @@ export const defaultLanguage: SupportedLanguage = "zh-CN";
 
 const zhCN = {
   "plugins.title": "插件",
-  "plugins.description": "管理研究工作台的官方能力扩展，按需安装并随当前 DSH 版本加载。",
+  "plugins.description": "管理研究能力扩展与微信通信。DSH 扩展按需安装并随当前版本加载，微信通信单独连接。",
   "runtime.title": "研究组件",
   "runtime.description": "下载和管理研究工作台所需的运行时，无需另外安装 DSH、Node.js 或 npm。",
   "runtime.loading": "正在读取组件状态…",
@@ -414,7 +414,7 @@ export type TranslationKey = keyof typeof zhCN;
 
 const enUS: Record<TranslationKey, string> = {
   "plugins.title": "Plugins",
-  "plugins.description": "Install and manage official research extensions matched to the current DSH version.",
+  "plugins.description": "Manage research extensions and WeChat messaging. DSH extensions match the current runtime; connect WeChat separately.",
   "runtime.title": "Research Components",
   "runtime.description": "Download and manage the research runtime. No separate DSH, Node.js or npm installation is required.",
   "runtime.loading": "Loading component status…",
