@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="tile" x1="160" y1="64" x2="820" y2="960" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#303C4C"/>
+      <stop offset=".5" stop-color="#202C3C"/>
+      <stop offset="1" stop-color="#111C2B"/>
+    </linearGradient>
+    <linearGradient id="red" x1="294" y1="260" x2="470" y2="692" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF6564"/><stop offset="1" stop-color="#FF413F"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="532" y1="366" x2="660" y2="666" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF3DE"/><stop offset="1" stop-color="#EFE2CE"/>
+    </linearGradient>
+    <linearGradient id="green" x1="690" y1="520" x2="794" y2="664" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#43C99C"/><stop offset="1" stop-color="#20AA7D"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="200" y1="560" x2="820" y2="800" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#92CEF0" stop-opacity="0"/>
+      <stop offset=".18" stop-color="#92CEF0"/>
+      <stop offset="1" stop-color="#92CEF0"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="196" fill="url(#tile)"/>
+  <!-- The stock candles remain dominant; the agent orbit is secondary. -->
+  <path d="M258 550C106 622 186 756 326 794C492 840 720 832 818 726" stroke="url(#orbit)" stroke-width="10" stroke-linecap="round"/>
+  <rect x="474" y="806" width="42" height="42" rx="9" fill="#92CEF0"/>
+  <rect x="678" y="776" width="42" height="42" rx="9" fill="#92CEF0"/>
+  <path d="M382 168V776" stroke="#FF5653" stroke-width="22" stroke-linecap="round"/>
+  <rect x="294" y="260" width="176" height="432" rx="34" fill="url(#red)"/>
+  <path d="M596 290V736" stroke="#F7EBD8" stroke-width="20" stroke-linecap="round"/>
+  <rect x="532" y="366" width="128" height="300" rx="28" fill="url(#ivory)"/>
+  <path d="M742 470V716" stroke="#36BB8F" stroke-width="18" stroke-linecap="round"/>
+  <rect x="690" y="520" width="104" height="144" rx="24" fill="url(#green)"/>
+  <circle cx="818" cy="726" r="17" fill="#FFBE46"/>
+</svg>
