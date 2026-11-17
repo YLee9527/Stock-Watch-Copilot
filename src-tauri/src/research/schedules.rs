@@ -244,6 +244,7 @@ fn change_schedule(db: &Connection, task: &str, action: &str, now: i64) -> Resul
             }
             if action == "run" {
                 queue(&tx, task, &goal, false)?;
+                tx.execute("UPDATE research_runs SET notify_on_finish=1 WHERE task_id=? AND status='queued'", [task]).map_err(err)?;
             } else {
                 let schedule: Schedule = serde_json::from_str(&raw).map_err(err)?;
                 let next = next_due(&tx, &schedule, now)?
@@ -525,6 +526,29 @@ mod tests {
         assert!(next_due(&db, &s, now).is_err());
     }
     #[test]
+    fn notifications_cover_scheduled_and_run_now_but_not_followups_or_cancelled_runs() {
+        let db = database();
+        let now = stamp(&db, "2026-11-13 15:00:00");
+        let task = create(&db, "daily", now);
+        change_schedule(&db, &task, "run", now).unwrap();
+        let run: String = db.query_row("SELECT id FROM research_runs", [], |r| r.get(0)).unwrap();
+        assert!(notification_target(&db, &run).unwrap().is_none());
+        for status in ["completed", "failed"] {
+            db.execute("UPDATE research_runs SET status=?", [status]).unwrap();
+            assert_eq!(notification_target(&db, &run).unwrap(), Some(("沪电股份".into(), "zh-CN".into())));
+        }
+        // Removing a schedule while it runs must not remove its completion notification.
+        change_schedule(&db, &task, "remove", now).unwrap();
+        assert!(notification_target(&db, &run).unwrap().is_some());
+        db.execute("UPDATE research_runs SET status='cancelled'", []).unwrap();
+        assert!(notification_target(&db, &run).unwrap().is_none());
+        db.execute("UPDATE research_runs SET status='completed',notify_on_finish=0", []).unwrap();
+        assert!(notification_target(&db, &run).unwrap().is_none());
+        db.execute("UPDATE research_runs SET automatic=1", []).unwrap();
+        assert!(notification_target(&db, &run).unwrap().is_some());
+    }
+
+    #[test]
     fn due_runs_are_idempotent_and_do_not_drift_from_wall_clock() {
         let db = database();
         let id = create(&db, "daily", stamp(&db, "2026-11-13 15:00:00"));
@@ -719,13 +743,19 @@ fn resolve_card(
     Ok(first.0.clone())
 }
 
+fn notification_target(db: &Connection, run: &str) -> Result<Option<(String, String)>, String> {
+    db.query_row("SELECT t.stock_name,t.language FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.id=? AND (r.automatic=1 OR r.notify_on_finish=1) AND r.status IN ('completed','failed')", [run], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(err)
+}
+
 /// Deliver only after the run's persisted terminal transition, respecting the global switch.
 pub fn notify_result(app: &AppHandle, storage: &AppStorage, run: &str, status: &str) {
     use tauri_plugin_notification::NotificationExt;
     let info = storage.with_db(|db| {
-        if !db.load_app_settings()?.notifications_enabled { return Ok(None); }
-        db.connection.query_row("SELECT t.stock_name,t.language FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.id=? AND r.automatic=1",[run],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional().map_err(err)
+        let settings = db.load_app_settings()?;
+        if !settings.notifications_enabled || !settings.notify_task_completed_enabled { return Ok(None); }
+        notification_target(&db.connection, run)
     });
+    if !matches!(status, "completed" | "failed") { return; }
     if let Ok(Some((name, language))) = info {
         let completed = status == "completed";
         let (title, body) = if language == "zh-CN" {

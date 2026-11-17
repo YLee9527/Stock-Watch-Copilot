@@ -17,6 +17,7 @@ export const defaultMarketProviderSettings: MarketProviderSettings = {
   notificationCooldownMs: 1800000,
   notifyNearBuyEnabled: true,
   notifyNearSellEnabled: true,
+  notifyTaskCompletedEnabled: true,
   maxBatchSize: 50,
   enableQuoteFallback: true,
   enableChartFallback: true,

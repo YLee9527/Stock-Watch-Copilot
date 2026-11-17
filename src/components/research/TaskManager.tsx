@@ -6,8 +6,9 @@ import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { defaultSchedule, scheduleDescription, type ManagedTask, type ResearchSchedule, type ScheduleContext } from "./taskSchedules";
 import "./taskManager.css";
 
-export function TaskManager({ cards, language, context, onClose, onOpenResearch }: {
+export function TaskManager({ cards, language, context, notificationsEnabled, onEnableNotifications, onClose, onOpenResearch }: {
   cards: StockCard[]; language: SupportedLanguage; context: ScheduleContext;
+  notificationsEnabled: boolean; onEnableNotifications: () => Promise<boolean>;
   onClose: () => void; onOpenResearch: (task: ManagedTask) => void;
 }) {
   const zh = language === "zh-CN", l = (cn: string, en: string) => zh ? cn : en;
@@ -85,6 +86,14 @@ export function TaskManager({ cards, language, context, onClose, onOpenResearch 
       setEditing(null); refresh(n => n + 1); setNotice(l("定时任务已保存。", "Scheduled task saved."));
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
+  async function enableNotifications() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const granted = await onEnableNotifications();
+      if (granted) setNotice(l("系统通知已开启，定时研究完成或失败时会提醒。", "System notifications enabled for scheduled research results."));
+      else setError(l("通知权限未开启，请在 macOS 系统设置 → 通知中允许本应用通知。", "Allow notifications for this app in macOS System Settings → Notifications."));
+    } catch (e) { setError(String(e)); } finally { setBusy(false); }
+  }
   const visible = tasks.filter(t => (filter === "all" || (filter === "active" ? t.enabled : filter === "paused" ? !t.enabled : !!t.error || t.lastStatus === "failed" || t.lastStatus === "interrupted")) && `${t.name} ${t.instrument} ${t.goal}`.toLowerCase().includes(search.toLowerCase()));
   const statuses: Record<string, string> = { queued: l("排队中", "Queued"), running: l("执行中", "Running"), completed: l("已完成", "Completed"), failed: l("失败", "Failed"), interrupted: l("已中断", "Interrupted"), cancelled: l("已取消", "Cancelled") };
   return <div className="dialog-backdrop task-manager-backdrop" onClick={() => { if (!busy) onClose(); }}>
@@ -97,6 +106,10 @@ export function TaskManager({ cards, language, context, onClose, onOpenResearch 
     }} role="dialog" aria-modal="true" aria-label={l("任务管理", "Task manager")} onClick={e => e.stopPropagation()}>
       <header className="task-manager-header"><div><h2>{l("任务管理", "Task manager")}</h2><p>{l("统一管理研究计划与运行结果", "Research schedules and execution history")}</p></div><button className="ghost-btn" disabled={busy} onClick={onClose} aria-label={l("关闭任务管理", "Close task manager")}>×</button></header>
       <div className="task-manager-notes">{l("北京时间 · 应用运行时执行；当天错过的任务恢复后补跑一次，更早的周期跳过。暂停或删除计划会取消排队中的自动执行，正在运行的研究会继续完成。", "Asia/Shanghai · Runs while the app is running. Missed recurring tasks catch up only on the same day. Pausing/removing cancels queued automatic runs; running research finishes.")}</div>
+      {native && <div className="task-manager-notes">
+        <span>{notificationsEnabled ? l("执行结束后发送系统通知（完成或失败）；请在 macOS 系统设置中允许本应用通知。", "System notifications are enabled for completed or failed runs. Allow this app in macOS notification settings.") : l("任务结果通知未开启，任务结束后不会提醒。", "Task result notifications are off; task results will not notify you.")}</span>
+        {!notificationsEnabled && <button className="ghost-btn" disabled={busy} onClick={() => void enableNotifications()}>{l("开启系统通知", "Enable system notifications")}</button>}
+      </div>}
       {!native && <p className="task-manager-error">{l("请在桌面应用中管理定时任务。", "Manage schedules in the desktop app.")}</p>}
       {error && <p className="task-manager-error" role="alert">{error}</p>}
       {notice && <p className="task-manager-notice" role="status">{notice}</p>}

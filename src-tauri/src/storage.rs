@@ -30,6 +30,7 @@ const TECHNICAL_AI_CHART_IMAGE_SETTINGS_SCHEMA_VERSION: &str =
     "012_technical_ai_chart_image_settings";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const AGENT_DATA_RESET_VERSION: &str = "013_agent_cards_and_trades_only";
+const TASK_NOTIFICATION_SCHEMA_VERSION: &str = "014_task_notification_settings";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
 const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
@@ -164,6 +165,8 @@ pub struct AppSettingsPayload {
     pub notification_cooldown_ms: i64,
     pub notify_near_buy_enabled: bool,
     pub notify_near_sell_enabled: bool,
+    #[serde(default = "default_notify_task_completed_enabled")]
+    pub notify_task_completed_enabled: bool,
     pub max_batch_size: i64,
     pub enable_quote_fallback: bool,
     pub enable_chart_fallback: bool,
@@ -1318,8 +1321,8 @@ impl StorageDb {
                 stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                 ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                 openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)",
+                default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at, notify_task_completed_enabled
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)",
             params![
                 SETTINGS_ID,
                 state.settings.quote_provider_id,
@@ -1351,7 +1354,8 @@ impl StorageDb {
                 normalize_analysis_type(&state.settings.default_analysis_type),
                 normalize_analysis_horizon(&state.settings.default_analysis_horizon),
                 bool_to_int(state.settings.technical_ai_include_chart_image),
-                now_iso()
+                now_iso(),
+                bool_to_int(state.settings.notify_task_completed_enabled)
             ],
         )
         .map_err(|error| format!("failed to insert app settings: {error}"))?;
@@ -1464,8 +1468,8 @@ impl StorageDb {
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31)
+                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at, notify_task_completed_enabled
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
@@ -1496,7 +1500,8 @@ impl StorageDb {
                     default_analysis_type = excluded.default_analysis_type,
                     default_analysis_horizon = excluded.default_analysis_horizon,
                     technical_ai_include_chart_image = excluded.technical_ai_include_chart_image,
-                    updated_at = excluded.updated_at WHERE ?32=1",
+                    notify_task_completed_enabled = excluded.notify_task_completed_enabled,
+                    updated_at = excluded.updated_at WHERE ?33=1",
                 params![
                     SETTINGS_ID,
                     settings.quote_provider_id,
@@ -1529,6 +1534,7 @@ impl StorageDb {
                     normalize_analysis_horizon(&settings.default_analysis_horizon),
                     bool_to_int(settings.technical_ai_include_chart_image),
                     now_iso(),
+                    bool_to_int(settings.notify_task_completed_enabled),
                     bool_to_int(overwrite_existing)
                 ],
             )
@@ -2315,6 +2321,14 @@ impl StorageDb {
         if !self.migration_applied(TECHNICAL_AI_CHART_IMAGE_SETTINGS_SCHEMA_VERSION)? {
             self.apply_technical_ai_chart_image_settings_schema()?;
         }
+        if !self.migration_applied(TASK_NOTIFICATION_SCHEMA_VERSION)? {
+            if self.table_exists("app_settings")?
+                && !self.column_exists("app_settings", "notify_task_completed_enabled")?
+            {
+                self.connection.execute("ALTER TABLE app_settings ADD COLUMN notify_task_completed_enabled INTEGER NOT NULL DEFAULT 1", []).map_err(|error| error.to_string())?;
+            }
+            self.record_migration(TASK_NOTIFICATION_SCHEMA_VERSION)?;
+        }
         crate::technical_alerts::apply_schema(&mut self.connection)?;
         crate::market_intelligence::apply_schema(&mut self.connection)?;
         if !self.migration_applied(AGENT_DATA_RESET_VERSION)? {
@@ -2442,6 +2456,7 @@ impl StorageDb {
                 notification_cooldown_ms INTEGER NOT NULL DEFAULT 1800000,
                 notify_near_buy_enabled INTEGER NOT NULL DEFAULT 1,
                 notify_near_sell_enabled INTEGER NOT NULL DEFAULT 1,
+                notify_task_completed_enabled INTEGER NOT NULL DEFAULT 1,
                 max_batch_size INTEGER NOT NULL DEFAULT 50,
                 enable_fallback INTEGER NOT NULL DEFAULT 1,
                 enable_chart_fallback INTEGER NOT NULL DEFAULT 1,
@@ -3061,7 +3076,7 @@ impl StorageDb {
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image
+                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, notify_task_completed_enabled
                 FROM app_settings
                 WHERE id = ?1",
                 params![SETTINGS_ID],
@@ -3099,6 +3114,7 @@ impl StorageDb {
                         default_analysis_type: normalize_analysis_type(&row.get::<_, String>(26)?),
                         default_analysis_horizon: normalize_analysis_horizon(&row.get::<_, String>(27)?),
                         technical_ai_include_chart_image: int_to_bool(row.get::<_, i64>(28)?),
+                        notify_task_completed_enabled: int_to_bool(row.get::<_, i64>(29)?),
                     })
                 },
             )
@@ -3515,6 +3531,10 @@ fn int_to_bool(value: i64) -> bool {
     value != 0
 }
 
+fn default_notify_task_completed_enabled() -> bool {
+    true
+}
+
 fn default_floating_window_initial_position() -> String {
     "topRight".to_string()
 }
@@ -3821,12 +3841,34 @@ mod tests {
     }
 
     #[test]
+    fn task_notification_setting_migrates_and_saves_independently() {
+        let mut db = test_db();
+        db.save_business_state(sample_state()).unwrap();
+        db.connection.execute("ALTER TABLE app_settings DROP COLUMN notify_task_completed_enabled", []).unwrap();
+        db.connection.execute("DELETE FROM schema_migrations WHERE version=?", [TASK_NOTIFICATION_SCHEMA_VERSION]).unwrap();
+        db.run_migrations().unwrap();
+        let mut settings = db.load_app_settings().unwrap();
+        assert!(settings.notify_task_completed_enabled);
+        let original_global = settings.notifications_enabled;
+        settings.notify_task_completed_enabled = false;
+        db.save_app_settings(settings).unwrap();
+        let loaded = db.load_app_settings().unwrap();
+        assert!(!loaded.notify_task_completed_enabled);
+        assert_eq!(loaded.notifications_enabled, original_global);
+        let mut legacy = serde_json::to_value(&loaded).unwrap();
+        legacy.as_object_mut().unwrap().remove("notifyTaskCompletedEnabled");
+        let restored: AppSettingsPayload = serde_json::from_value(legacy).unwrap();
+        assert!(restored.notify_task_completed_enabled);
+    }
+
+    #[test]
     fn settings_notification_fields_round_trip() {
         let mut db = test_db();
         let mut state = sample_state();
         state.settings.notifications_enabled = true;
         state.settings.notification_cooldown_ms = 60000;
         state.settings.notify_near_sell_enabled = false;
+        state.settings.notify_task_completed_enabled = false;
         state.settings.max_batch_size = 25;
         state.settings.floating_window_initial_position = "bottomLeft".to_string();
         state.settings.ai_analysis_provider_id = "codex-cli".to_string();
@@ -3845,6 +3887,7 @@ mod tests {
         assert!(loaded.notifications_enabled);
         assert_eq!(loaded.notification_cooldown_ms, 60000);
         assert!(!loaded.notify_near_sell_enabled);
+        assert!(!loaded.notify_task_completed_enabled);
         assert_eq!(loaded.max_batch_size, 25);
         assert!(!loaded.launch_at_login_enabled);
         assert_eq!(loaded.floating_window_initial_position, "bottomLeft");
@@ -4552,6 +4595,7 @@ mod tests {
                 notification_cooldown_ms: 1800000,
                 notify_near_buy_enabled: true,
                 notify_near_sell_enabled: true,
+                notify_task_completed_enabled: true,
                 max_batch_size: 50,
                 enable_quote_fallback: true,
                 enable_chart_fallback: true,

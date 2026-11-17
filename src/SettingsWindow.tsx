@@ -457,6 +457,12 @@ export function SettingsWindow() {
               checked={settings.notifyNearSellEnabled}
               onChange={(checked) => updateSettings((current) => ({ ...current, notifyNearSellEnabled: checked }))}
             />
+            <ToggleRow
+              label={t("settings.notifyTaskCompleted")}
+              description={t("settings.notifyTaskCompletedDescription")}
+              checked={settings.notifyTaskCompletedEnabled}
+              onChange={(checked) => updateSettings((current) => ({ ...current, notifyTaskCompletedEnabled: checked }))}
+            />
             <NumberRow
               label={t("settings.cooldown")}
               suffix="s"

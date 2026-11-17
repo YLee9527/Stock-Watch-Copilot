@@ -978,6 +978,7 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     notificationCooldownMs: settings.notificationCooldownMs,
     notifyNearBuyEnabled: settings.notifyNearBuyEnabled,
     notifyNearSellEnabled: settings.notifyNearSellEnabled,
+    notifyTaskCompletedEnabled: settings.notifyTaskCompletedEnabled,
     maxBatchSize: settings.maxBatchSize,
     enableQuoteFallback: settings.enableQuoteFallback,
     enableChartFallback: settings.enableChartFallback,

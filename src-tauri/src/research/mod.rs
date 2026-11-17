@@ -38,6 +38,7 @@ pub(crate) fn initialize_schema(db: &Connection) -> Result<(), String> {
         ("research_runs", "started", "INTEGER"),
         ("research_runs", "snapshot", "TEXT NOT NULL DEFAULT '{}'"),
         ("research_runs", "selection_review", "TEXT"),
+        ("research_runs", "notify_on_finish", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         let mut statement = db
             .prepare(&format!("PRAGMA table_info({table})"))

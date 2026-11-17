@@ -1841,7 +1841,14 @@ export default function App() {
       <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
       {marketOpened && <div className="market-workspace" hidden={workspace !== "market"}><MarketCenterWindow embedded /></div>}
-      {taskManager && <TaskManager cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} onClose={() => setTaskManager(null)}
+      {taskManager && <TaskManager cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}
+        onEnableNotifications={async () => {
+          if (!(await notificationService.requestPermission())) return false;
+          const current = await storage.loadAppSettings();
+          const settings = await storage.saveAppSettings({ ...current, notificationsEnabled: true, notifyTaskCompletedEnabled: true });
+          setAppState(current => ({ ...current, settings }));
+          return true;
+        }} onClose={() => setTaskManager(null)}
         onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
       <StatusBar
         requestedQuoteProviderId={appState.settings.quoteProviderId}

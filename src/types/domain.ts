@@ -837,6 +837,7 @@ export type MarketProviderSettings = {
   notificationCooldownMs: number;
   notifyNearBuyEnabled: boolean;
   notifyNearSellEnabled: boolean;
+  notifyTaskCompletedEnabled: boolean;
   maxBatchSize: number;
   enableQuoteFallback: boolean;
   enableChartFallback: boolean;
