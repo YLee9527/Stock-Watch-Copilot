@@ -14,14 +14,14 @@ describe("research plugin controls", () => {
   });
   it("requires a ready runtime for installation and does not claim readiness without it", () => {
     expect(render(base, false)).toContain('disabled=""');
-    expect(render({ ...base, installedVersion: "0.2.2-rc.2", enabled: true }, false)).toContain("运行时未就绪");
+    expect(render({ ...base, installedVersion: "0.2.2-rc.3", enabled: true }, false)).toContain("运行时未就绪");
   });
   it("offers reinstall for incompatible modules and uninstall remains available", () => {
-    const html = render({ ...base, installedVersion: "0.2.1", compatible: false });
+    const html = render({ ...base, installedVersion: "0.2.2-rc.2", compatible: false });
     expect(html).toContain("安装兼容版本"); expect(html).toContain("卸载"); expect(html).not.toContain("启用</button>");
   });
   it("disables mutating actions while the runtime is busy", () => {
-    const html = render({ ...base, installedVersion: "0.2.2-rc.2", enabled: true }, true, true);
+    const html = render({ ...base, installedVersion: "0.2.2-rc.3", enabled: true }, true, true);
     expect(html.match(/disabled=""/g)).toHaveLength(2);
   });
 });

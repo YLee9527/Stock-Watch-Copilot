@@ -15,7 +15,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 
-pub(crate) const SUPPORTED_VERSION: &str = "0.2.2-rc.2";
+pub(crate) const SUPPORTED_VERSION: &str = "0.2.2-rc.3";
 const ORIGIN: &str = "https://download.deepseek.com";
 const FEED: &str = "https://download.deepseek.com/dsh-desk/feeds/mac-arm64/nightly-mac.yml";
 const MAX_DOWNLOAD: u64 = 1536 * 1024 * 1024;
@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn official_feed_selects_zip_and_requires_exact_origin_and_digest() {
         let hash = STANDARD.encode([7u8; 64]);
-        let text=format!("version: 0.2.2-rc.2\nfiles:\n  - url: https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.2-rc.2-mac-arm64.zip\n    sha512: {hash}\n    size: 1234\n  - url: ignored.dmg\n    sha512: {hash}\n");
+        let text=format!("version: 0.2.2-rc.3\nfiles:\n  - url: https://download.deepseek.com/dsh-desk/bin/mac-arm64/deepseek-harness-0.2.2-rc.3-mac-arm64.zip\n    sha512: {hash}\n    size: 1234\n  - url: ignored.dmg\n    sha512: {hash}\n");
         let manifest = parse_feed(&text).unwrap();
         assert_eq!(manifest.hash, vec![7u8; 64]);
         assert_eq!(manifest.size, Some(1234));
@@ -667,9 +667,9 @@ mod tests {
             assert!(parse_feed(&text.replace("size: 1234", "size: 0")).is_err());
         }
         assert!(
-            parse_feed("version: 0.2.2-rc.2\nfiles:\n  - url: >-\n    sha512: invalid").is_err()
+            parse_feed("version: 0.2.2-rc.3\nfiles:\n  - url: >-\n    sha512: invalid").is_err()
         );
-        assert!(parse_feed("version: 0.2.2-rc.2\npath: >-").is_err());
+        assert!(parse_feed("version: 0.2.2-rc.3\npath: >-").is_err());
     }
     #[test]
     fn official_feed_accepts_unindented_file_sequence() {
@@ -679,7 +679,7 @@ mod tests {
     #[test]
     fn legacy_feed_and_archive_paths_are_validated() {
         let text = format!(
-            "version: '0.2.2-rc.2'\npath: deepseek-harness-0.2.2-rc.2-mac-arm64.zip\nsha512: {}",
+            "version: '0.2.2-rc.3'\npath: deepseek-harness-0.2.2-rc.3-mac-arm64.zip\nsha512: {}",
             STANDARD.encode([0u8; 64])
         );
         assert!(parse_feed(&text).is_ok());
@@ -711,9 +711,13 @@ mod tests {
         root
     }
     #[test]
-    fn previous_runtime_requires_update_and_rc2_becomes_ready() {
+    fn previous_runtime_requires_update_and_rc3_becomes_ready() {
         let root = temp_root();
-        for (version, expected_ready) in [("0.2.2-rc.1", false), (SUPPORTED_VERSION, true)] {
+        for (version, expected_ready) in [
+            ("0.2.2-rc.1", false),
+            ("0.2.2-rc.2", false),
+            (SUPPORTED_VERSION, true),
+        ] {
             let bin = launcher(&target(&root, version));
             fs::create_dir_all(bin.parent().unwrap()).unwrap();
             fs::write(bin, "test launcher").unwrap();
@@ -731,6 +735,7 @@ mod tests {
             assert_eq!(status.ready, expected_ready);
         }
         assert!(launcher(&target(&root, "0.2.2-rc.1")).is_file());
+        assert!(launcher(&target(&root, "0.2.2-rc.2")).is_file());
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
