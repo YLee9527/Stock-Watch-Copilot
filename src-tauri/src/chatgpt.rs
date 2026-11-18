@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
+    sync::{mpsc, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
@@ -17,6 +18,24 @@ const TOKEN_URL: &str = "https://auth.openai.com/api/accounts/oauth/token";
 const SCOPE: &str = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 static SESSION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static CONNECT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+type Authorization = Result<(String, Option<String>), String>;
+static PENDING_CALLBACK: Mutex<Option<PendingCallback>> = Mutex::new(None);
+
+struct PendingCallback {
+    redirect: Url,
+    state: String,
+    sender: mpsc::SyncSender<Authorization>,
+}
+
+struct CallbackGuard;
+
+impl Drop for CallbackGuard {
+    fn drop(&mut self) {
+        if let Ok(mut pending) = PENDING_CALLBACK.lock() {
+            *pending = None;
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 struct Session {
@@ -214,16 +233,73 @@ fn host_id() -> Result<String, String> {
     }
 }
 
+fn validate_callback(url: &Url, redirect: &Url, state: &str) -> Result<Authorization, String> {
+    if url.origin() != redirect.origin()
+        || url.path() != redirect.path()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("Paste the callback URL from the browser for this sign-in attempt".into());
+    }
+    let mut params = std::collections::HashMap::new();
+    for (name, value) in url.query_pairs() {
+        if matches!(name.as_ref(), "state" | "code" | "client_id" | "error")
+            && params.insert(name, value).is_some()
+        {
+            return Err("Invalid ChatGPT callback parameters".into());
+        }
+    }
+    if params.get("state").is_none_or(|value| value != state) {
+        return Err("This callback belongs to another or expired sign-in attempt".into());
+    }
+    if params.contains_key("error") {
+        return Ok(Err("ChatGPT authorization was not granted".into()));
+    }
+    let code = params
+        .get("code")
+        .filter(|value| !value.is_empty())
+        .ok_or("Missing ChatGPT authorization code")?;
+    Ok(Ok((
+        code.to_string(),
+        params.get("client_id").map(ToString::to_string),
+    )))
+}
+
+#[tauri::command]
+pub fn chatgpt_submit_callback(url: String) -> Result<(), String> {
+    if url.len() > 16384 {
+        return Err("ChatGPT callback URL is too long".into());
+    }
+    let url =
+        Url::parse(url.trim()).map_err(|_| "Paste the complete callback URL from the browser")?;
+    let pending = PENDING_CALLBACK
+        .lock()
+        .map_err(|_| "ChatGPT sign-in unavailable")?;
+    let pending = pending
+        .as_ref()
+        .ok_or("Start a new ChatGPT sign-in in Settings → Models first")?;
+    let result = validate_callback(&url, &pending.redirect, &pending.state)?;
+    pending
+        .sender
+        .try_send(result)
+        .map_err(|_| "This ChatGPT sign-in is already finishing or expired".into())
+}
+
 fn callback(
     listener: TcpListener,
     redirect: &Url,
     state: &str,
-) -> Result<(String, Option<String>), String> {
+    manual: mpsc::Receiver<Authorization>,
+) -> Authorization {
     listener
         .set_nonblocking(true)
         .map_err(|_| "Could not listen for ChatGPT authorization")?;
-    let deadline = Instant::now() + Duration::from_secs(180);
+    let deadline = Instant::now() + Duration::from_secs(300);
     while Instant::now() < deadline {
+        if let Ok(result) = manual.try_recv() {
+            return result;
+        }
         let (mut socket, _) = match listener.accept() {
             Ok(connection) => connection,
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -250,31 +326,20 @@ fn callback(
                 }
                 redirect.join(path).ok()
             });
-        let params: std::collections::HashMap<_, _> = url
+        let Some(result) = url
             .as_ref()
-            .map(|url| url.query_pairs().collect())
-            .unwrap_or_default();
-        if params.get("state").is_none_or(|value| value != state) {
+            .and_then(|url| validate_callback(url, redirect, state).ok())
+        else {
             let _ = socket.write_all(
                 b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
             );
             continue;
-        }
+        };
         let body = "Return to Stock Watch Copilot Pro to finish connecting.";
         let _ = write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
-        if params.contains_key("error") {
-            return Err("ChatGPT authorization was not granted".into());
-        }
-        let code = params
-            .get("code")
-            .filter(|value| !value.is_empty())
-            .ok_or("Missing ChatGPT authorization code")?;
-        return Ok((
-            code.to_string(),
-            params.get("client_id").map(ToString::to_string),
-        ));
+        return result;
     }
-    Err("ChatGPT sign-in timed out; try again".into())
+    Err("ChatGPT sign-in timed out. Start a new sign-in and, if the browser cannot reach 127.0.0.1, paste its callback URL into Settings → Models within five minutes.".into())
 }
 
 fn decode(value: &str) -> Result<Vec<u8>, String> {
@@ -386,13 +451,24 @@ pub async fn chatgpt_connect() -> Result<(), String> {
             params.append_pair("agent_name_hint", "Stock Watch Copilot Pro");
         }
     }
+    let (sender, manual) = mpsc::sync_channel(1);
+    *PENDING_CALLBACK
+        .lock()
+        .map_err(|_| "ChatGPT sign-in unavailable")? = Some(PendingCallback {
+        redirect: redirect.clone(),
+        state: state.clone(),
+        sender,
+    });
+    let callback_guard = CallbackGuard;
     tauri_plugin_opener::open_url(authorization.as_str(), None::<&str>)
         .map_err(|_| "Could not open browser for ChatGPT authorization")?;
     let callback_url = redirect.clone();
-    let (code, issued) =
-        tauri::async_runtime::spawn_blocking(move || callback(listener, &callback_url, &state))
-            .await
-            .map_err(|_| "ChatGPT authorization was interrupted")??;
+    let (code, issued) = tauri::async_runtime::spawn_blocking(move || {
+        callback(listener, &callback_url, &state, manual)
+    })
+    .await
+    .map_err(|_| "ChatGPT authorization was interrupted")??;
+    drop(callback_guard);
     let client_id = match prior.as_ref() {
         Some(prior)
             if issued
@@ -716,6 +792,66 @@ async fn completed_response(token: &str, body: &Value, timeout: Duration) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn callback_requires_the_current_loopback_origin_path_and_state() {
+        let redirect = Url::parse("http://127.0.0.1:12345/auth/callback").unwrap();
+        for invalid in [
+            "https://127.0.0.1:12345/auth/callback?state=expected&code=test",
+            "http://127.0.0.1:12346/auth/callback?state=expected&code=test",
+            "http://127.0.0.1:12345/elsewhere?state=expected&code=test",
+            "http://127.0.0.1:12345/auth/callback?state=old&code=test",
+            "http://127.0.0.1:12345/auth/callback?state=expected&code=first&code=second",
+        ] {
+            assert!(
+                validate_callback(&Url::parse(invalid).unwrap(), &redirect, "expected").is_err()
+            );
+        }
+        let valid = redirect
+            .join("?state=expected&code=fixture&client_id=fixture-id")
+            .unwrap();
+        assert_eq!(
+            validate_callback(&valid, &redirect, "expected")
+                .unwrap()
+                .unwrap(),
+            ("fixture".into(), Some("fixture-id".into()))
+        );
+    }
+
+    #[test]
+    fn manual_callback_completes_without_a_browser_connection() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let redirect = Url::parse(&format!(
+            "http://{}/auth/callback",
+            listener.local_addr().unwrap()
+        ))
+        .unwrap();
+        let (sender, receiver) = mpsc::sync_channel(1);
+        *PENDING_CALLBACK.lock().unwrap() = Some(PendingCallback {
+            redirect: redirect.clone(),
+            state: "current".into(),
+            sender,
+        });
+        let guard = CallbackGuard;
+        assert!(chatgpt_submit_callback(
+            redirect
+                .join("?state=old&code=fixture")
+                .unwrap()
+                .to_string()
+        )
+        .is_err());
+        let url = redirect
+            .join("?state=current&code=fixture")
+            .unwrap()
+            .to_string();
+        chatgpt_submit_callback(url.clone()).unwrap();
+        assert_eq!(
+            callback(listener, &redirect, "current", receiver).unwrap(),
+            ("fixture".into(), None)
+        );
+        drop(guard);
+        assert!(chatgpt_submit_callback(url).is_err());
+    }
 
     #[test]
     fn search_requires_a_completed_call_and_keeps_only_real_safe_citations() {

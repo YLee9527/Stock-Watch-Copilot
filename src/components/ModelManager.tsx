@@ -17,6 +17,9 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
   const [chatgptAccount, setChatgptAccount] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<ChatgptModel[]>([]);
   const [notice, setNotice] = useState("");
+  const [connecting, setConnecting] = useState(false);
+  const [submittingCallback, setSubmittingCallback] = useState(false);
+  const [callbackUrl, setCallbackUrl] = useState("");
   useEffect(() => {
     let disposed = false;
     modelProviders.list().then((rows) => { if (!disposed) setProfiles(rows); })
@@ -60,6 +63,32 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
     setCatalog(models);
     setDraft({ id: profile?.id, name: profile?.name ?? "ChatGPT", provider: "chatgpt", model: profile?.model ?? models[0].id });
   }
+  async function connectChatgpt() {
+    setConnecting(true);
+    try {
+      await modelProviders.connectChatgpt();
+      setChatgptAccount(await modelProviders.chatgptConnection());
+      setProfiles(await modelProviders.list());
+      await editChatgpt();
+    } finally {
+      setCallbackUrl("");
+      setConnecting(false);
+    }
+  }
+  async function submitCallback(event: FormEvent) {
+    event.preventDefault();
+    if (!connecting || !callbackUrl.trim() || submittingCallback) return;
+    setSubmittingCallback(true);
+    setError("");
+    try {
+      await modelProviders.submitChatgptCallback(callbackUrl.trim());
+      setCallbackUrl("");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSubmittingCallback(false);
+    }
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
     if (draft && !busy) void mutate(() => modelProviders.save(draft));
@@ -71,12 +100,7 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
       setError(""); setDraft({ name: "DeepSeek", provider: "deepseek", model: "", apiKey: "" });
     }}>{l("添加 DeepSeek", "Add DeepSeek")}</button>
     <div className="settings-actions-row">
-      <button type="button" className="settings-btn" disabled={busy || loading} onClick={() => void chatgptAction(async () => {
-        await modelProviders.connectChatgpt();
-        setChatgptAccount(await modelProviders.chatgptConnection());
-        setProfiles(await modelProviders.list());
-        await editChatgpt();
-      })}>{chatgptAccount ? l("重新连接 ChatGPT", "Reconnect ChatGPT") : l("使用 ChatGPT 登录", "Continue with ChatGPT")}</button>
+      <button type="button" className="settings-btn" disabled={busy || loading} onClick={() => void chatgptAction(connectChatgpt)}>{chatgptAccount ? l("重新连接 ChatGPT", "Reconnect ChatGPT") : l("使用 ChatGPT 登录", "Continue with ChatGPT")}</button>
       {chatgptAccount && <>
         <span>{chatgptAccount}</span>
         <button type="button" className="settings-btn" disabled={busy} onClick={() => void chatgptAction(() => editChatgpt())}>{l("添加 ChatGPT 模型", "Add ChatGPT model")}</button>
@@ -89,6 +113,13 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
         })}>{l("断开 ChatGPT", "Disconnect ChatGPT")}</button>
       </>}
     </div>
+    {connecting && <div className="model-profile-form">
+      <p role="status">{l("请在浏览器完成授权。若浏览器打不开 127.0.0.1 页面，可在本次登录的 5 分钟内，把浏览器地址栏的完整地址粘贴到下方。地址含一次性授权码，请勿分享。", "Finish signing in in your browser. If it cannot open 127.0.0.1, paste the full address here within five minutes of starting sign-in. It contains a one-time code; do not share it.")}</p>
+      <form onSubmit={submitCallback}>
+        <label>{l("浏览器回调地址", "Browser callback URL")}<input type="password" autoComplete="off" spellCheck={false} value={callbackUrl} onChange={e => setCallbackUrl(e.target.value)} /></label>
+        <button type="submit" className="settings-btn" disabled={!callbackUrl.trim() || submittingCallback}>{l("完成登录", "Finish sign-in")}</button>
+      </form>
+    </div>}
     {loading ? <p>{t("models.loading")}</p> : profiles.length === 0 ? <p>{t("models.empty")}</p> :
       <ul className="model-profile-list">{profiles.map((profile) => <li key={profile.id} className="model-profile-row">
         <div><strong>{profile.name}</strong> {profile.active && <span className="model-active">{t("models.active")}</span>}

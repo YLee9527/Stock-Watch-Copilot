@@ -240,6 +240,7 @@ pub fn run() {
             models::activate_model_profile,
             models::delete_model_profile,
             chatgpt::chatgpt_connect,
+            chatgpt::chatgpt_submit_callback,
             chatgpt::chatgpt_disconnect,
             chatgpt::chatgpt_connection,
             chatgpt::chatgpt_models,

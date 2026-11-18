@@ -25,6 +25,7 @@ export const modelProviders = {
   remove: (id: string) => invoke<void>("delete_model_profile", { id }),
   chatgptConnection: () => invoke<string | null>("chatgpt_connection"),
   connectChatgpt: () => invoke<void>("chatgpt_connect"),
+  submitChatgptCallback: (url: string) => invoke<void>("chatgpt_submit_callback", { url }),
   disconnectChatgpt: () => invoke<boolean>("chatgpt_disconnect"),
   chatgptModels: () => invoke<ChatgptModel[]>("chatgpt_models"),
   testChatgpt: (model: string) => invoke<void>("chatgpt_test", { model }),
