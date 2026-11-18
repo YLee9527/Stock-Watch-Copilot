@@ -106,6 +106,6 @@ export function Select({ children, value, defaultValue, onChange, disabled, id, 
         {option.group && (index===0 || option.group!==options[index-1].group) && <div className="app-select-group">{option.group}</div>}
         <div id={`${uid}-${index}`} role="option" aria-selected={option.value === selected} aria-disabled={option.disabled || undefined} className={`app-select-option${active===index ? " focused" : ""}`} data-index={index} onPointerMove={()=>{if(!option.disabled)setActive(index);}} onClick={()=>choose(index)}><span>{option.label}</span>{option.value===selected && <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m3 8 3 3 7-7"/></svg>}</div>
       </Fragment>)}
-    </div>,document.body)}
+    </div>,trigger.current?.closest("dialog") ?? document.body)}
   </span>;
 }
