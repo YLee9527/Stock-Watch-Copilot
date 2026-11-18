@@ -52,11 +52,15 @@ export function TitleBar({
           </div>
         ) : <div className="titlebar-spacer" aria-hidden="true" />}
         <div className="status-cluster">
-          {onWorkspace && <span className={`titlebar-model${model ? " configured" : ""}`} role="img" aria-label={modelHint} title={modelHint}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          {onWorkspace && <span className="titlebar-model" role="img" aria-label={modelHint} title={modelHint}>
+            {model?.provider === "deepseek" ? <img src="/model-logos/deepseek.svg" alt="" />
+              : model?.provider === "chatgpt" ? <>
+                <img className="titlebar-model-dark" src="/model-logos/chatgpt-dark.svg" alt="" />
+                <img className="titlebar-model-light" src="/model-logos/chatgpt-light.svg" alt="" />
+              </> : <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <rect x="6" y="6" width="12" height="12" rx="3" />
               <path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3m-11-3 2 2 2-2-2-2z" />
-            </svg>
+            </svg>}
           </span>}
           {onWorkspace && (
             <nav className="workspace-switch">

@@ -3891,8 +3891,10 @@ button {
 .header-shortcuts { display: flex; align-items: center; gap: 3px; padding-left: 8px; margin-left: 2px; border-left: 1px solid var(--border); }
 .titlebar .status-cluster { align-items: center; gap: 10px; }
 .titlebar-model { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 6px; color: var(--muted); cursor: help; -webkit-app-region: no-drag; }
-.titlebar-model.configured { color: var(--accent); background: color-mix(in oklch, var(--accent) 10%, transparent); }
 .titlebar-model svg { width: 17px; height: 17px; }
+.titlebar-model img { width: 24px; height: 24px; object-fit: contain; }
+.titlebar-model .titlebar-model-light, [data-theme="light"] .titlebar-model .titlebar-model-dark { display: none; }
+[data-theme="light"] .titlebar-model .titlebar-model-light { display: block; }
 .titlebar .workspace-switch { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--soft-bg); }
 .titlebar .workspace-switch button { height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 5px; background: transparent; font: inherit; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .titlebar .workspace-switch button:hover { color: var(--fg); background: var(--hover-bg); }

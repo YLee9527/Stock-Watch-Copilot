@@ -15,6 +15,7 @@ it.each([
       selection: { provider: "deepseek", model: "selection-model" },
     }} />);
   expect(html).toContain(`title="${hint}"`);
+  expect(html).toContain(hint.includes("ChatGPT") ? "/model-logos/chatgpt-light.svg" : "/model-logos/deepseek.svg");
   expect(html.indexOf("titlebar-model")).toBeLessThan(html.indexOf("workspace-switch"));
 });
 
@@ -22,4 +23,5 @@ it("does not show a model name for an unconfigured module", () => {
   const html = renderToStaticMarkup(<TitleBar workspace="market" currentTime="12:00:00"
     onWorkspace={() => {}} onOpenSettings={() => {}} effectiveModels={{ analysis: null, agent: null, selection: null }} />);
   expect(html).toContain('title="A 股选股 · 未配置模型"');
+  expect(html).not.toContain("/model-logos/");
 });
