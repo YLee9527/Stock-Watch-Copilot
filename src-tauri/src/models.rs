@@ -77,6 +77,34 @@ impl Scope {
 }
 
 #[tauri::command]
+pub fn list_effective_models(
+    storage: State<'_, AppStorage>,
+) -> Result<std::collections::BTreeMap<&'static str, Option<ModelIdentity>>, String> {
+    storage.with_db(|db| {
+        Scope::ALL
+            .into_iter()
+            .map(|scope| {
+                let model = resolve(&db.connection, scope)?.map(|route| ModelIdentity {
+                    provider: if route.base == crate::chatgpt::BASE {
+                        "chatgpt"
+                    } else {
+                        "deepseek"
+                    },
+                    model: route.model,
+                });
+                Ok((scope.id(), model))
+            })
+            .collect()
+    })
+}
+
+#[derive(Serialize)]
+pub struct ModelIdentity {
+    provider: &'static str,
+    model: String,
+}
+
+#[tauri::command]
 pub fn check_model_availability(
     storage: State<'_, AppStorage>,
 ) -> Result<std::collections::BTreeMap<&'static str, Option<&'static str>>, String> {

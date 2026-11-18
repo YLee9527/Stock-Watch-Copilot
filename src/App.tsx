@@ -1,5 +1,6 @@
 import { MarketCenterWindow } from "./MarketCenterWindow";
 import { SettingsWindow } from "./SettingsWindow";
+import { modelProviders, type EffectiveModels } from "./services/analysis/ModelProviderService";
 import { TaskManager } from "./components/research/TaskManager";
 import type { ScheduleContext } from "./components/research/taskSchedules";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -268,6 +269,15 @@ export default function App() {
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
   const [aiProviderCredentialRevision, setAiProviderCredentialRevision] = useState(0);
+  const [effectiveModels, setEffectiveModels] = useState<EffectiveModels | null>(null);
+  useEffect(() => {
+    if (!isTauri() || settingsOpen) return;
+    let active = true;
+    modelProviders.effective()
+      .then(models => { if (active) setEffectiveModels(models); })
+      .catch(() => { if (active) setEffectiveModels(null); });
+    return () => { active = false; };
+  }, [settingsOpen, aiProviderCredentialRevision]);
   const [latestAnalysisReports, setLatestAnalysisReports] = useState<Map<string, StockAnalysisReport>>(() => new Map());
   const [analysisRunStates, setAnalysisRunStates] = useState<Map<string, AnalysisRunState>>(() => new Map());
   const [analysisReportDialog, setAnalysisReportDialog] = useState<StockAnalysisReport | null>(null);
@@ -1756,6 +1766,7 @@ export default function App() {
     <main className={`app-window ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
+        effectiveModels={effectiveModels}
         onWorkspace={mode => { if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => setSettingsOpen(true)}

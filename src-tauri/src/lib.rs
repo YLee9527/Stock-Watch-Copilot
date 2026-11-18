@@ -237,6 +237,7 @@ pub fn run() {
             analysis::check_ai_provider_status,
             models::list_model_profiles,
             models::list_model_assignments,
+            models::list_effective_models,
             models::check_model_availability,
             models::set_model_assignment,
             models::save_model_profile,
