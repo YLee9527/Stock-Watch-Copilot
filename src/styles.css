@@ -3893,6 +3893,7 @@ button {
 .titlebar-model { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 6px; color: var(--muted); cursor: help; -webkit-app-region: no-drag; }
 .titlebar-model svg { width: 17px; height: 17px; }
 .titlebar-model img { width: 24px; height: 24px; object-fit: contain; }
+.titlebar-model img:is(.titlebar-model-dark, .titlebar-model-light) { width: 36px; height: 36px; margin: -4px; }
 .titlebar-model .titlebar-model-light, [data-theme="light"] .titlebar-model .titlebar-model-dark { display: none; }
 [data-theme="light"] .titlebar-model .titlebar-model-light { display: block; }
 .titlebar .workspace-switch { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--soft-bg); }
