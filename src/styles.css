@@ -340,12 +340,6 @@ button {
 }
 
 .floating-logo,
-.settings-logo {
-  width: 18px;
-  height: 18px;
-  border-radius: 6px;
-}
-
 .status-cluster,
 .status-left,
 .status-right {
@@ -386,6 +380,10 @@ button {
   border-bottom: 1px solid var(--border);
 }
 
+.main-page { display: contents; }
+.main-page[hidden] { display: none; }
+.settings-window.settings-native-overlay { box-sizing: border-box; padding-top: 36px; }
+
 .settings-window {
   width: 100vw;
   height: 100vh;
@@ -403,6 +401,8 @@ button {
   padding: 22px 12px;
   border-right: 1px solid var(--border);
   background: var(--settings-sidebar-bg);
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .settings-title {

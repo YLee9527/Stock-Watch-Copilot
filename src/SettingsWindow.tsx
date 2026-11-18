@@ -10,6 +10,7 @@ import "./components/researchPlugins.css";
 import { WeixinNotificationSettings } from "./components/WeixinNotificationSettings";
 import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
 import { ModelManager } from "./components/ModelManager";
+import { HeaderIconButton } from "./components/HeaderIconButton";
 import { ConfirmDialog } from "./components/Popover";
 import { createDefaultAppState } from "./data/defaultState";
 import type { TranslationKey } from "./services/i18n/I18nService";
@@ -55,7 +56,7 @@ const sections: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
 
 import { OnboardingGuide } from "./components/OnboardingGuide";
 
-export function SettingsWindow() {
+export function SettingsWindow({ onBack }: { onBack: () => void }) {
   const [showGuide, setShowGuide] = useState(false);
   const uiPreferences = useUiPreferences(storage);
   const { t } = useI18n(uiPreferences);
@@ -617,11 +618,11 @@ export function SettingsWindow() {
     );
 
   return (
-    <main className="settings-window">
+    <main className={`settings-window${isTauri() ? " settings-native-overlay" : ""}`}>
       {showGuide && <OnboardingGuide language={uiPreferences.language ?? "zh-CN"} onFinish={() => setShowGuide(false)} />}
       <aside className="settings-sidebar">
         <div className="settings-title">
-          <span className="app-logo settings-logo" aria-hidden="true"></span>
+          <HeaderIconButton icon="back" label={uiPreferences.language === "en-US" ? "Back to previous page" : "返回上一页"} onClick={onBack} autoFocus />
           <span>{t("settings.title")}</span>
         </div>
         {sections.map((item) => (

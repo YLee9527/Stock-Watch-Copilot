@@ -544,14 +544,6 @@ export class StorageService {
     await emit(REFRESH_REQUESTED_EVENT, {});
   }
 
-  async openSettingsWindow(): Promise<void> {
-    if (!canUseTauriCommands()) {
-      return;
-    }
-
-    await invoke("open_settings_window");
-  }
-
   async openMarketCenterWindow(): Promise<void> {
     if (!canUseTauriCommands()) return;
     await invoke("open_market_center_window");

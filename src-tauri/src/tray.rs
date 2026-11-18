@@ -5,13 +5,12 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    App, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder,
+    App, AppHandle, Emitter, Manager,
 };
 
 use crate::storage::AppStorage;
 
 const MAIN_WINDOW_LABEL: &str = "main";
-const SETTINGS_WINDOW_LABEL: &str = "settings";
 const FLOATING_WINDOW_LABEL: &str = "floating-stocks";
 const TRAY_ICON_ID: &str = "stock-watch-copilot-pro-tray";
 const EVENT_REFRESH_REQUESTED: &str = "tray-refresh-requested";
@@ -219,7 +218,6 @@ fn apply_theme_icon_to_windows(app: &AppHandle, icon: Image<'static>) -> Result<
 
     for label in [
         MAIN_WINDOW_LABEL,
-        SETTINGS_WINDOW_LABEL,
         FLOATING_WINDOW_LABEL,
     ] {
         if let Some(window) = app.get_webview_window(label) {
@@ -398,7 +396,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
 
 #[tauri::command]
 pub fn open_settings_window(app: AppHandle) -> Result<(), String> {
-    open_or_focus_settings_window(&app)
+    open_settings_page(&app)
 }
 
 #[tauri::command]
@@ -410,7 +408,7 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id().as_ref() {
         "open_main" => focus_main_window(app),
         "open_settings" => {
-            let _ = open_or_focus_settings_window(app);
+            let _ = open_settings_page(app);
         }
         "refresh_now" => {
             let _ = app.emit(EVENT_REFRESH_REQUESTED, ());
@@ -436,32 +434,10 @@ pub fn focus_main_window(app: &AppHandle) {
     }
 }
 
-fn open_or_focus_settings_window(app: &AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW_LABEL) {
-        window
-            .unminimize()
-            .map_err(|error| format!("failed to unminimize settings window: {error}"))?;
-        window
-            .show()
-            .map_err(|error| format!("failed to show settings window: {error}"))?;
-        window
-            .set_focus()
-            .map_err(|error| format!("failed to focus settings window: {error}"))?;
-        return Ok(());
-    }
-
-    WebviewWindowBuilder::new(
-        app,
-        SETTINGS_WINDOW_LABEL,
-        WebviewUrl::App("index.html#/settings".into()),
-    )
-    .title("Stock Watch Copilot Settings")
-    .inner_size(820.0, 600.0)
-    .min_inner_size(720.0, 520.0)
-    .decorations(true)
-    .resizable(true)
-    .build()
-    .map_err(|error| format!("failed to create settings window: {error}"))?;
-
-    Ok(())
+fn open_settings_page(app: &AppHandle) -> Result<(), String> {
+    let window = app.get_webview_window(MAIN_WINDOW_LABEL).ok_or("Main window unavailable")?;
+    window.unminimize().map_err(|error| error.to_string())?;
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())?;
+    window.emit("open-settings-page", ()).map_err(|error| error.to_string())
 }

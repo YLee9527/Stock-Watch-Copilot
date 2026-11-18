@@ -1,7 +1,8 @@
 import { MarketCenterWindow } from "./MarketCenterWindow";
+import { SettingsWindow } from "./SettingsWindow";
 import { TaskManager } from "./components/research/TaskManager";
 import type { ScheduleContext } from "./components/research/taskSchedules";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { validPlanQuantity, compareQuantities } from "./services/plans/planQuantity";
 import { CardIntradayContext } from "./components/StockSparkline";
 import { CardIntradayCache } from "./services/market/CardIntradayCache";
@@ -182,6 +183,16 @@ export default function App() {
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
   const [positionSummaries, setPositionSummaries] = useState<Map<string, StockPositionSummary>>(() => new Map());
   const [marketOpened, setMarketOpened] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(() => window.location.hash === "#/settings");
+  useEffect(() => {
+    const syncHash = () => setSettingsOpen(window.location.hash === "#/settings");
+    window.addEventListener("hashchange", syncHash);
+    const subscription = canUseTauriEvents() ? listen("open-settings-page", () => setSettingsOpen(true)) : undefined;
+    return () => {
+      window.removeEventListener("hashchange", syncHash);
+      void subscription?.then(stop => stop());
+    };
+  }, []);
   useEffect(() => {
     if (!isTauri()) return;
     const subscription = listen("open-market-workspace", () => { setMarketOpened(true); setWorkspace("market"); });
@@ -1688,12 +1699,14 @@ export default function App() {
     }
   }
 
-  async function openSettingsFromTitlebar() {
-    try {
-      await storage.openSettingsWindow();
-    } catch {
-      showToast({ message: language === "zh-CN" ? "设置打开失败。" : "Failed to open settings.", tone: "error" });
-    }
+  function withSettings(page: ReactNode) {
+    return <>
+      <div className="main-page" hidden={settingsOpen}>{page}</div>
+      {settingsOpen && <SettingsWindow onBack={() => {
+        if (window.location.hash === "#/settings") window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        setSettingsOpen(false);
+      }} />}
+    </>;
   }
 
   const fixedCardIds = new Set(
@@ -1701,12 +1714,12 @@ export default function App() {
   );
 
   if (showGuide && loadStatus !== "error") {
-    return <main className="app-window launch-window" aria-label={t("app.mainAria")}>
+    return withSettings(<main className="app-window launch-window" aria-label={t("app.mainAria")}>
       <OnboardingGuide language={language} onFinish={() => {
         storage.saveUiPreferences({ ...storage.loadUiPreferences(), onboardingVersion: ONBOARDING_VERSION });
         setShowGuide(false);
       }} />
-    </main>;
+    </main>);
   }
 
   if (showLanding && loadStatus !== "error") {
@@ -1715,15 +1728,15 @@ export default function App() {
       markLaunchEntered();
       setShowLanding(false);
     };
-    return <main className="app-window launch-window" aria-label={t("app.mainAria")}>
+    return withSettings(<main className="app-window launch-window" aria-label={t("app.mainAria")}>
       <TitleBar currentTime={currentTime}
-        onOpenSettings={() => void openSettingsFromTitlebar()} showAppIdentity={!isTauri()} />
+        onOpenSettings={() => setSettingsOpen(true)} showAppIdentity={!isTauri()} />
       <LaunchLanding language={language} onStartGuide={() => setShowGuide(true)} onEnter={enter} />
-    </main>;
+    </main>);
   }
 
   if (loadStatus === "loading") {
-    return (
+    return withSettings(
       <main className="app-window" aria-label={t("app.mainAria")}>
         <div className="app-loading">{t("app.loadingData")}</div>
       </main>
@@ -1731,21 +1744,21 @@ export default function App() {
   }
 
   if (loadStatus === "error") {
-    return (
+    return withSettings(
       <main className="app-window" aria-label={t("app.mainAria")}>
         <div className="app-loading error">{t("app.loadFailed", { error: loadError })}</div>
       </main>
     );
   }
 
-  return (
+  return withSettings(
     <FinancialVisibilityContext.Provider value={uiPreferences.showTotalProfit === true}>
     <main className={`app-window ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
         onWorkspace={mode => { if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
-        onOpenSettings={() => void openSettingsFromTitlebar()}
+        onOpenSettings={() => setSettingsOpen(true)}
         showAppIdentity={!isTauri()}
       />
       {(workspace==="board" || workspace==="split")&&<Toolbar

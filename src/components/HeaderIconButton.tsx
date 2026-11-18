@@ -1,5 +1,6 @@
-type HeaderIcon = "tasks" | "refresh" | "settings" | "market" | "eye" | "eyeOff" | "expand" | "split";
+type HeaderIcon = "back" | "tasks" | "refresh" | "settings" | "market" | "eye" | "eyeOff" | "expand" | "split";
 const paths: Record<HeaderIcon, string> = {
+  back: "M19 12H5 M12 5l-7 7 7 7",
   tasks: "M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 17h2",
   expand: "M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5",
   split: "M4 4h16v16H4z M12 4v16",
@@ -9,8 +10,8 @@ const paths: Record<HeaderIcon, string> = {
   settings: "M9.5 3h5l.6 2.4 2.1 1.2 2.4-.7 2.5 4.3-1.8 1.7v2.4l1.8 1.7-2.5 4.3-2.4-.7-2.1 1.2-.6 2.4h-5l-.6-2.4-2.1-1.2-2.4.7L1.9 16l1.8-1.7v-2.4L1.9 10.2l2.5-4.3 2.4.7 2.1-1.2L9.5 3 M15.5 13.1a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0",
   market: "M4 4v16h17 M8 15l4-5 4 2 4-7",
 };
-export function HeaderIconButton({ icon, label, onClick, pressed }: { icon: HeaderIcon; label: string; onClick: () => void; pressed?: boolean }) {
-  return <button className="header-icon-button" type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick}>
+export function HeaderIconButton({ icon, label, onClick, pressed, autoFocus }: { icon: HeaderIcon; label: string; onClick: () => void; pressed?: boolean; autoFocus?: boolean }) {
+  return <button className="header-icon-button" type="button" aria-label={label} title={label} aria-pressed={pressed} onClick={onClick} autoFocus={autoFocus}>
     <svg viewBox={icon === "settings" ? "0 0 24 26" : "0 0 24 24"} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[icon]} /></svg>
   </button>;
 }

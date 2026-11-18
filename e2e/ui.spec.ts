@@ -137,6 +137,18 @@ test("shows full backup import and export entries in Data & Storage", async ({ p
   await expect(page.getByText(/API Key.*不会|API keys.*stay/i)).toBeVisible();
 });
 
+test("opens settings in the main window and returns to the Agent workspace", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Agent 工作台|Agent workspace/ }).click();
+  await page.getByRole("button", { name: /打开设置|Open settings/i }).click();
+  const back = page.getByRole("button", { name: /返回上一页|Back to previous page/ });
+  await expect(back).toBeVisible();
+  await expect(page.getByRole("button", { name: /A 股市场中心|A-share market/ })).not.toBeVisible();
+  await back.click();
+  await expect(page.getByRole("button", { name: /Agent 工作台|Agent workspace/, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(back).toHaveCount(0);
+});
+
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");
   const card = page.locator(".stock-card").first();

@@ -20,7 +20,6 @@ test("skip is remembered and Settings can replay the guide", async ({ page }) =>
   await page.reload();
   await expect(page.locator(".onboarding-guide")).toHaveCount(0);
   await page.goto("/#/settings");
-  await page.reload(); // Root selection happens at document startup.
   await page.getByRole("button", { name: /查看引导|View guide/ }).click();
   await expect(page.locator(".onboarding-guide")).toBeVisible();
   await page.keyboard.press("Escape");
