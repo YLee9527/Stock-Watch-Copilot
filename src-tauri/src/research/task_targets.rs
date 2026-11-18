@@ -261,6 +261,29 @@ mod tests {
         .unwrap()
     }
     #[test]
+    fn workspace_lane_research_queues_a_public_run_with_dynamic_members() {
+        let db = db();
+        let request = |lane: &str| super::super::CreateLaneResearch {
+            lane: lane.into(),
+            goal: "比较栏目内股票".into(),
+            language: "zh-CN".into(),
+            capabilities: Some(vec![]),
+        };
+        assert!(super::super::create_lane_research(&db, request("missing")).is_err());
+        let task = super::super::create_lane_research(&db, request("lane")).unwrap();
+        let (status, automatic, mode, scope): (String, bool, String, String) = db
+            .query_row("SELECT r.status,r.automatic,r.task_mode,t.scope FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE t.id=?", [&task], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
+            .unwrap();
+        assert_eq!((status.as_str(), automatic, mode.as_str(), scope.as_str()), ("queued", false, "research", "{}"));
+        let target = for_task(&db, &task).unwrap().unwrap();
+        assert_eq!(target, Target::Lane { lane: "lane".into() });
+        db.execute_batch("UPDATE stock_cards SET lane_id='other' WHERE id='a'; UPDATE stock_cards SET lane_id='lane' WHERE id='b';").unwrap();
+        let data = snapshot(&db, &target).unwrap();
+        let members = data["members"].as_array().unwrap();
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0]["symbol"], "600000");
+    }
+    #[test]
     fn dynamic_lane_members_and_delivery_are_frozen_per_run_without_a_model() {
         let db = db();
         let task = create(

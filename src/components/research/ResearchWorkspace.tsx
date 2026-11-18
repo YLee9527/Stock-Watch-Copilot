@@ -1,10 +1,10 @@
 import { Select } from "../Select";
 import { researchPlugins, type ResearchPluginStatus, type ResearchPluginId } from "../../services/analysis/ResearchPluginService";
 import { ResearchUsage, capabilityNames, type ResearchUsageData } from "./ResearchUsage";
-import { hasScheduleIntent, type ScheduleContext } from "./taskSchedules";
+import { hasScheduleIntent, type ScheduleContext, type TaskTarget } from "./taskSchedules";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { NormalizedQuote, StockCard } from "../../types/domain";
+import type { NormalizedQuote, StockCard, StockLane } from "../../types/domain";
 import { identityKey } from "../../services/market/MarketDataService";
 import { researchStockName } from "./researchStockName";
 import type { SupportedLanguage } from "../../services/i18n/I18nService";
@@ -15,6 +15,7 @@ import "./research.css";
 
 type Task = {
   id: string;
+  target?: TaskTarget | null;
   publicOnly?: boolean;
   selectionReferenceAvailable?: boolean;
   instrument: string;
@@ -54,6 +55,7 @@ export type ResearchTarget = {
 };
 export function ResearchWorkspace({
   cards,
+  lanes,
   quotes,
   language,
   mode,
@@ -62,6 +64,7 @@ export function ResearchWorkspace({
   onManageTasks,
 }: {
   cards: StockCard[];
+  lanes: StockLane[];
   quotes: ReadonlyMap<string, NormalizedQuote>;
   language: SupportedLanguage;
   mode: WorkspaceMode;
@@ -108,9 +111,12 @@ export function ResearchWorkspace({
   }, [copied]);
   const native = isTauri();
   const current = tasks.find((t) => t.id === selected);
-  const stock =
-    stocks.find((c) => `CN:${c.market}:${c.symbol}` === instrument) ??
-    stocks[0];
+  const laneSelected = instrument.startsWith("LANE:");
+  const lane = laneSelected ? lanes.find(item => `LANE:${item.id}` === instrument) : undefined;
+  const laneMembers = new Set(stocks.map(card => card.laneId));
+  const stock = laneSelected ? undefined :
+    stocks.find((c) => `CN:${c.market}:${c.symbol}` === instrument) ?? stocks[0];
+  const hasResearchObject = Boolean(stock || (lane && laneMembers.has(lane.id)));
   const stockName = (card: StockCard) => researchStockName(quotes.get(identityKey(card))?.name, card.name);
   useEffect(() => {
     if (!native || !stock || selected) {
@@ -131,7 +137,7 @@ export function ResearchWorkspace({
       active = false;
     };
   }, [native, stock?.id, selected, revision]);
-  const key = selected || `new:${stock?.market}:${stock?.symbol}`;
+  const key = selected || (laneSelected ? `new:${instrument}` : `new:${stock?.market}:${stock?.symbol}`);
   const draft = drafts[key] ?? "";
   const savedCapabilities = (() => { try { return current?.capabilities ? JSON.parse(current.capabilities) as ResearchPluginId[] | null : null; } catch { return null; } })();
   const allowedCapabilities = capabilityChoices[key] ?? savedCapabilities ?? pluginStatus?.plugins.filter(p=>p.enabled).map(p=>p.id) ?? [];
@@ -184,12 +190,12 @@ export function ResearchWorkspace({
       !draft.trim() ||
       !native ||
       (selected && !current) ||
-      (!current && !stock)
+      (!current && !hasResearchObject)
     )
       return;
     if (hasScheduleIntent(draft)) {
       const targetCard = current ? stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument) : stock;
-      onManageTasks({ task: current?.id, card: targetCard?.id, goal: current?.goal, prompt: draft });
+      onManageTasks({ task: current?.id, card: targetCard?.id, goal: current?.goal, prompt: draft, target: current ? current.target : lane ? { kind: "lane", lane: lane.id } : undefined });
       return;
     }
     setBusy(true);
@@ -197,6 +203,12 @@ export function ResearchWorkspace({
     try {
       if (current)
         await invoke("research_ask", { task: current.id, prompt: draft, capabilities: allowedCapabilities });
+      else if (lane) {
+        const id = await invoke<string>("research_create", {
+          request: { lane: lane.id, goal: draft, capabilities: allowedCapabilities, language },
+        });
+        setSelected(id);
+      }
       else if (stock) {
         const id = await invoke<string>("research_create", {
           request: {
@@ -233,7 +245,7 @@ export function ResearchWorkspace({
   }, [stock?.id, selected]);
   const privateScope = current
     ? /true|"tradesFrom":"[0-9]/.test(current.scope)
-    : plans || position || !!from;
+    : !laneSelected && (plans || position || !!from);
   useEffect(() => {
     if (target?.run && runs.some((r) => r.id === target.run)) {
       document
@@ -369,12 +381,12 @@ export function ResearchWorkspace({
             {current ? (
               <>
                 <div className="research-task-header">
-                <div className="research-eyebrow">{current.instrument.startsWith("TASK:") ? l("定时任务", "SCHEDULED TASK") : l("个股研究", "STOCK RESEARCH")} · {taskName(current)}{current.instrument.startsWith("TASK:") ? "" : ` · ${current.instrument.split(":").slice(1).join(" ")}`}</div>
+                <div className="research-eyebrow">{current.target?.kind === "lane" && !current.scheduled ? l("栏目研究", "LANE RESEARCH") : current.instrument.startsWith("TASK:") ? l("定时任务", "SCHEDULED TASK") : l("个股研究", "STOCK RESEARCH")} · {taskName(current)}{current.instrument.startsWith("TASK:") ? "" : ` · ${current.instrument.split(":").slice(1).join(" ")}`}</div>
                 <h2>{current.goal}</h2>
                 <div className="research-task-toolbar">
                 {current.publicOnly && <p className="research-meta">{l("来自选股的公开研究：保留原始规则和资料上下文，不读取计划价、持仓或交易。", "Public selection research retains original rules and source context; plans, positions and trades are not read.")}{current.selectionReferenceAvailable === false && l(" 原选股链接已不可用，任务仍保留独立冻结上下文。", " The original selection link is unavailable; this task retains its independent frozen context.")}</p>}
                 <span className="research-meta">{runs.length} {current.instrument.startsWith("TASK:") || current.taskMode === "snapshot" ? l("次执行记录", "runs") : l("次研究记录", "research runs")}</span>
-                <button className="ghost-btn research-schedule" disabled={current.publicOnly} title={current.publicOnly ? l("公开候选研究暂不设定时任务", "Public candidate research is not scheduled") : undefined} onClick={() => onManageTasks({ task: current.id, card: stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument)?.id, goal: current.goal })}>
+                <button className="ghost-btn research-schedule" disabled={current.publicOnly} title={current.publicOnly ? l("公开候选研究暂不设定时任务", "Public candidate research is not scheduled") : undefined} onClick={() => onManageTasks({ task: current.id, card: stocks.find(c => `CN:${c.market}:${c.symbol}` === current.instrument)?.id, goal: current.goal, target: current.target })}>
                   {current.scheduled ? current.scheduleEnabled ? l("定时计划已启用 · 管理", "Schedule enabled · Manage") : l("定时计划已暂停 · 管理", "Schedule paused · Manage") : l("设置定时任务", "Schedule this research")}
                 </button>
                 {current.nextDue && (
@@ -496,32 +508,38 @@ export function ResearchWorkspace({
                 <div className="research-welcome">
                 <span className="app-logo research-welcome-icon" aria-hidden="true" />
                 <div className="research-eyebrow">{l("从问题到有依据的判断", "FROM QUESTIONS TO EVIDENCE")}</div>
-                <h2>{l("新建个股研究", "New stock research")}</h2>
-                <p>{l("选择股票，提出问题。结合公开资料形成报告，并在同一任务中继续追问或持续跟踪。", "Choose a stock and ask a question. Explore public sources, follow up on findings and track changes in one place.")}</p>
+                <h2>{l("新建研究", "New research")}</h2>
+                <p>{l("选择单只股票或一个看板栏目，提出问题，并在同一任务中继续追问或持续跟踪。", "Choose a stock or a watchboard lane, ask a question, and follow up or track changes in the same task.")}</p>
                 </div>
                 <div className="research-new-form">
                 <label className="research-security">
-                  {l("研究对象", "Security")}{" "}
+                  {l("研究对象", "Research target")}{" "}
                   <Select
-                    value={stock ? `CN:${stock.market}:${stock.symbol}` : ""}
+                    value={laneSelected ? instrument : stock ? `CN:${stock.market}:${stock.symbol}` : ""}
                     onChange={(e) => {
                       setInstrument(e.target.value);
                       setFilter("");
                     }}
                   >
                     {!stocks.length && (
-                      <option>
+                      <option value="" disabled>
                         {l("先向看板添加 A 股", "Add an A-share stock first")}
                       </option>
                     )}
-                    {stocks.map((c) => (
+                    {stocks.length > 0 && <optgroup label={l("单只股票", "Individual stocks")}>{stocks.map((c) => (
                       <option key={c.id} value={`CN:${c.market}:${c.symbol}`}>
                         {stockName(c)} · {c.symbol}
                       </option>
-                    ))}
+                    ))}</optgroup>}
+                    {lanes.length > 0 && <optgroup label={l("看板栏目", "Watchboard lanes")}>{lanes.map(item => (
+                      <option key={item.id} value={`LANE:${item.id}`} disabled={!laneMembers.has(item.id)}>
+                        {item.name}{!laneMembers.has(item.id) && l(" · 无 A 股", " · No A-shares")}
+                      </option>
+                    ))}</optgroup>}
+                    {laneSelected && !lane && <option value={instrument} disabled>{l("栏目已移除", "Lane removed")}</option>}
                   </Select>
                 </label>
-                <details className="research-scope">
+                {laneSelected ? <p className="research-meta">{l("按每次执行时栏目内的 A 股成员研究，仅使用公开数据。", "Uses public data for the lane’s A-share members at the time of each run.")}</p> : <details className="research-scope">
                   <summary>
                     {l("本任务允许使用的数据", "Data shared for this task")}
                   </summary>
@@ -556,10 +574,12 @@ export function ResearchWorkspace({
                       onChange={(e) => setTo(e.target.value)}
                     />
                   </label>
-                </details>
+                </details>}
                 <div className="research-suggestions">
                   <span>{l("试试这些研究方向", "Explore a question")}</span>
-                  {[l("分析未来半年业务增长的驱动因素与主要风险", "Analyze growth drivers and key risks over the next six months"), l("近期股价变化有哪些可核实的原因？", "What verified factors explain recent price changes?"), l("结合最新财报，分析盈利能力与现金流质量", "Assess profitability and cash flow using the latest financial report")].map(question => <button type="button" key={question} onClick={() => setDrafts(d => ({ ...d, [key]: question }))}>{question}<span aria-hidden="true">↗</span></button>)}
+                  {(laneSelected
+                    ? [l("对比栏目内股票近期表现，核查差异背后的公开信息", "Compare recent performance across the lane and verify what explains the differences"), l("汇总栏目内公司的近期重要公告与主要风险", "Summarize recent material announcements and key risks across the lane")]
+                    : [l("分析未来半年业务增长的驱动因素与主要风险", "Analyze growth drivers and key risks over the next six months"), l("近期股价变化有哪些可核实的原因？", "What verified factors explain recent price changes?"), l("结合最新财报，分析盈利能力与现金流质量", "Assess profitability and cash flow using the latest financial report")]).map(question => <button type="button" key={question} onClick={() => setDrafts(d => ({ ...d, [key]: question }))}>{question}<span aria-hidden="true">↗</span></button>)}
                 </div>
                 </div>
               </>
@@ -627,13 +647,13 @@ export function ResearchWorkspace({
               <small className="research-compose-shortcut">{l("⌘ / Ctrl + Enter 发送", "⌘ / Ctrl + Enter to send")}</small>
               <button
                 disabled={
-                  (!current && (Boolean(from) !== Boolean(to) || from > to)) ||
+                  (!current && !laneSelected && (Boolean(from) !== Boolean(to) || from > to)) ||
                   !native ||
                   busy ||
                   open ||
                   (!!selected && !current) ||
                   !draft.trim() ||
-                  (!stock && !current)
+                  (!hasResearchObject && !current)
                 }
               >
                 {current ? current.taskMode === "snapshot" ? l("生成快照", "Generate snapshot") : l("追问", "Ask") : l("开始研究", "Start research")}

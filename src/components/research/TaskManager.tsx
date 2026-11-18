@@ -18,12 +18,12 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
   const [busy, setBusy] = useState(false), [revision, refresh] = useState(0);
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState("");
   const [editing, setEditing] = useState<ScheduleContext | null>(context.task || context.prompt ? context : null);
-  const [card, setCard] = useState(context.card ?? stocks[0]?.id ?? "");
+  const [card, setCard] = useState(context.target?.kind === "stock" ? context.target.card : context.target ? "" : context.card ?? stocks[0]?.id ?? "");
   const [goal, setGoal] = useState(context.goal ?? ""), [prompt, setPrompt] = useState(context.prompt ?? "");
   const [schedule, setSchedule] = useState<ResearchSchedule>({ ...defaultSchedule });
   const [enabled, setEnabled] = useState(true), [confirmRemove, setConfirmRemove] = useState("");
   const [notice, setNotice] = useState("");
-  const [target, setTarget] = useState<TaskTarget>({ kind: "stock", card: context.card ?? stocks[0]?.id ?? "" });
+  const [target, setTarget] = useState<TaskTarget>(context.target ?? { kind: "stock", card });
   const [delivery, setDelivery] = useState<TaskDelivery>({ success: false, failure: false, content: "summary" });
   const [taskMode, setTaskMode] = useState<"snapshot" | "research">("research");
   const deliveryModified = useRef(Boolean(context.task));

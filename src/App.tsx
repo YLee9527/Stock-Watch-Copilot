@@ -1841,7 +1841,7 @@ export default function App() {
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight")setResearchWidth(v=>Math.min(70,Math.max(30,v+(e.key==="ArrowLeft"?2:-2))));}}
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setResearchWidth(Math.min(70,Math.max(30,(1-e.clientX/window.innerWidth)*100)));}}/>}
-      <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
+      <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} lanes={appState.lanes} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
       {marketOpened && <div className="market-workspace" hidden={workspace !== "market"}><MarketCenterWindow embedded /></div>}
       {taskManager && <TaskManager lanes={appState.lanes} cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}

@@ -13,7 +13,7 @@ export type ManagedTask = {
   schedule: ResearchSchedule; enabled: boolean; nextDue: number | null; error: string;
   cardExists: boolean; lastStatus: string | null; lastRun: number | null; lastError: string | null;
 };
-export type ScheduleContext = { task?: string; card?: string; goal?: string; prompt?: string };
+export type ScheduleContext = { task?: string; card?: string; goal?: string; prompt?: string; target?: TaskTarget | null };
 export const defaultSchedule: ResearchSchedule = { kind: "trading_days", time: "16:00", date: null, weekdays: [1], timeZone: "Asia/Shanghai" };
 export function scheduleDescription(schedule: ResearchSchedule, zh = true): string {
   const labels = zh ? { once: schedule.date ?? "选择日期", daily: "每天", weekdays: "每周一至周五", weekly: "每周", trading_days: "每个 A 股交易日" }

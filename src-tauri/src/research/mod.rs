@@ -101,7 +101,7 @@ pub(crate) fn queue(db: &Connection, task: &str, text: &str, automatic: bool) ->
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CreateResearch {
+pub struct CreateStockResearch {
     market: String,
     symbol: String,
     name: String,
@@ -112,12 +112,32 @@ pub struct CreateResearch {
     capabilities: Option<Vec<String>>,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateLaneResearch {
+    lane: String,
+    goal: String,
+    language: String,
+    capabilities: Option<Vec<String>>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub enum CreateResearch {
+    Stock(CreateStockResearch),
+    Lane(CreateLaneResearch),
+}
+
 #[tauri::command]
 pub fn research_create(
     storage: State<'_, AppStorage>,
     request: CreateResearch,
 ) -> Result<String, String> {
-    let CreateResearch {
+    let request = match request {
+        CreateResearch::Stock(request) => request,
+        CreateResearch::Lane(request) => return storage.with_db(|db| create_lane_research(&db.connection, request)),
+    };
+    let CreateStockResearch {
         market,
         symbol,
         name,
@@ -147,6 +167,18 @@ pub fn research_create(
         Ok(id)
     })
 }
+
+fn create_lane_research(db: &Connection, request: CreateLaneResearch) -> Result<String, String> {
+    usage::validate_selection(request.capabilities.as_deref())?;
+    let goal = question(&request.goal)?;
+    let target = task_targets::Target::Lane { lane: request.lane };
+    let tx = db.unchecked_transaction().map_err(err)?;
+    let (instrument, name, card) = task_targets::identity(&tx, &target)?;
+    let id: String = tx.query_row("INSERT INTO research_tasks(id,instrument,stock_name,goal,created,language,card,scope,target_json,capabilities) VALUES(lower(hex(randomblob(16))),?1,?2,?3,unixepoch(),?4,?5,'{}',?6,?7) RETURNING id",params![instrument,name,goal,request.language,card,serde_json::to_string(&target).map_err(err)?,serde_json::to_string(&request.capabilities).map_err(err)?],|row|row.get(0)).map_err(err)?;
+    queue(&tx, &id, goal, false)?;
+    tx.commit().map_err(err)?;
+    Ok(id)
+}
 #[tauri::command]
 pub fn research_ask(
     storage: State<'_, AppStorage>,
@@ -174,8 +206,8 @@ pub fn research_list(storage: State<'_, AppStorage>) -> Result<Vec<Value>, Strin
 }
 pub(crate) fn list_tasks(db: &Connection) -> Result<Vec<Value>,String> {
 
-        let mut s=db.prepare("SELECT id,instrument,stock_name,goal,created,next_due,cadence_hours,scope,schedule_json IS NOT NULL,schedule_enabled,capabilities,selection_context IS NOT NULL,selection_run_id IS NOT NULL AND EXISTS(SELECT 1 FROM selection_runs s WHERE s.id=research_tasks.selection_run_id AND s.fingerprint=json_extract(research_tasks.selection_context,'$.selectionFingerprint')),task_mode FROM research_tasks ORDER BY created DESC,rowid DESC").map_err(err)?;
-        let rows=s.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"instrument":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"goal":r.get::<_,String>(3)?,"created":r.get::<_,i64>(4)?,"nextDue":r.get::<_,Option<i64>>(5)?,"hours":r.get::<_,i64>(6)?,"scope":r.get::<_,String>(7)?,"scheduled":r.get::<_,bool>(8)?,"scheduleEnabled":r.get::<_,bool>(9)?,"capabilities":r.get::<_,Option<String>>(10)?,"publicOnly":r.get::<_,bool>(11)?,"selectionReferenceAvailable":r.get::<_,bool>(12)?,"taskMode":r.get::<_,String>(13)?}))).map_err(err)?;
+        let mut s=db.prepare("SELECT id,instrument,stock_name,goal,created,next_due,cadence_hours,scope,schedule_json IS NOT NULL,schedule_enabled,capabilities,selection_context IS NOT NULL,selection_run_id IS NOT NULL AND EXISTS(SELECT 1 FROM selection_runs s WHERE s.id=research_tasks.selection_run_id AND s.fingerprint=json_extract(research_tasks.selection_context,'$.selectionFingerprint')),task_mode,target_json FROM research_tasks ORDER BY created DESC,rowid DESC").map_err(err)?;
+        let rows=s.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"instrument":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"goal":r.get::<_,String>(3)?,"created":r.get::<_,i64>(4)?,"nextDue":r.get::<_,Option<i64>>(5)?,"hours":r.get::<_,i64>(6)?,"scope":r.get::<_,String>(7)?,"scheduled":r.get::<_,bool>(8)?,"scheduleEnabled":r.get::<_,bool>(9)?,"capabilities":r.get::<_,Option<String>>(10)?,"publicOnly":r.get::<_,bool>(11)?,"selectionReferenceAvailable":r.get::<_,bool>(12)?,"taskMode":r.get::<_,String>(13)?,"target":r.get::<_,Option<String>>(14)?.and_then(|raw|serde_json::from_str::<task_targets::Target>(&raw).ok())}))).map_err(err)?;
         rows.collect::<Result<Vec<_>,_>>().map_err(err)
 }
 #[tauri::command]
