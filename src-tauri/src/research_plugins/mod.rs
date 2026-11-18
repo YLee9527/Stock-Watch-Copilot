@@ -341,13 +341,14 @@ pub(crate) fn compose(
     private: bool,
     draft: bool,
 ) -> Result<(String, Option<String>), String> {
-    compose_selected(root, private, draft, None)
+    compose_selected(root, private, draft, None, true)
 }
 pub(crate) fn compose_selected(
     root: &Path,
     private: bool,
     draft: bool,
     selection: Option<&[String]>,
+    web_supported: bool,
 ) -> Result<(String, Option<String>), String> {
     let state = load(root)?;
     let active =
@@ -357,7 +358,7 @@ pub(crate) fn compose_selected(
     let mut toggle = |id: &str, on: bool| {
         patch.push_str(&format!("- id: {id}\n  disabled: {}\n", !on));
     };
-    let web = active("web") && !private;
+    let web = active("web") && !private && web_supported;
     toggle("tool-web", web);
     if web {
         allowed.extend(["web_search".into(), "web_fetch".into()]);
@@ -444,10 +445,10 @@ mod tests {
         }
         save(&p, &state).unwrap();
         let chosen = vec!["skills".to_string()];
-        let (patch, _) = compose_selected(&p, false, false, Some(&chosen)).unwrap();
+        let (patch, _) = compose_selected(&p, false, false, Some(&chosen), true).unwrap();
         assert!(patch.contains("id: tool-web\n  disabled: true"));
         assert!(!patch.contains("maxActiveSubagents"));
-        let meta = usage_snapshot(&p, false, Some(&chosen)).unwrap();
+        let meta = usage_snapshot(&p, false, Some(&chosen), true).unwrap();
         assert_eq!(meta["plugins"][0]["requested"], false);
         assert_eq!(meta["plugins"][2]["allowed"], true);
         fs::remove_dir_all(p).unwrap();
@@ -597,12 +598,13 @@ pub(crate) fn usage_snapshot(
     root: &Path,
     private: bool,
     selection: Option<&[String]>,
+    web_supported: bool,
 ) -> Result<Value, String> {
     let state = load(root)?;
     Ok(
         json!({"runtimeVersion":SUPPORTED_VERSION,"plugins":IDS.iter().map(|id| {
  let requested=selection.is_none_or(|s| s.iter().any(|v|v==id));
- let available=state.active(id) && (*id!="mcp" || state.mcp.is_some());
+ let available=state.active(id) && (*id!="mcp" || state.mcp.is_some()) && (*id!="web" || web_supported);
  let blocked=private && matches!(*id,"web"|"mcp");
  json!({"id":id,"version":state.installed.get(*id).map(|r|&r.version),"requested":requested,"available":available,"allowed":requested && available && !blocked,"privateBlocked":blocked})
  }).collect::<Vec<_>>() }),

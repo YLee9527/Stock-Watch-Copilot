@@ -229,7 +229,7 @@ pub fn check_ai_provider_status(
     storage: tauri::State<'_, AppStorage>,
     request: CheckAiProviderStatusRequest,
 ) -> Result<AiProviderStatusPayload, String> {
-    let has_api_key = crate::models::active_key(&storage).is_ok_and(|key| !key.trim().is_empty());
+    let has_api_key = crate::models::credential_configured(&storage).unwrap_or(false);
     let status = check_openai_compatible_status(
         &request.provider_id,
         request.base_url.as_deref(),
@@ -297,14 +297,13 @@ pub async fn run_stock_analysis(
         );
     }
 
-    let (settings, key) = storage.with_db(|db| {
+    let (settings, account) = storage.with_db(|db| {
         let settings = db.load_app_settings()?;
-        let key = crate::models::active_account(&db.connection)?
-            .ok_or_else(|| "Select a model in Settings → Models".to_string())
-            .and_then(|account| crate::models::read_key(&account));
-        Ok((settings, key))
+        let account = crate::models::active_account(&db.connection)?
+            .ok_or_else(|| "Select a model in Settings → Models".to_string());
+        Ok((settings, account))
     })?;
-    let api_key = match key {
+    let api_key = match crate::models::credential(&settings.openai_compatible_base_url, account).await {
         Ok(api_key) => api_key,
         Err(error) => {
             let status = check_openai_compatible_status(
@@ -409,14 +408,13 @@ pub async fn run_technical_ai_analysis(
             format!("AI provider is not implemented: {normalized_provider_id}"),
         );
     }
-    let (settings, key) = storage.with_db(|db| {
+    let (settings, account) = storage.with_db(|db| {
         let settings = db.load_app_settings()?;
-        let key = crate::models::active_account(&db.connection)?
-            .ok_or_else(|| "Select a model in Settings → Models".to_string())
-            .and_then(|account| crate::models::read_key(&account));
-        Ok((settings, key))
+        let account = crate::models::active_account(&db.connection)?
+            .ok_or_else(|| "Select a model in Settings → Models".to_string());
+        Ok((settings, account))
     })?;
-    let api_key = match key {
+    let api_key = match crate::models::credential(&settings.openai_compatible_base_url, account).await {
         Ok(value) => value,
         Err(error) => {
             return save_failed_technical_report(
@@ -548,12 +546,16 @@ async fn run_openai_compatible_analysis(
     request: &StockAnalysisRequestPayload,
     timeout: Duration,
 ) -> Result<AiAnalysisOutput, String> {
-    let endpoint = normalize_chat_completions_url(&settings.openai_compatible_base_url)?;
     let body = build_chat_completion_request(
         &settings.openai_compatible_model,
         request,
         &settings.ai_analysis_prompt,
     )?;
+    if settings.openai_compatible_base_url == crate::chatgpt::BASE {
+        let text = crate::chatgpt::complete(api_key, &body, timeout).await?;
+        return parse_analysis_output_text(&text);
+    }
+    let endpoint = normalize_chat_completions_url(&settings.openai_compatible_base_url)?;
     let client = reqwest::Client::builder()
         .timeout(timeout)
         .build()
@@ -587,7 +589,6 @@ async fn run_openai_compatible_technical_analysis(
     request: &TechnicalAiRequestPayload,
     timeout: Duration,
 ) -> Result<TechnicalAiOutput, String> {
-    let endpoint = normalize_chat_completions_url(&settings.openai_compatible_base_url)?;
     let input_json = technical_ai_input_snapshot_json(request)?;
     let schema_json = serde_json::to_string_pretty(&technical_ai_output_schema())
         .map_err(|error| format!("failed to encode technical AI schema: {error}"))?;
@@ -612,6 +613,11 @@ async fn run_openai_compatible_technical_analysis(
             { "role": "user", "content": user_content }
         ]
     });
+    if settings.openai_compatible_base_url == crate::chatgpt::BASE {
+        let text = crate::chatgpt::complete(api_key, &body, timeout).await?;
+        return parse_technical_ai_text(&text, &request.evidence_ids);
+    }
+    let endpoint = normalize_chat_completions_url(&settings.openai_compatible_base_url)?;
     if uses_deepseek_thinking_mode(&settings.openai_compatible_base_url) {
         body["thinking"] = json!({ "type": "disabled" });
     }
@@ -648,7 +654,11 @@ fn parse_technical_ai_response(
     let response: ChatCompletionResponse = serde_json::from_str(raw)
         .map_err(|error| format!("technical AI response JSON parse failed: {error}"))?;
     let content = assistant_content(&response, "technical AI")?;
-    let output: TechnicalAiOutput = serde_json::from_str(extract_json_text(&content))
+    parse_technical_ai_text(&content, evidence_ids)
+}
+
+fn parse_technical_ai_text(content: &str, evidence_ids: &[String]) -> Result<TechnicalAiOutput, String> {
+    let output: TechnicalAiOutput = serde_json::from_str(extract_json_text(content))
         .map_err(|error| format!("technical AI output schema validation failed: {error}"))?;
     validate_technical_ai_output(&output, evidence_ids)?;
     Ok(output)

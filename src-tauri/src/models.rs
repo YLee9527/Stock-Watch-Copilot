@@ -30,7 +30,40 @@ pub(crate) fn initialize(db: &Connection) -> Result<(), String> {
         }
         tx.execute("INSERT INTO schema_migrations VALUES('014_model_profiles',strftime('%Y-%m-%dT%H:%M:%fZ','now'))", []).map_err(err)?;
     }
+    let multi_provider: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='015_chatgpt_model_profiles')",
+        [], |row| row.get(0),
+    ).map_err(err)?;
+    if !multi_provider {
+        tx.execute_batch("ALTER TABLE model_profiles RENAME TO deepseek_model_profiles;
+            DROP INDEX one_active_model_profile;
+            CREATE TABLE model_profiles(
+                id TEXT PRIMARY KEY,name TEXT NOT NULL,provider TEXT NOT NULL CHECK(provider IN ('deepseek','chatgpt')),
+                model TEXT NOT NULL,key_account TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 0);
+            INSERT INTO model_profiles SELECT * FROM deepseek_model_profiles ORDER BY rowid;
+            DROP TABLE deepseek_model_profiles;
+            CREATE UNIQUE INDEX one_active_model_profile ON model_profiles(active) WHERE active=1;
+            INSERT INTO schema_migrations VALUES('015_chatgpt_model_profiles',strftime('%Y-%m-%dT%H:%M:%fZ','now'));").map_err(err)?;
+    }
     tx.commit().map_err(err)
+}
+
+fn active_route(db: &Connection) -> Result<Option<(String, String)>, String> {
+    db.query_row(
+        "SELECT provider,model FROM model_profiles WHERE active=1",
+        [],
+        |row| {
+            let provider: String = row.get(0)?;
+            let base = if provider == "chatgpt" {
+                crate::chatgpt::BASE
+            } else {
+                BASE
+            };
+            Ok((base.to_owned(), row.get(1)?))
+        },
+    )
+    .optional()
+    .map_err(err)
 }
 
 pub(crate) fn active_account(db: &Connection) -> Result<Option<String>, String> {
@@ -46,14 +79,8 @@ pub(crate) fn apply_active(
     db: &Connection,
     settings: &mut crate::storage::AppSettingsPayload,
 ) -> Result<(), String> {
-    if let Some(model) = db
-        .query_row("SELECT model FROM model_profiles WHERE active=1", [], |r| {
-            r.get::<_, String>(0)
-        })
-        .optional()
-        .map_err(err)?
-    {
-        settings.openai_compatible_base_url = BASE.into();
+    if let Some((base, model)) = active_route(db)? {
+        settings.openai_compatible_base_url = base;
         settings.openai_compatible_model = model;
     }
     Ok(())
@@ -73,11 +100,33 @@ pub(crate) fn read_key(account: &str) -> Result<String, String> {
         })
         .map_err(|_| "API Key unavailable; configure it in Settings → Models".into())
 }
-pub(crate) fn active_key(storage: &AppStorage) -> Result<String, String> {
-    let account = storage
-        .with_db(|db| active_account(&db.connection))?
-        .ok_or("Select a model in Settings → Models")?;
-    read_key(&account)
+pub(crate) fn credential_configured(storage: &AppStorage) -> Result<bool, String> {
+    let account = storage.with_db(|db| active_account(&db.connection))?;
+    Ok(account.as_deref().is_some_and(configured))
+}
+
+fn configured(account: &str) -> bool {
+    if account == crate::chatgpt::ACCOUNT {
+        crate::chatgpt::connected()
+    } else {
+        read_key(account).is_ok()
+    }
+}
+
+pub(crate) async fn credential(
+    base: &str,
+    account: Result<String, String>,
+) -> Result<String, String> {
+    let account = account?;
+    match (base.trim_end_matches('/'), account.as_str()) {
+        (crate::chatgpt::BASE, crate::chatgpt::ACCOUNT) => crate::chatgpt::access_token().await,
+        ("https://api.deepseek.com" | "https://api.deepseek.com/v1", account)
+            if account != crate::chatgpt::ACCOUNT =>
+        {
+            read_key(account)
+        }
+        _ => Err("Model provider and credential do not match; check Settings → Models".into()),
+    }
 }
 
 #[derive(Serialize)]
@@ -100,8 +149,8 @@ pub struct SaveModelProfile {
     api_key: Option<String>,
 }
 fn validate(request: &SaveModelProfile) -> Result<(), String> {
-    if request.provider != "deepseek" {
-        return Err("Only DeepSeek is supported".into());
+    if !matches!(request.provider.as_str(), "deepseek" | "chatgpt") {
+        return Err("Unsupported model provider".into());
     }
     if request.name.trim().is_empty() || request.name.chars().count() > 80 {
         return Err("Name must contain 1–80 characters".into());
@@ -118,13 +167,8 @@ fn sync_active(db: &Connection) -> Result<(), String> {
     db.execute_batch("INSERT OR IGNORE INTO app_settings(id,active_provider_id,fallback_provider_ids,
         refresh_interval_ms,auto_refresh_enabled,request_timeout_ms,near_price_threshold,updated_at)
         VALUES('default','sina','[\"tencent\"]',3000,0,5000,0.01,strftime('%Y-%m-%dT%H:%M:%fZ','now'));").map_err(err)?;
-    let model: Option<String> = db
-        .query_row("SELECT model FROM model_profiles WHERE active=1", [], |r| {
-            r.get(0)
-        })
-        .optional()
-        .map_err(err)?;
-    db.execute("UPDATE app_settings SET openai_compatible_base_url=?1,openai_compatible_model=?2 WHERE id='default'", params![if model.is_some(){BASE}else{""},model.unwrap_or_default()]).map_err(err)?;
+    let (base, model) = active_route(db)?.unwrap_or_default();
+    db.execute("UPDATE app_settings SET openai_compatible_base_url=?1,openai_compatible_model=?2 WHERE id='default'", params![base,model]).map_err(err)?;
     Ok(())
 }
 fn notify(app: &tauri::AppHandle, storage: &AppStorage) -> Result<(), String> {
@@ -143,8 +187,8 @@ fn save_metadata(
     if let Some(id) = &request.id {
         if tx
             .execute(
-                "UPDATE model_profiles SET name=?2,model=?3,key_account=?4 WHERE id=?1",
-                params![id, request.name.trim(), request.model.trim(), account],
+                "UPDATE model_profiles SET name=?2,model=?3,key_account=?4 WHERE id=?1 AND provider=?5",
+                params![id, request.name.trim(), request.model.trim(), account, request.provider],
             )
             .map_err(err)?
             != 1
@@ -152,7 +196,7 @@ fn save_metadata(
             return Err("Model configuration no longer exists".into());
         }
     } else {
-        tx.execute("INSERT INTO model_profiles VALUES(?1,?2,'deepseek',?3,?4,NOT EXISTS(SELECT 1 FROM model_profiles WHERE active=1))",params![token,request.name.trim(),request.model.trim(),account]).map_err(err)?;
+        tx.execute("INSERT INTO model_profiles VALUES(?1,?2,?3,?4,?5,?3='deepseek' AND NOT EXISTS(SELECT 1 FROM model_profiles WHERE active=1))",params![token,request.name.trim(),request.provider,request.model.trim(),account]).map_err(err)?;
     }
     sync_active(&tx)?;
     tx.commit().map_err(err)
@@ -310,6 +354,40 @@ mod tests {
         initialize(&db).unwrap();
         assert!(active_account(&db).unwrap().is_none());
     }
+
+    #[test]
+    fn chatgpt_model_changes_the_global_route_only_when_activated() {
+        let db = database();
+        save_metadata(
+            &db,
+            &draft(None, "deepseek-test"),
+            "deepseek-key",
+            "deepseek",
+        )
+        .unwrap();
+        let mut request = draft(None, "chatgpt-test");
+        request.provider = "chatgpt".into();
+        save_metadata(&db, &request, crate::chatgpt::ACCOUNT, "chatgpt").unwrap();
+        assert_eq!(
+            active_route(&db).unwrap().unwrap(),
+            (BASE.into(), "deepseek-test".into())
+        );
+        activate(&db, "chatgpt").unwrap();
+        assert_eq!(
+            active_account(&db).unwrap().as_deref(),
+            Some(crate::chatgpt::ACCOUNT)
+        );
+        assert_eq!(
+            active_route(&db).unwrap().unwrap(),
+            (crate::chatgpt::BASE.into(), "chatgpt-test".into())
+        );
+        initialize(&db).unwrap();
+        activate(&db, "deepseek").unwrap();
+        assert_eq!(
+            active_account(&db).unwrap().as_deref(),
+            Some("deepseek-key")
+        );
+    }
     #[test]
     fn rejects_unsupported_provider_and_invalid_model_before_mutation() {
         let db = database();
@@ -339,7 +417,7 @@ pub fn list_model_profiles(storage: State<'_, AppStorage>) -> Result<Vec<ModelPr
                 provider,
                 model,
                 active,
-                key_configured: read_key(&account).is_ok_and(|key| !key.trim().is_empty()),
+                key_configured: configured(&account),
             },
         )
         .collect())
@@ -352,11 +430,21 @@ pub fn save_model_profile(
     request: SaveModelProfile,
 ) -> Result<(), String> {
     validate(&request)?;
+    if request.provider == "chatgpt" {
+        if !crate::chatgpt::connected() {
+            return Err("Connect ChatGPT in Settings → Models before saving a model".into());
+        }
+        let token = uuid::Uuid::new_v4().to_string();
+        storage.with_db(|db| {
+            save_metadata(&db.connection, &request, crate::chatgpt::ACCOUNT, &token)
+        })?;
+        return notify(&app, &storage);
+    }
     let old_account: Option<String> = if let Some(id) = &request.id {
         Some(storage.with_db(|db| {
             db.connection
                 .query_row(
-                    "SELECT key_account FROM model_profiles WHERE id=?",
+                    "SELECT key_account FROM model_profiles WHERE id=? AND provider='deepseek'",
                     [id],
                     |r| r.get(0),
                 )
@@ -402,8 +490,27 @@ pub fn activate_model_profile(
     app: tauri::AppHandle,
     storage: State<'_, AppStorage>,
     id: String,
+    confirm_chatgpt: Option<bool>,
 ) -> Result<(), String> {
-    storage.with_db(|db| activate(&db.connection, &id))?;
+    storage.with_db(|db| {
+        let provider: String = db
+            .connection
+            .query_row(
+                "SELECT provider FROM model_profiles WHERE id=?",
+                [&id],
+                |row| row.get(0),
+            )
+            .map_err(err)?;
+        if provider == "chatgpt" && confirm_chatgpt != Some(true) {
+            return Err(
+                "Confirm that new AI requests will send authorized research data to OpenAI".into(),
+            );
+        }
+        if provider == "chatgpt" && !crate::chatgpt::connected() {
+            return Err("Connect ChatGPT in Settings → Models before activating it".into());
+        }
+        activate(&db.connection, &id)
+    })?;
     notify(&app, &storage)
 }
 
@@ -415,6 +522,9 @@ pub fn delete_model_profile(
 ) -> Result<(), String> {
     let account = storage.with_db(|db| remove(&db.connection, &id))?;
     notify(&app, &storage)?;
+    if account == crate::chatgpt::ACCOUNT {
+        return Ok(());
+    }
     match entry(&account)?.delete_credential() {
         Ok(()) | Err(KeyringError::NoEntry) => {}
         Err(e) => {

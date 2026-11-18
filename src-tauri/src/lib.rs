@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{Manager, WindowEvent};
 
 mod analysis;
+mod chatgpt;
 mod floating;
 mod floating_edge;
 mod display_awake;
@@ -238,6 +239,11 @@ pub fn run() {
             models::save_model_profile,
             models::activate_model_profile,
             models::delete_model_profile,
+            chatgpt::chatgpt_connect,
+            chatgpt::chatgpt_disconnect,
+            chatgpt::chatgpt_connection,
+            chatgpt::chatgpt_models,
+            chatgpt::chatgpt_test,
             analysis::save_openai_compatible_api_key,
             analysis::clear_openai_compatible_api_key,
             analysis::is_openai_compatible_api_key_configured,

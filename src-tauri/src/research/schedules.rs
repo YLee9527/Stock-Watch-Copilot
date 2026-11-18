@@ -338,11 +338,10 @@ pub async fn research_schedule_draft(
     question(&text)?;
     let root = crate::research_runtime::root(&app)?;
     let guard = crate::research_runtime::execution_guard(&root)?;
-    let (model, base, key, name, now) = storage.with_db(|db| {
+    let (model, base, account, name, now) = storage.with_db(|db| {
         let config = db.load_app_settings()?;
         let account = crate::models::active_account(&db.connection)?
             .ok_or("Select a model in Settings → Models")?;
-        let key = crate::models::read_key(&account)?;
         let selected=target.clone().unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
         let (_,name,_)=super::task_targets::identity(&db.connection,&selected)?;
         let now: String = db
@@ -352,7 +351,7 @@ pub async fn research_schedule_draft(
         Ok((
             config.openai_compatible_model,
             config.openai_compatible_base_url,
-            key,
+            account,
             name,
             now,
         ))
@@ -366,7 +365,7 @@ pub async fn research_schedule_draft(
         prompt,
         model,
         base,
-        key: Ok(key),
+        account: Ok(account),
         _runtime_guard: guard,
         private: true,
         prior: false,
