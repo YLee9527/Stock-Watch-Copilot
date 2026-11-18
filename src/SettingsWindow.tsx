@@ -523,9 +523,11 @@ export function SettingsWindow() {
               [t("settings.aiProviderStatus"), aiProviderStatus ? t(aiProviderStatusKey(aiProviderStatus.status)) : t("settings.aiStatusUnavailable")],
               [t("settings.aiErrorMessage"), aiProviderStatus?.errorMessage ?? "--"]
             ]} />
-            <button className="settings-btn" type="button" onClick={() => void checkAiProviderStatus()}>
-              {t("settings.checkAiProvider")}
-            </button>
+            <div className="model-actions">
+              <button className="secondary-btn" type="button" onClick={() => void checkAiProviderStatus()}>
+                {t("settings.checkAiProvider")}
+              </button>
+            </div>
           </SettingsPanel>
         ) : null}
         {section === "runtime" ? (

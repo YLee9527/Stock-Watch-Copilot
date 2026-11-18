@@ -96,26 +96,30 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
   return <div className="model-manager" aria-busy={busy || loading}>
     <p>{l("当前模型用于全应用的 AI 功能，包括内置研究组件和定时研究。已开始的请求不受切换影响。", "The current model applies to all AI features, including the built-in research runtime and scheduled research. In-flight requests are unchanged.")}</p>
     {profiles.some(profile => profile.active && profile.provider === "chatgpt") && <p>{l("公开研究启用 Web 能力后可使用 OpenAI 搜索，取决于所选模型和账号权限；私有研究不联网。", "Public research can use OpenAI search when the Web capability is enabled and the model and account support it. Private research does not use web tools.")}</p>}
-    <button type="button" className="settings-btn" disabled={busy || loading} onClick={() => {
-      setError(""); setDraft({ name: "DeepSeek", provider: "deepseek", model: "", apiKey: "" });
-    }}>{l("添加 DeepSeek", "Add DeepSeek")}</button>
-    <div className="settings-actions-row">
-      <button type="button" className="settings-btn" disabled={busy || loading} onClick={() => void chatgptAction(connectChatgpt)}>{chatgptAccount ? l("重新连接 ChatGPT", "Reconnect ChatGPT") : l("使用 ChatGPT 登录", "Continue with ChatGPT")}</button>
-      {chatgptAccount && <>
-        <span>{chatgptAccount}</span>
-        <button type="button" className="settings-btn" disabled={busy} onClick={() => void chatgptAction(() => editChatgpt())}>{l("添加 ChatGPT 模型", "Add ChatGPT model")}</button>
-        <button type="button" className="settings-btn" disabled={busy} onClick={() => void chatgptAction(async () => {
+    <div className="model-actions">
+      <button type="button" className="secondary-btn" disabled={busy || loading} onClick={() => {
+        setError(""); setDraft({ name: "DeepSeek", provider: "deepseek", model: "", apiKey: "" });
+      }}>{l("添加 DeepSeek", "Add DeepSeek")}</button>
+      {chatgptAccount
+        ? <button type="button" className="secondary-btn" disabled={busy || loading} onClick={() => void chatgptAction(() => editChatgpt())}>{l("添加 ChatGPT 模型", "Add ChatGPT model")}</button>
+        : <button type="button" className="settings-btn" disabled={busy || loading} onClick={() => void chatgptAction(connectChatgpt)}>{l("使用 ChatGPT 登录", "Continue with ChatGPT")}</button>}
+    </div>
+    {chatgptAccount && <section className="model-profile-row" aria-label={l("ChatGPT 账号", "ChatGPT account")}>
+      <div><strong>{l("ChatGPT 账号", "ChatGPT account")}</strong><p>{chatgptAccount}</p></div>
+      <div className="model-actions">
+        <button type="button" className="secondary-btn" disabled={busy} onClick={() => void chatgptAction(connectChatgpt)}>{l("重新连接", "Reconnect")}</button>
+        <button type="button" className="secondary-btn" disabled={busy} onClick={() => void chatgptAction(async () => {
           const revoked = await modelProviders.disconnectChatgpt();
           setChatgptAccount(null); setDraft(null); setCatalog([]);
           setProfiles(await modelProviders.list());
           await onChanged();
           setNotice(revoked ? l("已断开 ChatGPT。", "ChatGPT disconnected.") : l("已清除本机授权，但未确认远程撤销；可在 ChatGPT 设置中断开应用。", "Local credentials were cleared. Remote revocation was not confirmed; disconnect this app in ChatGPT settings."));
-        })}>{l("断开 ChatGPT", "Disconnect ChatGPT")}</button>
-      </>}
-    </div>
+        })}>{l("断开连接", "Disconnect")}</button>
+      </div>
+    </section>}
     {connecting && <div className="model-profile-form">
       <p role="status">{l("请在浏览器完成授权。若浏览器打不开 127.0.0.1 页面，可在本次登录的 5 分钟内，把浏览器地址栏的完整地址粘贴到下方。地址含一次性授权码，请勿分享。", "Finish signing in in your browser. If it cannot open 127.0.0.1, paste the full address here within five minutes of starting sign-in. It contains a one-time code; do not share it.")}</p>
-      <form onSubmit={submitCallback}>
+      <form className="model-callback-form" onSubmit={submitCallback}>
         <label>{l("浏览器回调地址", "Browser callback URL")}<input type="password" autoComplete="off" spellCheck={false} value={callbackUrl} onChange={e => setCallbackUrl(e.target.value)} /></label>
         <button type="submit" className="settings-btn" disabled={!callbackUrl.trim() || submittingCallback}>{l("完成登录", "Finish sign-in")}</button>
       </form>
@@ -124,13 +128,13 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
       <ul className="model-profile-list">{profiles.map((profile) => <li key={profile.id} className="model-profile-row">
         <div><strong>{profile.name}</strong> {profile.active && <span className="model-active">{t("models.active")}</span>}
           <p>{profile.provider === "chatgpt" ? "ChatGPT" : "DeepSeek"} · {profile.model} · {profile.provider === "chatgpt" ? (profile.keyConfigured ? l("已授权", "Authorized") : l("未连接", "Disconnected")) : t(profile.keyConfigured ? "models.keySaved" : "models.keyMissing")}</p></div>
-        <div className="settings-actions-row">
+        <div className="model-actions">
           {!profile.active && <button type="button" className="settings-btn" disabled={busy || (profile.provider === "chatgpt" && !profile.keyConfigured)} onClick={() => profile.provider === "chatgpt" ? setActivating(profile) : void mutate(() => modelProviders.activate(profile.id))}>{t("models.use")}</button>}
-          <button type="button" className="settings-btn" disabled={busy} onClick={() => {
+          <button type="button" className="secondary-btn" disabled={busy} onClick={() => {
             if (profile.provider === "chatgpt") { void chatgptAction(() => editChatgpt(profile)); return; }
             setError(""); setDraft({ id: profile.id, name: profile.name, provider: profile.provider, model: profile.model, apiKey: "" });
           }}>{t("models.edit")}</button>
-          <button type="button" className="settings-btn" disabled={busy} onClick={() => setDeleting(profile)}>{t("models.delete")}</button>
+          <button type="button" className="secondary-btn" disabled={busy} onClick={() => setDeleting(profile)}>{t("models.delete")}</button>
         </div>
       </li>)}</ul>}
     {draft && <form className="model-profile-form" onSubmit={submit}>
@@ -142,7 +146,7 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
           {!catalog.some(model => model.id === draft.model) && <option value={draft.model} disabled>{draft.model} · {l("账号当前不可用", "Unavailable to this account")}</option>}
           {catalog.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
         </Select></label>
-        <button type="button" className="settings-btn" disabled={busy || !catalog.some(model => model.id === draft.model)} onClick={() => void chatgptAction(async () => {
+        <button type="button" className="secondary-btn model-inline-action" disabled={busy || !catalog.some(model => model.id === draft.model)} onClick={() => void chatgptAction(async () => {
           await modelProviders.testChatgpt(draft.model);
           setNotice(l("模型响应成功。此测试不发送股票数据。", "Model responded successfully. No stock data was sent."));
         })}>{l("测试连接", "Test connection")}</button>
@@ -151,7 +155,7 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
         <label>{t("models.key")}<input type="password" autoComplete="new-password" required={!draft.id} value={draft.apiKey ?? ""} disabled={busy} placeholder={profiles.some((p) => p.id === draft.id && p.keyConfigured) ? t("models.keyHint") : "sk-…"} onChange={(e) => setDraft({ ...draft, apiKey: e.target.value })} /></label>
       </>}
       <div className="settings-actions-row"><button type="submit" className="settings-btn" disabled={busy || !draft.name.trim() || !draft.model.trim() || (draft.provider === "chatgpt" ? !catalog.some(model => model.id === draft.model) : !draft.id && !draft.apiKey?.trim())}>{t(busy ? "models.busy" : "models.save")}</button>
-        <button type="button" className="settings-btn" disabled={busy} onClick={() => setDraft(null)}>{t("models.cancel")}</button></div>
+        <button type="button" className="secondary-btn" disabled={busy} onClick={() => setDraft(null)}>{t("models.cancel")}</button></div>
     </form>}
     {error && <p role="alert" className="model-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
