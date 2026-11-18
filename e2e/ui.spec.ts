@@ -149,6 +149,24 @@ test("opens settings in the main window and returns to the Agent workspace", asy
   await expect(back).toHaveCount(0);
 });
 
+test("filters grouped settings and opens the result with Enter", async ({ page }) => {
+  await page.goto("/#/settings");
+  const search = page.getByRole("searchbox", { name: /搜索设置分类|Search settings categories/ });
+  const nav = page.getByRole("navigation", { name: /设置分类|Settings categories/ });
+  await search.fill("storage");
+  await expect(nav.getByRole("button")).toHaveCount(1);
+  await search.press("Enter");
+  await expect(page.getByRole("heading", { name: /数据与存储|Data & Storage/, exact: true })).toBeVisible();
+  await expect(nav.getByRole("button")).toHaveAttribute("aria-current", "page");
+  await search.fill("no-such-category");
+  await expect(nav.getByRole("status")).toHaveText(/没有匹配的分类|No matching categories/);
+  await search.clear();
+  await expect(nav.getByRole("button")).toHaveCount(10);
+  await page.setViewportSize({ width: 390, height: 650 });
+  await expect(page.getByRole("button", { name: /返回上一页|Back to previous page/ })).toBeVisible();
+  expect(await page.locator(".settings-window").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");
   const card = page.locator(".stock-card").first();
