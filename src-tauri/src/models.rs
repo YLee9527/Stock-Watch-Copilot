@@ -47,9 +47,10 @@ pub(crate) fn initialize(db: &Connection) -> Result<(), String> {
     }
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS model_assignments (
-        scope TEXT PRIMARY KEY CHECK(scope IN ('analysis','agent','selection','schedule')),
+        scope TEXT PRIMARY KEY CHECK(scope IN ('analysis','agent','selection')),
         profile_id TEXT NOT NULL REFERENCES model_profiles(id)
-    );",
+    );
+    DELETE FROM model_assignments WHERE scope='schedule';",
     )
     .map_err(err)?;
     tx.commit().map_err(err)
@@ -61,7 +62,6 @@ pub(crate) enum Scope {
     Analysis,
     Agent,
     Selection,
-    Schedule,
 }
 
 impl Scope {
@@ -70,7 +70,6 @@ impl Scope {
             Self::Analysis => "analysis",
             Self::Agent => "agent",
             Self::Selection => "selection",
-            Self::Schedule => "schedule",
         }
     }
 }
@@ -86,7 +85,6 @@ pub(crate) fn resolve(db: &Connection, scope: Scope) -> Result<Option<Route>, St
         "SELECT p.provider,p.model,p.key_account FROM model_profiles p
         WHERE p.id=COALESCE(
             (SELECT profile_id FROM model_assignments WHERE scope=?1),
-            (SELECT profile_id FROM model_assignments WHERE scope='agent' AND ?1='schedule'),
             (SELECT id FROM model_profiles WHERE active=1))",
         [scope.id()],
         |row| {
@@ -371,29 +369,31 @@ mod tests {
     #[test]
     fn module_routes_inherit_without_falling_back_from_an_explicit_profile() {
         let db = database();
-        for id in ["global", "agent", "schedule", "selection", "analysis"] {
+        for id in ["global", "agent", "selection", "analysis"] {
             save_metadata(&db, &draft(None, id), &format!("{id}-key"), id).unwrap();
         }
         let route = |scope| require_route(&db, scope).unwrap();
-        assert_eq!(route(Scope::Schedule).model, "global");
+        assert_eq!(route(Scope::Agent).model, "global");
         db.execute_batch("INSERT INTO model_assignments VALUES('agent','agent'),('analysis','analysis'),('selection','selection')").unwrap();
         assert_eq!(route(Scope::Agent).model, "agent");
-        assert_eq!(route(Scope::Schedule).account, "agent-key");
+        assert_eq!(route(Scope::Agent).account, "agent-key");
         assert_eq!(route(Scope::Selection).model, "selection");
         assert_eq!(route(Scope::Analysis).model, "analysis");
-        db.execute(
-            "INSERT INTO model_assignments VALUES('schedule','schedule')",
-            [],
-        )
-        .unwrap();
-        assert_eq!(route(Scope::Schedule).model, "schedule");
-        assert!(remove(&db, "schedule").is_err());
-        assert_eq!(route(Scope::Schedule).model, "schedule");
-        db.execute("DELETE FROM model_assignments WHERE scope='schedule'", [])
-            .unwrap();
-        assert_eq!(route(Scope::Schedule).model, "agent");
+        assert!(remove(&db, "agent").is_err());
         remove(&db, "global").unwrap();
         assert_eq!(route(Scope::Analysis).model, "analysis");
+    }
+    #[test]
+    fn upgrade_removes_only_the_legacy_schedule_override() {
+        let db = database();
+        save_metadata(&db, &draft(None, "agent"), "agent-key", "agent").unwrap();
+        save_metadata(&db, &draft(None, "timer"), "timer-key", "timer").unwrap();
+        db.execute_batch("DROP TABLE model_assignments;
+            CREATE TABLE model_assignments(scope TEXT PRIMARY KEY,profile_id TEXT NOT NULL REFERENCES model_profiles(id));
+            INSERT INTO model_assignments VALUES('agent','agent'),('schedule','timer');").unwrap();
+        initialize(&db).unwrap();
+        assert_eq!(require_route(&db, Scope::Agent).unwrap().model, "agent");
+        assert!(remove(&db, "timer").is_ok());
     }
     #[test]
     fn multiple_profiles_edit_and_switch_without_mixing_key_accounts() {

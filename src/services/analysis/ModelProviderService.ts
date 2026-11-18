@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 type ModelProvider = "deepseek" | "chatgpt";
-export type ModelScope = "analysis" | "agent" | "selection" | "schedule";
+export type ModelScope = "analysis" | "agent" | "selection";
 export type ModelAssignments = Partial<Record<ModelScope, string>>;
 export type ChatgptModel = { id: string; name: string };
 

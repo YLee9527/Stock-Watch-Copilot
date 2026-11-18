@@ -18,7 +18,7 @@ export function selectOptions(children: ReactNode, group?: string, inheritedDisa
 }
 
 /** Custom single-select surface; a hidden native control preserves real change events and form values. */
-export function Select({ children, value, defaultValue, onChange, disabled, id, className, style, title, "aria-label": ariaLabel, "aria-labelledby": labelledBy, ...nativeProps }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ children, value, defaultValue, onChange, disabled, id, className, style, title, "aria-label": ariaLabel, "aria-labelledby": labelledBy, "aria-describedby": describedBy, ...nativeProps }: SelectHTMLAttributes<HTMLSelectElement>) {
   const uid = useId();
   const listId = `${uid}-list`;
   const trigger = useRef<HTMLButtonElement>(null);
@@ -89,7 +89,7 @@ export function Select({ children, value, defaultValue, onChange, disabled, id, 
   }
   return <span className={`app-select ${className ?? ""}`} style={style}>
     <select {...nativeProps} ref={native} tabIndex={-1} aria-hidden="true" hidden value={value ?? internal} disabled={disabled} onChange={onChange}>{children}</select>
-    <button ref={trigger} id={id} type="button" className="app-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-activedescendant={open && active >= 0 ? `${uid}-${active}` : undefined} aria-label={ariaLabel || labelText || undefined} aria-labelledby={labelledBy} aria-required={nativeProps.required} aria-invalid={nativeProps["aria-invalid"]} disabled={disabled} title={title ?? options[selectedIndex]?.label} onClick={() => open ? setOpen(false) : show()} onKeyDown={e => {
+    <button ref={trigger} id={id} type="button" className="app-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-activedescendant={open && active >= 0 ? `${uid}-${active}` : undefined} aria-label={ariaLabel || labelText || undefined} aria-labelledby={labelledBy} aria-describedby={describedBy} aria-required={nativeProps.required} aria-invalid={nativeProps["aria-invalid"]} disabled={disabled} title={title ?? options[selectedIndex]?.label} onClick={() => open ? setOpen(false) : show()} onKeyDown={e => {
       if (e.key === "Tab") { setOpen(false); return; }
       if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!open) show(); else move(e.key === "ArrowDown" ? 1 : -1); return; }

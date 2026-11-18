@@ -272,8 +272,7 @@ fn claim(storage: &AppStorage, root: &std::path::Path) -> Result<Option<Work>, S
             let task_target=task_targets::for_task(&tx,&task)?;
             let mut data=if let Some(target)=task_target.as_ref().filter(|t| !matches!(t,task_targets::Target::Stock{..})){ if scope.private(){return Err("Group tasks are public-only".into())} task_targets::snapshot(&tx,target)? } else if let Some(frozen)=crate::selection::handoff::context(&tx,&task)? { if scope.private(){return Err("Selection research is public-only".into())} frozen } else {context::snapshot(&tx,&instrument,&card,&scope)?};
             let is_review:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM selection_review_items WHERE run_id=?1 AND task_id=?2)",params![id,task],|r|r.get(0)).map_err(err)?;
-            let scheduled:bool=tx.query_row("SELECT automatic=1 OR notify_on_finish=1 FROM research_runs WHERE id=?", [&id], |row| row.get(0)).map_err(err)?;
-            let model_scope = if is_review { crate::models::Scope::Selection } else if scheduled { crate::models::Scope::Schedule } else { crate::models::Scope::Agent };
+            let model_scope = if is_review { crate::models::Scope::Selection } else { crate::models::Scope::Agent };
             let (base, model, account) = match crate::models::require_route(&tx, model_scope) {
                 Ok(route) => (route.base, route.model, Ok(route.account)),
                 Err(error) => (String::new(), String::new(), Err(error)),
@@ -446,7 +445,7 @@ mod tests {
         drop(storage);let _=std::fs::remove_dir_all(root);
     }
     #[test]
-    fn queued_scheduled_research_waits_for_runtime_and_uses_the_schedule_model() {
+    fn queued_scheduled_research_waits_for_runtime_and_uses_the_agent_model() {
         let _serial=RUNTIME_TEST_LOCK.lock().unwrap();
         let root = std::env::temp_dir().join(format!(
             "stock-watch-runtime-queue-test-{}-{}",
@@ -459,9 +458,8 @@ mod tests {
         let storage = AppStorage::new(&root.join("test.sqlite3")).unwrap();
         storage.with_db(|db| {
             db.connection.execute_batch("INSERT INTO model_profiles VALUES
-                ('agent','Agent','deepseek','agent-model','agent-key',0),
-                ('schedule','Schedule','deepseek','schedule-model','schedule-key',0);
-                INSERT INTO model_assignments VALUES('agent','agent'),('schedule','schedule');").map_err(err)?;
+                ('agent','Agent','deepseek','agent-model','agent-key',0);
+                INSERT INTO model_assignments VALUES('agent','agent');").map_err(err)?;
             db.connection.execute("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,next_due,cadence_hours,language) VALUES('task','CN:SZ:002463','test','','{}','goal',1,NULL,0,'zh-CN')",[]).map_err(err)?;
             queue(&db.connection,"task","question",false)?;
             db.connection.execute("UPDATE research_runs SET notify_on_finish=1 WHERE task_id='task'", []).map_err(err)?;
@@ -484,7 +482,7 @@ mod tests {
             .unwrap()
             .is_some());
         let work = claim(&storage, &root).unwrap().unwrap();
-        assert_eq!(work.model, "schedule-model");
+        assert_eq!(work.model, "agent-model");
         drop(work);
         drop(storage);
         std::fs::remove_dir_all(root).unwrap();

@@ -465,13 +465,19 @@ button {
 .dialog.model-editor { width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); box-sizing: border-box; padding: 0; color: var(--fg); }
 .model-editor::backdrop { background: oklch(0% 0 0 / 0.32); }
 .model-editor .model-profile-form { border: 0; padding: 20px; }
-.model-active { display: inline-block; margin-left: 6px; color: var(--fg); font-size: 12px; border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; }
+.model-active { display: inline-block; margin-left: 6px; color: var(--accent-ink); background: var(--accent); font-size: 12px; font-weight: 650; padding: 2px 8px; border-radius: 999px; }
+.model-progress-button { display: inline-flex; align-items: center; gap: 6px; }
+.model-spinner { width: 12px; height: 12px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .model-spinner { animation: model-spin .75s linear infinite; }
+}
+@keyframes model-spin { to { transform: rotate(360deg); } }
 .model-profile-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
 .model-callback-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .model-callback-form > button, .model-inline-action { justify-self: start; }
 .model-profile-form h2 { margin: 0; font-size: 16px; }
 .model-profile-form label { display: grid; gap: 6px; }
-.model-assignment-child { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 1px solid var(--border); }
+.model-scope-description { color: var(--muted); }
 .model-profile-form input, .model-profile-form select { width: 100%; min-width: 0; padding: 9px 10px; font: inherit; color: var(--fg); background: var(--control-bg); border: 1px solid var(--border); border-radius: 6px; }
 .model-error { color: var(--danger, var(--fg)); overflow-wrap: anywhere; }
 

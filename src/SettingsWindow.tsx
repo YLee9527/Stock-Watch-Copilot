@@ -69,6 +69,7 @@ export function SettingsWindow() {
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
   const [autostartStatus, setAutostartStatus] = useState<AutostartSyncStatus | null>(null);
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
+  const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
   const [aiPromptDefaults, setAiPromptDefaults] = useState<AiPromptDefaults | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -514,7 +515,7 @@ export function SettingsWindow() {
         ) : null}
         {section === "models" ? (
           <SettingsPanel title={t("settings.models")} description={t("settings.modelsDescription")}>
-            <ModelManager onChanged={async () => {
+            <ModelManager onCatalogLoading={setModelCatalogLoading} onChanged={async () => {
               const next = await storage.loadAppSettings();
               setSettings(next);
               await checkAiProviderStatus(next);
@@ -524,7 +525,7 @@ export function SettingsWindow() {
               [t("settings.aiErrorMessage"), aiProviderStatus?.errorMessage ?? "--"]
             ]} />
             <div className="model-actions">
-              <button className="secondary-btn" type="button" onClick={() => void checkAiProviderStatus()}>
+              <button className="secondary-btn" type="button" disabled={modelCatalogLoading} onClick={() => void checkAiProviderStatus()}>
                 {t("settings.checkAiProvider")}
               </button>
             </div>

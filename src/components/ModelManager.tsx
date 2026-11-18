@@ -4,12 +4,14 @@ import { modelProviders, type ChatgptModel, type ModelAssignments, type ModelPro
 import { useI18n } from "../services/i18n/useI18n";
 import { ConfirmDialog } from "./Popover";
 
-export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) {
+export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () => Promise<void>; onCatalogLoading?: (loading: boolean) => void }) {
   const { t, language } = useI18n();
   const l = (zh: string, en: string) => language === "zh-CN" ? zh : en;
   const [profiles, setProfiles] = useState<ModelProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [loadingCatalogFor, setLoadingCatalogFor] = useState<string | null>(null);
+  const catalogPending = useRef(false);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<ModelProfileDraft | null>(null);
   const [deleting, setDeleting] = useState<ModelProfile | null>(null);
@@ -71,10 +73,20 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
     }
   }
   async function editChatgpt(profile?: ModelProfile) {
-    const models = await modelProviders.chatgptModels();
-    if (!models.length) throw new Error(l("账号没有可选模型。", "No models are available for this account."));
-    setCatalog(models);
-    setDraft({ id: profile?.id, name: profile?.name ?? "ChatGPT", provider: "chatgpt", model: profile?.model ?? models[0].id });
+    if (catalogPending.current) return;
+    catalogPending.current = true;
+    setLoadingCatalogFor(profile?.id ?? "new");
+    onCatalogLoading?.(true);
+    try {
+      const models = await modelProviders.chatgptModels();
+      if (!models.length) throw new Error(l("账号没有可选模型。", "No models are available for this account."));
+      setCatalog(models);
+      setDraft({ id: profile?.id, name: profile?.name ?? "ChatGPT", provider: "chatgpt", model: profile?.model ?? models[0].id });
+    } finally {
+      catalogPending.current = false;
+      setLoadingCatalogFor(null);
+      onCatalogLoading?.(false);
+    }
   }
   async function connectChatgpt() {
     setConnecting(true);
@@ -109,37 +121,38 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
   const scopeLabels: Record<ModelScope, string> = {
     analysis: l("股票分析", "Stock analysis"),
     agent: l("Agent 工作台", "Agent workspace"),
-    schedule: l("定时研究", "Scheduled research"),
     selection: l("A 股选股", "A-share selection"),
   };
   function scopeSelect(scope: ModelScope) {
-    const inherited = profiles.find(profile => profile.id === (scope === "schedule" ? assignments.agent : undefined))
-      ?? profiles.find(profile => profile.active);
-    return <label className={scope === "schedule" ? "model-assignment-child" : undefined}>
+    const inherited = profiles.find(profile => profile.active);
+    const description = l("用于手动研究、追问、计划草案和定时研究。无模型行情快照不受影响。", "Used for manual research, follow-ups, schedule drafts and scheduled research. Model-free quote snapshots are unchanged.");
+    return <label>
       <span>{scopeLabels[scope]}</span>
-      <Select value={assignments[scope] ?? ""} disabled={busy || loading} onChange={event => {
+      {scope === "agent" && <small className="model-scope-description" id={`${editorTitleId}-agent-help`}>{description}</small>}
+      <Select aria-label={scopeLabels[scope]} aria-describedby={scope === "agent" ? `${editorTitleId}-agent-help` : undefined} value={assignments[scope] ?? ""} disabled={busy || loading} onChange={event => {
         const id = event.target.value;
         const profile = id ? profiles.find(item => item.id === id) : inherited;
         if (profile?.provider === "chatgpt") setActivating({ profile, assignment: { scope, profileId: id || null } });
         else void mutate(() => modelProviders.assign(scope, id || null));
       }}>
-        <option value="">{scope === "schedule" ? l("跟随工作台", "Follow workspace") : l("跟随全局默认", "Follow global default")}{inherited ? ` · ${inherited.model}` : ""}</option>
+        <option value="">{l("跟随全局默认", "Follow global default")}{inherited ? ` · ${inherited.model}` : ""}</option>
         {profiles.map(profile => <option key={profile.id} value={profile.id} disabled={!profile.keyConfigured}>{profile.name} · {profile.model}{!profile.keyConfigured ? l("（未授权）", " (not authorized)") : ""}</option>)}
       </Select>
     </label>;
   }
+  const loadingLabel = <><span className="model-spinner" aria-hidden="true" />{l("加载模型中…", "Loading models…")}</>;
   function profileList(provider: ModelProfile["provider"]) {
     const items = profiles.filter(profile => profile.provider === provider);
     if (!items.length) return null;
     return <ul className="model-profile-list">{items.map(profile => <li key={profile.id} className="model-profile-row model-provider-item">
-        <div><strong>{profile.name}</strong> {profile.active && <span className="model-active">{l("全局默认", "Global default")}</span>}
+        <div><strong>{profile.name}</strong> {profile.active && <span className="model-active"><span aria-hidden="true">✓</span> {l("全局默认", "Global default")}</span>}
           <p>{profile.model} · {profile.provider === "chatgpt" ? (profile.keyConfigured ? l("已授权", "Authorized") : l("未连接", "Disconnected")) : t(profile.keyConfigured ? "models.keySaved" : "models.keyMissing")}</p></div>
         <div className="model-actions">
-          {!profile.active && <button type="button" className="settings-btn" disabled={busy || (profile.provider === "chatgpt" && !profile.keyConfigured)} onClick={() => profile.provider === "chatgpt" ? setActivating({ profile }) : void mutate(() => modelProviders.activate(profile.id))}>{l("设为全局默认", "Set global default")}</button>}
-          <button type="button" className="secondary-btn" disabled={busy} onClick={() => {
+          {!profile.active && <button type="button" className="secondary-btn" disabled={busy || (profile.provider === "chatgpt" && !profile.keyConfigured)} onClick={() => profile.provider === "chatgpt" ? setActivating({ profile }) : void mutate(() => modelProviders.activate(profile.id))}>{l("设为全局默认", "Set global default")}</button>}
+          <button type="button" className="secondary-btn model-progress-button" aria-busy={loadingCatalogFor === profile.id || undefined} disabled={busy} onClick={() => {
             if (profile.provider === "chatgpt") { void chatgptAction(() => editChatgpt(profile)); return; }
             setError(""); setDraft({ id: profile.id, name: profile.name, provider: profile.provider, model: profile.model, apiKey: "" });
-          }}>{t("models.edit")}</button>
+          }}>{loadingCatalogFor === profile.id ? loadingLabel : t("models.edit")}</button>
           <button type="button" className="secondary-btn" disabled={busy || Object.values(assignments).includes(profile.id)} title={Object.values(assignments).includes(profile.id) ? l("请先更改引用此配置的模块", "Change the modules using this profile first") : undefined} onClick={() => setDeleting(profile)}>{t("models.delete")}</button>
         </div>
       </li>)}</ul>;
@@ -161,7 +174,7 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
         <div><strong>ChatGPT</strong><p>{chatgptAccount ?? l("账号未连接", "Account not connected")}</p></div>
         <div className="model-actions">
           {chatgptAccount ? <>
-            <button type="button" className="secondary-btn" disabled={busy || loading} onClick={() => void chatgptAction(() => editChatgpt())}>{l("添加模型", "Add model")}</button>
+            <button type="button" className="secondary-btn model-progress-button" aria-busy={loadingCatalogFor === "new" || undefined} disabled={busy || loading} onClick={() => void chatgptAction(() => editChatgpt())}>{loadingCatalogFor === "new" ? loadingLabel : l("添加模型", "Add model")}</button>
             <button type="button" className="secondary-btn" disabled={busy} onClick={() => void chatgptAction(connectChatgpt)}>{l("重新连接", "Reconnect")}</button>
             <button type="button" className="secondary-btn" disabled={busy} onClick={() => void chatgptAction(async () => {
               const revoked = await modelProviders.disconnectChatgpt();
@@ -187,7 +200,6 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
       <h2>{l("模块模型", "Module models")}</h2>
       {scopeSelect("analysis")}
       {scopeSelect("agent")}
-      {scopeSelect("schedule")}
       {scopeSelect("selection")}
     </section>}
     {draft && <dialog ref={editor} className="dialog model-editor" aria-labelledby={editorTitleId} onCancel={event => {
