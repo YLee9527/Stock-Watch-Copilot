@@ -65,6 +65,8 @@ pub(crate) enum Scope {
 }
 
 impl Scope {
+    const ALL: [Self; 3] = [Self::Analysis, Self::Agent, Self::Selection];
+
     fn id(self) -> &'static str {
         match self {
             Self::Analysis => "analysis",
@@ -72,6 +74,40 @@ impl Scope {
             Self::Selection => "selection",
         }
     }
+}
+
+#[tauri::command]
+pub fn check_model_availability(
+    storage: State<'_, AppStorage>,
+) -> Result<std::collections::BTreeMap<&'static str, Option<&'static str>>, String> {
+    storage.with_db(|db| module_availability(&db.connection, configured))
+}
+
+fn module_availability(
+    db: &Connection,
+    configured: impl Fn(&str) -> bool,
+) -> Result<std::collections::BTreeMap<&'static str, Option<&'static str>>, String> {
+    let routes = Scope::ALL
+        .into_iter()
+        .map(|scope| Ok((scope, resolve(db, scope)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(routes
+        .into_iter()
+        .map(|(scope, route)| {
+            let error = match route {
+                None => Some("noModel"),
+                Some(route) if !configured(&route.account) => {
+                    Some(if route.base == crate::chatgpt::BASE {
+                        "chatgptDisconnected"
+                    } else {
+                        "missingKey"
+                    })
+                }
+                Some(_) => None,
+            };
+            (scope.id(), error)
+        })
+        .collect())
 }
 
 pub(crate) struct Route {
@@ -346,6 +382,26 @@ pub fn set_model_assignment(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_the_effective_model_for_each_module() {
+        let db = database();
+        assert!(module_availability(&db, |_| false)
+            .unwrap()
+            .values()
+            .all(|value| *value == Some("noModel")));
+        save_metadata(&db, &draft(None, "global"), "valid-key", "global").unwrap();
+        save_metadata(&db, &draft(None, "override"), "missing-key", "override").unwrap();
+        db.execute(
+            "INSERT INTO model_assignments VALUES('agent','override')",
+            [],
+        )
+        .unwrap();
+        let status = module_availability(&db, |key| key == "valid-key").unwrap();
+        assert_eq!(status["analysis"], None);
+        assert_eq!(status["agent"], Some("missingKey"));
+        assert_eq!(status["selection"], None);
+    }
     fn database() -> Connection {
         let db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE schema_migrations(version TEXT PRIMARY KEY,applied_at TEXT NOT NULL);

@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 type ModelProvider = "deepseek" | "chatgpt";
 export type ModelScope = "analysis" | "agent" | "selection";
 export type ModelAssignments = Partial<Record<ModelScope, string>>;
+export type ModelAvailability = Record<ModelScope, "noModel" | "chatgptDisconnected" | "missingKey" | null>;
 export type ChatgptModel = { id: string; name: string };
 
 export interface ModelProfile {
@@ -23,6 +24,7 @@ export interface ModelProfileDraft {
 export const modelProviders = {
   list: () => invoke<ModelProfile[]>("list_model_profiles"),
   assignments: () => invoke<ModelAssignments>("list_model_assignments"),
+  availability: () => invoke<ModelAvailability>("check_model_availability"),
   assign: (scope: ModelScope, profileId: string | null, confirmChatgpt = false) => invoke<void>("set_model_assignment", { scope, profileId, confirmChatgpt }),
   save: (request: ModelProfileDraft) => invoke<void>("save_model_profile", { request }),
   activate: (id: string, confirmChatgpt = false) => invoke<void>("activate_model_profile", { id, confirmChatgpt }),

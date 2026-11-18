@@ -1,14 +1,18 @@
 import { Select } from "./Select";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { modelProviders, type ChatgptModel, type ModelAssignments, type ModelProfile, type ModelProfileDraft, type ModelScope } from "../services/analysis/ModelProviderService";
+import { modelProviders, type ChatgptModel, type ModelAssignments, type ModelAvailability, type ModelProfile, type ModelProfileDraft, type ModelScope } from "../services/analysis/ModelProviderService";
 import { useI18n } from "../services/i18n/useI18n";
 import { ConfirmDialog } from "./Popover";
 
-export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () => Promise<void>; onCatalogLoading?: (loading: boolean) => void }) {
+export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) {
   const { t, language } = useI18n();
   const l = (zh: string, en: string) => language === "zh-CN" ? zh : en;
   const [profiles, setProfiles] = useState<ModelProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [availability, setAvailability] = useState<ModelAvailability | null>(null);
+  const [checkingAvailability, setCheckingAvailability] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const availabilityRequest = useRef(0);
   const [busy, setBusy] = useState(false);
   const [loadingCatalogFor, setLoadingCatalogFor] = useState<string | null>(null);
   const catalogPending = useRef(false);
@@ -44,6 +48,26 @@ export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () =>
     return () => { disposed = true; };
   }, []);
 
+  async function checkAvailability() {
+    const request = ++availabilityRequest.current;
+    setCheckingAvailability(true);
+    setAvailabilityError("");
+    try {
+      const status = await modelProviders.availability();
+      if (request === availabilityRequest.current) setAvailability(status);
+    } catch (error) {
+      if (request !== availabilityRequest.current) return;
+      setAvailability(null);
+      setAvailabilityError(String(error));
+    } finally {
+      if (request === availabilityRequest.current) setCheckingAvailability(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!loading) void checkAvailability();
+  }, [loading, profiles, assignments]);
+
   async function mutate(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -76,7 +100,6 @@ export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () =>
     if (catalogPending.current) return;
     catalogPending.current = true;
     setLoadingCatalogFor(profile?.id ?? "new");
-    onCatalogLoading?.(true);
     try {
       const models = await modelProviders.chatgptModels();
       if (!models.length) throw new Error(l("账号没有可选模型。", "No models are available for this account."));
@@ -85,7 +108,6 @@ export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () =>
     } finally {
       catalogPending.current = false;
       setLoadingCatalogFor(null);
-      onCatalogLoading?.(false);
     }
   }
   async function connectChatgpt() {
@@ -123,13 +145,28 @@ export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () =>
     agent: l("Agent 工作台", "Agent workspace"),
     selection: l("A 股选股", "A-share selection"),
   };
+  const descriptions: Record<ModelScope, string> = {
+    analysis: l("用于普通个股分析和技术面 AI 解读。", "Used for stock analysis and AI interpretation of technical indicators."),
+    agent: l("用于手动研究、追问、计划草案和定时研究。无模型行情快照不受影响。", "Used for manual research, follow-ups, schedule drafts and scheduled research. Model-free quote snapshots are unchanged."),
+    selection: l("用于生成筛选条件草案和复核候选股；规则筛选和排序不调用模型。", "Used for filter drafts and candidate reviews. Rule-based filtering and ranking do not use a model."),
+  };
+  const availabilityMessages = {
+    noModel: l("尚未选择模型", "No model is selected"),
+    chatgptDisconnected: l("ChatGPT 授权不可用，请重新连接", "ChatGPT authorization is unavailable; reconnect the account"),
+    missingKey: l("API Key 未配置或无法读取", "The API key is missing or could not be read"),
+  };
   function scopeSelect(scope: ModelScope) {
     const inherited = profiles.find(profile => profile.active);
-    const description = l("用于手动研究、追问、计划草案和定时研究。无模型行情快照不受影响。", "Used for manual research, follow-ups, schedule drafts and scheduled research. Model-free quote snapshots are unchanged.");
-    return <label>
-      <span>{scopeLabels[scope]}</span>
-      {scope === "agent" && <small className="model-scope-description" id={`${editorTitleId}-agent-help`}>{description}</small>}
-      <Select aria-label={scopeLabels[scope]} aria-describedby={scope === "agent" ? `${editorTitleId}-agent-help` : undefined} value={assignments[scope] ?? ""} disabled={busy || loading} onChange={event => {
+    const error = availabilityError || (availability?.[scope] ? availabilityMessages[availability[scope]] : "");
+    const status = error ? `${l("不可用", "Unavailable")}：${error}` : l("可用", "Available");
+    const descriptionId = `${editorTitleId}-${scope}-help`;
+    return <div className="model-scope">
+      <div className="model-scope-title">
+        <span>{scopeLabels[scope]}</span>
+        {!checkingAvailability && (availability || availabilityError) && <span className="model-scope-status" role="img" aria-label={status} title={status}>{error ? "❌" : "✅"}</span>}
+      </div>
+      <small className="model-scope-description" id={descriptionId}>{descriptions[scope]}</small>
+      <Select aria-label={scopeLabels[scope]} aria-describedby={descriptionId} value={assignments[scope] ?? ""} disabled={busy || loading || checkingAvailability} onChange={event => {
         const id = event.target.value;
         const profile = id ? profiles.find(item => item.id === id) : inherited;
         if (profile?.provider === "chatgpt") setActivating({ profile, assignment: { scope, profileId: id || null } });
@@ -138,7 +175,7 @@ export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () =>
         <option value="">{l("跟随全局默认", "Follow global default")}{inherited ? ` · ${inherited.model}` : ""}</option>
         {profiles.map(profile => <option key={profile.id} value={profile.id} disabled={!profile.keyConfigured}>{profile.name} · {profile.model}{!profile.keyConfigured ? l("（未授权）", " (not authorized)") : ""}</option>)}
       </Select>
-    </label>;
+    </div>;
   }
   const loadingLabel = <><span className="model-spinner" aria-hidden="true" />{l("加载模型中…", "Loading models…")}</>;
   function profileList(provider: ModelProfile["provider"]) {
@@ -196,8 +233,13 @@ export function ModelManager({ onChanged, onCatalogLoading }: { onChanged: () =>
       </form>
     </div>}
     {loading ? <p>{t("models.loading")}</p> : profiles.length === 0 && <p>{t("models.empty")}</p>}
-    {!loading && profiles.length > 0 && <section className="model-profile-form" aria-label={l("模块模型", "Module models")}>
-      <h2>{l("模块模型", "Module models")}</h2>
+    {!loading && <section className="model-profile-form" aria-label={l("模块模型", "Module models")}>
+      <div className="model-module-header">
+        <h2>{l("模块模型", "Module models")}</h2>
+        <button type="button" className="secondary-btn" disabled={busy || checkingAvailability} title={l("检查模型配置与授权，不发送推理请求", "Checks model configuration and credentials without sending a model request")} onClick={() => void checkAvailability()}>
+          {checkingAvailability ? l("检测中…", "Checking…") : t("settings.checkAiProvider")}
+        </button>
+      </div>
       {scopeSelect("analysis")}
       {scopeSelect("agent")}
       {scopeSelect("selection")}

@@ -12,8 +12,6 @@ import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
 import { ModelManager } from "./components/ModelManager";
 import { ConfirmDialog } from "./components/Popover";
 import { createDefaultAppState } from "./data/defaultState";
-import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
-import { AiAnalysisService } from "./services/analysis/AiAnalysisService";
 import type { TranslationKey } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
 import { toProviderDescriptor } from "./services/market/MarketDataProvider";
@@ -32,7 +30,6 @@ import {
 import type {
   AiAnalysisHorizon,
   AiAnalysisType,
-  AiProviderStatus,
   MarketProviderId,
   MarketProviderSettings
 } from "./types/domain";
@@ -42,7 +39,6 @@ type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "
 
 const storage = new StorageService();
 const notifications = new NotificationService();
-const aiAnalysisService = new AiAnalysisService(new AiAnalysisProviderRegistry(storage));
 const refreshIntervalOptions = [3000, 5000, 7000];
 const sections: Array<{ id: SettingsSection; labelKey: TranslationKey }> = [
   { id: "general", labelKey: "settings.general" },
@@ -68,8 +64,6 @@ export function SettingsWindow() {
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
   const [autostartStatus, setAutostartStatus] = useState<AutostartSyncStatus | null>(null);
-  const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
-  const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
   const [aiPromptDefaults, setAiPromptDefaults] = useState<AiPromptDefaults | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -140,7 +134,6 @@ export function SettingsWindow() {
       if (loadedPromptDefaults.status === "fulfilled") {
         setAiPromptDefaults(loadedPromptDefaults.value);
       }
-      void checkAiProviderStatus(loadedSettings);
     }
 
     void loadSettings();
@@ -266,31 +259,6 @@ export function SettingsWindow() {
       setBackupMessage(backupErrorMessage(error, t("settings.backupFailed")));
     } finally {
       setBackupBusy(false);
-    }
-  }
-
-  async function checkAiProviderStatus(nextSettings = settings) {
-    setAiProviderStatus({
-      providerId: nextSettings.aiAnalysisProviderId,
-      displayName: "OpenAI Compatible",
-      status: "checking",
-      version: null,
-      executablePath: null,
-      lastCheckedAt: null,
-      errorMessage: null
-    });
-    try {
-      setAiProviderStatus(await aiAnalysisService.checkProviderStatus(nextSettings));
-    } catch (error) {
-      setAiProviderStatus({
-        providerId: nextSettings.aiAnalysisProviderId,
-        displayName: "OpenAI Compatible",
-        status: "error",
-        version: null,
-        executablePath: null,
-        lastCheckedAt: new Date().toISOString(),
-        errorMessage: error instanceof Error ? error.message : "AI provider check failed"
-      });
     }
   }
 
@@ -515,20 +483,7 @@ export function SettingsWindow() {
         ) : null}
         {section === "models" ? (
           <SettingsPanel title={t("settings.models")} description={t("settings.modelsDescription")}>
-            <ModelManager onCatalogLoading={setModelCatalogLoading} onChanged={async () => {
-              const next = await storage.loadAppSettings();
-              setSettings(next);
-              await checkAiProviderStatus(next);
-            }} />
-            <ReadOnlyGrid items={[
-              [t("settings.aiProviderStatus"), aiProviderStatus ? t(aiProviderStatusKey(aiProviderStatus.status)) : t("settings.aiStatusUnavailable")],
-              [t("settings.aiErrorMessage"), aiProviderStatus?.errorMessage ?? "--"]
-            ]} />
-            <div className="model-actions">
-              <button className="secondary-btn" type="button" disabled={modelCatalogLoading} onClick={() => void checkAiProviderStatus()}>
-                {t("settings.checkAiProvider")}
-              </button>
-            </div>
+            <ModelManager onChanged={async () => setSettings(await storage.loadAppSettings())} />
           </SettingsPanel>
         ) : null}
         {section === "runtime" ? (
@@ -923,19 +878,6 @@ function SelectRow({
       </Select>
     </label>
   );
-}
-
-function aiProviderStatusKey(status: AiProviderStatus["status"]): TranslationKey {
-  if (status === "available") {
-    return "settings.aiStatusAvailable";
-  }
-  if (status === "checking") {
-    return "settings.aiStatusChecking";
-  }
-  if (status === "error") {
-    return "settings.aiStatusError";
-  }
-  return "settings.aiStatusUnavailable";
 }
 
 function formatSettingsTime(iso: string | null): string {
