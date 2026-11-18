@@ -235,7 +235,14 @@ pub fn weixin_disconnect(
     g.credential = None;
     g.qr = None;
     g.epoch += 1;
-    storage.with_db(|db|{db.connection.execute_batch("UPDATE weixin_config SET enabled=0,results=0,commands=0,cursor='',error='';DELETE FROM weixin_inbox;DELETE FROM weixin_drafts;DELETE FROM weixin_runs;DELETE FROM weixin_outbox;").map_err(err)})
+    storage.with_db(|db| reset_connection(&db.connection))
+}
+fn reset_connection(db: &Connection) -> Result<(), String> {
+    let tx = db.unchecked_transaction().map_err(err)?;
+    tx.execute_batch("UPDATE weixin_config SET enabled=0,results=0,commands=0,cursor='',error='';DELETE FROM weixin_inbox;DELETE FROM weixin_drafts;DELETE FROM weixin_runs;
+        DELETE FROM weixin_outbox WHERE id NOT GLOB 'result-*';
+        UPDATE weixin_outbox SET body='',error='',status=CASE status WHEN 'pending' THEN 'cancelled' WHEN 'sending' THEN 'unknown' ELSE status END;").map_err(err)?;
+    tx.commit().map_err(err)
 }
 #[tauri::command]
 pub fn weixin_test(
@@ -367,6 +374,22 @@ fn collect_results(db:&Connection)->Result<(),String>{
         tx.commit().map_err(err)?;
     }Ok(())
 }
+fn prepare_outbound(
+    db: &Connection,
+    conversation_ready: bool,
+) -> Result<Option<(String, String)>, String> {
+    collect_results(db)?;
+    if !conversation_ready {
+        return Ok(None);
+    }
+    notifications::collect_technical(db)?;
+    db.execute("UPDATE weixin_outbox SET status='expired' WHERE status='pending' AND expires IS NOT NULL AND expires<=unixepoch()",[]).map_err(err)?;
+    let item: Option<(String, String)> = db.query_row("SELECT id,body FROM weixin_outbox WHERE status='pending' ORDER BY priority DESC,created,rowid LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(err)?;
+    if let Some((id, _)) = &item {
+        db.execute("UPDATE weixin_outbox SET status='sending' WHERE id=?", [id]).map_err(err)?;
+    }
+    Ok(item)
+}
 pub fn start(app: AppHandle) {
     let account = format!("weixin-{}", app.config().identifier);
     app.manage(WeixinState {
@@ -436,35 +459,29 @@ async fn tick(app: &AppHandle, client: &reqwest::Client) -> Result<(), String> {
     if !cfg.0 {
         return Ok(());
     }
-    // Flush before long polling, so task notifications don't wait for another incoming message.
-    if !c.context.is_empty() {
-        let item = {
-            let g = state.session.lock().map_err(err)?;
-            if g.epoch != epoch {
-                return Ok(());
-            }
-            storage.with_db(|db|{collect_results(&db.connection)?; notifications::collect_technical(&db.connection)?; db.connection.execute("UPDATE weixin_outbox SET status='expired' WHERE status='pending' AND expires IS NOT NULL AND expires<=unixepoch()",[]).map_err(err)?;
-                let item:Option<(String,String)>=db.connection.query_row("SELECT id,body FROM weixin_outbox WHERE status='pending' ORDER BY priority DESC,created,rowid LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(err)?;
-                if let Some((id,_))=&item{db.connection.execute("UPDATE weixin_outbox SET status='sending' WHERE id=?",[id]).map_err(err)?;}
-                Ok(item)})?
-        };
-        if let Some((id, body)) = item {
-            let result = api::request(
-                client,
-                &c.base,
-                "sendmessage",
-                Some(&c.token),
-                Some(api::text_message(&c.owner, &c.context, &id, &body)),
-                &[],
-            )
-            .await;
-            if state.session.lock().map_err(err)?.epoch != epoch {
-                return Ok(());
-            }
-            storage.with_db(|db|db.connection.execute("UPDATE weixin_outbox SET status=?2,error=?3 WHERE id=?1 AND status='sending'",params![id,if result.is_ok(){"sent"}else{"unknown"},result.as_ref().err().cloned().unwrap_or_default()]).map_err(err))?;
-            result?;
+    let item = {
+        let g = state.session.lock().map_err(err)?;
+        if g.epoch != epoch {
             return Ok(());
         }
+        storage.with_db(|db| prepare_outbound(&db.connection, !c.context.is_empty()))?
+    };
+    if let Some((id, body)) = item {
+        let result = api::request(
+            client,
+            &c.base,
+            "sendmessage",
+            Some(&c.token),
+            Some(api::text_message(&c.owner, &c.context, &id, &body)),
+            &[],
+        )
+        .await;
+        if state.session.lock().map_err(err)?.epoch != epoch {
+            return Ok(());
+        }
+        storage.with_db(|db|db.connection.execute("UPDATE weixin_outbox SET status=?2,error=?3 WHERE id=?1 AND status='sending'",params![id,if result.is_ok(){"sent"}else{"unknown"},result.as_ref().err().cloned().unwrap_or_default()]).map_err(err))?;
+        result?;
+        return Ok(());
     }
     let v = match api::request(
         client,
