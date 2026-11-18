@@ -369,6 +369,8 @@ pub async fn research_schedule_draft(
         _runtime_guard: guard,
         private: true,
         prior: false,
+        web_subjects: vec![],
+        language: String::new(),
     };
     let raw = tauri::async_runtime::spawn_blocking(move || super::runtime::execute(&app, work))
         .await

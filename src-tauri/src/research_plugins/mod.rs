@@ -451,12 +451,17 @@ mod tests {
         let meta = usage_snapshot(&p, false, Some(&chosen), true).unwrap();
         assert_eq!(meta["plugins"][0]["requested"], false);
         assert_eq!(meta["plugins"][2]["allowed"], true);
+        assert!(web_requested(&p, false, false, None).unwrap());
+        assert!(!web_requested(&p, true, false, None).unwrap());
+        assert!(!web_requested(&p, false, true, None).unwrap());
+        assert!(!web_requested(&p, false, false, Some(&chosen)).unwrap());
         fs::remove_dir_all(p).unwrap();
     }
     #[test]
     fn defaults_are_uninstalled_and_external_tools_are_not_enabled() {
         let p = root();
         assert!(load(&p).unwrap().installed.is_empty());
+        assert!(!web_requested(&p, false, false, None).unwrap());
         let (patch, token) = compose(&p, false, false).unwrap();
         assert!(token.is_none());
         assert!(patch.contains("id: tool-web\n  disabled: true"));
@@ -609,4 +614,9 @@ pub(crate) fn usage_snapshot(
  json!({"id":id,"version":state.installed.get(*id).map(|r|&r.version),"requested":requested,"available":available,"allowed":requested && available && !blocked,"privateBlocked":blocked})
  }).collect::<Vec<_>>() }),
     )
+}
+
+pub(crate) fn web_requested(root: &Path, private: bool, draft: bool, selection: Option<&[String]>) -> Result<bool, String> {
+    Ok(!private && !draft && selection.is_none_or(|ids| ids.iter().any(|id| id == "web"))
+        && load(root)?.active("web"))
 }

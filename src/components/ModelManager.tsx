@@ -66,7 +66,7 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
   }
   return <div className="model-manager" aria-busy={busy || loading}>
     <p>{l("当前模型用于全应用的 AI 功能，包括内置研究组件和定时研究。已开始的请求不受切换影响。", "The current model applies to all AI features, including the built-in research runtime and scheduled research. In-flight requests are unchanged.")}</p>
-    {profiles.some(profile => profile.active && profile.provider === "chatgpt") && <p>{l("使用 ChatGPT 时，依赖 DeepSeek 凭据的研究网页搜索与抓取不可用。", "DeepSeek-powered research web search and fetch are unavailable on the ChatGPT route.")}</p>}
+    {profiles.some(profile => profile.active && profile.provider === "chatgpt") && <p>{l("公开研究启用 Web 能力后可使用 OpenAI 搜索，取决于所选模型和账号权限；私有研究不联网。", "Public research can use OpenAI search when the Web capability is enabled and the model and account support it. Private research does not use web tools.")}</p>}
     <button type="button" className="settings-btn" disabled={busy || loading} onClick={() => {
       setError(""); setDraft({ name: "DeepSeek", provider: "deepseek", model: "", apiKey: "" });
     }}>{l("添加 DeepSeek", "Add DeepSeek")}</button>

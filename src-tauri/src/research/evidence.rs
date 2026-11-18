@@ -76,18 +76,16 @@ async fn check(client: &reqwest::Client, c: &Citation) -> bool {
     let normalize = |s: &str| s.split_whitespace().collect::<String>();
     normalize(&text).contains(&normalize(&c.excerpt))
 }
+pub(super) fn answer_json(text: &str) -> &str {
+    text.trim().trim_start_matches("```json").trim_start_matches("```").trim_end_matches("```").trim()
+}
 pub async fn evaluate(
     text: String,
     prior: bool,
     private: bool,
     review_input: Option<&crate::selection::review::Input>,
 ) -> Result<(String, String, String, String, Option<String>), String> {
-    let raw = text
-        .trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim();
+    let raw = answer_json(&text);
     let parsed: Answer = serde_json::from_str(raw)
         .map_err(|_| "Invalid research response format; request can be retried".to_string())?;
     if parsed.report.trim().is_empty() {

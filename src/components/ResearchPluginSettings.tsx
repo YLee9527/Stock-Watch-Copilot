@@ -8,7 +8,7 @@ import { WeixinSettings } from "./WeixinSettings";
 
 type Language = "zh-CN" | "en-US";
 const descriptions: Record<ResearchPluginId, [string, string, string, string]> = {
-  web: ["Web 搜索与抓取", "Web search & fetch", "检索新闻、公告和公司资料，获取来源网页。复用当前 DeepSeek 模型凭据。", "Search news, filings and company information; fetch source pages using the current DeepSeek credentials."],
+  web: ["Web 搜索与抓取", "Web search & fetch", "公开研究使用当前供应商的搜索能力：DeepSeek 搜索与抓取，或 OpenAI 搜索。私有研究不联网。", "Public research uses the current provider: DeepSeek search and fetch, or OpenAI search. Private research does not use web tools."],
   mcp: ["MCP Client", "MCP Client", "接入你指定的 MCP 数据服务。安装后配置服务器和允许调用的工具，连接验证通过后生效。", "Connect an MCP data service. Configure its endpoint and allowed tools after installation; the connection must pass validation."],
   skills: ["Skill 加载器", "Skill loader", "按需加载研究指引。附带应用提供的 stock-research 研究模板，仅扫描应用专用技能目录。", "Load research instructions on demand. Includes the app-provided stock-research template; scans only the dedicated app skill directory."],
   agents: ["子 Agent / Workflow", "Subagents / Workflow", "拆分研究并汇总结果。最多并发 2 个子 Agent，深度 1；每次运行限制委派和工作流数量，可能增加模型费用。", "Delegate research and consolidate results. Up to 2 concurrent children at depth 1, with bounded delegation and workflow calls. Additional model costs may apply."],
