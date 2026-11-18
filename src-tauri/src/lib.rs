@@ -236,6 +236,8 @@ pub fn run() {
             research_plugins::research_mcp_save,
             analysis::check_ai_provider_status,
             models::list_model_profiles,
+            models::list_model_assignments,
+            models::set_model_assignment,
             models::save_model_profile,
             models::activate_model_profile,
             models::delete_model_profile,

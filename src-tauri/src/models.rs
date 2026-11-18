@@ -45,7 +45,70 @@ pub(crate) fn initialize(db: &Connection) -> Result<(), String> {
             CREATE UNIQUE INDEX one_active_model_profile ON model_profiles(active) WHERE active=1;
             INSERT INTO schema_migrations VALUES('015_chatgpt_model_profiles',strftime('%Y-%m-%dT%H:%M:%fZ','now'));").map_err(err)?;
     }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS model_assignments (
+        scope TEXT PRIMARY KEY CHECK(scope IN ('analysis','agent','selection','schedule')),
+        profile_id TEXT NOT NULL REFERENCES model_profiles(id)
+    );",
+    )
+    .map_err(err)?;
     tx.commit().map_err(err)
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Scope {
+    Analysis,
+    Agent,
+    Selection,
+    Schedule,
+}
+
+impl Scope {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Analysis => "analysis",
+            Self::Agent => "agent",
+            Self::Selection => "selection",
+            Self::Schedule => "schedule",
+        }
+    }
+}
+
+pub(crate) struct Route {
+    pub base: String,
+    pub model: String,
+    pub account: String,
+}
+
+pub(crate) fn resolve(db: &Connection, scope: Scope) -> Result<Option<Route>, String> {
+    db.query_row(
+        "SELECT p.provider,p.model,p.key_account FROM model_profiles p
+        WHERE p.id=COALESCE(
+            (SELECT profile_id FROM model_assignments WHERE scope=?1),
+            (SELECT profile_id FROM model_assignments WHERE scope='agent' AND ?1='schedule'),
+            (SELECT id FROM model_profiles WHERE active=1))",
+        [scope.id()],
+        |row| {
+            let provider: String = row.get(0)?;
+            Ok(Route {
+                base: if provider == "chatgpt" {
+                    crate::chatgpt::BASE
+                } else {
+                    BASE
+                }
+                .into(),
+                model: row.get(1)?,
+                account: row.get(2)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(err)
+}
+
+pub(crate) fn require_route(db: &Connection, scope: Scope) -> Result<Route, String> {
+    resolve(db, scope)?.ok_or_else(|| "Select a model in Settings → Models".into())
 }
 
 fn active_route(db: &Connection) -> Result<Option<(String, String)>, String> {
@@ -66,6 +129,7 @@ fn active_route(db: &Connection) -> Result<Option<(String, String)>, String> {
     .map_err(err)
 }
 
+#[cfg(test)]
 pub(crate) fn active_account(db: &Connection) -> Result<Option<String>, String> {
     db.query_row(
         "SELECT key_account FROM model_profiles WHERE active=1",
@@ -79,9 +143,9 @@ pub(crate) fn apply_active(
     db: &Connection,
     settings: &mut crate::storage::AppSettingsPayload,
 ) -> Result<(), String> {
-    if let Some((base, model)) = active_route(db)? {
-        settings.openai_compatible_base_url = base;
-        settings.openai_compatible_model = model;
+    if let Some(route) = resolve(db, Scope::Analysis)? {
+        settings.openai_compatible_base_url = route.base;
+        settings.openai_compatible_model = route.model;
     }
     Ok(())
 }
@@ -100,12 +164,7 @@ pub(crate) fn read_key(account: &str) -> Result<String, String> {
         })
         .map_err(|_| "API Key unavailable; configure it in Settings → Models".into())
 }
-pub(crate) fn credential_configured(storage: &AppStorage) -> Result<bool, String> {
-    let account = storage.with_db(|db| active_account(&db.connection))?;
-    Ok(account.as_deref().is_some_and(configured))
-}
-
-fn configured(account: &str) -> bool {
+pub(crate) fn configured(account: &str) -> bool {
     if account == crate::chatgpt::ACCOUNT {
         crate::chatgpt::connected()
     } else {
@@ -173,7 +232,8 @@ fn sync_active(db: &Connection) -> Result<(), String> {
 }
 fn notify(app: &tauri::AppHandle, storage: &AppStorage) -> Result<(), String> {
     let settings = storage.with_db(|db| db.load_app_settings())?;
-    app.emit("app-settings-updated", settings).map_err(err)
+    app.emit("app-settings-updated", settings).map_err(err)?;
+    app.emit("ai-provider-credentials-changed", ()).map_err(err)
 }
 
 fn save_metadata(
@@ -219,6 +279,16 @@ fn activate(db: &Connection, id: &str) -> Result<(), String> {
 
 fn remove(db: &Connection, id: &str) -> Result<String, String> {
     let tx = db.unchecked_transaction().map_err(err)?;
+    let assigned: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM model_assignments WHERE profile_id=?)",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(err)?;
+    if assigned {
+        return Err("Change the module model assignments before deleting this profile".into());
+    }
     let account: String = tx
         .query_row(
             "SELECT key_account FROM model_profiles WHERE id=?",
@@ -231,6 +301,48 @@ fn remove(db: &Connection, id: &str) -> Result<String, String> {
     sync_active(&tx)?;
     tx.commit().map_err(err)?;
     Ok(account)
+}
+
+#[tauri::command]
+pub fn list_model_assignments(
+    storage: State<'_, AppStorage>,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    storage.with_db(|db| {
+        let mut stmt = db
+            .connection
+            .prepare("SELECT scope,profile_id FROM model_assignments")
+            .map_err(err)?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    })
+}
+
+#[tauri::command]
+pub fn set_model_assignment(
+    app: tauri::AppHandle,
+    storage: State<'_, AppStorage>,
+    scope: Scope,
+    profile_id: Option<String>,
+    confirm_chatgpt: bool,
+) -> Result<(), String> {
+    storage.with_db(|db| {
+        let tx = db.connection.transaction().map_err(err)?;
+        if let Some(id) = profile_id.as_deref() {
+            let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM model_profiles WHERE id=?)", [id], |row| row.get(0)).map_err(err)?;
+            if !exists { return Err("Model configuration no longer exists".into()); }
+            tx.execute("INSERT INTO model_assignments(scope,profile_id) VALUES(?1,?2) ON CONFLICT(scope) DO UPDATE SET profile_id=excluded.profile_id", [scope.id(), id]).map_err(err)?;
+        } else {
+            tx.execute("DELETE FROM model_assignments WHERE scope=?", [scope.id()]).map_err(err)?;
+        }
+        if resolve(&tx, scope)?.is_some_and(|route| route.base == crate::chatgpt::BASE)
+            && (!confirm_chatgpt || !crate::chatgpt::connected()) {
+            return Err("Connect ChatGPT and confirm that the module may send authorized data to OpenAI".into());
+        }
+        tx.commit().map_err(err)
+    })?;
+    notify(&app, &storage)
 }
 
 #[cfg(test)]
@@ -254,6 +366,34 @@ mod tests {
             model: model.into(),
             api_key: None,
         }
+    }
+
+    #[test]
+    fn module_routes_inherit_without_falling_back_from_an_explicit_profile() {
+        let db = database();
+        for id in ["global", "agent", "schedule", "selection", "analysis"] {
+            save_metadata(&db, &draft(None, id), &format!("{id}-key"), id).unwrap();
+        }
+        let route = |scope| require_route(&db, scope).unwrap();
+        assert_eq!(route(Scope::Schedule).model, "global");
+        db.execute_batch("INSERT INTO model_assignments VALUES('agent','agent'),('analysis','analysis'),('selection','selection')").unwrap();
+        assert_eq!(route(Scope::Agent).model, "agent");
+        assert_eq!(route(Scope::Schedule).account, "agent-key");
+        assert_eq!(route(Scope::Selection).model, "selection");
+        assert_eq!(route(Scope::Analysis).model, "analysis");
+        db.execute(
+            "INSERT INTO model_assignments VALUES('schedule','schedule')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(route(Scope::Schedule).model, "schedule");
+        assert!(remove(&db, "schedule").is_err());
+        assert_eq!(route(Scope::Schedule).model, "schedule");
+        db.execute("DELETE FROM model_assignments WHERE scope='schedule'", [])
+            .unwrap();
+        assert_eq!(route(Scope::Schedule).model, "agent");
+        remove(&db, "global").unwrap();
+        assert_eq!(route(Scope::Analysis).model, "analysis");
     }
     #[test]
     fn multiple_profiles_edit_and_switch_without_mixing_key_accounts() {

@@ -1,6 +1,6 @@
 import { Select } from "./Select";
 import { useEffect, useState, type FormEvent } from "react";
-import { modelProviders, type ChatgptModel, type ModelProfile, type ModelProfileDraft } from "../services/analysis/ModelProviderService";
+import { modelProviders, type ChatgptModel, type ModelAssignments, type ModelProfile, type ModelProfileDraft, type ModelScope } from "../services/analysis/ModelProviderService";
 import { useI18n } from "../services/i18n/useI18n";
 import { ConfirmDialog } from "./Popover";
 
@@ -13,7 +13,8 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<ModelProfileDraft | null>(null);
   const [deleting, setDeleting] = useState<ModelProfile | null>(null);
-  const [activating, setActivating] = useState<ModelProfile | null>(null);
+  const [activating, setActivating] = useState<{ profile: ModelProfile; assignment?: { scope: ModelScope; profileId: string | null } } | null>(null);
+  const [assignments, setAssignments] = useState<ModelAssignments>({});
   const [chatgptAccount, setChatgptAccount] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<ChatgptModel[]>([]);
   const [notice, setNotice] = useState("");
@@ -22,7 +23,9 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
   const [callbackUrl, setCallbackUrl] = useState("");
   useEffect(() => {
     let disposed = false;
-    modelProviders.list().then((rows) => { if (!disposed) setProfiles(rows); })
+    Promise.all([modelProviders.list(), modelProviders.assignments()]).then(([rows, routes]) => {
+      if (!disposed) { setProfiles(rows); setAssignments(routes); }
+    })
       .catch((e: unknown) => { if (!disposed) setError(String(e)); })
       .finally(() => { if (!disposed) setLoading(false); });
     modelProviders.chatgptConnection().then(account => { if (!disposed) setChatgptAccount(account); })
@@ -40,6 +43,7 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
       setDeleting(null);
       setActivating(null);
       setProfiles(await modelProviders.list());
+      setAssignments(await modelProviders.assignments());
       await onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -93,9 +97,31 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
     event.preventDefault();
     if (draft && !busy) void mutate(() => modelProviders.save(draft));
   }
+  const scopeLabels: Record<ModelScope, string> = {
+    analysis: l("股票分析", "Stock analysis"),
+    agent: l("Agent 工作台", "Agent workspace"),
+    schedule: l("定时研究", "Scheduled research"),
+    selection: l("A 股选股", "A-share selection"),
+  };
+  function scopeSelect(scope: ModelScope) {
+    const inherited = profiles.find(profile => profile.id === (scope === "schedule" ? assignments.agent : undefined))
+      ?? profiles.find(profile => profile.active);
+    return <label className={scope === "schedule" ? "model-assignment-child" : undefined}>
+      <span>{scopeLabels[scope]}</span>
+      <Select value={assignments[scope] ?? ""} disabled={busy || loading} onChange={event => {
+        const id = event.target.value;
+        const profile = id ? profiles.find(item => item.id === id) : inherited;
+        if (profile?.provider === "chatgpt") setActivating({ profile, assignment: { scope, profileId: id || null } });
+        else void mutate(() => modelProviders.assign(scope, id || null));
+      }}>
+        <option value="">{scope === "schedule" ? l("跟随工作台", "Follow workspace") : l("跟随全局默认", "Follow global default")}{inherited ? ` · ${inherited.model}` : ""}</option>
+        {profiles.map(profile => <option key={profile.id} value={profile.id} disabled={!profile.keyConfigured}>{profile.name} · {profile.model}{!profile.keyConfigured ? l("（未授权）", " (not authorized)") : ""}</option>)}
+      </Select>
+    </label>;
+  }
   return <div className="model-manager" aria-busy={busy || loading}>
-    <p>{l("当前模型用于全应用的 AI 功能，包括内置研究组件和定时研究。已开始的请求不受切换影响。", "The current model applies to all AI features, including the built-in research runtime and scheduled research. In-flight requests are unchanged.")}</p>
-    {profiles.some(profile => profile.active && profile.provider === "chatgpt") && <p>{l("公开研究启用 Web 能力后可使用 OpenAI 搜索，取决于所选模型和账号权限；私有研究不联网。", "Public research can use OpenAI search when the Web capability is enabled and the model and account support it. Private research does not use web tools.")}</p>}
+    <p>{l("未单独指定模型的模块使用全局默认。已开始的请求不受切换影响。", "Modules without an override use the global default. In-flight requests are unchanged.")}</p>
+    {profiles.some(profile => profile.provider === "chatgpt" && (profile.active || Object.values(assignments).includes(profile.id))) && <p>{l("使用 ChatGPT 的公开研究可启用 OpenAI 搜索，取决于模型和账号权限；私有研究不使用联网工具。", "Public research using ChatGPT can enable OpenAI search when supported by the model and account. Private research does not use web tools.")}</p>}
     <div className="model-actions">
       <button type="button" className="secondary-btn" disabled={busy || loading} onClick={() => {
         setError(""); setDraft({ name: "DeepSeek", provider: "deepseek", model: "", apiKey: "" });
@@ -126,17 +152,24 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
     </div>}
     {loading ? <p>{t("models.loading")}</p> : profiles.length === 0 ? <p>{t("models.empty")}</p> :
       <ul className="model-profile-list">{profiles.map((profile) => <li key={profile.id} className="model-profile-row">
-        <div><strong>{profile.name}</strong> {profile.active && <span className="model-active">{t("models.active")}</span>}
+        <div><strong>{profile.name}</strong> {profile.active && <span className="model-active">{l("全局默认", "Global default")}</span>}
           <p>{profile.provider === "chatgpt" ? "ChatGPT" : "DeepSeek"} · {profile.model} · {profile.provider === "chatgpt" ? (profile.keyConfigured ? l("已授权", "Authorized") : l("未连接", "Disconnected")) : t(profile.keyConfigured ? "models.keySaved" : "models.keyMissing")}</p></div>
         <div className="model-actions">
-          {!profile.active && <button type="button" className="settings-btn" disabled={busy || (profile.provider === "chatgpt" && !profile.keyConfigured)} onClick={() => profile.provider === "chatgpt" ? setActivating(profile) : void mutate(() => modelProviders.activate(profile.id))}>{t("models.use")}</button>}
+          {!profile.active && <button type="button" className="settings-btn" disabled={busy || (profile.provider === "chatgpt" && !profile.keyConfigured)} onClick={() => profile.provider === "chatgpt" ? setActivating({ profile }) : void mutate(() => modelProviders.activate(profile.id))}>{l("设为全局默认", "Set global default")}</button>}
           <button type="button" className="secondary-btn" disabled={busy} onClick={() => {
             if (profile.provider === "chatgpt") { void chatgptAction(() => editChatgpt(profile)); return; }
             setError(""); setDraft({ id: profile.id, name: profile.name, provider: profile.provider, model: profile.model, apiKey: "" });
           }}>{t("models.edit")}</button>
-          <button type="button" className="secondary-btn" disabled={busy} onClick={() => setDeleting(profile)}>{t("models.delete")}</button>
+          <button type="button" className="secondary-btn" disabled={busy || Object.values(assignments).includes(profile.id)} title={Object.values(assignments).includes(profile.id) ? l("请先更改引用此配置的模块", "Change the modules using this profile first") : undefined} onClick={() => setDeleting(profile)}>{t("models.delete")}</button>
         </div>
       </li>)}</ul>}
+    {!loading && profiles.length > 0 && <section className="model-profile-form" aria-label={l("模块模型", "Module models")}>
+      <h2>{l("模块模型", "Module models")}</h2>
+      {scopeSelect("analysis")}
+      {scopeSelect("agent")}
+      {scopeSelect("schedule")}
+      {scopeSelect("selection")}
+    </section>}
     {draft && <form className="model-profile-form" onSubmit={submit}>
       <h2>{t(draft.id ? "models.editTitle" : "models.addTitle")}</h2>
       <label>{t("models.provider")}<Select value={draft.provider} disabled><option value="deepseek">DeepSeek</option><option value="chatgpt">ChatGPT</option></Select></label>
@@ -159,7 +192,9 @@ export function ModelManager({ onChanged }: { onChanged: () => Promise<void> }) 
     </form>}
     {error && <p role="alert" className="model-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    <ConfirmDialog open={activating !== null} title={l(`全局切换到 ${activating?.model ?? "ChatGPT"}`, `Switch all AI features to ${activating?.model ?? "ChatGPT"}`)} message={l("切换后，新的 AI 分析和研究（包括自动任务）会把输入发送给 OpenAI，可能包含已授权的计划价、持仓或成交记录，并占用 ChatGPT 套餐用量。当前运行不受影响。", "New AI analysis and research, including scheduled tasks, will send input to OpenAI. This may include authorized planned prices, positions or trades and will use your ChatGPT plan. In-flight requests are unchanged.")} confirmText={t("models.use")} destructive={false} disabled={busy} onCancel={() => setActivating(null)} onConfirm={() => { if (activating) void mutate(() => modelProviders.activate(activating.id, true)); }} />
+    <ConfirmDialog open={activating !== null} title={`${activating?.assignment ? scopeLabels[activating.assignment.scope] : l("全局默认", "Global default")} → ${activating?.profile.model ?? "ChatGPT"}`} message={l("切换后，使用此配置的新请求（包括继承此配置的模块）会把输入发送给 OpenAI，可能包含已授权的计划价、持仓或成交记录，并占用 ChatGPT 套餐用量。当前运行不受影响。", "New requests using or inheriting this setting will send input to OpenAI. This may include authorized planned prices, positions or trades and will use your ChatGPT plan. In-flight requests are unchanged.")} confirmText={l("确认切换", "Confirm switch")} destructive={false} disabled={busy} onCancel={() => setActivating(null)} onConfirm={() => {
+      if (activating) void mutate(() => activating.assignment ? modelProviders.assign(activating.assignment.scope, activating.assignment.profileId, true) : modelProviders.activate(activating.profile.id, true));
+    }} />
     <ConfirmDialog open={deleting !== null} title={t("models.deleteTitle")} message={deleting?.provider === "chatgpt" ? l("仅删除此模型配置，保留 ChatGPT 授权。删除当前项后需重新选择模型，不会自动切换。", "This only removes the model profile, not ChatGPT authorization. Removing the active profile does not select a fallback.") : t("models.deleteMessage", { name: deleting?.name ?? "" })} confirmText={t("models.delete")} destructive disabled={busy} onCancel={() => { if (!busy) setDeleting(null); }} onConfirm={() => { if (deleting) void mutate(() => modelProviders.remove(deleting.id)); }} />
   </div>;
 }

@@ -37,8 +37,6 @@ const DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT: &str = r#"你是 Stock Watch Copilot Pr
 #[serde(rename_all = "camelCase")]
 pub struct CheckAiProviderStatusRequest {
     provider_id: String,
-    base_url: Option<String>,
-    model: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -229,12 +227,12 @@ pub fn check_ai_provider_status(
     storage: tauri::State<'_, AppStorage>,
     request: CheckAiProviderStatusRequest,
 ) -> Result<AiProviderStatusPayload, String> {
-    let has_api_key = crate::models::credential_configured(&storage).unwrap_or(false);
+    let route = storage.with_db(|db| crate::models::resolve(&db.connection, crate::models::Scope::Analysis))?;
     let status = check_openai_compatible_status(
         &request.provider_id,
-        request.base_url.as_deref(),
-        request.model.as_deref(),
-        has_api_key,
+        route.as_ref().map(|route| route.base.as_str()),
+        route.as_ref().map(|route| route.model.as_str()),
+        route.as_ref().is_some_and(|route| crate::models::configured(&route.account)),
     );
     storage.with_db(|db| db.save_ai_provider_status(status))
 }
@@ -299,8 +297,7 @@ pub async fn run_stock_analysis(
 
     let (settings, account) = storage.with_db(|db| {
         let settings = db.load_app_settings()?;
-        let account = crate::models::active_account(&db.connection)?
-            .ok_or_else(|| "Select a model in Settings → Models".to_string());
+        let account = crate::models::require_route(&db.connection, crate::models::Scope::Analysis).map(|route| route.account);
         Ok((settings, account))
     })?;
     let api_key = match crate::models::credential(&settings.openai_compatible_base_url, account).await {
@@ -378,7 +375,7 @@ pub async fn run_stock_analysis(
 #[tauri::command]
 pub async fn run_technical_ai_analysis(
     storage: tauri::State<'_, AppStorage>,
-    request: TechnicalAiRequestPayload,
+    mut request: TechnicalAiRequestPayload,
 ) -> Result<TechnicalAiReportPayload, String> {
     let started_at = now_iso();
     let report_id = create_technical_analysis_id();
@@ -410,10 +407,13 @@ pub async fn run_technical_ai_analysis(
     }
     let (settings, account) = storage.with_db(|db| {
         let settings = db.load_app_settings()?;
-        let account = crate::models::active_account(&db.connection)?
-            .ok_or_else(|| "Select a model in Settings → Models".to_string());
+        let account = crate::models::require_route(&db.connection, crate::models::Scope::Analysis).map(|route| route.account);
         Ok((settings, account))
     })?;
+    if account.is_ok() && request.model != settings.openai_compatible_model {
+        return Err("The analysis model changed; refresh the analysis and try again".into());
+    }
+    request.model.clone_from(&settings.openai_compatible_model);
     let api_key = match crate::models::credential(&settings.openai_compatible_base_url, account).await {
         Ok(value) => value,
         Err(error) => {

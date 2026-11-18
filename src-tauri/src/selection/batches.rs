@@ -106,7 +106,7 @@ pub(crate) fn plan(db: &Connection, run_id: &str, policy: &Policy) -> Result<Pla
 }
 fn prepared_plan(db: &Connection, run_id: &str, policy: &Policy) -> Result<Plan, String> {
     let result=plan(db,run_id,policy)?;
-    if !result.candidates.is_empty() && crate::models::active_account(db)?.is_none() {
+    if !result.candidates.is_empty() && crate::models::resolve(db, crate::models::Scope::Selection)?.is_none() {
         return Err("Select a model in Settings → Models".into());
     }
     Ok(result)
@@ -373,7 +373,7 @@ pub fn selection_review_start(
 ) -> Result<Batch, String> {
     crate::research_runtime::require_queue_environment(&app)?;
     storage.with_db(|db| {
-        if crate::models::active_account(&db.connection)?.is_none() {
+        if crate::models::resolve(&db.connection, crate::models::Scope::Selection)?.is_none() {
             return Err("Select a model in Settings → Models".into());
         }
         create(&mut db.connection, request)
@@ -408,7 +408,7 @@ pub fn selection_review_retry(
 ) -> Result<Batch, String> {
     crate::research_runtime::require_queue_environment(&app)?;
     storage.with_db(|db| {
-        if crate::models::active_account(&db.connection)?.is_none() {
+        if crate::models::resolve(&db.connection, crate::models::Scope::Selection)?.is_none() {
             return Err("Select a model in Settings → Models".into());
         }
         retry(&mut db.connection, &id, &instrument_id, confirmed)

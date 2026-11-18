@@ -339,9 +339,7 @@ pub async fn research_schedule_draft(
     let root = crate::research_runtime::root(&app)?;
     let guard = crate::research_runtime::execution_guard(&root)?;
     let (model, base, account, name, now) = storage.with_db(|db| {
-        let config = db.load_app_settings()?;
-        let account = crate::models::active_account(&db.connection)?
-            .ok_or("Select a model in Settings → Models")?;
+        let crate::models::Route { model, base, account } = crate::models::require_route(&db.connection, crate::models::Scope::Schedule)?;
         let selected=target.clone().unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
         let (_,name,_)=super::task_targets::identity(&db.connection,&selected)?;
         let now: String = db
@@ -349,8 +347,8 @@ pub async fn research_schedule_draft(
             .query_row("SELECT datetime('now','+8 hours')", [], |r| r.get(0))
             .map_err(err)?;
         Ok((
-            config.openai_compatible_model,
-            config.openai_compatible_base_url,
+            model,
+            base,
             account,
             name,
             now,

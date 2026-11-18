@@ -464,6 +464,7 @@ button {
 .model-callback-form > button, .model-inline-action { justify-self: start; }
 .model-profile-form h2 { margin: 0; font-size: 16px; }
 .model-profile-form label { display: grid; gap: 6px; }
+.model-assignment-child { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 1px solid var(--border); }
 .model-profile-form input, .model-profile-form select { width: 100%; min-width: 0; padding: 9px 10px; font: inherit; color: var(--fg); background: var(--control-bg); border: 1px solid var(--border); border-radius: 6px; }
 .model-error { color: var(--danger, var(--fg)); overflow-wrap: anywhere; }
 
