@@ -617,11 +617,28 @@ fn json_value_to_sql(value: &JsonValue) -> Result<SqlValue, String> {
     }
 }
 
+// Only known omissions from older formats receive defaults. Unknown fields and explicit nulls stay invalid.
+fn legacy_backup_column_default(version:u32,table:&str,column:&str)->Option<JsonValue>{
+    if table=="stock_cards" && matches!(column,"planned_buy_quantity"|"planned_sell_quantity"){return Some(JsonValue::Null)}
+    if version<5 && table=="research_runs" && column=="selection_review"{return Some(JsonValue::Null)}
+    if version<=6 {
+        return match (table,column) {
+            ("research_tasks","target_json"|"delivery_json") | ("research_runs","delivery_json")=>Some(JsonValue::Null),
+            ("research_tasks"|"research_runs","task_mode")=>Some(JsonValue::String("research".into())),
+            ("research_runs","notify_on_finish")=>Some(JsonValue::from(0)),
+            ("research_runs","delivery_decision") | ("app_settings","notify_task_completed_enabled")=>Some(JsonValue::from(1)),
+            _=>None,
+        };
+    }
+    None
+}
+
 fn restore_row_for_import(
     table: &str,
     source: &JsonMap<String, JsonValue>,
     target_columns: &[BackupColumn],
     local_settings: &JsonMap<String, JsonValue>,
+    format_version: u32,
 ) -> Result<JsonMap<String, JsonValue>, String> {
     let mut restored = source.clone();
     for column in target_columns {
@@ -635,15 +652,8 @@ fn restore_row_for_import(
                 .get(&column.name)
                 .cloned()
                 .ok_or_else(|| format!("local setting is unavailable: {}", column.name))?
-        } else if table == "stock_cards"
-            && matches!(
-                column.name.as_str(),
-                "planned_buy_quantity" | "planned_sell_quantity"
-            )
-        {
-            JsonValue::Null
-        } else if table == "research_runs" && column.name=="selection_review" {
-            JsonValue::Null
+        } else if let Some(value)=legacy_backup_column_default(format_version,table,&column.name) {
+            value
         } else if table == "floating_stock_windows" {
             match column.name.as_str() {
                 "x" | "y" => JsonValue::from(0.0),
@@ -1078,20 +1088,18 @@ impl StorageDb {
                 .collect::<HashSet<_>>();
             for (row_index, row) in rows.iter().enumerate() {
                 let actual_columns = row.keys().map(String::as_str).collect::<HashSet<_>>();
-                let missing_are_legacy_quantities =
-                    expected_columns.difference(&actual_columns).all(|name| {
-                        (*table == "stock_cards" && matches!(*name, "planned_buy_quantity" | "planned_sell_quantity"))
-                            || (manifest.format_version<5 && *table=="research_runs" && *name=="selection_review")
-                    });
-                if !actual_columns.is_subset(&expected_columns) || !missing_are_legacy_quantities {
+                let missing_have_legacy_defaults = expected_columns.difference(&actual_columns)
+                    .all(|name|legacy_backup_column_default(manifest.format_version,table,name).is_some());
+                if !actual_columns.is_subset(&expected_columns) || !missing_have_legacy_defaults {
                     return Err(format!(
                         "backup {table} row {} has unsupported fields",
                         row_index + 1
                     ));
                 }
                 for column in &columns {
-                    let value = row.get(&column.name).unwrap_or(&JsonValue::Null);
-                    validate_json_column_value(table, row_index, column, value)?;
+                    let legacy_default=legacy_backup_column_default(manifest.format_version,table,&column.name);
+                    let value=row.get(&column.name).or(legacy_default.as_ref()).unwrap_or(&JsonValue::Null);
+                    validate_json_column_value(table,row_index,column,value)?;
                 }
             }
         }
@@ -1128,7 +1136,7 @@ impl StorageDb {
                 .get(*table)
                 .expect("all target columns loaded");
             for source_row in backup_rows(manifest, table)? {
-                let row = restore_row_for_import(table, source_row, columns, &local_settings)?;
+                let row = restore_row_for_import(table, source_row, columns, &local_settings,manifest.format_version)?;
                 insert_json_row(&tx, table, columns, &row)?;
             }
         }
@@ -4313,6 +4321,54 @@ mod tests {
         let suppressed:i64=target.connection.query_row("SELECT count(*) FROM weixin_outbox WHERE id LIKE 'result-%' AND status='suppressed'",[],|r|r.get(0)).unwrap();assert_eq!(suppressed,1);
         let enabled:bool=target.connection.query_row("SELECT enabled FROM weixin_config",[],|r|r.get(0)).unwrap();assert!(!enabled);
         let mut invalid=manifest.clone();invalid.data.tables.get_mut("research_tasks").unwrap()[0].insert("task_mode".into(),JsonValue::String("shell".into()));assert!(target.validate_backup(&invalid).is_err());
+    }
+
+    fn legacy_v6_task_backup() -> BackupManifestV1 {
+        let mut source=test_db();source.save_business_state(sample_state()).unwrap();
+        let card=source.load_cards().unwrap().remove(0);
+        source.connection.execute("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language,schedule_json,schedule_enabled,next_due) VALUES('legacy-task',?1,?2,?3,'{}','Legacy research',1,'zh-CN',?4,1,1)",params![format!("CN:{}:{}",card.market,card.symbol),card.name,card.id,r#"{"kind":"daily","time":"18:00","date":null,"weekdays":[],"timeZone":"Asia/Shanghai"}"#]).unwrap();
+        source.connection.execute("INSERT INTO research_runs(id,task_id,question,created,status,report) VALUES('legacy-completed','legacy-task','Saved research',1,'completed','saved report'),('legacy-running','legacy-task','Pending research',2,'running','')",[]).unwrap();
+        let mut manifest=source.export_backup_manifest(serde_json::json!({})).unwrap();manifest.format_version=6;
+        for (table,fields) in [("app_settings",vec!["notify_task_completed_enabled"]),("research_tasks",vec!["target_json","delivery_json","task_mode"]),("research_runs",vec!["delivery_json","task_mode","delivery_decision","notify_on_finish"])]{
+            for row in manifest.data.tables.get_mut(table).unwrap(){for field in &fields{row.remove(*field);}}
+        }
+        manifest
+    }
+
+    #[test]
+    fn legacy_v6_task_fields_receive_safe_defaults_and_restore_preserves_reports() {
+        let manifest=legacy_v6_task_backup();let mut target=test_db();target.save_business_state(sample_state()).unwrap();
+        target.connection.execute("UPDATE weixin_config SET enabled=1,results=1,commands=1",[]).unwrap();
+        target.validate_backup(&manifest).unwrap();target.import_backup(&manifest).unwrap();
+        let (mode,scope,delivery,enabled):(String,Option<String>,Option<String>,bool)=target.connection.query_row("SELECT task_mode,target_json,delivery_json,schedule_enabled FROM research_tasks",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
+        assert_eq!(mode,"research");assert_eq!(scope,None);assert_eq!(delivery,None);assert!(!enabled);
+        let (report,mode,decision,notify):(String,String,i64,i64)=target.connection.query_row("SELECT report,task_mode,delivery_decision,notify_on_finish FROM research_runs WHERE id='legacy-completed'",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
+        assert_eq!(report,"saved report");assert_eq!(mode,"research");assert_eq!(decision,1);assert_eq!(notify,0);
+        assert_eq!(target.connection.query_row("SELECT status FROM research_runs WHERE id='legacy-running'",[],|r|r.get::<_,String>(0)).unwrap(),"interrupted");
+        assert!(target.load_settings().unwrap().notify_task_completed_enabled);
+        assert!(!target.connection.query_row("SELECT enabled FROM weixin_config",[],|r|r.get::<_,bool>(0)).unwrap());
+    }
+
+    #[test]
+    fn legacy_defaults_do_not_hide_invalid_values_required_fields_or_current_format_damage() {
+        let target=test_db();let manifest=legacy_v6_task_backup();
+        let mut null_mode=manifest.clone();null_mode.data.tables.get_mut("research_tasks").unwrap()[0].insert("task_mode".into(),JsonValue::Null);assert!(target.validate_backup(&null_mode).unwrap_err().contains("empty required"));
+        let mut missing_goal=manifest.clone();missing_goal.data.tables.get_mut("research_tasks").unwrap()[0].remove("goal");assert!(target.validate_backup(&missing_goal).is_err());
+        let mut unknown=manifest.clone();unknown.data.tables.get_mut("research_tasks").unwrap()[0].insert("unknown_field".into(),JsonValue::String("not supported".into()));assert!(target.validate_backup(&unknown).is_err());
+        let mut current=manifest.clone();current.format_version=BACKUP_FORMAT_VERSION;assert!(target.validate_backup(&current).is_err());
+    }
+
+    #[test]
+    #[ignore = "requires STOCKWATCH_BACKUP_TEST_PATH; restores only into an in-memory database"]
+    fn external_backup_import_in_memory() {
+        let path=std::env::var("STOCKWATCH_BACKUP_TEST_PATH").expect("set a backup path for read-only verification");
+        let original=fs::read(&path).unwrap();let manifest=read_backup_manifest(&path).unwrap();
+        let mut target=StorageDb{connection:Connection::open_in_memory().unwrap()};target.run_migrations().unwrap();target.save_business_state(sample_state()).unwrap();
+        target.validate_backup(&manifest).unwrap();target.import_backup(&manifest).unwrap();
+        for table in ["stock_cards","stock_lanes","stock_trades","research_tasks","research_runs"] {
+            assert_eq!(target.table_count(table).unwrap(),backup_rows(&manifest,table).unwrap().len() as i64,"{table}");
+        }
+        assert_eq!(fs::read(&path).unwrap(),original,"source backup must stay unchanged");
     }
 
     #[test]

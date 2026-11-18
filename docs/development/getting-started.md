@@ -60,3 +60,9 @@ pnpm tauri dev
 主应用构建目标与产品支持承诺的差异见[差异记录](documentation-maintenance.md)。本指南不声明 macOS 11–13 已通过实机验收。
 
 GitHub Releases 自动构建仅由包含于 `main` 历史的版本 Tag 推送触发，先检查后打包，详情见[桌面自动发布](../operations/desktop-release.md)。
+
+## 备份兼容回归
+
+旧格式导入需同时校验和恢复已知缺失字段，不能只改变备份的版本号进行测试。`legacy_v6_task_backup` 构造缺少新版任务/通知字段的真实旧结构；损坏的现行格式、显式空值和其他缺失必填字段仍应拒绝。备份界面保留原生字符串错误，避免只显示“备份操作失败”。
+
+对用户提供的文件，可用 `STOCKWATCH_BACKUP_TEST_PATH=/path/to/backup.json cargo test --manifest-path src-tauri/Cargo.toml external_backup_import_in_memory --lib -- --ignored` 只读验证及内存恢复。该检查不修改源文件或应用数据库，也不输出股票、交易或报告正文。2026-11-18 已用用户提供的 v6 文件复现旧字段拒绝问题，修复后完成内存校验与恢复，并核对主要数据表行数和源文件未变。

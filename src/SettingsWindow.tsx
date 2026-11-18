@@ -1,3 +1,4 @@
+import { backupErrorMessage } from "./services/storage/backupError";
 import { Select } from "./components/Select";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -214,7 +215,7 @@ export function SettingsWindow() {
       setBackupMessage(t("settings.backupExported"));
       setBackupPreview(result.preview);
     } catch (error) {
-      setBackupMessage(error instanceof Error ? error.message : t("settings.backupFailed"));
+      setBackupMessage(backupErrorMessage(error, t("settings.backupFailed")));
     } finally {
       setBackupBusy(false);
     }
@@ -240,7 +241,7 @@ export function SettingsWindow() {
     } catch (error) {
       setBackupPath(null);
       setBackupPreview(null);
-      setBackupMessage(error instanceof Error ? error.message : t("settings.backupFailed"));
+      setBackupMessage(backupErrorMessage(error, t("settings.backupFailed")));
     } finally {
       setBackupBusy(false);
     }
@@ -261,7 +262,7 @@ export function SettingsWindow() {
       setBackupMessage(t("settings.backupImported"));
       setSettings(await storage.loadAppSettings());
     } catch (error) {
-      setBackupMessage(error instanceof Error ? error.message : t("settings.backupFailed"));
+      setBackupMessage(backupErrorMessage(error, t("settings.backupFailed")));
     } finally {
       setBackupBusy(false);
     }
