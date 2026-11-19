@@ -50,7 +50,6 @@
 .profit-day-total small,
 .profit-day-placeholder { color: var(--muted); font-size: 10px; }
 .profit-day-total strong { font-size: 14px; overflow-wrap: anywhere; }
-.profit-day-total .profit-day-placeholder { font-size: 11px; font-weight: 500; }
 .profit-day-stocks { margin: 4px 0 0; padding: 0; max-height: 152px; overflow: auto; list-style: none; }
 .profit-day-stocks li {
   display: grid;
@@ -63,8 +62,8 @@
 }
 .profit-day-stocks li:last-child { border-bottom: 0; }
 .profit-stock-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profit-stock-name small,
-.profit-stock-values small { display: block; color: var(--muted); font-size: 9px; }
+.profit-stock-name small { display: block; color: var(--muted); font-size: 9px; }
+.profit-stock-values strong { display: block; font-weight: 650; }
 .profit-stock-values { max-width: 80px; text-align: right; overflow-wrap: anywhere; }
 .profit-calendar .up { color: var(--semantic-up); }
 .profit-calendar .down { color: var(--semantic-down); }

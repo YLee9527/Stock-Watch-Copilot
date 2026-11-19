@@ -68,9 +68,8 @@ type Price = { close: number; previousClose: number | null; mock: boolean };
 type CalendarRow = {
   stock: CalendarStock;
   change: number | null;
-  profit: ProfitTotal | null;
+  profit: ProfitTotal;
   mock: boolean;
-  available: boolean;
 };
 export type CalendarDay = {
   date: string;
@@ -191,23 +190,24 @@ export function buildCalendar(
         && TradingSessionCalendarRegistry.resolve(stock.card.market, stock.card.symbol, day.date).status === "closed";
       if (closed) continue;
       day.closed = false;
-      const change = price && price.previousClose !== null && price.previousClose > 0
-        ? (price.close / price.previousClose - 1) * 100 : null;
-      let profit: ProfitTotal | null = null;
-      if (hasTrades || opening !== 0n || ledgerUnavailable) {
-        const startValue = opening === 0n ? 0 : price && !price.mock && price.previousClose ? Number(opening) / 1e28 * price.previousClose : null;
-        const endValue = closing === 0n ? 0 : price && !price.mock ? Number(closing) / 1e28 * price.close : null;
-        const value = ledgerUnavailable || startValue === null || endValue === null ? null : endValue - startValue + cash;
-        const cents = value !== null && Number.isFinite(value) ? profitCents(value) : null;
-        const current = day.totals.get(stock.currency);
-        day.totals.set(stock.currency, cents === null || current === null ? null : (current ?? 0n) + cents);
-        profit = { currency: stock.currency, cents };
+      const hadExposure = hasTrades || opening !== 0n;
+      if (!hadExposure && !ledgerUnavailable) continue;
+
+      const startValue = opening === 0n ? 0 : price && !price.mock && price.previousClose ? Number(opening) / 1e28 * price.previousClose : null;
+      const endValue = closing === 0n ? 0 : price && !price.mock ? Number(closing) / 1e28 * price.close : null;
+      const value = ledgerUnavailable || startValue === null || endValue === null ? null : endValue - startValue + cash;
+      const cents = value !== null && Number.isFinite(value) ? profitCents(value) : null;
+      const current = day.totals.get(stock.currency);
+      day.totals.set(stock.currency, cents === null || current === null ? null : (current ?? 0n) + cents);
+      if (hadExposure) {
+        const change = price && price.previousClose !== null && price.previousClose > 0
+          ? (price.close / price.previousClose - 1) * 100 : null;
+        day.rows.push({ stock, change, profit: { currency: stock.currency, cents }, mock: price?.mock ?? false });
       }
-      day.rows.push({ stock, change, profit, mock: price?.mock ?? false, available: Boolean(price || profit) });
     }
   }
   return days.map(day => ({
-    date: day.date, rows: day.rows.some(row => row.available) ? day.rows : [], closed: day.closed,
+    date: day.date, rows: day.rows, closed: day.closed,
     totals: [...day.totals].map(([currency, cents]) => ({ currency, cents }))
   }));
 }

@@ -76,6 +76,45 @@ for (const theme of ["dark", "light"] as const) {
 
 test("opens the P&L calendar between add stock and refresh", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-19T07:30:00Z"));
+  const createdAt = "2026-11-01T00:00:00Z";
+  const state = {
+    lanes: [{ id: "watchlist", name: "自选", sortOrder: 0, createdAt, updatedAt: createdAt }],
+    cards: ["300750", "002050"].map((symbol, sortOrder) => ({
+      id: symbol, market: "SZ", symbol, name: symbol, laneId: "watchlist", sortOrder,
+      plannedBuyPrice: null, plannedSellPrice: null, createdAt, updatedAt: createdAt
+    })),
+    settings: { autoRefreshEnabled: false }
+  };
+  await page.addInitScript(state => {
+    const [card] = state.cards;
+    const summary = {
+      stockCardId: card.id, hasTransactions: true, isClosed: true, positionQuantity: "0",
+      remainingCost: "0", averageCost: null, realizedProfit: "10", totalBuyAmount: "100", totalSellAmount: "110"
+    };
+    const trades = (["buy", "sell"] as const).map((side, index) => {
+      const executedAt = `2026-11-18T0${index + 2}:00:00Z`;
+      return {
+        id: side, stockCardId: card.id, side, quantity: "10", unitPrice: String(10 + index),
+        amount: String(100 + index * 10), executedAt, note: "", realizedProfit: index ? "10" : null,
+        createdAt: executedAt, updatedAt: executedAt
+      };
+    });
+    let callbackId = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++callbackId,
+        invoke: async (command: string) => {
+          if (command === "load_business_state") return { state, legacyImported: false };
+          if (command === "load_stock_position_summaries") return [summary];
+          if (command === "load_stock_trading_context") return { card, summary, trades };
+          return [];
+        }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+    });
+  }, state);
   await page.goto("/");
   const toolbar = page.locator(".toolbar-actions");
   await expect(toolbar.locator("button:nth-child(2)")).toHaveAccessibleName(/新增股票|Add stock/i);
@@ -86,10 +125,15 @@ test("opens the P&L calendar between add stock and refresh", async ({ page }) =>
   await expect(calendar).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: /盈亏日历|P&L calendar/ })).toBeVisible();
   const day = page.getByRole("article", { name: "2026-11-18" });
-  await expect(day.getByText("***", { exact: true })).toBeVisible();
-  await expect(day.locator("li").first()).toContainText(/%/);
+  const rows = day.locator("li");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(state.cards[0].symbol);
+  await expect(rows.first()).toContainText(/%/);
+  await expect(rows.first().getByText("***", { exact: true })).toBeVisible();
+  await expect(page.getByRole("article", { name: "2026-11-19" }).locator("li")).toHaveCount(0);
   await page.getByRole("button", { name: /显示持仓与收益|Show positions and P&L/ }).click();
-  await expect(day.getByText("***", { exact: true })).toHaveCount(0);
+  await expect(rows.first().locator("strong.up")).toHaveText("+¥10.00");
+  await expect(day.locator(".profit-day-total strong.up")).toHaveText("+¥10.00");
   await page.getByRole("button", { name: /上个月|Previous month/ }).click();
   await expect(page.getByRole("article", { name: "2026-10-01" })).toBeVisible();
   await page.getByRole("button", { name: /本月|This month/ }).click();

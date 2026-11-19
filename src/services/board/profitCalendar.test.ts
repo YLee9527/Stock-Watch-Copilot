@@ -24,17 +24,19 @@ function trade(id: string, side: StockTrade["side"], day: string, quantity: numb
 describe("P&L calendar", () => {
   it("groups duplicate cards and accounts for cash flows and positions before the displayed month", () => {
     const a = card("a"), b = card("b");
-    const stocks = calendarStocks([a, b]);
+    const watched = card("watch-only", "SZ", "000001");
+    const stocks = calendarStocks([a, b, watched]);
     const charts = indexCalendarCharts(stocks, new Map([[stocks[0].key, bars(a, [
       ["2026-11-16T07:00:00Z", 10], ["2026-11-17T07:00:00Z", 12],
       ["2026-11-18T07:00:00Z", 11], ["2026-11-19T07:00:00Z", 11]
-    ])]]), now.getTime());
+    ])], [stocks[1].key, bars(watched, [["2026-11-17T07:00:00Z", 15]])]]), now.getTime());
     const days = buildCalendar("2026-11", stocks, charts, new Map(), new Map([
       ["a", [trade("a", "buy", "2026-10-30T04:00:00Z", 100, 900), trade("a", "sell", "2026-11-18T05:00:00Z", 100, 1120)]],
       ["b", [trade("b", "buy", "2026-11-17T05:00:00Z", 20, 230)]]
     ]), now);
     expect(days[16].rows).toHaveLength(1);
     expect(days[16].rows[0].change).toBeCloseTo(20);
+    expect(days[16].rows[0].profit.cents).toBe(21000n);
     expect(days.slice(15, 19).map(day => day.totals[0]?.cents)).toEqual([null, 21000n, -10000n, 0n]);
     expect(days[14]).toMatchObject({ closed: true, rows: [] });
     expect(days[19].rows).toHaveLength(0);
@@ -65,9 +67,11 @@ describe("P&L calendar", () => {
       volume: null, turnoverAmount: null
     };
     const days = buildCalendar("2026-11", stocks, new Map(), new Map([[stocks[0].key, quote]]), new Map([
+      ["a", [trade("a", "buy", "2026-11-19T01:35:00Z", 10, 110)]],
       ["b", [trade("b", "buy", "2026-11-19T01:35:00Z", 10, 100), trade("b", "sell", "2026-11-19T02:35:00Z", 10, 110)]]
     ]), now);
     expect(days[18].rows[0].change).toBeCloseTo(10);
+    expect(days[18].rows.map(row => row.profit.cents)).toEqual([0n, 1000n]);
     expect(days[18].totals[0].cents).toBe(1000n);
     expect(days[17].rows).toHaveLength(0);
     expect(monthDays("2028-02")).toHaveLength(29);

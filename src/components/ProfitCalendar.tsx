@@ -32,7 +32,10 @@ export function ProfitCalendar({ cards, quotes, tradeCardIds, loadTrades, settin
   const today = getLocalDate(now, Intl.DateTimeFormat().resolvedOptions().timeZone);
   const currentMonth = calendarMonth(today);
   const [month, setMonth] = useState(currentMonth);
-  const stocks = useMemo(() => calendarStocks(cards), [cards]);
+  const stocks = useMemo(() => {
+    const traded = new Set(tradeCardIds);
+    return calendarStocks(cards).filter(stock => stock.cardIds.some(id => traded.has(id)));
+  }, [cards, tradeCardIds]);
   const [charts, setCharts] = useState<ReadonlyMap<string, KLineSeries | null>>(new Map());
   const [trades, setTrades] = useState<ReadonlyMap<string, StockTrade[] | null>>(new Map());
   const [loadingCharts, setLoadingCharts] = useState(true);
@@ -111,14 +114,13 @@ export function ProfitCalendar({ cards, quotes, tradeCardIds, loadTrades, settin
                 <time dateTime={day.date} aria-current={day.date === today ? "date" : undefined}>{index + 1}</time>
                 {day.date === today && <small>{t("calendar.today")}</small>}
               </header>
-              {day.rows.length > 0 ? <>
+              {day.totals.length > 0 ? <>
                 <div className="profit-day-total">
                   <small>{t("calendar.total")}</small>
-                  {!showProfit ? <strong>***</strong> : loadingTrades ? <strong>--</strong> : day.totals.length ?
-                    day.totals.map(total => <strong className={direction(total.cents)} key={total.currency}>{formatProfitTotal(total, language)}</strong>) :
-                    <strong className="profit-day-placeholder">{t("calendar.noTrades")}</strong>}
+                  {!showProfit ? <strong>***</strong> : loadingTrades ? <strong>--</strong> :
+                    day.totals.map(total => <strong className={direction(total.cents)} key={total.currency}>{formatProfitTotal(total, language)}</strong>)}
                 </div>
-                <ul className="profit-day-stocks" tabIndex={day.rows.length > 4 ? 0 : undefined}>
+                {day.rows.length > 0 && <ul className="profit-day-stocks" tabIndex={day.rows.length > 4 ? 0 : undefined}>
                   {day.rows.map(({ stock, change, profit }) => {
                     const { card, key } = stock;
                     const name = quotes.get(key)?.name || card.name;
@@ -126,13 +128,13 @@ export function ProfitCalendar({ cards, quotes, tradeCardIds, loadTrades, settin
                       <span className="profit-stock-name" title={name}>{name}<small>{card.market} {card.symbol}</small></span>
                       <span className="profit-stock-values">
                         <span className={direction(change)}>{change === null ? "--" : percent.format(change / 100)}</span>
-                        {profit && <small className={showProfit && !loadingTrades ? direction(profit.cents) : undefined}>
+                        <strong className={showProfit && !loadingTrades ? direction(profit.cents) : undefined}>
                           {!showProfit ? "***" : loadingTrades ? "--" : formatProfitTotal(profit, language)}
-                        </small>}
+                        </strong>
                       </span>
                     </li>;
                   })}
-                </ul>
+                </ul>}
               </> : day.date <= today && !loading && <span className="profit-day-placeholder">{t(day.closed ? "calendar.closed" : "calendar.noData")}</span>}
             </article>
           ))}
