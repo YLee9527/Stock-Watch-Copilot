@@ -124,6 +124,8 @@ test("opens the P&L calendar between add stock and refresh", async ({ page }) =>
   await calendar.click();
   await expect(calendar).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: /盈亏日历|P&L calendar/ })).toBeVisible();
+  await expect(page.locator(".profit-calendar-weekdays span")).toHaveText(["周日", "周一", "周二", "周三", "周四", "周五", "周六"]);
+  await expect(page.getByRole("article", { name: "2026-11-01" })).toHaveCSS("grid-column-start", "1");
   const day = page.getByRole("article", { name: "2026-11-18" });
   const rows = day.locator("li");
   await expect(rows).toHaveCount(1);
@@ -135,7 +137,7 @@ test("opens the P&L calendar between add stock and refresh", async ({ page }) =>
   await expect(rows.first().locator("strong.up")).toHaveText("+¥10.00");
   await expect(day.locator(".profit-day-total strong.up")).toHaveText("+¥10.00");
   await page.getByRole("button", { name: /上个月|Previous month/ }).click();
-  await expect(page.getByRole("article", { name: "2026-10-01" })).toBeVisible();
+  await expect(page.getByRole("article", { name: "2026-10-01" })).toHaveCSS("grid-column-start", "5");
   await page.getByRole("button", { name: /本月|This month/ }).click();
   await expect(day).toBeVisible();
   await page.getByRole("button", { name: /返回股票看板|Back to watchlist/ }).click();

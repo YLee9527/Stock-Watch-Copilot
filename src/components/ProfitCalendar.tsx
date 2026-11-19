@@ -76,7 +76,7 @@ export function ProfitCalendar({ cards, quotes, tradeCardIds, loadTrades, settin
   const days = useMemo(() => buildCalendar(displayedMonth, stocks, chartIndex, quotes, trades, new Date(valuationMinute * 60_000)),
     [displayedMonth, stocks, chartIndex, quotes, trades, valuationMinute]);
   const calendarDate = new Date(displayedMonth + "-01T00:00:00Z");
-  const firstColumn = (calendarDate.getUTCDay() + 6) % 7 + 1;
+  const firstColumn = calendarDate.getUTCDay() + 1;
   const monthLabel = new Intl.DateTimeFormat(language, { month: "long", year: "numeric", timeZone: "UTC" }).format(calendarDate);
   const weekday = new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" });
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 2, minimumFractionDigits: 2, signDisplay: "exceptZero" });
@@ -105,7 +105,7 @@ export function ProfitCalendar({ cards, quotes, tradeCardIds, loadTrades, settin
       </div>
       <div className="profit-calendar-scroll" aria-busy={loading}>
         <div className="profit-calendar-weekdays">
-          {Array.from({ length: 7 }, (_, day) => <span key={day}>{weekday.format(Date.UTC(2024, 0, day + 1))}</span>)}
+          {Array.from({ length: 7 }, (_, day) => <span key={day}>{weekday.format(Date.UTC(2024, 0, 7 + day))}</span>)}
         </div>
         <div className="profit-calendar-grid">
           {days.map((day, index) => (
