@@ -6,6 +6,34 @@ async function openSettings(page: import("@playwright/test").Page) {
   await page.getByRole("menuitem", { name: "设置提醒", exact: true }).click();
   return page.getByRole("dialog", { name: "设置提醒", exact: true });
 }
+test("switches tabs with the keyboard and keeps MACD and MA directions independent", async ({ page }, testInfo) => {
+  await page.goto("/e2e/alert-settings-preview.html");
+  const dialog = await openSettings(page);
+  const tabs = dialog.getByRole("tab");
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  await tabs.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("End");
+  await expect(tabs.nth(2)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(tabs.nth(0)).toBeFocused();
+  await tabs.nth(2).click();
+  const fast = dialog.getByRole("combobox", { name: "短期均线", exact: true });
+  await fast.click();
+  await page.getByRole("option", { name: "MA20", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: "长期均线", exact: true })).toHaveText("MA60");
+  await dialog.getByRole("combobox", { name: "MACD 交叉方向", exact: true }).click();
+  await page.getByRole("option", { name: "金叉", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: "均线交叉方向", exact: true })).toHaveText("双向");
+  await dialog.getByRole("button", { name: "+ 均线交叉", exact: true }).click();
+  await expect(dialog.locator(".technical-subscription-row")).toHaveCount(1);
+  await expect(page.locator(".card-alert-icon.technical")).toHaveAttribute("title", /MA20 × MA60 · 双向交叉/);
+  await dialog.locator(".technical-subscription-row").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("technical-ma-and-saved-alerts.png") });
+});
 for (const theme of ["light", "dark"]) test(`configures both price and technical alerts and shows tooltip icons in ${theme}`, async ({ page }, testInfo) => {
   await page.goto(`/e2e/alert-settings-preview.html?theme=${theme}`);
   let dialog = await openSettings(page);
@@ -13,7 +41,7 @@ for (const theme of ["light", "dark"]) test(`configures both price and technical
   await dialog.getByLabel("计划买入股数", { exact: true }).fill("100");
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.locator(".card-alert-icon.buy")).toHaveAttribute("title", /10.00.*100 股/);
-  await dialog.getByRole("button", { name: "卖出提醒", exact: true }).click();
+  await dialog.getByRole("tab", { name: "卖出提醒", exact: true }).click();
   await expect(dialog.getByLabel("计划卖出股数", { exact: true })).toHaveValue("100");
   await dialog.getByLabel("计划价格", { exact: true }).fill("12");
   await dialog.getByLabel("计划卖出股数", { exact: true }).fill("101");
@@ -23,7 +51,7 @@ for (const theme of ["light", "dark"]) test(`configures both price and technical
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.locator(".card-alert-icon.sell")).toHaveAttribute("title", /12.00.*50 股/);
   await page.screenshot({ path: testInfo.outputPath(`price-alert-${theme}.png`) });
-  await dialog.getByRole("button", { name: "技术提醒", exact: true }).click();
+  await dialog.getByRole("tab", { name: "技术提醒", exact: true }).click();
   await dialog.getByRole("combobox", { name: "技术周期", exact: true }).click();
   await page.getByRole("option", { name: "日线", exact: true }).click();
   await dialog.getByRole("button", { name: "+ 成交量放大", exact: true }).click();
@@ -41,7 +69,7 @@ for (const theme of ["light", "dark"]) test(`configures both price and technical
   dialog = await openSettings(page);
   await dialog.getByRole("button", { name: "撤销买入计划" }).click();
   await expect(page.locator(".card-alert-icon.buy")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "技术提醒", exact: true }).click();
+  await dialog.getByRole("tab", { name: "技术提醒", exact: true }).click();
   await dialog.getByRole("combobox", { name: "技术周期", exact: true }).click();
   await page.getByRole("option", { name: "日线", exact: true }).click();
   await dialog.getByRole("button", { name: "删除", exact: true }).click();
@@ -55,10 +83,10 @@ test("allows managing saved alerts when chart and position data fail", async ({ 
   }])));
   await page.goto("/e2e/alert-settings-preview.html?no-chart=1&no-position=1");
   const dialog = await openSettings(page);
-  await dialog.getByRole("button", { name: "卖出提醒", exact: true }).click();
+  await dialog.getByRole("tab", { name: "卖出提醒", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("持仓读取失败");
   await expect(dialog.getByRole("button", { name: "重新读取持仓" })).toBeVisible();
-  await dialog.getByRole("button", { name: "技术提醒", exact: true }).click();
+  await dialog.getByRole("tab", { name: "技术提醒", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("行情读取失败");
   await expect(dialog.getByRole("button", { name: "+ 成交量放大", exact: true })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "+ 均线交叉", exact: true })).toBeDisabled();
@@ -74,7 +102,7 @@ test("keeps English technical settings inside a narrow dialog", async ({ page },
   await page.locator(".stock-card").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Set alerts", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Set alerts", exact: true });
-  await dialog.getByRole("button", { name: "Technical alerts", exact: true }).click();
+  await dialog.getByRole("tab", { name: "Technical alerts", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "+ Volume expansion", exact: true })).toBeEnabled();
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("narrow-technical-alerts.png") });
@@ -92,7 +120,7 @@ test("opens unified alert settings from the main watchboard", async ({ page }) =
   await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "设置提醒", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "设置提醒", exact: true });
-  await expect(dialog.getByRole("button", { name: "技术提醒", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: "技术提醒", exact: true })).toBeVisible();
   await dialog.getByLabel("计划价格", { exact: true }).fill("11.5");
   await dialog.getByLabel("计划买入股数", { exact: true }).fill("100");
   await dialog.getByRole("button", { name: "保存", exact: true }).click();

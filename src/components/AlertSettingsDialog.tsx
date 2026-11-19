@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ChartInterval, ChartLoadResult, KLineSeries, StockCard, TechnicalAlertCondition, TechnicalAlertSubscription, TechnicalAlertSubscriptionRevision } from "../types/domain";
 import type { SupportedLanguage } from "../services/i18n/I18nService";
 import { TechnicalAnalysisEngine } from "../services/technical/TechnicalAnalysisEngine";
@@ -40,6 +39,8 @@ export function AlertSettingsDialog({ card, language, initialField = "plannedBuy
   const pending = useRef(false);
   const dialog = useRef<HTMLDivElement>(null);
   const selling = field === "plannedSellPrice";
+  const tabId = useId();
+  const activeTab = tab === "technical" ? "technical" : selling ? "sell" : "buy";
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -124,7 +125,12 @@ export function AlertSettingsDialog({ card, language, initialField = "plannedBuy
     return saveTechnical(condition, subscription);
   }
   function close() { if (!pending.current) onClose(); }
-  const tabs: ["price" | "technical", ReactNode][] = [["price", l("买入 / 卖出提醒", "Buy / sell alerts")], ["technical", l("技术提醒", "Technical alerts")]];
+  const tabs = [{ id: "buy", label: l("买入提醒", "Buy alert"), configured: card.plannedBuyPrice !== null }, { id: "sell", label: l("卖出提醒", "Sell alert"), configured: card.plannedSellPrice !== null }, { id: "technical", label: l("技术提醒", "Technical alerts"), configured: subscriptions.length > 0 }];
+  function selectTab(id: string) {
+    setError(""); setNotice("");
+    if (id === "technical") setTab("technical");
+    else { changeField(id === "sell" ? "plannedSellPrice" : "plannedBuyPrice"); setTab("price"); }
+  }
   return <div className="dialog-backdrop alert-settings-backdrop" onClick={close}>
     <div ref={dialog} className="dialog alert-settings-dialog" role="dialog" aria-modal="true" aria-label={l("设置提醒", "Set alerts")} aria-busy={busy} onClick={event => event.stopPropagation()} onKeyDown={event => {
       if (event.key === "Escape") { event.stopPropagation(); close(); }
@@ -135,15 +141,21 @@ export function AlertSettingsDialog({ card, language, initialField = "plannedBuy
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }}>
       <header><div><h2>{l("设置提醒", "Set alerts")}</h2><p>{card.name} · {card.market} {card.symbol}</p></div><button type="button" className="ghost-btn" aria-label={l("关闭提醒设置", "Close alert settings")} disabled={busy} onClick={close}>×</button></header>
-      <p className="alert-settings-note">{l("提醒用于观察，不执行交易。技术条件按本地规则计算，不调用 AI。", "Alerts monitor conditions without trading. Technical rules run locally without AI.")}</p>
-      <nav className="alert-settings-tabs" aria-label={l("提醒类型", "Alert type")}>{tabs.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id} disabled={busy} onClick={() => { setTab(id); setError(""); setNotice(""); }}>{label}</button>)}</nav>
+      <div className="alert-settings-tabs" role="tablist" aria-label={l("提醒类型", "Alert type")} onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) || busy) return;
+        event.preventDefault();
+        const index = tabs.findIndex(item => item.id === activeTab);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        selectTab(tabs[next].id);
+        dialog.current?.querySelector<HTMLButtonElement>(`#${CSS.escape(`${tabId}-${tabs[next].id}`)}`)?.focus();
+      }}>{tabs.map(({ id, label, configured }) => <button key={id} id={`${tabId}-${id}`} role="tab" type="button" aria-selected={activeTab === id} aria-controls={`${tabId}-panel`} tabIndex={activeTab === id ? 0 : -1} disabled={busy} onClick={() => selectTab(id)}>{label}{configured && <span className="alert-tab-dot" aria-hidden="true" />}</button>)}</div>
+      <div className="alert-settings-body" role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${activeTab}`} tabIndex={0}>
       {error && <p className="plan-error" role="alert">{error}</p>}{notice && <p className="alert-settings-notice" role="status">{notice}</p>}
       {tab === "price" ? <>
-        <div className="alert-settings-tabs"><button type="button" aria-pressed={!selling} disabled={busy} onClick={() => changeField("plannedBuyPrice")}>{l("买入提醒", "Buy alert")}</button><button type="button" aria-pressed={selling} disabled={busy} onClick={() => changeField("plannedSellPrice")}>{l("卖出提醒", "Sell alert")}</button></div>
         <PriceDialog embedded open title={selling ? l("卖出提醒", "Sell alert") : l("买入提醒", "Buy alert")} card={card} value={value} onValueChange={setValue} quantity={quantity} onQuantityChange={setQuantity} selling={selling} holding={holding} busy={busy} positionLoading={positionLoading} error="" canClear={card[field] !== null} onClear={() => void run(() => savePrice(true))} onCancel={close} onSubmit={() => void run(() => savePrice())} />
         {selling && !positionLoading && !holding && <button type="button" className="ghost-btn" onClick={() => setReload(n => n + 1)}>{l("重新读取持仓", "Reload position")}</button>}
       </> : <>
-        <label className="alert-settings-interval">{l("技术周期", "Technical interval")}<Select value={interval} disabled={busy} onChange={event => setInterval(event.target.value as ChartInterval)}>{(["5m", "15m", "30m", "60m", "1d"] as ChartInterval[]).map(value => <option key={value} value={value}>{technicalIntervalName(value, language)}</option>)}</Select></label>
+        <div className="alert-settings-technical-toolbar"><div><h3>{l("跟踪技术信号", "Track technical signals")}</h3><p>{l("选择观察周期，添加你关心的触发条件。", "Choose an interval and the signals you want to follow.")}</p></div><label className="alert-settings-interval">{l("技术周期", "Technical interval")}<Select value={interval} disabled={busy} onChange={event => setInterval(event.target.value as ChartInterval)}>{(["5m", "15m", "30m", "60m", "1d"] as ChartInterval[]).map(value => <option key={value} value={value}>{technicalIntervalName(value, language)}</option>)}</Select></label></div>
         {chartLoading && <p role="status">{l("正在读取行情…", "Loading chart data…")}</p>}
         {chartError && <p className="plan-error" role="alert">{chartError} <button type="button" disabled={busy} onClick={() => setReload(n => n + 1)}>{l("重试", "Retry")}</button></p>}
         <fieldset className="alert-settings-conditions" disabled={busy}><TechnicalAlertPanel analysis={analysis} subscriptions={subscriptions.filter(item => item.currentRevision.interval === interval)} language={language}
@@ -154,6 +166,8 @@ export function AlertSettingsDialog({ card, language, initialField = "plannedBuy
           onRetry={subscription => void run(() => onRetryTechnical(subscription))}
           onRestore={(subscription, revision) => void run(() => saveTechnical(revision.condition, subscription, revision))} /></fieldset>
       </>}
+      </div>
+      <footer className="alert-settings-note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 3 5v5c0 4 7 8 7 8s7-4 7-8V5Z"/><path d="m7 10 2 2 4-4"/></svg>{l("仅用于观察提醒，不执行交易 · 技术条件由本地规则计算", "Monitoring only; no trades · Technical rules run locally")}</footer>
     </div>
   </div>;
 }
