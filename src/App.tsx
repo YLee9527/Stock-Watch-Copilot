@@ -1784,7 +1784,7 @@ export default function App() {
       <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} lanes={appState.lanes} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
       {marketOpened && <div className="market-workspace" hidden={workspace !== "market"}><MarketCenterWindow embedded /></div>}
-      {taskManager && <TaskManager lanes={appState.lanes} cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}
+      {taskManager && <TaskManager model={effectiveModels?.agent} lanes={appState.lanes} cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}
         onEnableNotifications={async () => {
           if (!(await notificationService.requestPermission())) return false;
           const current = await storage.loadAppSettings();

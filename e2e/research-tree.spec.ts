@@ -25,11 +25,12 @@ for (const theme of ["light", "dark"]) {
     await expect(selected).toHaveCSS("background-color", selectedBackground);
 
     await page.goto(`/e2e/task-manager-preview.html?multiple=1&theme=${theme}`);
-    const managerRows = page.locator(".task-tree-row");
+    const managerRows = page.locator(".managed-task");
     await expect(managerRows).toHaveCount(2);
     await managerRows.nth(1).hover();
     await expect(page.locator(".task-tree-more")).toHaveCount(0);
-    await expect(managerRows.nth(1).locator(".task-tree-select")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(managerRows.nth(1)).toContainText("栏目 · 半导体");
+    await expect(managerRows.nth(1)).toContainText("不调用模型");
     await page.screenshot({ path: testInfo.outputPath(`manager-hover-${theme}.png`) });
   });
 }

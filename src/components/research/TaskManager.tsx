@@ -4,21 +4,25 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { StockCard, StockLane } from "../../types/domain";
 import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { defaultSchedule, scheduleDescription, type ManagedTask, type ResearchSchedule, type ScheduleContext, type TaskTarget, type TaskDelivery } from "./taskSchedules";
-import { TaskTree } from "./TaskTree";
+import { ConfirmDialog } from "../Popover";
+import type { EffectiveModels } from "../../services/analysis/ModelProviderService";
 import { useTaskOrganization } from "./taskOrganization";
 import "./taskManager.css";
 import { weixinNotifications } from "../../services/notifications/WeixinNotifications";
 
-export function TaskManager({ cards, lanes, language, context, notificationsEnabled, onEnableNotifications, onClose, onOpenResearch }: {
+export function TaskManager({ cards, lanes, language, context, notificationsEnabled, onEnableNotifications, onClose, onOpenResearch, model }: {
   cards: StockCard[]; lanes: StockLane[]; language: SupportedLanguage; context: ScheduleContext;
   notificationsEnabled: boolean; onEnableNotifications: () => Promise<boolean>;
+  model?: EffectiveModels["agent"];
   onClose: () => void; onOpenResearch: (task: ManagedTask) => void;
 }) {
   const zh = language === "zh-CN", l = (cn: string, en: string) => zh ? cn : en;
   const stocks = cards.filter(c => ["SH", "SZ", "BJ"].includes(c.market));
   const [tasks, setTasks] = useState<ManagedTask[]>([]), [error, setError] = useState("");
   const organization = useTaskOrganization();
-  const [selectedTask, setSelectedTask] = useState("");
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const [busy, setBusy] = useState(false), [revision, refresh] = useState(0);
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState("");
   const [editing, setEditing] = useState<ScheduleContext | null>(context.task || context.prompt ? context : null);
@@ -63,9 +67,21 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
     if (task) { deliveryModified.current = true; initialHydrated.current = true; setGoal(task.goal); setSchedule(task.schedule); setEnabled(task.enabled); setCard(task.card); setTarget(task.target ?? { kind: "stock", card: task.card }); setDelivery(task.delivery ?? defaults.current); setTaskMode(task.taskMode ?? "research"); }
   }, [context.task, tasks]);
   useEffect(() => {
-    const listener = (event: KeyboardEvent) => { if (event.key === "Escape" && !busy) onClose(); };
+    const listener = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || busy) return;
+      if (menu) { setMenu(null); menuTrigger.current?.focus(); }
+      else if (confirmRemove) setConfirmRemove("");
+      else onClose();
+    };
     window.addEventListener("keydown", listener); return () => window.removeEventListener("keydown", listener);
-  }, [busy, onClose]);
+  }, [busy, confirmRemove, menu, onClose]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: PointerEvent) => { if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !menuTrigger.current?.contains(event.target)) setMenu(null); };
+    menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menu]);
   const date = (stamp: number | null) => stamp ? new Intl.DateTimeFormat(zh ? "zh-CN" : "en-US", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short" }).format(stamp * 1000) : "—";
   async function action(task: ManagedTask, action: string) {
     setBusy(true); setError(""); setNotice("");
@@ -112,7 +128,32 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
       else setError(l("通知权限未开启，请在 macOS 系统设置 → 通知中允许本应用通知。", "Allow notifications for this app in macOS System Settings → Notifications."));
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
-  const visible = tasks.filter(t => (filter === "all" || (filter === "active" ? t.enabled : filter === "paused" ? !t.enabled : !!t.error || t.lastStatus === "failed" || t.lastStatus === "interrupted")));
+  function scopeName(task: ManagedTask) {
+    if (task.target?.kind === "watchlist") return l("全部 A 股自选", "All watched A-shares");
+    if (task.target?.kind === "lane") {
+      const id = task.target.lane;
+      return `${l("栏目", "Lane")} · ${lanes.find(lane => lane.id === id)?.name ?? task.name}`;
+    }
+    const stock = stocks.find(stock => stock.id === task.card);
+    return `${l("股票", "Stock")} · ${stock?.name ?? task.name} ${task.instrument.split(":").slice(1).join(" ")}`;
+  }
+  const presentation = organization.organization.tasks;
+  const visible = tasks.filter(task => {
+    const matching = filter === "all" || (filter === "active" ? task.enabled : filter === "paused" ? !task.enabled : !!task.error || task.lastStatus === "failed" || task.lastStatus === "interrupted");
+    return matching && `${presentation[task.id]?.title ?? ""} ${task.goal} ${scopeName(task)}`.toLowerCase().includes(search.trim().toLowerCase());
+  }).sort((left, right) => Number(!!presentation[right.id]?.pinned) - Number(!!presentation[left.id]?.pinned));
+  const menuTask = visible.find(task => task.id === menu?.id);
+  const removeTask = tasks.find(task => task.id === confirmRemove);
+  function openMenu(id: string, x: number, y: number, trigger: HTMLButtonElement | null) {
+    if (busy || confirmRemove) return;
+    menuTrigger.current = trigger;
+    setMenu({ id, x: Math.max(8, Math.min(x, window.innerWidth - 208)), y: Math.max(8, Math.min(y, window.innerHeight - 183)) });
+  }
+  function menuAction(callback: () => void) {
+    setMenu(null);
+    menuTrigger.current?.focus();
+    callback();
+  }
   const statuses: Record<string, string> = { queued: l("排队中", "Queued"), running: l("执行中", "Running"), completed: l("已完成", "Completed"), failed: l("失败", "Failed"), interrupted: l("已中断", "Interrupted"), cancelled: l("已取消", "Cancelled") };
   return <div className="dialog-backdrop task-manager-backdrop" onClick={() => { if (!busy) onClose(); }}>
     <section ref={dialog} className="task-manager" onKeyDown={event => {
@@ -135,15 +176,54 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
       <div className="task-manager-body">
         <div className="task-manager-list"><div className="task-manager-tools"><input type="search" aria-label={l("搜索定时任务", "Search scheduled tasks")} placeholder={l("搜索股票或任务", "Search stocks or tasks")} value={search} onChange={e => setSearch(e.target.value)} /><button className="solid-btn" disabled={!native || busy} onClick={() => edit()}>{l("＋ 新建任务", "+ New task")}</button></div>
           <nav className="task-manager-filters" aria-label={l("任务筛选", "Task filters")}>{[["all", l("全部", "All")], ["active", l("已启用", "Enabled")], ["paused", l("已暂停", "Paused")], ["issues", l("异常", "Issues")]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</nav>
-          <TaskTree tasks={visible} lanes={lanes} zh={zh} selected={selectedTask || visible[0]?.id}
-            organization={organization} name={task => task.name} search={search} showActions={false}
-            onSelect={task => setSelectedTask(task.id)}
-            status={task => task.error ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}
-            renderDetails={task => <article className="managed-task" key={task.id}><div className="managed-task-heading"><strong>{task.name} <small>{task.instrument.startsWith("TASK:") ? "" : task.instrument.split(":").slice(1).join(" ")}</small></strong><span>{task.error ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}</span></div>
-            <h3>{task.goal}</h3><p>{scheduleDescription(task.schedule, zh)}</p><p>{task.taskMode === "snapshot" ? l("行情快照 · 不调用模型", "Quote snapshot · No model") : l("自由报告 · 使用模型", "Free-form report · Uses model")} · {task.delivery?.success ? l(task.delivery.content === "full" ? "微信：完整结果" : "微信：结果摘要", task.delivery.content === "full" ? "WeChat: full result" : "WeChat: summary") : l("微信：不发送成功结果", "WeChat: no success message")}{task.delivery?.failure ? l("，失败时通知", ", notify on failure") : ""}</p><dl><div><dt>{l("下次执行", "Next run")}</dt><dd>{date(task.nextDue)}</dd></div><div><dt>{l("最近执行", "Last run")}</dt><dd>{date(task.lastRun)} {task.lastStatus ? statuses[task.lastStatus] ?? task.lastStatus : ""}</dd></div></dl>
-            {(task.error || task.lastError) && <p className="task-manager-error">{task.error || task.lastError}</p>}
-            <div className="managed-task-actions"><button disabled={busy || !task.cardExists} onClick={() => edit(task)}>{l("编辑", "Edit")}</button><button disabled={busy || !task.cardExists} onClick={() => void action(task, task.enabled ? "pause" : "resume")}>{task.enabled ? l("暂停", "Pause") : l("恢复", "Resume")}</button><button disabled={busy || !task.cardExists || ["running", "queued"].includes(task.lastStatus ?? "")} onClick={() => void action(task, "run")}>{l("立即执行", "Run now")}</button><button disabled={busy} onClick={() => onOpenResearch(task)}>{l("查看研究", "Open research")}</button><button className="task-remove" disabled={busy} onClick={() => confirmRemove === task.id ? void action(task, "remove") : setConfirmRemove(task.id)}>{confirmRemove === task.id ? l("确认删除计划（保留报告）", "Confirm removal (keep reports)") : l("删除计划", "Remove schedule")}</button>{confirmRemove === task.id && <button onClick={() => setConfirmRemove("")}>{l("取消", "Cancel")}</button>}</div>
-          </article>} />
+          <div className="managed-task-grid">{visible.map(task => {
+            const title = presentation[task.id]?.title || task.goal.trim().split(/\r?\n/)[0].replace(/^#+\s*/, "") || task.name;
+            const modelName = task.taskMode === "snapshot" ? l("不调用模型", "No model") : model ? `${model.provider === "chatgpt" ? "ChatGPT" : "DeepSeek"} · ${model.model}` : l("未读取到工作台模型", "No workspace model available");
+            const delivery = task.delivery;
+            const deliveryLabel = delivery?.success ? (delivery.content === "full" ? l("完整结果", "Full result") : l("结果摘要", "Summary")) + (delivery.failure ? l(" · 失败也通知", " · Notify on failure") : "") : delivery?.failure ? l("仅失败时通知", "Failures only") : l("关闭", "Off");
+            return <article className="managed-task" key={task.id} onContextMenu={event => {
+              event.preventDefault();
+              openMenu(task.id, event.clientX, event.clientY, event.currentTarget.querySelector("button"));
+            }}>
+              <div className="managed-task-heading">
+                <h3 title={title}>{title}</h3>
+                <span>{task.error || !task.cardExists ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}</span>
+                <button type="button" className="ghost-btn managed-task-more" aria-label={l("任务操作", "Task actions")} aria-haspopup="menu" aria-expanded={menu?.id === task.id} disabled={busy} onClick={event => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  if (menu?.id === task.id) setMenu(null);
+                  else openMenu(task.id, rect.left, rect.bottom, event.currentTarget);
+                }}>···</button>
+              </div>
+              <dl>
+                <div><dt>{l("计划", "Schedule")}</dt><dd>{scheduleDescription(task.schedule, zh)}</dd></div>
+                <div><dt>{l("范围", "Scope")}</dt><dd>{scopeName(task)}</dd></div>
+                <div><dt>{l("微信通知", "WeChat")}</dt><dd>{deliveryLabel}</dd></div>
+                <div><dt>{l("执行方式", "Mode")}</dt><dd>{task.taskMode === "snapshot" ? l("行情快照", "Quote snapshot") : l("自由报告", "Free-form report")}</dd></div>
+                <div><dt>{l("使用模型", "Model")}</dt><dd>{modelName}</dd></div>
+                <div><dt>{l("最近执行", "Last run")}</dt><dd>{date(task.lastRun)}</dd></div>
+                {task.lastStatus && <div><dt>{l("最近状态", "Latest status")}</dt><dd>{statuses[task.lastStatus] ?? task.lastStatus}</dd></div>}
+                <div><dt>{l("下次执行", "Next run")}</dt><dd>{task.enabled ? date(task.nextDue) : "—"}</dd></div>
+              </dl>
+              {(task.error || task.lastError) && <p className="task-manager-error">{task.error || task.lastError}</p>}
+            </article>;
+          })}</div>
+          {!visible.length && <p className="task-manager-empty">{l("没有匹配的定时任务", "No matching scheduled tasks")}</p>}
+          {menu && menuTask && <div ref={menuRef} className="context-menu managed-task-menu" role="menu" aria-label={l("任务操作", "Task actions")} style={{ left: menu.x, top: menu.y }}
+            onKeyDown={event => {
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+              const index = items.indexOf(document.activeElement as HTMLButtonElement);
+              items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+            }}>
+            <button className="menu-item" role="menuitem" disabled={busy || !menuTask.cardExists} onClick={() => menuAction(() => edit(menuTask))}>{l("编辑", "Edit")}</button>
+            <button className="menu-item" role="menuitem" disabled={busy || (!menuTask.enabled && !menuTask.cardExists)} onClick={() => menuAction(() => void action(menuTask, menuTask.enabled ? "pause" : "resume"))}>{menuTask.enabled ? l("暂停", "Pause") : l("恢复", "Resume")}</button>
+            <button className="menu-item" role="menuitem" disabled={busy || !menuTask.cardExists || ["running", "queued"].includes(menuTask.lastStatus ?? "")} onClick={() => menuAction(() => void action(menuTask, "run"))}>{l("立即执行", "Run now")}</button>
+            <button className="menu-item" role="menuitem" disabled={busy} onClick={() => menuAction(() => onOpenResearch(menuTask))}>{l("查看研究", "Open research")}</button>
+            <div className="menu-separator" role="separator" />
+            <button className="menu-item destructive" role="menuitem" disabled={busy} onClick={() => menuAction(() => setConfirmRemove(menuTask.id))}>{l("删除计划", "Remove schedule")}</button>
+          </div>}
+          <ConfirmDialog open={!!removeTask} title={l("删除计划", "Remove schedule")} message={l("仅删除计划，保留研究和历史报告。", "Only the schedule is removed. Research and reports are kept.")} confirmText={l("确认删除计划（保留报告）", "Confirm removal (keep reports)")} disabled={busy} onCancel={() => { if (!busy) setConfirmRemove(""); }} onConfirm={() => { if (removeTask) void action(removeTask, "remove"); }} />
         </div>
         {editing && <form className="task-schedule-editor" onSubmit={e => { e.preventDefault(); void save(); }}><h3>{editing.task ? l("编辑计划", "Edit schedule") : l("新建定时任务", "New scheduled task")}</h3>
           <label>{l("数据范围", "Data scope")}<Select value={target.kind} disabled={!!editing.task || busy} onChange={e => setTarget(e.target.value === "watchlist" ? { kind: "watchlist" } : e.target.value === "lane" ? { kind: "lane", lane: lanes[0]?.id ?? "" } : { kind: "stock", card })}><option value="stock">{l("指定股票", "One stock")}</option><option value="lane">{l("指定栏目（执行时的成员）", "Lane (members at execution)")}</option><option value="watchlist">{l("全部自选（执行时的成员）", "Watchlist (members at execution)")}</option></Select></label>

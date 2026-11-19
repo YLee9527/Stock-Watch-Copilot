@@ -11,21 +11,25 @@
 .task-manager input:not([type="checkbox"]), .task-manager select, .task-manager textarea { color: var(--fg); background: var(--control-bg); border: 1px solid var(--border-strong); border-radius: 7px; padding: 9px; font: inherit; }
 .task-manager input:focus-visible, .task-manager textarea:focus-visible, .task-manager select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .task-manager-filters { display: flex; gap: 6px; margin: 14px 0; }
-.task-manager-filters button, .managed-task-actions button { padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); background: var(--surface); font-size: 12px; }
+.task-manager-filters button { padding: 6px 9px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); background: var(--surface); font-size: 12px; }
 .task-manager-filters button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-.managed-task { padding: 16px; margin-top: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
-.managed-task-heading { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-.managed-task-heading small { font-weight: normal; color: var(--muted); }
+.managed-task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr)); gap: 12px; }
+.managed-task { min-width: 0; padding: 14px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+.managed-task:hover, .managed-task:focus-within { border-color: var(--border-strong); }
+.managed-task-heading { display: flex; align-items: flex-start; gap: 8px; }
 .managed-task-heading span { color: var(--muted); font-size: 11px; white-space: nowrap; }
-.managed-task h3 { font-size: 14px; line-height: 1.6; margin: 12px 0 5px; overflow-wrap: anywhere; }
+.managed-task h3 { flex: 1; min-width: 0; font-size: 14px; line-height: 1.45; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .managed-task p, .managed-task dl { font-size: 12px; line-height: 1.6; color: var(--muted); }
-.managed-task dl div { display: flex; gap: 12px; }
-.managed-task dd { margin: 0; }
-.managed-task-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.managed-task-actions .task-remove, .task-manager .task-manager-error { color: var(--danger, var(--warn)); }
+.managed-task dl { display: grid; gap: 5px; margin: 12px 0 0; }
+.managed-task dl div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; }
+.managed-task dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
+.managed-task-more { flex: none; height: 24px; padding-inline: 6px; }
+.task-manager .managed-task-menu { z-index: 1; }
+.task-manager .task-manager-error { color: var(--danger, var(--warn)); overflow-wrap: anywhere; }
+.task-manager .task-manager-list > .dialog-backdrop { z-index: 2; padding: 0; }
 .task-manager > .task-manager-error, .task-manager-notice { margin: 8px 24px; font-size: 12px; line-height: 1.6; }
 .task-manager-notice { color: var(--accent); }
-.task-schedule-editor { width: 360px; max-width: 48%; padding: 20px; border-left: 1px solid var(--border); overflow: auto; background: var(--surface); }
+.task-schedule-editor { flex: 0 0 360px; max-width: 48%; padding: 20px; border-left: 1px solid var(--border); overflow: auto; background: var(--surface); }
 .task-schedule-editor h3 { margin: 0 0 16px; font-size: 16px; }
 .task-schedule-editor > label { display: grid; gap: 7px; margin: 14px 0; font-size: 12px; color: var(--muted); }
 .task-schedule-editor textarea { resize: vertical; min-height: 74px; }
