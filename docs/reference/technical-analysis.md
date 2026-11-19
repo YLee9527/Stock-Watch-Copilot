@@ -47,6 +47,18 @@ Both standard AI analysis and technical AI interpretation support a stored syste
 - Startup recovery evaluates at most 60 completed bars in order and records a recovery gap when older history cannot be checked.
 - Timeline identity is `sourceType + sourceId`; ordering is `occurredAt`, fixed `sourceRank`, then `sourceId`, all descending.
 
+## In-app condition guide
+
+The unified alert editor offers a collapsed, bilingual guide for each selected condition and its current interval/parameters. It follows `TechnicalAlertEvaluator` and `TechnicalIndicatorSeries`:
+
+- Breakout/breakdown compares consecutive closes against the locked zone high/low, with a strict current-bar crossing and an inclusive volume threshold. Intrabar extremes alone do not qualify.
+- Support hold requires a zone overlap in the confirmation window, every close at or above the zone low, and the latest close at or above its center. It requires neither rising closes nor increased volume.
+- Alert volume ratio uses the latest 20 bars **including the current bar**, not a time-of-day adjusted quote ratio. Volume expansion requires the previous ratio below the threshold and the current ratio at or above it.
+- MACD crosses compare DIF (EMA12 − EMA26) and DEA (EMA9 of DIF), not the zero line or histogram color. The current warm-up requires at least 36 completed bars for a two-bar comparison.
+- MA crosses compare simple averages over the configured numbers of bars. Both consecutive averages must be available, requiring at least `max(fastPeriod, slowPeriod) + 1` completed bars. Golden means previous fast ≤ slow and current fast > slow; death reverses the inequalities; both accepts either.
+
+Examples illustrate rule semantics rather than forecasting price direction. Creation establishes an armed/matched baseline without immediately notifying an already-matched condition. The guide does not change evaluation behavior.
+
 ## WeChat delivery
 
 Subscribe specific technical conditions in the card context menu → Set alerts → Technical alerts; stock details links to the same dialog. The dialog also manages existing quote-driven buy/sell plans without changing either evaluator. Card icons summarize saved price plans and enabled technical conditions; their tooltips include the locked interval and condition parameters. Settings → Notifications controls independent WeChat routing, stock scope, cooldown and event delivery limits; it does not redefine the technical condition. The channel forwards persisted current-revision events and applies the existing completed-bar freshness window without changing system-notification receipts. See [WeChat channel](weixin-channel.md) for configuration ownership and validation limits.

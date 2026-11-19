@@ -11,6 +11,39 @@ async function editCondition(page: import("@playwright/test").Page, dialog: impo
   await dialog.getByRole("combobox", { name: /提醒条件|Alert condition/, exact: true }).click();
   await page.getByRole("option", { name, exact: true }).click();
 }
+test("explains all six conditions and updates the guide for selected parameters", async ({ page }, testInfo) => {
+  await page.goto("/e2e/alert-settings-preview.html");
+  const dialog = await openSettings(page);
+  await dialog.getByRole("tab", { name: "技术提醒", exact: true }).click();
+  await editCondition(page, dialog);
+  const help = dialog.locator(".technical-condition-help");
+  await expect(help).not.toHaveAttribute("open");
+  await help.locator("summary").click();
+  for (const [name, expected] of [
+    ["放量突破压力", "本根收盘价严格高于上沿"],
+    ["支撑企稳", "每根收盘都不低于支撑下沿"],
+    ["放量跌破支撑", "本根收盘价严格低于下沿"],
+    ["成交量放大", "包含本根"],
+    ["MACD 交叉", "DIF = 收盘价 EMA12 − EMA26"],
+    ["均线交叉", "最近 N 根收盘价相加后除以 N"],
+  ]) {
+    await editCondition(page, dialog, name);
+    await expect(help).toHaveAttribute("open", "");
+    await expect(help).toContainText(expected);
+    await expect(help).toContainText(`${name} · 含义`);
+  }
+  await dialog.getByRole("combobox", { name: "短期均线", exact: true }).click();
+  await page.getByRole("option", { name: "MA20", exact: true }).click();
+  await expect(help).toContainText("当前 MA20 / MA60");
+  await expect(help).toContainText("至少需要 61 根");
+  await editCondition(page, dialog, "MACD 交叉");
+  await dialog.getByRole("combobox", { name: "MACD 交叉方向", exact: true }).click();
+  await page.getByRole("option", { name: "金叉", exact: true }).click();
+  await expect(help).toContainText("金叉 · 只提醒从下方向上穿越");
+  await expect(help).toContainText("不是通知频率");
+  await help.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("technical-condition-guide.png") });
+});
 test("keeps saved strategies visible without scrolling past the condition editor", async ({ page }, testInfo) => {
   await page.goto("/e2e/alert-settings-preview.html");
   const dialog = await openSettings(page);

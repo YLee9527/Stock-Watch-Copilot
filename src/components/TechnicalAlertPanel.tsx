@@ -1,6 +1,8 @@
+import { TechnicalConditionHelp } from "./TechnicalConditionHelp";
 import { Select } from "./Select";
 import { useEffect, useId, useRef, useState } from "react";
 import type {
+  ChartInterval,
   TechnicalAlertCondition,
   TechnicalAlertSubscription,
   TechnicalAlertSubscriptionRevision,
@@ -17,6 +19,7 @@ const storage = new StorageService();
 
 export function TechnicalAlertPanel({
   analysis,
+  interval,
   subscriptions,
   language,
   onCreate,
@@ -27,6 +30,7 @@ export function TechnicalAlertPanel({
   onDelete
 }: {
   analysis: TechnicalAnalysisResult | null;
+  interval: ChartInterval;
   subscriptions: TechnicalAlertSubscription[];
   language: SupportedLanguage;
   onCreate: (condition: TechnicalAlertCondition) => void;
@@ -93,6 +97,7 @@ export function TechnicalAlertPanel({
           <label>{l("长期均线", "Slow average")}<Select aria-label={l("长期均线", "Slow average")} value={slow} onChange={event => setSlow(Number(event.target.value) as TechnicalMovingAveragePeriod)}>{[10, 20, 60].filter(period => period > fast).map(period => <option key={period} value={period}>MA{period}</option>)}</Select></label>
           <label>{l("交叉方向", "Direction")}<Select aria-label={l("均线交叉方向", "MA direction")} value={direction} onChange={event => setDirection(event.target.value as typeof direction)}><option value="both">{labels.both}</option><option value="golden">{labels.golden}</option><option value="death">{labels.death}</option></Select></label>
         </div>}
+        <TechnicalConditionHelp condition={selectedCondition} interval={interval} language={language} />
         <div className="technical-editor-actions"><button type="button" className="ghost-btn" onClick={() => setAdding(false)}>{l("取消", "Cancel")}</button><button className="solid-btn" type="button" aria-label={`+ ${technicalConditionName(conditionKind, language)}`} disabled={!analysis || unavailable || (conditionKind === "ma_cross" && fast >= slow)} onClick={() => onCreate(selectedCondition)}>{l("添加提醒", "Add alert")}</button></div>
       </div>}
       <div className="technical-subscription-list">

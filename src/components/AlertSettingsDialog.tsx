@@ -158,7 +158,7 @@ export function AlertSettingsDialog({ card, language, initialField = "plannedBuy
         <div className="alert-settings-technical-toolbar"><div><h3>{l("跟踪技术信号", "Track technical signals")}</h3><p>{l("选择观察周期，添加你关心的触发条件。", "Choose an interval and the signals you want to follow.")}</p></div><label className="alert-settings-interval">{l("技术周期", "Technical interval")}<Select value={interval} disabled={busy} onChange={event => setInterval(event.target.value as ChartInterval)}>{(["5m", "15m", "30m", "60m", "1d"] as ChartInterval[]).map(value => <option key={value} value={value}>{technicalIntervalName(value, language)}</option>)}</Select></label></div>
         {chartLoading && <p role="status">{l("正在读取行情…", "Loading chart data…")}</p>}
         {chartError && <p className="plan-error" role="alert">{chartError} <button type="button" disabled={busy} onClick={() => setReload(n => n + 1)}>{l("重试", "Retry")}</button></p>}
-        <fieldset className="alert-settings-conditions" disabled={busy}><TechnicalAlertPanel key={interval} analysis={analysis} subscriptions={subscriptions.filter(item => item.currentRevision.interval === interval)} language={language}
+        <fieldset className="alert-settings-conditions" disabled={busy}><TechnicalAlertPanel key={interval} interval={interval} analysis={analysis} subscriptions={subscriptions.filter(item => item.currentRevision.interval === interval)} language={language}
           onCreate={condition => void run(() => saveTechnical(condition))}
           onUpdate={subscription => void run(() => updateTechnical(subscription))}
           onToggle={subscription => void run(() => onToggleTechnical(subscription))}
