@@ -1,5 +1,39 @@
 import { expect, test } from "@playwright/test";
 
+for (const theme of ["light", "dark"]) {
+  test(`uses one row background, blue selection and separated items in ${theme}`, async ({ page }, testInfo) => {
+    await page.goto(`/e2e/research-tree-preview.html?theme=${theme}`);
+    const stock = page.getByRole("region", { name: "沪电股份", exact: true });
+    const rows = stock.locator(".task-tree-row");
+    const selected = rows.nth(0), hovered = rows.nth(1);
+    await selected.locator(".task-tree-select").click();
+    const selectedBackground = await selected.evaluate(el => getComputedStyle(el).backgroundColor);
+    expect(selectedBackground).toContain("0.18");
+    await hovered.locator(".task-tree-select").hover();
+    const hoverBackground = await hovered.evaluate(el => getComputedStyle(el).backgroundColor);
+    expect(hoverBackground).not.toBe(selectedBackground);
+    const more = hovered.locator(".task-tree-more");
+    await expect(more).toHaveCSS("opacity", "1");
+    await more.hover();
+    await expect(hovered).toHaveCSS("background-color", hoverBackground);
+    for (const control of [hovered.locator(".task-tree-select"), more]) await expect(control).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(more.locator("svg circle")).toHaveCount(3);
+    const firstBounds = await selected.boundingBox(), secondBounds = await hovered.boundingBox();
+    expect(secondBounds!.y - firstBounds!.y - firstBounds!.height).toBeGreaterThanOrEqual(6);
+    await page.screenshot({ path: testInfo.outputPath(`research-hover-${theme}.png`) });
+    await selected.hover();
+    await expect(selected).toHaveCSS("background-color", selectedBackground);
+
+    await page.goto(`/e2e/task-manager-preview.html?multiple=1&theme=${theme}`);
+    const managerRows = page.locator(".task-tree-row");
+    await expect(managerRows).toHaveCount(2);
+    await managerRows.nth(1).hover();
+    await expect(page.locator(".task-tree-more")).toHaveCount(0);
+    await expect(managerRows.nth(1).locator(".task-tree-select")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await page.screenshot({ path: testInfo.outputPath(`manager-hover-${theme}.png`) });
+  });
+}
+
 test("groups research by stock/lane and persists pin, rename, archive and restore", async ({ page }, testInfo) => {
   await page.goto("/e2e/research-tree-preview.html");
   const stock = page.getByRole("region", { name: "沪电股份", exact: true });

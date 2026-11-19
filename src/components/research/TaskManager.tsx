@@ -136,7 +136,7 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
         <div className="task-manager-list"><div className="task-manager-tools"><input type="search" aria-label={l("搜索定时任务", "Search scheduled tasks")} placeholder={l("搜索股票或任务", "Search stocks or tasks")} value={search} onChange={e => setSearch(e.target.value)} /><button className="solid-btn" disabled={!native || busy} onClick={() => edit()}>{l("＋ 新建任务", "+ New task")}</button></div>
           <nav className="task-manager-filters" aria-label={l("任务筛选", "Task filters")}>{[["all", l("全部", "All")], ["active", l("已启用", "Enabled")], ["paused", l("已暂停", "Paused")], ["issues", l("异常", "Issues")]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</nav>
           <TaskTree tasks={visible} lanes={lanes} zh={zh} selected={selectedTask || visible[0]?.id}
-            organization={organization} name={task => task.name} search={search}
+            organization={organization} name={task => task.name} search={search} showActions={false}
             onSelect={task => setSelectedTask(task.id)}
             status={task => task.error ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}
             renderDetails={task => <article className="managed-task" key={task.id}><div className="managed-task-heading"><strong>{task.name} <small>{task.instrument.startsWith("TASK:") ? "" : task.instrument.split(":").slice(1).join(" ")}</small></strong><span>{task.error ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}</span></div>

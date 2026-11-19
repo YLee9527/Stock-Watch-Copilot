@@ -6,6 +6,8 @@ import '/src/styles.css';
 if (!import.meta.env.DEV || import.meta.env.VITE_E2E !== '1') throw new Error('E2E fixture only');
 const schedule={kind:'trading_days',time:'16:00',date:null,weekdays:[],timeZone:'Asia/Shanghai'};
 let tasks=[{id:'test-task',card:'test-card',instrument:'CN:SZ:002463',name:'沪电股份',goal:'整理当天量价变化、重要公告与风险',schedule,enabled:true,nextDue:1794816000,error:'',cardExists:true,lastStatus:'completed',lastRun:1794556800,lastError:''}];
+if (new URLSearchParams(location.search).has('multiple')) tasks.push({...tasks[0],id:'second-task',goal:'跟踪公告风险'});
+document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') ?? 'dark';
 globalThis.isTauri=true;
 window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
  if(command==='research_schedules') return structuredClone(tasks);

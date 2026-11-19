@@ -11,17 +11,20 @@
 .task-tree-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-tree .task-tree-group-name small { display: block; margin: 2px 0 0; color: var(--muted); font-size: 10px; font-weight: normal; }
 .task-tree-count { margin-left: auto; padding-right: 4px; color: var(--muted); font-size: 10px; }
-.task-tree-children { margin-left: 19px; }
+.task-tree-children { display: flex; flex-direction: column; gap: 6px; margin-left: 19px; }
 .task-tree-row { display: flex; align-items: center; min-height: 36px; border-radius: 8px; padding-right: 4px; }
-.task-tree-row:hover, .task-tree-row:focus-within { background: var(--control-bg); }
-.task-tree-row[data-current] { background: var(--card-bg); }
+.task-tree-row:hover, .task-tree-row:focus-within { background: var(--hover-bg); }
+.task-tree-row[data-current] { background: color-mix(in oklch, var(--accent) 18%, transparent); box-shadow: inset 3px 0 var(--accent); }
 .task-tree .task-tree-select { display: block; width: auto; max-width: none; flex: 1; min-width: 0; margin: 0; padding: 8px; border: 0; background: transparent; box-shadow: none; text-align: left; }
 .task-tree .task-tree-select[aria-current="page"] { background: transparent; color: var(--fg); border: 0; box-shadow: none; }
+/* Only the row paints interaction states, including beneath the more button. */
+.task-tree .task-tree-row > :is(.task-tree-select, .task-tree-more):not(:disabled) { background: transparent; border-color: transparent; box-shadow: none; }
 .research-nav .task-tree .task-tree-select { flex: 1; max-width: none; width: auto; }
 .research-nav .task-tree .task-tree-folder { max-width: none; width: 100%; }
 .task-tree-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; font-size: 12px; }
 .task-tree-status { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
-.task-tree .task-tree-more { display: block; width: 26px; max-width: none; flex: 0 0 26px; padding: 3px; margin: 0; border: 0; border-radius: 5px; background: transparent; opacity: 0; font-size: 17px; line-height: 22px; }
+.task-tree .task-tree-more { display: flex; align-items: center; justify-content: center; width: 26px; height: 28px; min-width: 26px; max-width: none; flex: 0 0 26px; padding: 0; margin: 0; border: 0; border-radius: 5px; background: transparent; opacity: 0; }
+.task-tree .task-tree-more svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
 .task-tree-row:hover .task-tree-more, .task-tree-row:focus-within .task-tree-more, .task-tree-more[aria-expanded="true"] { opacity: 1; }
 .task-tree .task-tree-pin { width: 13px; height: 13px; color: var(--muted); }
 .task-tree .task-tree-menu { display: grid; gap: 2px; padding: 5px; margin: 2px 0 6px 8px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 6px 18px #0002; }

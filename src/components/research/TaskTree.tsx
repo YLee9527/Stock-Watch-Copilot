@@ -8,10 +8,10 @@ type OrganizationControls = {
   updateTask: (id: string, patch: TaskPresentation) => boolean;
   toggleGroup: (id: string) => boolean;
 };
-export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected, onSelect, name, organization: controls, search = "", status, renderDetails }: {
+export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected, onSelect, name, organization: controls, search = "", status, renderDetails, showActions = true }: {
   tasks: T[]; lanes: StockLane[]; zh: boolean; selected?: string; onSelect: (task: T) => void;
   name: (task: T) => string; organization: OrganizationControls; search?: string;
-  status?: (task: T) => string; renderDetails?: (task: T) => ReactNode;
+  status?: (task: T) => string; renderDetails?: (task: T) => ReactNode; showActions?: boolean;
 }) {
   const l = (cn: string, en: string) => zh ? cn : en;
   const { organization, updateTask, toggleGroup } = controls;
@@ -74,7 +74,7 @@ export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected
                   {status?.(task) && <span className="task-tree-status">{status(task)}</span>}
                 </button>
                 {presentation.pinned && <svg className="task-tree-pin" viewBox="0 0 16 16" aria-label={l("已置顶", "Pinned")} role="img"><path d="m6 2 6 4-2 1-1 4-2-1-4 4m1-6 2-1Z" /></svg>}
-                <button type="button" className="task-tree-more" aria-label={`${l("任务操作", "Task actions")}: ${label}`} aria-expanded={menu === task.id} onClick={event => { trigger.current = event.currentTarget; setMenu(menu === task.id ? "" : task.id); }}>···</button>
+                {showActions && <button type="button" className="task-tree-more" aria-label={`${l("任务操作", "Task actions")}: ${label}`} aria-expanded={menu === task.id} onClick={event => { trigger.current = event.currentTarget; setMenu(menu === task.id ? "" : task.id); }}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.25" /><circle cx="8" cy="8" r="1.25" /><circle cx="13" cy="8" r="1.25" /></svg></button>}
               </>}
             </div>
             {menu === task.id && <div ref={menuRef} className="task-tree-menu" aria-label={l("任务操作", "Task actions")} onKeyDown={event => {
