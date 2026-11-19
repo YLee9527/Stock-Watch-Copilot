@@ -6,12 +6,15 @@ test("manages custom schedules and reviews a DSH draft before saving", async ({ 
   await expect(dialog.getByText("每个 A 股交易日 16:00 · 北京时间", { exact: true })).toBeVisible();
   const card = dialog.locator(".managed-task");
   const openMenu = () => card.click({ button: "right" });
+  const enabled = card.getByText("已启用", { exact: true });
+  await expect(enabled).toHaveClass(/managed-task-status enabled/);
+  await expect(card.locator(".managed-task-heading")).toHaveCSS("align-items", "center");
   await expect(card).toContainText("股票 · 沪电股份 SZ 002463");
   await expect(card).toContainText("DeepSeek · deepseek-flash");
   await expect(card).toContainText("结果摘要");
   await openMenu();
   await dialog.getByRole("menuitem", { name: "暂停", exact: true }).click();
-  await expect(card.getByText("已暂停", { exact: true })).toBeVisible();
+  await expect(card.getByText("已暂停", { exact: true })).toHaveClass(/managed-task-status paused/);
   await openMenu();
   await dialog.getByRole("menuitem", { name: "恢复", exact: true }).click();
   await card.getByRole("button", { name: "任务操作" }).click();

@@ -181,13 +181,14 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
             const modelName = task.taskMode === "snapshot" ? l("不调用模型", "No model") : model ? `${model.provider === "chatgpt" ? "ChatGPT" : "DeepSeek"} · ${model.model}` : l("未读取到工作台模型", "No workspace model available");
             const delivery = task.delivery;
             const deliveryLabel = delivery?.success ? (delivery.content === "full" ? l("完整结果", "Full result") : l("结果摘要", "Summary")) + (delivery.failure ? l(" · 失败也通知", " · Notify on failure") : "") : delivery?.failure ? l("仅失败时通知", "Failures only") : l("关闭", "Off");
+            const status = task.error || !task.cardExists ? "attention" : task.enabled ? "enabled" : "paused";
             return <article className="managed-task" key={task.id} onContextMenu={event => {
               event.preventDefault();
               openMenu(task.id, event.clientX, event.clientY, event.currentTarget.querySelector("button"));
             }}>
               <div className="managed-task-heading">
                 <h3 title={title}>{title}</h3>
-                <span>{task.error || !task.cardExists ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}</span>
+                <span className={`managed-task-status ${status}`}>{status === "attention" ? l("需处理", "Needs attention") : status === "enabled" ? l("已启用", "Enabled") : l("已暂停", "Paused")}</span>
                 <button type="button" className="ghost-btn managed-task-more" aria-label={l("任务操作", "Task actions")} aria-haspopup="menu" aria-expanded={menu?.id === task.id} disabled={busy} onClick={event => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   if (menu?.id === task.id) setMenu(null);
