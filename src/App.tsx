@@ -1683,7 +1683,6 @@ export default function App() {
     <main className={`app-window ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
-        effectiveModels={effectiveModels}
         onWorkspace={mode => { if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -1794,6 +1793,8 @@ export default function App() {
         }} onClose={() => setTaskManager(null)}
         onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, instrument: task.instrument, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
       <StatusBar
+        workspace={workspace}
+        effectiveModels={effectiveModels}
         requestedQuoteProviderId={appState.settings.quoteProviderId}
         effectiveQuoteProviderId={lastRefresh.effectiveQuoteProviderId}
         autoRefresh={appState.settings.autoRefreshEnabled}
