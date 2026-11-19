@@ -30,5 +30,5 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
 }};
 const card={id:'test-card',laneId:'lane',market:'SZ',symbol:'002463',name:'沪电股份',plannedBuyPrice:null,plannedSellPrice:null,sortOrder:0,createdAt:'2026-11-14',updatedAt:'2026-11-14'};
 const root=createRoot(document.getElementById('root'));
-root.render(React.createElement(TaskManager,{cards:[card],language:'zh-CN',context:{},onClose:()=>root.render(React.createElement('h1',null,'任务管理已关闭')),onOpenResearch:task=>root.render(React.createElement('h1',null,task.goal))}));
+root.render(React.createElement(TaskManager,{cards:[card],lanes:[{id:"lane",name:"半导体"}],notificationsEnabled:true,onEnableNotifications:async()=>true,language:'zh-CN',context:{},onClose:()=>root.render(React.createElement('h1',null,'任务管理已关闭')),onOpenResearch:task=>root.render(React.createElement('h1',null,task.goal))}));
 </script></body></html>

@@ -1,0 +1,36 @@
+.task-tree { min-width: 0; color: var(--fg); }
+.task-tree .task-tree-views { display: flex; gap: 4px; margin: 2px 0 14px; }
+.task-tree button { color: inherit; font: inherit; cursor: pointer; }
+.task-tree .task-tree-views button { width: auto; padding: 5px 9px; margin: 0; border: 0; background: transparent; border-radius: 6px; color: var(--muted); font-size: 11px; }
+.task-tree .task-tree-views button[aria-pressed="true"] { background: var(--control-bg); color: var(--fg); }
+.task-tree .task-tree-folder { width: 100%; max-width: none; display: flex; align-items: center; gap: 7px; margin: 0; padding: 9px 4px; text-align: left; border: 0; background: transparent; box-shadow: none; font-size: 12px; }
+.task-tree-group + .task-tree-group { margin-top: 12px; }
+.task-tree svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.task-tree .task-tree-chevron { width: 11px; height: 11px; color: var(--muted); transition: transform .15s; }
+.task-tree .task-tree-chevron.expanded { transform: rotate(90deg); }
+.task-tree-group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-tree .task-tree-group-name small { display: block; margin: 2px 0 0; color: var(--muted); font-size: 10px; font-weight: normal; }
+.task-tree-count { margin-left: auto; padding-right: 4px; color: var(--muted); font-size: 10px; }
+.task-tree-children { margin-left: 19px; }
+.task-tree-row { display: flex; align-items: center; min-height: 36px; border-radius: 8px; padding-right: 4px; }
+.task-tree-row:hover, .task-tree-row:focus-within { background: var(--control-bg); }
+.task-tree-row[data-current] { background: var(--card-bg); }
+.task-tree .task-tree-select { display: block; width: auto; max-width: none; flex: 1; min-width: 0; margin: 0; padding: 8px; border: 0; background: transparent; box-shadow: none; text-align: left; }
+.task-tree .task-tree-select[aria-current="page"] { background: transparent; color: var(--fg); border: 0; box-shadow: none; }
+.research-nav .task-tree .task-tree-select { flex: 1; max-width: none; width: auto; }
+.research-nav .task-tree .task-tree-folder { max-width: none; width: 100%; }
+.task-tree-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; font-size: 12px; }
+.task-tree-status { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
+.task-tree .task-tree-more { display: block; width: 26px; max-width: none; flex: 0 0 26px; padding: 3px; margin: 0; border: 0; border-radius: 5px; background: transparent; opacity: 0; font-size: 17px; line-height: 22px; }
+.task-tree-row:hover .task-tree-more, .task-tree-row:focus-within .task-tree-more, .task-tree-more[aria-expanded="true"] { opacity: 1; }
+.task-tree .task-tree-pin { width: 13px; height: 13px; color: var(--muted); }
+.task-tree .task-tree-menu { display: grid; gap: 2px; padding: 5px; margin: 2px 0 6px 8px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 6px 18px #0002; }
+.task-tree .task-tree-menu button { display: block; width: 100%; max-width: none; margin: 0; padding: 7px 9px; text-align: left; background: transparent; border: 0; border-radius: 4px; font-size: 12px; }
+.task-tree .task-tree-menu button:hover, .task-tree .task-tree-menu button:focus-visible { background: var(--control-bg); }
+.task-tree button:focus-visible, .task-tree input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.task-tree .task-tree-rename { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding: 6px; }
+.task-tree .task-tree-rename input { width: 100%; min-width: 0; padding: 6px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--control-bg); color: var(--fg); font: inherit; font-size: 12px; }
+.task-tree .task-tree-rename button { width: auto; margin: 0; padding: 3px 7px; background: var(--control-bg); border: 1px solid var(--border); border-radius: 4px; font-size: 11px; }
+.task-tree-note { color: var(--muted); font-size: 11px; line-height: 1.65; padding: 4px 8px; }
+.task-tree .managed-task { margin: 4px 0 12px; }
+@media (hover: none) { .task-tree .task-tree-more { opacity: 1; } }

@@ -4,6 +4,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { StockCard, StockLane } from "../../types/domain";
 import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { defaultSchedule, scheduleDescription, type ManagedTask, type ResearchSchedule, type ScheduleContext, type TaskTarget, type TaskDelivery } from "./taskSchedules";
+import { TaskTree } from "./TaskTree";
+import { useTaskOrganization } from "./taskOrganization";
 import "./taskManager.css";
 import { weixinNotifications } from "../../services/notifications/WeixinNotifications";
 
@@ -15,6 +17,8 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
   const zh = language === "zh-CN", l = (cn: string, en: string) => zh ? cn : en;
   const stocks = cards.filter(c => ["SH", "SZ", "BJ"].includes(c.market));
   const [tasks, setTasks] = useState<ManagedTask[]>([]), [error, setError] = useState("");
+  const organization = useTaskOrganization();
+  const [selectedTask, setSelectedTask] = useState("");
   const [busy, setBusy] = useState(false), [revision, refresh] = useState(0);
   const [filter, setFilter] = useState("all"), [search, setSearch] = useState("");
   const [editing, setEditing] = useState<ScheduleContext | null>(context.task || context.prompt ? context : null);
@@ -108,7 +112,7 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
       else setError(l("通知权限未开启，请在 macOS 系统设置 → 通知中允许本应用通知。", "Allow notifications for this app in macOS System Settings → Notifications."));
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
-  const visible = tasks.filter(t => (filter === "all" || (filter === "active" ? t.enabled : filter === "paused" ? !t.enabled : !!t.error || t.lastStatus === "failed" || t.lastStatus === "interrupted")) && `${t.name} ${t.instrument} ${t.goal}`.toLowerCase().includes(search.toLowerCase()));
+  const visible = tasks.filter(t => (filter === "all" || (filter === "active" ? t.enabled : filter === "paused" ? !t.enabled : !!t.error || t.lastStatus === "failed" || t.lastStatus === "interrupted")));
   const statuses: Record<string, string> = { queued: l("排队中", "Queued"), running: l("执行中", "Running"), completed: l("已完成", "Completed"), failed: l("失败", "Failed"), interrupted: l("已中断", "Interrupted"), cancelled: l("已取消", "Cancelled") };
   return <div className="dialog-backdrop task-manager-backdrop" onClick={() => { if (!busy) onClose(); }}>
     <section ref={dialog} className="task-manager" onKeyDown={event => {
@@ -131,12 +135,15 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
       <div className="task-manager-body">
         <div className="task-manager-list"><div className="task-manager-tools"><input type="search" aria-label={l("搜索定时任务", "Search scheduled tasks")} placeholder={l("搜索股票或任务", "Search stocks or tasks")} value={search} onChange={e => setSearch(e.target.value)} /><button className="solid-btn" disabled={!native || busy} onClick={() => edit()}>{l("＋ 新建任务", "+ New task")}</button></div>
           <nav className="task-manager-filters" aria-label={l("任务筛选", "Task filters")}>{[["all", l("全部", "All")], ["active", l("已启用", "Enabled")], ["paused", l("已暂停", "Paused")], ["issues", l("异常", "Issues")]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</nav>
-          {!visible.length && <p className="task-manager-empty">{l("暂无匹配的定时任务。点击“新建任务”，或在研究中设置定时计划。", "No matching tasks. Create a task or schedule an existing research task.")}</p>}
-          {visible.map(task => <article className="managed-task" key={task.id}><div className="managed-task-heading"><strong>{task.name} <small>{task.instrument.startsWith("TASK:") ? "" : task.instrument.split(":").slice(1).join(" ")}</small></strong><span>{task.error ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}</span></div>
+          <TaskTree tasks={visible} lanes={lanes} zh={zh} selected={selectedTask || visible[0]?.id}
+            organization={organization} name={task => task.name} search={search}
+            onSelect={task => setSelectedTask(task.id)}
+            status={task => task.error ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}
+            renderDetails={task => <article className="managed-task" key={task.id}><div className="managed-task-heading"><strong>{task.name} <small>{task.instrument.startsWith("TASK:") ? "" : task.instrument.split(":").slice(1).join(" ")}</small></strong><span>{task.error ? l("需处理", "Needs attention") : task.enabled ? l("已启用", "Enabled") : l("已暂停", "Paused")}</span></div>
             <h3>{task.goal}</h3><p>{scheduleDescription(task.schedule, zh)}</p><p>{task.taskMode === "snapshot" ? l("行情快照 · 不调用模型", "Quote snapshot · No model") : l("自由报告 · 使用模型", "Free-form report · Uses model")} · {task.delivery?.success ? l(task.delivery.content === "full" ? "微信：完整结果" : "微信：结果摘要", task.delivery.content === "full" ? "WeChat: full result" : "WeChat: summary") : l("微信：不发送成功结果", "WeChat: no success message")}{task.delivery?.failure ? l("，失败时通知", ", notify on failure") : ""}</p><dl><div><dt>{l("下次执行", "Next run")}</dt><dd>{date(task.nextDue)}</dd></div><div><dt>{l("最近执行", "Last run")}</dt><dd>{date(task.lastRun)} {task.lastStatus ? statuses[task.lastStatus] ?? task.lastStatus : ""}</dd></div></dl>
             {(task.error || task.lastError) && <p className="task-manager-error">{task.error || task.lastError}</p>}
             <div className="managed-task-actions"><button disabled={busy || !task.cardExists} onClick={() => edit(task)}>{l("编辑", "Edit")}</button><button disabled={busy || !task.cardExists} onClick={() => void action(task, task.enabled ? "pause" : "resume")}>{task.enabled ? l("暂停", "Pause") : l("恢复", "Resume")}</button><button disabled={busy || !task.cardExists || ["running", "queued"].includes(task.lastStatus ?? "")} onClick={() => void action(task, "run")}>{l("立即执行", "Run now")}</button><button disabled={busy} onClick={() => onOpenResearch(task)}>{l("查看研究", "Open research")}</button><button className="task-remove" disabled={busy} onClick={() => confirmRemove === task.id ? void action(task, "remove") : setConfirmRemove(task.id)}>{confirmRemove === task.id ? l("确认删除计划（保留报告）", "Confirm removal (keep reports)") : l("删除计划", "Remove schedule")}</button>{confirmRemove === task.id && <button onClick={() => setConfirmRemove("")}>{l("取消", "Cancel")}</button>}</div>
-          </article>)}
+          </article>} />
         </div>
         {editing && <form className="task-schedule-editor" onSubmit={e => { e.preventDefault(); void save(); }}><h3>{editing.task ? l("编辑计划", "Edit schedule") : l("新建定时任务", "New scheduled task")}</h3>
           <label>{l("数据范围", "Data scope")}<Select value={target.kind} disabled={!!editing.task || busy} onChange={e => setTarget(e.target.value === "watchlist" ? { kind: "watchlist" } : e.target.value === "lane" ? { kind: "lane", lane: lanes[0]?.id ?? "" } : { kind: "stock", card })}><option value="stock">{l("指定股票", "One stock")}</option><option value="lane">{l("指定栏目（执行时的成员）", "Lane (members at execution)")}</option><option value="watchlist">{l("全部自选（执行时的成员）", "Watchlist (members at execution)")}</option></Select></label>

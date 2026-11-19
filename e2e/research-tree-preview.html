@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>Research tree fixture</title></head><body style="margin:0"><div id="root" style="height:100vh"></div><script type="module">
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { ResearchWorkspace } from '/src/components/research/ResearchWorkspace.tsx';
+import '/src/styles.css';
+if (!import.meta.env.DEV || import.meta.env.VITE_E2E !== '1') throw new Error('E2E fixture only');
+const params = new URLSearchParams(location.search);
+document.documentElement.dataset.theme = params.get('theme') ?? 'light';
+const lanes=[{id:'chips',name:'半导体'},{id:'banks',name:'银行'}];
+const cards=[{id:'card',laneId:'chips',market:'SZ',symbol:'002463',name:'沪电股份',plannedBuyPrice:null,plannedSellPrice:null,sortOrder:0,createdAt:'',updatedAt:''}];
+const task=(id,instrument,name,goal,target)=>({id,instrument,name,goal,target,scope:'{}',nextDue:null,capabilities:null,scheduled:false,scheduleEnabled:false});
+const tasks=[task('one','CN:SZ:002463','沪电股份','分析季度业绩'),task('bank','CN:SH:600036','招商银行','核查分红变化'),task('two','CN:SZ:002463','沪电股份','跟踪公告风险'),task('lane1','TASK:LANE','半导体','栏目每日复盘',{kind:'lane',lane:'chips'}),task('lane2','TASK:LANE','半导体','栏目风险汇总',{kind:'lane',lane:'chips'}),task('lane3','TASK:LANE','银行','银行栏目复盘',{kind:'lane',lane:'banks'})];
+globalThis.isTauri=true;
+window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
+ if(command==='research_list') return structuredClone(tasks);
+ if(command==='research_history'||command==='research_archives') return [];
+ if(command==='research_plugins_status') return {runtime:{ready:true},plugins:[],mcp:null};
+ if(command==='research_ask') {window.fixtureLastAsk=args; return null;}
+ throw new Error('Unexpected fixture command: '+command);
+}};
+createRoot(document.getElementById('root')).render(React.createElement(ResearchWorkspace,{cards,lanes,quotes:new Map(),language:params.get('lang')==='en'?'en-US':'zh-CN',mode:params.get('mode')??'agent',onMode:()=>{},target:null,onManageTasks:()=>{}}));
+</script></body></html>

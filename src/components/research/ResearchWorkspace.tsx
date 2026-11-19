@@ -11,6 +11,8 @@ import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { ResearchLink, ResearchMarkdown } from "./ResearchMarkdown";
 import { researchElapsed, researchErrorMessage } from "./researchProgress";
 import { HeaderIconButton } from "../HeaderIconButton";
+import { TaskTree } from "./TaskTree";
+import { taskTitle, useTaskOrganization } from "./taskOrganization";
 import "./research.css";
 
 type Task = {
@@ -90,6 +92,7 @@ export function ResearchWorkspace({
   const [pluginStatus, setPluginStatus] = useState<ResearchPluginStatus | null>(null);
   const [capabilityChoices, setCapabilityChoices] = useState<Record<string, ResearchPluginId[]>>({});
   const [tasks, setTasks] = useState<Task[]>([]);
+  const organization = useTaskOrganization();
   const [runs, setRuns] = useState<Run[]>([]);
   const [selected, setSelected] = useState("");
   const [instrument, setInstrument] = useState("");
@@ -272,8 +275,7 @@ export function ResearchWorkspace({
     stocks.find(c => `CN:${c.market}:${c.symbol}` === task.instrument)?.name,
     task.name,
   );
-  const visibleTasks = tasks.filter(t => (!filter || t.instrument === filter)
-    && `${taskName(t)} ${t.instrument} ${t.goal}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const visibleTasks = tasks.filter(t => !filter || t.instrument === filter);
   return (
     <section
       className={"research-workspace " + mode}
@@ -317,27 +319,10 @@ export function ResearchWorkspace({
           <input className="research-search" type="search" value={search} onChange={e => setSearch(e.target.value)}
             aria-label={l("搜索研究任务", "Search research tasks")} placeholder={l("搜索股票或研究问题", "Search stocks or questions")} />
           <div className="research-task-list">
-          {visibleTasks
-            .map((t) => (
-              <button
-                className="research-task"
-                key={t.id}
-                title={t.goal}
-                aria-current={selected === t.id ? "page" : undefined}
-                onClick={() => {
-                  setRuns([]);
-                  setSelected(t.id);
-                  setError("");
-                }}
-              >
-                <small>
-                  {taskName(t)} <span>{t.instrument.startsWith("TASK:") ? "" : t.instrument.split(":").pop()}</span>
-                </small>
-                <span className="research-task-goal">{t.goal}</span>
-                {t.scheduleEnabled && <span className="research-task-tracking">{l("持续跟踪中", "Tracking enabled")}</span>}
-              </button>
-            ))}
-          {!visibleTasks.length && <p className="research-nav-empty">{search || filter ? l("没有匹配的任务", "No matching tasks") : l("从一个研究问题开始", "Start with a research question")}</p>}
+            <TaskTree tasks={visibleTasks} lanes={lanes} zh={zh} selected={selected}
+              name={taskName} organization={organization} search={search}
+              status={task => task.scheduleEnabled ? l("持续跟踪中", "Tracking enabled") : ""}
+              onSelect={task => { setRuns([]); setSelected(task.id); setError(""); }} />
           </div>
         </nav>
         <div className="research-main">
@@ -382,7 +367,7 @@ export function ResearchWorkspace({
               <>
                 <div className="research-task-header">
                 <div className="research-eyebrow">{current.target?.kind === "lane" && !current.scheduled ? l("栏目研究", "LANE RESEARCH") : current.instrument.startsWith("TASK:") ? l("定时任务", "SCHEDULED TASK") : l("个股研究", "STOCK RESEARCH")} · {taskName(current)}{current.instrument.startsWith("TASK:") ? "" : ` · ${current.instrument.split(":").slice(1).join(" ")}`}</div>
-                <h2>{current.goal}</h2>
+                <h2>{taskTitle(current, organization.organization)}</h2>
                 <div className="research-task-toolbar">
                 {current.publicOnly && <p className="research-meta">{l("来自选股的公开研究：保留原始规则和资料上下文，不读取计划价、持仓或交易。", "Public selection research retains original rules and source context; plans, positions and trades are not read.")}{current.selectionReferenceAvailable === false && l(" 原选股链接已不可用，任务仍保留独立冻结上下文。", " The original selection link is unavailable; this task retains its independent frozen context.")}</p>}
                 <span className="research-meta">{runs.length} {current.instrument.startsWith("TASK:") || current.taskMode === "snapshot" ? l("次执行记录", "runs") : l("次研究记录", "research runs")}</span>
