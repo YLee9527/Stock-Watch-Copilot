@@ -8,9 +8,6 @@ import type {
   MetricResult,
   NormalizedQuote,
   StockCard,
-  TechnicalAlertCondition,
-  TechnicalAlertSubscription,
-  TechnicalAlertSubscriptionRevision,
   TechnicalAiReport,
   TechnicalAiRequest,
   TechnicalAnalysisResult,
@@ -24,7 +21,6 @@ import { presentPlanAssessment, presentStrength, presentTechnicalMessage } from 
 import { evaluateTechnicalReportStaleness, parseTechnicalAiResult } from "../services/technical/TechnicalAiCopilotService";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 import { TechnicalKLineChart } from "./TechnicalKLineChart";
-import { TechnicalAlertPanel } from "./TechnicalAlertPanel";
 import { StockReviewTimeline } from "./StockReviewTimeline";
 import { movingAverageLabel } from "../services/technical/TechnicalIndicatorPresenter";
 
@@ -48,13 +44,7 @@ type QuoteDetailsDialogProps = {
   technicalAiError: string | null;
   technicalAiHistoryOpen: boolean;
   aiProviderAvailable: boolean;
-  technicalAlertSubscriptions?: TechnicalAlertSubscription[];
-  onCreateTechnicalAlert?: (condition: TechnicalAlertCondition) => void;
-  onToggleTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
-  onUpdateTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
-  onRetryTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
-  onRestoreTechnicalAlert?: (subscription: TechnicalAlertSubscription, revision: TechnicalAlertSubscriptionRevision) => void;
-  onDeleteTechnicalAlert?: (subscription: TechnicalAlertSubscription) => void;
+  onSetAlerts?: () => void;
   onRunTechnicalAi: () => void;
   onToggleTechnicalAiHistory: () => void;
   onIntervalChange: (interval: ChartInterval) => void;
@@ -81,13 +71,7 @@ export function QuoteDetailsDialog({
   technicalAiError,
   technicalAiHistoryOpen,
   aiProviderAvailable,
-  technicalAlertSubscriptions = [],
-  onCreateTechnicalAlert = () => {},
-  onToggleTechnicalAlert = () => {},
-  onUpdateTechnicalAlert = () => {},
-  onRetryTechnicalAlert = () => {},
-  onRestoreTechnicalAlert = () => {},
-  onDeleteTechnicalAlert = () => {},
+  onSetAlerts,
   onRunTechnicalAi,
   onToggleTechnicalAiHistory,
   onIntervalChange,
@@ -180,13 +164,7 @@ export function QuoteDetailsDialog({
             aiProviderAvailable={aiProviderAvailable}
             onRunTechnicalAi={onRunTechnicalAi}
             onToggleTechnicalAiHistory={onToggleTechnicalAiHistory}
-            subscriptions={technicalAlertSubscriptions}
-            onCreateTechnicalAlert={onCreateTechnicalAlert}
-            onToggleTechnicalAlert={onToggleTechnicalAlert}
-            onUpdateTechnicalAlert={onUpdateTechnicalAlert}
-            onRetryTechnicalAlert={onRetryTechnicalAlert}
-            onRestoreTechnicalAlert={onRestoreTechnicalAlert}
-            onDeleteTechnicalAlert={onDeleteTechnicalAlert}
+            onSetAlerts={onSetAlerts}
           />
         ) : null}
 
@@ -289,13 +267,7 @@ function TechnicalAnalysisPanel({
   aiProviderAvailable,
   onRunTechnicalAi,
   onToggleTechnicalAiHistory,
-  subscriptions,
-  onCreateTechnicalAlert,
-  onToggleTechnicalAlert,
-  onUpdateTechnicalAlert,
-  onRetryTechnicalAlert,
-  onRestoreTechnicalAlert,
-  onDeleteTechnicalAlert
+  onSetAlerts
 }: {
   analysis: TechnicalAnalysisResult;
   interpretation: TechnicalInterpretationResult;
@@ -309,13 +281,7 @@ function TechnicalAnalysisPanel({
   aiProviderAvailable: boolean;
   onRunTechnicalAi: () => void;
   onToggleTechnicalAiHistory: () => void;
-  subscriptions: TechnicalAlertSubscription[];
-  onCreateTechnicalAlert: (condition: TechnicalAlertCondition) => void;
-  onToggleTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
-  onUpdateTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
-  onRetryTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
-  onRestoreTechnicalAlert: (subscription: TechnicalAlertSubscription, revision: TechnicalAlertSubscriptionRevision) => void;
-  onDeleteTechnicalAlert: (subscription: TechnicalAlertSubscription) => void;
+  onSetAlerts?: () => void;
 }) {
   const { t } = useI18n();
   const overall = interpretation.overall.status === "available"
@@ -361,17 +327,7 @@ function TechnicalAnalysisPanel({
       <TechnicalMessageList title={t("detail.technicalSignals")} items={interpretation.signals} language={language} />
       <TechnicalMessageList title={t("detail.technicalRisks")} items={interpretation.risks} language={language} />
       <TechnicalMessageList title={t("detail.watchConditions")} items={interpretation.watchConditions.map((condition) => condition.message)} language={language} />
-      <TechnicalAlertPanel
-        analysis={analysis}
-        subscriptions={subscriptions}
-        language={language}
-        onCreate={onCreateTechnicalAlert}
-        onToggle={onToggleTechnicalAlert}
-        onUpdate={onUpdateTechnicalAlert}
-        onRetry={onRetryTechnicalAlert}
-        onRestore={onRestoreTechnicalAlert}
-        onDelete={onDeleteTechnicalAlert}
-      />
+      {onSetAlerts && <button type="button" className="ghost-btn" onClick={onSetAlerts}>{language === "zh-CN" ? "设置提醒" : "Set alerts"}</button>}
       {interpretation.limitations.length ? <p className="technical-limitations">{language === "zh-CN" ? "部分指标因历史数据不足暂不可用。" : "Some indicators are unavailable because history is limited."}</p> : null}
       <TechnicalAiSection
         request={technicalAiRequest}

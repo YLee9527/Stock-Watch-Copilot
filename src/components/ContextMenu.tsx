@@ -1,14 +1,12 @@
 import type { ContextMenuState, StockCard } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
 import type { Translate } from "../services/i18n/I18nService";
-import { formatPrice } from "../utils/format";
 
 type ContextMenuProps = {
   state: ContextMenuState;
   card: StockCard;
   fixedToScreen: boolean;
-  onSetBuyPrice: () => void;
-  onSetSellPrice: () => void;
+  onSetAlerts: () => void;
   onOpenTrading: () => void;
   onToggleFloatingWindow: () => void;
   onResearch?: () => void;
@@ -20,8 +18,7 @@ export function ContextMenu({
   state,
   card,
   fixedToScreen,
-  onSetBuyPrice,
-  onSetSellPrice,
+  onSetAlerts,
   onOpenTrading,
   onToggleFloatingWindow,
   onResearch,
@@ -29,8 +26,6 @@ export function ContextMenu({
   onDelete
 }: ContextMenuProps) {
   const { t, language } = useI18n();
-  const buyItem = getPlannedPriceMenuItem(card, "plannedBuyPrice", t);
-  const sellItem = getPlannedPriceMenuItem(card, "plannedSellPrice", t);
 
   return (
     <div
@@ -40,11 +35,8 @@ export function ContextMenu({
       style={{ left: state.x, top: state.y }}
       onClick={(event) => event.stopPropagation()}
     >
-      <button className={`menu-item ${buyItem.className}`} type="button" role="menuitem" onClick={onSetBuyPrice}>
-        {buyItem.label}
-      </button>
-      <button className={`menu-item ${sellItem.className}`} type="button" role="menuitem" onClick={onSetSellPrice}>
-        {sellItem.label}
+      <button className="menu-item" type="button" role="menuitem" onClick={onSetAlerts}>
+        {language === "zh-CN" ? "设置提醒" : "Set alerts"}
       </button>
       <div className="menu-separator" role="separator" />
       <button className="menu-item" type="button" role="menuitem" onClick={onOpenTrading}>
@@ -72,24 +64,4 @@ export function ContextMenu({
 
 export function getFloatingWindowMenuLabel(fixedToScreen: boolean, t: Translate): string {
   return t(fixedToScreen ? "context.unpinScreen" : "context.pinScreen");
-}
-
-export function getPlannedPriceMenuItem(
-  card: Pick<StockCard, "plannedBuyPrice" | "plannedSellPrice">,
-  field: "plannedBuyPrice" | "plannedSellPrice",
-  t: Translate
-): { label: string; className: string } {
-  const value = card[field];
-  const isBuy = field === "plannedBuyPrice";
-  if (value === null) {
-    return {
-      label: t(isBuy ? "context.setBuy" : "context.setSell"),
-      className: ""
-    };
-  }
-
-  return {
-    label: t(isBuy ? "context.currentBuy" : "context.currentSell", { price: formatPrice(value) }),
-    className: isBuy ? "menu-item-buy" : "menu-item-sell"
-  };
 }

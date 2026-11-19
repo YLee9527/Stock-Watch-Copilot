@@ -24,6 +24,7 @@ type AddStockPopoverProps = {
 };
 
 type PriceDialogProps = {
+  embedded?: boolean;
   open: boolean;
   title: string;
   card?: StockCard;
@@ -170,7 +171,7 @@ function getAnchoredPopoverStyle(anchor: AddStockPopoverProps["anchor"]): CSSPro
   };
 }
 
-export function PriceDialog({ open, title, card, value, onValueChange, quantity, onQuantityChange, selling, holding, busy, positionLoading, error, canClear, onClear, onCancel, onSubmit }: PriceDialogProps) {
+export function PriceDialog({ open, title, card, value, onValueChange, quantity, onQuantityChange, selling, holding, busy, positionLoading, error, canClear, onClear, onCancel, onSubmit, embedded = false }: PriceDialogProps) {
   const { t, language } = useI18n();
   const zh = language === "zh-CN";
 
@@ -178,9 +179,8 @@ export function PriceDialog({ open, title, card, value, onValueChange, quantity,
     return null;
   }
 
-  return (
-    <div className="dialog-backdrop" role="presentation" onClick={() => { if (!busy) onCancel(); }}>
-      <div className="dialog price-plan-dialog" role="dialog" aria-busy={busy || positionLoading} aria-label={title} onClick={(event) => event.stopPropagation()}>
+  const content = (
+      <div className={embedded ? "price-plan-editor" : "dialog price-plan-dialog"} role={embedded ? undefined : "dialog"} aria-busy={busy || positionLoading} aria-label={title} onClick={(event) => event.stopPropagation()}>
         <h3>{title}</h3>
         <p className="popover-note">
           {card.name} · {card.market} {card.symbol}
@@ -215,16 +215,16 @@ export function PriceDialog({ open, title, card, value, onValueChange, quantity,
           {canClear && <button className="ghost-btn destructive" type="button" disabled={busy} onClick={onClear}>
             {zh ? (selling ? "撤销卖出计划" : "撤销买入计划") : "Remove plan"}
           </button>}
-          <button className="ghost-btn" type="button" disabled={busy} onClick={onCancel}>
+          {!embedded && <button className="ghost-btn" type="button" disabled={busy} onClick={onCancel}>
             {t("dialog.cancel")}
-          </button>
+          </button>}
           <button className="solid-btn" type="button" disabled={busy || positionLoading} onClick={onSubmit}>
             {t("dialog.save")}
           </button>
         </div>
       </div>
-    </div>
   );
+  return embedded ? content : <div className="dialog-backdrop" role="presentation" onClick={() => { if (!busy) onCancel(); }}>{content}</div>;
 }
 
 export function TextInputDialog({

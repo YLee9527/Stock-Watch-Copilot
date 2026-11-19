@@ -95,12 +95,11 @@ Stock card context menu:
 
 - Right-click stock card opens native macOS-style context menu.
 - Menu items:
-  1. 设置计划买入价
-  2. 设置计划卖出价
-  3. 标记为重点
-  4. 移动到其他卡片栏
-  5. 查看详情
-  6. 删除
+  1. 设置提醒（统一配置买入/卖出价与技术条件）
+  2. 标记为重点
+  3. 移动到其他卡片栏
+  4. 查看详情
+  5. 删除
 - `删除` must be the last item and destructive.
 - Deleting removes the card from the lane.
 

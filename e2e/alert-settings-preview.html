@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>Alert settings fixture</title></head><body><div id="root"></div><script type="module">
+import React, {useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {AlertSettingsDialog} from '/src/components/AlertSettingsDialog.tsx';
+import {StockCard} from '/src/components/StockCard.tsx';
+import {ContextMenu} from '/src/components/ContextMenu.tsx';
+import {CardAlertsContext} from '/src/components/CardAlertIcons.tsx';
+import {TechnicalAlertSubscriptionService} from '/src/services/technical/TechnicalAlertSubscriptionService.ts';
+import '/src/styles.css';
+if (!import.meta.env.DEV || import.meta.env.VITE_E2E !== '1') throw new Error('E2E fixture only');
+const params=new URLSearchParams(location.search);
+document.documentElement.dataset.theme=params.get('theme')??'light';
+localStorage.setItem('stock-watch-copilot-pro-ui-preferences-v1',JSON.stringify({language:params.has('en')?'en-US':'zh-CN'}));
+const initial={id:'alert-card',laneId:'lane',market:'SH',symbol:'600000',name:'浦发银行',plannedBuyPrice:null,plannedSellPrice:null,sortOrder:0,createdAt:'',updatedAt:''};
+const series=interval=>({kind:'kline',market:'SH',symbol:'600000',providerSymbol:'sh600000',chartProviderId:'sina',interval,updatedAt:'2026-06-02T03:16:00Z',points:Array.from({length:120},(_,i)=>({time:new Date(Date.UTC(2026,0,1+i,7)).toISOString(),open:10+i*.05,close:10.1+i*.05,high:10.3+i*.05,low:9.8+i*.05,volume:10000+i*10}))});
+function Preview(){
+ const [card,setCard]=useState(()=>JSON.parse(localStorage.getItem('fixture-alert-card')??'null')??initial);
+ const [subscriptions,setSubscriptions]=useState(()=>JSON.parse(localStorage.getItem('fixture-subscriptions')??'[]'));
+ const [open,setOpen]=useState(false),[menu,setMenu]=useState(null);
+ function persist(items){setSubscriptions(items);localStorage.setItem('fixture-subscriptions',JSON.stringify(items));}
+ const service=new TechnicalAlertSubscriptionService({switchTechnicalAlertRevision:async request=>{
+  if(subscriptions.some(item=>item.id!==request.subscriptionId&&item.conditionSignature===request.conditionSignature)) throw new Error('相同条件已经订阅。');
+  const saved={...request,id:request.subscriptionId,currentRevisionId:request.revision.id,currentRevision:request.revision,matchState:request.baselineMatchState,lastEvaluatedBarTime:request.baselineBarTime,evaluationStatus:'ready',consecutiveFailures:0,createdAt:request.updatedAt};
+  persist([...subscriptions.filter(item=>item.id!==saved.id),saved]);return saved;
+ }},undefined,undefined,()=>new Date('2026-06-02T03:16:00Z'));
+ return React.createElement(React.Fragment,null,
+  React.createElement('div',{style:{width:300,margin:32}},React.createElement(CardAlertsContext.Provider,{value:subscriptions},React.createElement(StockCard,{card,selected:false,fixedToScreen:false,dragging:false,dragDisabled:false,expanded:false,nearPriceThreshold:1,onClick:()=>{},onDoubleClick:()=>{},onDragPointerDown:()=>{},onContextMenu:event=>{event.preventDefault();setMenu({cardId:card.id,x:40,y:80});}}))),
+  menu&&React.createElement(ContextMenu,{state:menu,card,fixedToScreen:false,onSetAlerts:()=>{setMenu(null);setOpen(true);},onOpenTrading:()=>{},onToggleFloatingWindow:()=>{},onDetails:()=>{},onDelete:()=>{}}),
+  open&&React.createElement(AlertSettingsDialog,{card,language:params.has('en')?'en-US':'zh-CN',subscriptions,onClose:()=>setOpen(false),
+   loadChart:async interval=>{if(params.has('no-chart')) throw new Error('unavailable');return {requestedChartProviderId:'sina',effectiveChartProviderId:'sina',series:series(interval),attempts:[]};},
+   loadPosition:async()=>params.has('no-position')?Promise.reject(new Error('unavailable')):'100',
+   onSavePrice:async(field,price,quantity)=>{const next={...card,[field]:price,[field==='plannedBuyPrice'?'plannedBuyQuantity':'plannedSellQuantity']:quantity};setCard(next);localStorage.setItem('fixture-alert-card',JSON.stringify(next));return true;},
+   onSaveTechnical:input=>service.switchRevision(input).then(()=>{}),
+   onToggleTechnical:async item=>persist(subscriptions.map(current=>current.id===item.id?{...current,enabled:!item.enabled}:current)),
+   onDeleteTechnical:async item=>persist(subscriptions.filter(current=>current.id!==item.id)),onRetryTechnical:async()=>{}
+  })
+ );
+}
+createRoot(document.getElementById('root')).render(React.createElement(Preview));
+</script></body></html>

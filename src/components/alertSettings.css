@@ -1,0 +1,27 @@
+.alert-settings-backdrop { z-index: 35; }
+.dialog.alert-settings-dialog { width: min(700px, calc(100vw - 40px)); max-height: calc(100vh - 48px); overflow: auto; padding: 24px; }
+.alert-settings-dialog > header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.alert-settings-dialog h2 { font-size: 20px; margin: 0 0 6px; }
+.alert-settings-dialog header p, .alert-settings-note { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.alert-settings-dialog header p { margin: 0; }
+.alert-settings-tabs { display: flex; gap: 6px; margin: 16px 0; }
+.alert-settings-tabs button { padding: 7px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--fg); cursor: pointer; }
+.alert-settings-tabs button[aria-pressed="true"] { background: color-mix(in oklch, var(--accent) 16%, transparent); border-color: var(--accent); }
+.alert-settings-dialog .price-plan-editor h3 { margin: 0 0 12px; font-size: 14px; }
+.alert-settings-dialog .price-plan-editor > .popover-note:first-of-type { display: none; }
+.alert-settings-interval { display: flex; align-items: center; gap: 12px; font-size: 13px; margin: 14px 0; }
+.alert-settings-interval select { padding: 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--control-bg); color: var(--fg); }
+.alert-settings-conditions { border: 0; padding: 0; margin: 0; min-width: 0; }
+.alert-settings-notice { color: var(--accent); font-size: 12px; }
+.alert-settings-dialog button:disabled { cursor: default; opacity: .5; }
+.alert-settings-dialog :is(button,input,select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card-alert-icons { display: inline-flex; flex: 0 0 auto; gap: 4px; align-items: center; margin-left: auto; }
+.card-alert-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; color: var(--accent); background: color-mix(in oklch, currentColor 12%, transparent); }
+.card-alert-icon.buy { color: var(--buy); }.card-alert-icon.sell { color: var(--sell); }
+.card-alert-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.card-alert-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) { .dialog.alert-settings-dialog { padding: 16px; }.alert-settings-dialog .ma-alert-builder { display: grid; grid-template-columns: 1fr auto 1fr; }.alert-settings-dialog .ma-alert-builder > :nth-child(n+4) { grid-column: span 3; } }
+
+.alert-settings-dialog .technical-subscription-row { flex-wrap: wrap; }
+.alert-settings-dialog .technical-subscription-row > div { min-width: 0; }
+.alert-settings-dialog .technical-subscription-row small { overflow-wrap: anywhere; }

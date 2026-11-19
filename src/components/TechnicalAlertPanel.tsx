@@ -8,7 +8,7 @@ import type {
   TechnicalMovingAveragePeriod
 } from "../types/domain";
 import type { SupportedLanguage } from "../services/i18n/I18nService";
-import { technicalConditionName } from "../services/technical/TechnicalAlertPresenter";
+import { technicalConditionDescription, technicalConditionName } from "../services/technical/TechnicalAlertPresenter";
 import { AlertEvaluatorRegistry } from "../services/technical/TechnicalAlertEvaluator";
 import { TechnicalRuleSetRegistry } from "../services/technical/TechnicalAnalysisConfig";
 import { StorageService } from "../services/storage/StorageService";
@@ -26,7 +26,7 @@ export function TechnicalAlertPanel({
   onRestore,
   onDelete
 }: {
-  analysis: TechnicalAnalysisResult;
+  analysis: TechnicalAnalysisResult | null;
   subscriptions: TechnicalAlertSubscription[];
   language: SupportedLanguage;
   onCreate: (condition: TechnicalAlertCondition) => void;
@@ -40,8 +40,8 @@ export function TechnicalAlertPanel({
   const [slow, setSlow] = useState<TechnicalMovingAveragePeriod>(20);
   const [direction, setDirection] = useState<"golden" | "death" | "both">("both");
   const [history, setHistory] = useState<Record<string, TechnicalAlertSubscriptionRevision[] | null>>({});
-  const support = analysis.supports[0];
-  const resistance = analysis.resistances[0];
+  const support = analysis?.supports[0];
+  const resistance = analysis?.resistances[0];
   const labels = language === "zh-CN" ? zhLabels : enLabels;
   async function toggleHistory(subscription: TechnicalAlertSubscription) {
     if (history[subscription.id] !== undefined) {
@@ -70,7 +70,7 @@ export function TechnicalAlertPanel({
       </div>
       <div className="technical-alert-actions">
         {candidates.map((candidate) => (
-          <button key={candidate.key} type="button" disabled={candidate.disabled} onClick={() => onCreate(candidate.condition)}>
+          <button key={candidate.key} type="button" disabled={!analysis || candidate.disabled} onClick={() => onCreate(candidate.condition)}>
             + {technicalConditionName(candidate.condition.kind, language)}
           </button>
         ))}
@@ -86,7 +86,7 @@ export function TechnicalAlertPanel({
         <Select value={direction} onChange={(event) => setDirection(event.target.value as typeof direction)}>
           <option value="both">{labels.both}</option><option value="golden">{labels.golden}</option><option value="death">{labels.death}</option>
         </Select>
-        <button type="button" disabled={fast >= slow} onClick={() => onCreate({ kind: "ma_cross", fastPeriod: fast, slowPeriod: slow, direction })}>
+        <button type="button" disabled={!analysis || fast >= slow} onClick={() => onCreate({ kind: "ma_cross", fastPeriod: fast, slowPeriod: slow, direction })}>
           + {labels.maCross}
         </button>
       </div>
@@ -99,7 +99,8 @@ export function TechnicalAlertPanel({
             <article key={subscription.id} className="technical-subscription-row">
               <div>
                 <b>{technicalConditionName(revision.condition.kind, language)} · {revision.interval}</b>
-                <span>{supported ? statusLabel(subscription, labels) : labels.unsupported}</span>
+                <small>{technicalConditionDescription(revision.condition, language)}</small>
+                <span>{!subscription.enabled ? labels.paused : supported ? statusLabel(subscription, labels) : labels.unsupported}</span>
                 {subscription.lastEvaluationErrorMessage ? <small className="technical-subscription-error">{subscription.lastEvaluationErrorMessage}</small> : null}
                 {subscription.nextEvaluationAt ? <small>{labels.nextRetry} {new Date(subscription.nextEvaluationAt).toLocaleString(language)}</small> : null}
                 {subscription.recoveryGapFrom ? <small>{labels.recoveryGap}: {subscription.recoveryGapFrom} → {subscription.recoveryGapTo ?? "--"}{subscription.recoveryGapProviderId ? ` · ${subscription.recoveryGapProviderId}` : ""}{subscription.recoveryGapReason ? ` · ${subscription.recoveryGapReason}` : ""}</small> : null}
@@ -107,7 +108,7 @@ export function TechnicalAlertPanel({
               </div>
               <div className="technical-subscription-buttons">
                 <button type="button" onClick={() => onToggle(subscription)}>{subscription.enabled ? labels.pause : labels.enable}</button>
-                <button type="button" onClick={() => onUpdate(subscription)}>{labels.update}</button>
+                <button type="button" disabled={!analysis} onClick={() => onUpdate(subscription)}>{labels.update}</button>
                 <button type="button" onClick={() => void toggleHistory(subscription)}>{labels.history}</button>
                 {(subscription.evaluationStatus !== "ready" || subscription.recoveryGapFrom) ? <button type="button" onClick={() => onRetry(subscription)}>{labels.retry}</button> : null}
                 <button className="danger-link" type="button" onClick={() => onDelete(subscription)}>{labels.remove}</button>

@@ -1,3 +1,4 @@
+import { CardAlertIcons } from "./CardAlertIcons";
 import { useContext } from "react";
 import { ResearchCardContext } from "./research/ResearchCardContext";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
@@ -88,20 +89,7 @@ export function StockCard({
           ⋮⋮
         </button>
         <span className="stock-name">{displayName}</span>
-        {card.plannedBuyPrice !== null || card.plannedSellPrice !== null ? (
-          <span className="planned-price-icons" aria-label={t("card.plannedPriceSet")}>
-            {card.plannedBuyPrice !== null ? (
-              <span className="planned-price-icon buy" title={t("card.plannedBuySet", { price: formatPrice(card.plannedBuyPrice) })}>
-                B
-              </span>
-            ) : null}
-            {card.plannedSellPrice !== null ? (
-              <span className="planned-price-icon sell" title={t("card.plannedSellSet", { price: formatPrice(card.plannedSellPrice) })}>
-                S
-              </span>
-            ) : null}
-          </span>
-        ) : null}
+        <CardAlertIcons card={card} />
         {fixedToScreen ? (
           <span className="screen-pin" aria-label={t("card.fixedToScreen", { value: displayName })} title={t("card.fixedToScreen", { value: displayName })}>
             <svg viewBox="0 0 24 24" aria-hidden="true">

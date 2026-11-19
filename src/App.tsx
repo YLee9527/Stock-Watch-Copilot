@@ -4,7 +4,8 @@ import { modelProviders, type EffectiveModels } from "./services/analysis/ModelP
 import { TaskManager } from "./components/research/TaskManager";
 import type { ScheduleContext } from "./components/research/taskSchedules";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { validPlanQuantity, compareQuantities } from "./services/plans/planQuantity";
+import { AlertSettingsDialog, type TechnicalAlertSave } from "./components/AlertSettingsDialog";
+import { CardAlertsContext } from "./components/CardAlertIcons";
 import { CardIntradayContext } from "./components/StockSparkline";
 import { CardIntradayCache } from "./services/market/CardIntradayCache";
 import { FinancialVisibilityContext } from "./components/FinancialVisibilityContext";
@@ -24,7 +25,6 @@ import {
   AddLanePopover,
   AddStockPopover,
   ConfirmDialog,
-  PriceDialog,
   TextInputDialog
 } from "./components/Popover";
 import { StatusBar } from "./components/StatusBar";
@@ -52,9 +52,7 @@ import type {
   StockCard,
   StockAnalysisReport,
   StockPositionSummary,
-  TechnicalAlertCondition,
   TechnicalAlertSubscription,
-  TechnicalAlertSubscriptionRevision,
   TechnicalAiReport,
   TechnicalAiRequest,
   TechnicalAnalysisResult,
@@ -111,9 +109,11 @@ type AddStockForm = {
   };
 };
 
-type PriceDialogState = {
+type AlertSettingsState = {
   cardId: string;
   field: "plannedBuyPrice" | "plannedSellPrice";
+  proposedPrice?: number;
+  interval?: ChartInterval;
 };
 
 type RenameLaneDialogState = {
@@ -243,13 +243,7 @@ export default function App() {
   const [showLanePopover, setShowLanePopover] = useState(false);
   const [addStockForm, setAddStockForm] = useState<AddStockForm | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [priceDialog, setPriceDialog] = useState<PriceDialogState | null>(null);
-  const [priceInput, setPriceInput] = useState("");
-  const [priceQuantityInput, setPriceQuantityInput] = useState("");
-  const [pricePlanError, setPricePlanError] = useState("");
-  const [pricePlanBusy, setPricePlanBusy] = useState(false);
-  const [pricePositionLoading, setPricePositionLoading] = useState(false);
-  const pricePositionRequest = useRef(0);
+  const [alertSettings, setAlertSettings] = useState<AlertSettingsState | null>(null);
   const [renameLaneDialog, setRenameLaneDialog] = useState<RenameLaneDialogState | null>(null);
   const [renameLaneInput, setRenameLaneInput] = useState("");
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
@@ -858,7 +852,7 @@ export default function App() {
         setContextMenu(null);
         setAddStockForm(null);
         setShowLanePopover(false);
-        setPriceDialog(null);
+        setAlertSettings(null);
         setRenameLaneDialog(null);
         setDeleteDialog(null);
         closeDetails();
@@ -958,7 +952,7 @@ export default function App() {
     }
     void loadDetailInformation(detailCard, false);
   }, [detailCard?.id, detailCard?.market, detailCard?.symbol]);
-  const priceDialogCard = priceDialog ? appState.cards.find((card) => card.id === priceDialog.cardId) : undefined;
+  const alertSettingsCard = alertSettings ? appState.cards.find((card) => card.id === alertSettings.cardId) : undefined;
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
     : undefined;
@@ -1276,28 +1270,10 @@ export default function App() {
     });
   }
 
-  function openPriceDialog(field: PriceDialogState["field"], card = selectedCard, proposedPrice?: number) {
-    if (!card) {
-      return;
-    }
-
-    setPriceDialog({ cardId: card.id, field });
-    setPriceInput(String(proposedPrice ?? card[field] ?? ""));
-    setPricePlanError("");
-    const selling = field === "plannedSellPrice";
-    setPriceQuantityInput((selling ? card.plannedSellQuantity : card.plannedBuyQuantity) ?? "");
-    const request = ++pricePositionRequest.current;
-    setPricePositionLoading(selling);
-    if (selling) void storage.loadStockPositionSummaries([card.id]).then(([position]) => {
-      if (request !== pricePositionRequest.current) return;
-      if (!position) throw new Error("Position unavailable");
-      setPositionSummaries(current => new Map(current).set(card.id, position));
-      const previous = card.plannedSellQuantity;
-      setPriceQuantityInput(previous && validPlanQuantity(previous) && compareQuantities(previous, position.positionQuantity) <= 0 ? previous : position.positionQuantity);
-    }).catch(() => {
-      if (request === pricePositionRequest.current) setPricePlanError(language === "zh-CN" ? "持仓读取失败，请重新打开后重试。" : "Cannot load position. Reopen to retry.");
-    }).finally(() => { if (request === pricePositionRequest.current) setPricePositionLoading(false); });
+  function openAlertSettings(field: AlertSettingsState["field"], card = selectedCard, proposedPrice?: number) {
+    if (!card) return;
     setContextMenu(null);
+    setAlertSettings({ cardId: card.id, field, proposedPrice });
   }
 
   async function openTradingWindow() {
@@ -1360,62 +1336,22 @@ export default function App() {
     void loadDetailChart(detailCard, interval);
   }
 
-  async function createTechnicalAlert(condition: TechnicalAlertCondition) {
-    await switchTechnicalAlertRevision(null, condition);
-  }
-
-  async function updateTechnicalAlert(subscription: TechnicalAlertSubscription) {
-    const current = subscription.currentRevision.condition;
-    let next: TechnicalAlertCondition = current;
-    if (current.kind === "resistance_breakout") {
-      const zone = detailTechnicalAnalysis?.resistances[0];
-      if (!zone) return;
-      next = { ...current, zone };
-    } else if (current.kind === "support_hold" || current.kind === "support_breakdown") {
-      const zone = detailTechnicalAnalysis?.supports[0];
-      if (!zone) return;
-      next = { ...current, zone };
-    }
-    await switchTechnicalAlertRevision(subscription, next);
-  }
-
-  async function switchTechnicalAlertRevision(
-    existing: TechnicalAlertSubscription | null,
-    condition: TechnicalAlertCondition,
-    locked?: Pick<TechnicalAlertSubscriptionRevision, "interval" | "technicalRulesVersion" | "alertEvaluatorContractVersion">
-  ) {
-    const card = detailCard;
-    const targetInterval = locked?.interval ?? detailChartInterval;
-    let series = targetInterval === detailChartInterval && detailChartResult?.series?.kind === "kline" ? detailChartResult.series : null;
-    if (!series && card) {
-      const loaded = await serviceRef.current.loadChart(card, { kind: "kline", interval: targetInterval, limit: DETAIL_ANALYSIS_HISTORY_LIMIT });
-      series = loaded.series?.kind === "kline" ? loaded.series : null;
-    }
-    if (!card || !series) return;
+  async function saveTechnicalAlert(input: TechnicalAlertSave) {
     try {
-      const saved = await technicalAlertSubscriptionService.switchRevision({
-        card,
-        series,
-        existing,
-        condition,
-        locked
-      });
-      setTechnicalAlertSubscriptions((current) => {
-        const next = [...current.filter((item) => item.id !== saved.id), saved];
+      const saved = await technicalAlertSubscriptionService.switchRevision(input);
+      setTechnicalAlertSubscriptions(current => {
+        const next = [...current.filter(item => item.id !== saved.id), saved];
         technicalAlertSubscriptionsRef.current = next;
         return next;
       });
     } catch (error) {
-      console.error("failed to switch technical alert revision", error);
-      const message = error instanceof Error && error.message.startsWith("duplicate_subscription:")
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(reason.startsWith("duplicate_subscription:")
         ? (language === "zh-CN" ? "相同条件已经订阅。" : "This condition is already subscribed.")
-        : (language === "zh-CN" ? "技术提醒保存失败。" : "Failed to save technical alert.");
-      showToast({ message, tone: "error", actionLabel: language === "zh-CN" ? "重试" : "Retry", action: () => void switchTechnicalAlertRevision(existing, condition, locked) });
+        : reason.includes("calendar_unavailable") ? (language === "zh-CN" ? "当前交易日历未覆盖该周期。" : "The trading calendar does not cover this interval.")
+        : reason.includes("no_completed_bars") ? (language === "zh-CN" ? "当前周期没有已完成的 K 线。" : "No completed bars for this interval.")
+        : (language === "zh-CN" ? "技术提醒保存失败，请重试。" : "Could not save technical alert. Retry."));
     }
-  }
-
-  async function restoreTechnicalAlertRevision(subscription: TechnicalAlertSubscription, revision: TechnicalAlertSubscriptionRevision) {
-    await switchTechnicalAlertRevision(subscription, revision.condition, revision);
   }
 
   async function toggleTechnicalAlert(subscription: TechnicalAlertSubscription) {
@@ -1540,7 +1476,6 @@ export default function App() {
         ? (language === "zh-CN" ? "卖出股数超过最新持仓，请调整数量后重试。" : "Quantity exceeds the latest holding. Adjust it and retry.")
         : reason.includes("row_version_conflict") ? (language === "zh-CN" ? "该股票计划已变化，请刷新后重试。" : "This plan changed. Refresh and retry.")
         : (language === "zh-CN" ? "计划保存失败，请重试。" : "Failed to save plan. Retry.");
-      setPricePlanError(message);
       showToast({ message, tone: "error" });
       return false;
     }
@@ -1553,24 +1488,6 @@ export default function App() {
 
     setDeleteDialog({ kind: "card", cardId: selectedCard.id });
     setContextMenu(null);
-  }
-
-  async function savePlannedPrice(clear = false) {
-    if (!priceDialog || pricePlanBusy || (!clear && pricePositionLoading)) return;
-    const price = Number(priceInput.trim());
-    const quantity = priceQuantityInput.trim();
-    const holding = positionSummaries.get(priceDialog.cardId)?.positionQuantity;
-    if (!clear && (!Number.isFinite(price) || price <= 0 || !validPlanQuantity(quantity))) {
-      setPricePlanError(language === "zh-CN" ? "请输入有效的正数价格和股数。" : "Enter a positive price and quantity."); return;
-    }
-    if (!clear && priceDialog.field === "plannedSellPrice" && (!holding || compareQuantities(quantity, holding) > 0)) {
-      setPricePlanError(language === "zh-CN" ? "卖出股数不能超过当前持仓。" : "Sell quantity cannot exceed your position."); return;
-    }
-    setPricePlanBusy(true);
-    setPricePlanError("");
-    const saved = await updatePlannedPrice(priceDialog.cardId, priceDialog.field, clear ? null : price, true, clear ? null : quantity);
-    setPricePlanBusy(false);
-    if (saved) { setPriceDialog(null); setPriceInput(""); setPriceQuantityInput(""); }
   }
 
   async function toggleFloatingWindow() {
@@ -1697,7 +1614,7 @@ export default function App() {
     }
 
     const card = appState.cards.find(item => item.id === analysisPriceConfirm.cardId);
-    if (card) openPriceDialog(analysisPriceConfirm.field, card, analysisPriceConfirm.price);
+    if (card) openAlertSettings(analysisPriceConfirm.field, card, analysisPriceConfirm.price);
     setAnalysisPriceConfirm(null);
   }
 
@@ -1819,7 +1736,7 @@ export default function App() {
           onSubmit={createStock}
         />
         <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: workspace === "board" || workspace === "split", autoRefresh: appState.settings.autoRefreshEnabled }}>
-        <ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
+        <CardAlertsContext.Provider value={technicalAlertSubscriptions}><ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}
           quotes={quotes}
@@ -1844,14 +1761,13 @@ export default function App() {
           onCardContextMenu={openCardContextMenu}
           onReorderLanes={reorderLanes}
           onReorderCard={reorderCard}
-        /></ResearchCardContext.Provider></CardIntradayContext.Provider>
+        /></ResearchCardContext.Provider></CardAlertsContext.Provider></CardIntradayContext.Provider>
         {contextMenu && selectedCard ? (
           <ContextMenu
             state={contextMenu}
             card={selectedCard}
             fixedToScreen={floatingWindows.some((window) => window.stockCardId === selectedCard.id && window.isPinned)}
-            onSetBuyPrice={() => openPriceDialog("plannedBuyPrice")}
-            onSetSellPrice={() => openPriceDialog("plannedSellPrice")}
+            onSetAlerts={() => openAlertSettings("plannedBuyPrice")}
             onOpenTrading={() => void openTradingWindow()}
             onToggleFloatingWindow={() => void toggleFloatingWindow()}
             onResearch={["SH","SZ","BJ"].includes(selectedCard.market)?()=>openResearch(selectedCard):undefined}
@@ -1905,13 +1821,7 @@ export default function App() {
         technicalAiError={technicalAiError}
         technicalAiHistoryOpen={technicalAiHistoryOpen}
         aiProviderAvailable={aiProviderStatus?.status === "available"}
-        technicalAlertSubscriptions={technicalAlertSubscriptions.filter((item) => item.stockCardId === detailCard?.id && item.currentRevision.interval === detailChartInterval)}
-        onCreateTechnicalAlert={(condition) => void createTechnicalAlert(condition)}
-        onToggleTechnicalAlert={(subscription) => void toggleTechnicalAlert(subscription)}
-        onUpdateTechnicalAlert={(subscription) => void updateTechnicalAlert(subscription)}
-        onRetryTechnicalAlert={(subscription) => void retryTechnicalAlert(subscription)}
-        onRestoreTechnicalAlert={(subscription, revision) => void restoreTechnicalAlertRevision(subscription, revision)}
-        onDeleteTechnicalAlert={(subscription) => void deleteTechnicalAlert(subscription)}
+        onSetAlerts={() => { if (detailCard) setAlertSettings({ cardId: detailCard.id, field: "plannedBuyPrice", interval: detailChartInterval }); }}
         onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
         onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
         onIntervalChange={changeDetailChartInterval}
@@ -1919,24 +1829,21 @@ export default function App() {
         onOpenInformationUrl={(url) => void openInformationUrl(url)}
         onClose={closeDetails}
       />
-      <PriceDialog
-        open={Boolean(priceDialog)}
-        title={priceDialog?.field === "plannedSellPrice" ? t("dialog.setSellPrice") : t("dialog.setBuyPrice")}
-        card={priceDialogCard}
-        value={priceInput}
-        onValueChange={setPriceInput}
-        quantity={priceQuantityInput}
-        onQuantityChange={setPriceQuantityInput}
-        selling={priceDialog?.field === "plannedSellPrice"}
-        holding={priceDialog ? positionSummaries.get(priceDialog.cardId)?.positionQuantity : undefined}
-        busy={pricePlanBusy}
-        positionLoading={pricePositionLoading}
-        error={pricePlanError}
-        canClear={!!priceDialogCard && priceDialogCard[priceDialog?.field ?? "plannedBuyPrice"] !== null}
-        onClear={() => void savePlannedPrice(true)}
-        onCancel={() => { if (!pricePlanBusy) { pricePositionRequest.current++; setPriceDialog(null); } }}
-        onSubmit={() => void savePlannedPrice()}
-      />
+      {alertSettings && alertSettingsCard && <AlertSettingsDialog
+        key={`${alertSettings.cardId}:${alertSettings.field}:${alertSettings.proposedPrice ?? ""}`}
+        card={alertSettingsCard} language={language} initialField={alertSettings.field} proposedPrice={alertSettings.proposedPrice} initialInterval={alertSettings.interval}
+        subscriptions={technicalAlertSubscriptions.filter(item => item.stockCardId === alertSettingsCard.id)}
+        loadChart={interval => serviceRef.current.loadChart(alertSettingsCard, { kind: "kline", interval, limit: DETAIL_ANALYSIS_HISTORY_LIMIT })}
+        loadPosition={async () => {
+          const [position] = await storage.loadStockPositionSummaries([alertSettingsCard.id]);
+          if (!position) throw new Error("Position unavailable");
+          setPositionSummaries(current => new Map(current).set(alertSettingsCard.id, position));
+          return position.positionQuantity;
+        }}
+        onSavePrice={(field, price, quantity) => updatePlannedPrice(alertSettingsCard.id, field, price, true, quantity)}
+        onSaveTechnical={saveTechnicalAlert} onToggleTechnical={toggleTechnicalAlert} onDeleteTechnical={deleteTechnicalAlert} onRetryTechnical={retryTechnicalAlert}
+        onClose={() => setAlertSettings(null)}
+      />}
       <TextInputDialog
         open={Boolean(renameLaneDialog)}
         title={t("dialog.renameLaneTitle")}
