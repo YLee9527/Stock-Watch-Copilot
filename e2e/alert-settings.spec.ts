@@ -6,6 +6,31 @@ async function openSettings(page: import("@playwright/test").Page) {
   await page.getByRole("menuitem", { name: "设置提醒", exact: true }).click();
   return page.getByRole("dialog", { name: "设置提醒", exact: true });
 }
+async function editCondition(page: import("@playwright/test").Page, dialog: import("@playwright/test").Locator, name = "成交量放大") {
+  if (!await dialog.locator(".technical-condition-editor").isVisible()) await dialog.getByRole("button", { name: /添加条件|Add condition/ }).click();
+  await dialog.getByRole("combobox", { name: /提醒条件|Alert condition/, exact: true }).click();
+  await page.getByRole("option", { name, exact: true }).click();
+}
+test("keeps saved strategies visible without scrolling past the condition editor", async ({ page }, testInfo) => {
+  await page.goto("/e2e/alert-settings-preview.html");
+  const dialog = await openSettings(page);
+  await dialog.getByRole("tab", { name: "技术提醒", exact: true }).click();
+  for (const name of ["成交量放大", "MACD 交叉"]) {
+    await editCondition(page, dialog, name);
+    await dialog.getByRole("button", { name: `+ ${name}`, exact: true }).click();
+    await expect(dialog.locator(".technical-condition-editor")).toHaveCount(0);
+  }
+  const rows = dialog.locator(".technical-subscription-row");
+  await expect(rows).toHaveCount(2);
+  const bounds = await dialog.locator(".alert-settings-body").boundingBox();
+  for (const row of await rows.all()) {
+    const box = await row.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(bounds!.y);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(bounds!.y + bounds!.height);
+  }
+  expect(await dialog.locator(".alert-settings-body").evaluate(el => el.scrollTop)).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath("compact-multiple-strategies.png") });
+});
 test("switches tabs with the keyboard and keeps MACD and MA directions independent", async ({ page }, testInfo) => {
   await page.goto("/e2e/alert-settings-preview.html");
   const dialog = await openSettings(page);
@@ -21,12 +46,15 @@ test("switches tabs with the keyboard and keeps MACD and MA directions independe
   await page.keyboard.press("Home");
   await expect(tabs.nth(0)).toBeFocused();
   await tabs.nth(2).click();
+  await editCondition(page, dialog, "MACD 交叉");
+  await dialog.getByRole("combobox", { name: "MACD 交叉方向", exact: true }).click();
+  await page.getByRole("option", { name: "金叉", exact: true }).click();
+  await editCondition(page, dialog, "均线交叉");
   const fast = dialog.getByRole("combobox", { name: "短期均线", exact: true });
   await fast.click();
   await page.getByRole("option", { name: "MA20", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "长期均线", exact: true })).toHaveText("MA60");
-  await dialog.getByRole("combobox", { name: "MACD 交叉方向", exact: true }).click();
-  await page.getByRole("option", { name: "金叉", exact: true }).click();
+
   await expect(dialog.getByRole("combobox", { name: "均线交叉方向", exact: true })).toHaveText("双向");
   await dialog.getByRole("button", { name: "+ 均线交叉", exact: true }).click();
   await expect(dialog.locator(".technical-subscription-row")).toHaveCount(1);
@@ -54,6 +82,7 @@ for (const theme of ["light", "dark"]) test(`configures both price and technical
   await dialog.getByRole("tab", { name: "技术提醒", exact: true }).click();
   await dialog.getByRole("combobox", { name: "技术周期", exact: true }).click();
   await page.getByRole("option", { name: "日线", exact: true }).click();
+  await editCondition(page, dialog);
   await dialog.getByRole("button", { name: "+ 成交量放大", exact: true }).click();
   await expect(dialog.locator(".technical-subscription-row")).toHaveCount(1);
   await expect(page.locator(".card-alert-icon.technical")).toHaveAttribute("title", /日线.*量比.*1.5/);
@@ -88,7 +117,9 @@ test("allows managing saved alerts when chart and position data fail", async ({ 
   await expect(dialog.getByRole("button", { name: "重新读取持仓" })).toBeVisible();
   await dialog.getByRole("tab", { name: "技术提醒", exact: true }).click();
   await expect(dialog.getByRole("alert")).toContainText("行情读取失败");
+  await editCondition(page, dialog);
   await expect(dialog.getByRole("button", { name: "+ 成交量放大", exact: true })).toBeDisabled();
+  await editCondition(page, dialog, "均线交叉");
   await expect(dialog.getByRole("button", { name: "+ 均线交叉", exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "暂停", exact: true }).click();
   await expect(page.locator(".card-alert-icon.technical")).toHaveCount(0);
@@ -103,6 +134,7 @@ test("keeps English technical settings inside a narrow dialog", async ({ page },
   await page.getByRole("menuitem", { name: "Set alerts", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Set alerts", exact: true });
   await dialog.getByRole("tab", { name: "Technical alerts", exact: true }).click();
+  await editCondition(page, dialog, "Volume expansion");
   await expect(dialog.getByRole("button", { name: "+ Volume expansion", exact: true })).toBeEnabled();
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("narrow-technical-alerts.png") });

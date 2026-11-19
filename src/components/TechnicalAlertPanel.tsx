@@ -1,5 +1,5 @@
 import { Select } from "./Select";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   TechnicalAlertCondition,
   TechnicalAlertSubscription,
@@ -36,6 +36,14 @@ export function TechnicalAlertPanel({
   onRestore: (subscription: TechnicalAlertSubscription, revision: TechnicalAlertSubscriptionRevision) => void;
   onDelete: (subscription: TechnicalAlertSubscription) => void;
 }) {
+  const [adding, setAdding] = useState(false);
+  const [conditionKind, setConditionKind] = useState<TechnicalAlertCondition["kind"]>("volume_expansion");
+  const editorId = useId();
+  const lastCount = useRef(subscriptions.length);
+  useEffect(() => {
+    if (subscriptions.length > lastCount.current) setAdding(false);
+    lastCount.current = subscriptions.length;
+  }, [subscriptions.length]);
   const [fast, setFast] = useState<TechnicalMovingAveragePeriod>(5);
   const [slow, setSlow] = useState<TechnicalMovingAveragePeriod>(20);
   const [direction, setDirection] = useState<"golden" | "death" | "both">("both");
@@ -66,32 +74,29 @@ export function TechnicalAlertPanel({
     { key: "volume_expansion", condition: { kind: "volume_expansion", minimumVolumeRatio: 1.5 } },
     { key: "macd_cross", condition: { kind: "macd_cross", direction: macdDirection } }
   ];
+  const selectedCondition = conditionKind === "ma_cross"
+    ? { kind: "ma_cross" as const, fastPeriod: fast, slowPeriod: slow, direction }
+    : candidates.find(candidate => candidate.condition.kind === conditionKind)!.condition;
+  const unavailable = candidates.find(candidate => candidate.condition.kind === conditionKind)?.disabled;
   return (
     <section className="technical-alert-panel">
-      <div className="technical-alert-heading"><div><h4>{l("添加技术条件", "Add a condition")}</h4><p>{l("满足条件时提醒你，支持同时关注多个信号。", "Get notified when a condition is met. Follow multiple signals at once.")}</p></div></div>
-      <div className="technical-condition-grid">
-        {candidates.map(candidate => <div key={candidate.key} className={`technical-condition-card ${candidate.disabled ? "unavailable" : ""}`}>
-          <button className="technical-condition-add" type="button" aria-label={`+ ${technicalConditionName(candidate.condition.kind, language)}`} disabled={!analysis || candidate.disabled} onClick={() => onCreate(candidate.condition)}>
-            <span className="technical-condition-icon"><ConditionIcon kind={candidate.condition.kind} /></span>
-            <span className="technical-condition-copy"><strong>{technicalConditionName(candidate.condition.kind, language)}</strong><small>{candidate.disabled ? l("当前暂无可用的支撑 / 压力区域", "No support / resistance zone available") : technicalConditionDescription(candidate.condition, language)}</small></span>
-            <span className="technical-condition-plus" aria-hidden="true">+</span>
-          </button>
-          {candidate.key === "macd_cross" && <label className="technical-macd-direction">{l("交叉方向", "Direction")}<Select aria-label={l("MACD 交叉方向", "MACD direction")} value={macdDirection} disabled={!analysis} onChange={event => setMacdDirection(event.target.value as typeof macdDirection)}><option value="both">{labels.both}</option><option value="golden">{labels.golden}</option><option value="death">{labels.death}</option></Select></label>}
-        </div>)}
+      <div className="technical-list-toolbar"><div className="technical-saved-heading"><h4>{l("已设置提醒", "Saved alerts")}<span>{subscriptions.length}</span></h4><p>{l("当前周期的提醒条件", "Conditions for this interval")}</p></div>
+        <button className="technical-add-condition" type="button" aria-expanded={adding} aria-controls={editorId} onClick={() => setAdding(!adding)}>{adding ? l("收起设置", "Close editor") : l("＋ 添加条件", "+ Add condition")}</button>
       </div>
-      <div className="technical-ma-card">
-        <div className="technical-ma-heading"><span className="technical-condition-icon"><ConditionIcon kind="ma_cross" /></span><div><h4>{l("自定义均线交叉", "Custom MA crossover")}</h4><p>{l("选择两条均线及交叉方向，添加专属提醒。", "Choose two moving averages and a crossover direction.")}</p></div></div>
-        <div className="ma-alert-builder">
+      {adding && <div id={editorId} className="technical-condition-editor">
+        <div className="technical-editor-heading"><span className="technical-condition-icon"><ConditionIcon kind={conditionKind} /></span><label>{l("提醒条件", "Alert condition")}<Select aria-label={l("提醒条件", "Alert condition")} value={conditionKind} onChange={event => setConditionKind(event.target.value as typeof conditionKind)}>{([...candidates.map(candidate => candidate.condition.kind), "ma_cross"] as TechnicalAlertCondition["kind"][]).map(kind => <option key={kind} value={kind}>{technicalConditionName(kind, language)}</option>)}</Select></label></div>
+        <p className="technical-editor-description">{unavailable ? l("当前暂无可用的支撑 / 压力区域，请选择其他条件。", "No support / resistance zone available. Choose another condition.") : technicalConditionDescription(selectedCondition, language)}</p>
+        {conditionKind === "macd_cross" && <label className="technical-macd-direction">{l("交叉方向", "Direction")}<Select aria-label={l("MACD 交叉方向", "MACD direction")} value={macdDirection} disabled={!analysis} onChange={event => setMacdDirection(event.target.value as typeof macdDirection)}><option value="both">{labels.both}</option><option value="golden">{labels.golden}</option><option value="death">{labels.death}</option></Select></label>}
+        {conditionKind === "ma_cross" && <div className="ma-alert-builder">
           <label>{l("短期均线", "Fast average")}<Select aria-label={l("短期均线", "Fast average")} value={fast} onChange={event => { const next = Number(event.target.value) as TechnicalMovingAveragePeriod; setFast(next); if (slow <= next) setSlow(next === 20 ? 60 : 20); }}>{[5, 10, 20].map(period => <option key={period} value={period}>MA{period}</option>)}</Select></label>
           <span className="technical-ma-cross" aria-hidden="true">×</span>
           <label>{l("长期均线", "Slow average")}<Select aria-label={l("长期均线", "Slow average")} value={slow} onChange={event => setSlow(Number(event.target.value) as TechnicalMovingAveragePeriod)}>{[10, 20, 60].filter(period => period > fast).map(period => <option key={period} value={period}>MA{period}</option>)}</Select></label>
           <label>{l("交叉方向", "Direction")}<Select aria-label={l("均线交叉方向", "MA direction")} value={direction} onChange={event => setDirection(event.target.value as typeof direction)}><option value="both">{labels.both}</option><option value="golden">{labels.golden}</option><option value="death">{labels.death}</option></Select></label>
-          <button className="technical-ma-add" type="button" aria-label={`+ ${labels.maCross}`} disabled={!analysis || fast >= slow} onClick={() => onCreate({ kind: "ma_cross", fastPeriod: fast, slowPeriod: slow, direction })}>+ {l("添加均线提醒", "Add MA alert")}</button>
-        </div>
-      </div>
-      <div className="technical-saved-heading"><h4>{l("已设置提醒", "Saved alerts")}<span>{subscriptions.length}</span></h4><p>{l("当前周期的提醒条件", "Conditions for this interval")}</p></div>
+        </div>}
+        <div className="technical-editor-actions"><button type="button" className="ghost-btn" onClick={() => setAdding(false)}>{l("取消", "Cancel")}</button><button className="solid-btn" type="button" aria-label={`+ ${technicalConditionName(conditionKind, language)}`} disabled={!analysis || unavailable || (conditionKind === "ma_cross" && fast >= slow)} onClick={() => onCreate(selectedCondition)}>{l("添加提醒", "Add alert")}</button></div>
+      </div>}
       <div className="technical-subscription-list">
-        {subscriptions.length === 0 ? <div className="technical-alert-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><div><strong>{l("还没有技术提醒", "No technical alerts yet")}</strong><p>{labels.empty} {l("从上方选择一个条件开始。", "Choose a condition above to get started.")}</p></div></div> : subscriptions.map((subscription) => {
+        {subscriptions.length === 0 ? adding ? null : <div className="technical-alert-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><div><strong>{l("还没有技术提醒", "No technical alerts yet")}</strong><p>{labels.empty} {l("点击“添加条件”开始设置。", "Click Add condition to get started.")}</p></div></div> : subscriptions.map((subscription) => {
           const revision = subscription.currentRevision;
           const supported = Boolean(TechnicalRuleSetRegistry.resolve(revision.technicalRulesVersion))
             && Boolean(AlertEvaluatorRegistry.resolve(revision.alertEvaluatorContractVersion));
