@@ -11,6 +11,8 @@ import type {
 import { mockQuoteSeeds, quoteKey } from "./mockQuotes";
 import { createProviderError, failure, success } from "./providerUtils";
 import { isExpectedBarEnd } from "../../technical/CompletedBarResolver";
+import { getLocalDate, normalizeBarEndTime } from "../barTime";
+import { TradingSessionCalendarRegistry } from "../TradingSessionCalendar";
 import { MOCK_CAPABILITY } from "../providerCapabilities";
 
 export class MockProvider implements MarketDataProvider {
@@ -34,7 +36,7 @@ export class MockProvider implements MarketDataProvider {
     const quote = this.makeQuote(input);
     const count = Math.max(1, Math.min(240, Math.round(request.limit)));
     const seed = symbolHash(input.symbol);
-    const barEnds = createMockBarEnds(input.market, request.interval, count);
+    const barEnds = createMockBarEnds(input, request.interval, count);
     const points = barEnds.map((time, index) => {
       const center = (quote.previousClose ?? quote.price ?? 10) * (1 + Math.sin(index / 4 + seed) * 0.012);
       const open = roundByMarket(input.market, center * (1 + Math.sin(index + seed) * 0.002));
@@ -106,17 +108,33 @@ export class MockProvider implements MarketDataProvider {
   }
 }
 
-function createMockBarEnds(market: StockIdentity["market"], interval: ChartInterval, count: number): Date[] {
+function createMockBarEnds(input: StockIdentity, interval: ChartInterval, count: number): Date[] {
+  const { market, symbol } = input;
+  const coverage = TradingSessionCalendarRegistry.getCoverage(market, symbol);
+  const zone = TradingSessionCalendarRegistry.getTimeZone(market, symbol);
+  if (!coverage || !zone) return [];
+
   const result: Date[] = [];
-  const cursor = new Date();
-  cursor.setUTCSeconds(0, 0);
-  const step = interval === "1d" ? 60 * 60_000 : 60_000;
-  const grace = interval === "1d" ? 120_000 : 30_000;
-  while (result.length < count) {
-    if (cursor.getTime() + grace <= Date.now() && isExpectedBarEnd(cursor, market, interval)) {
-      result.push(new Date(cursor));
+  const now = Date.now();
+  const today = getLocalDate(new Date(now), zone);
+  if (interval === "1d") {
+    const cursor = new Date(`${today < coverage.to ? today : coverage.to}T00:00:00Z`);
+    const first = Date.parse(`${coverage.from}T00:00:00Z`);
+    while (result.length < count && cursor.getTime() >= first) {
+      const time = normalizeBarEndTime(cursor.toISOString().slice(0, 10), market, interval, symbol);
+      if (time && Date.parse(time) + 120_000 <= now) result.push(new Date(time));
+      cursor.setUTCDate(cursor.getUTCDate() - 1);
     }
-    cursor.setTime(cursor.getTime() - step);
+  } else if (today >= coverage.from && today <= coverage.to) {
+    const cursor = new Date(now);
+    cursor.setUTCSeconds(0, 0);
+    const first = Date.parse(`${coverage.from}T00:00:00Z`) - 24 * 60 * 60_000;
+    while (result.length < count && cursor.getTime() >= first) {
+      if (cursor.getTime() + 30_000 <= now && isExpectedBarEnd(cursor, market, interval, symbol)) {
+        result.push(new Date(cursor));
+      }
+      cursor.setUTCMinutes(cursor.getUTCMinutes() - 1);
+    }
   }
   return result.reverse();
 }

@@ -29,6 +29,7 @@ import {
 } from "./components/Popover";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { ProfitCalendar } from "./components/ProfitCalendar";
 import { Toolbar } from "./components/Toolbar";
 import { useI18n } from "./services/i18n/useI18n";
 import { applyThemePreference } from "./services/preferences/UiPreferences";
@@ -159,6 +160,7 @@ type AnalysisCompareDialogState = {
 };
 
 const storage = new StorageService();
+const loadCalendarTrades = async (id: string) => (await storage.loadStockTradingContext(id)).trades;
 const alertService = new AlertService();
 const notificationService = new NotificationService();
 const weixinPriceNotifications = new WeixinPriceNotifications();
@@ -183,6 +185,9 @@ export default function App() {
   const [technicalAlertSubscriptions, setTechnicalAlertSubscriptions] = useState<TechnicalAlertSubscription[]>([]);
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
   const [positionSummaries, setPositionSummaries] = useState<Map<string, StockPositionSummary>>(() => new Map());
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [calendarRefresh, setCalendarRefresh] = useState(0);
+  const tradeCardIds = useMemo(() => [...positionSummaries.values()].filter(summary => summary.hasTransactions).map(summary => summary.stockCardId), [positionSummaries]);
   const [marketOpened, setMarketOpened] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(() => window.location.hash === "#/settings");
   useEffect(() => {
@@ -200,6 +205,7 @@ export default function App() {
     return () => { void subscription.then(stop => stop()); };
   }, []);
   const [workspace,setWorkspace]=useState<WorkspaceMode | "market">("board");
+  const calendarOpen = showCalendar && (workspace === "board" || workspace === "split");
   const [taskManager, setTaskManager] = useState<ScheduleContext | null>(null);
   const [researchTarget,setResearchTarget]=useState<ResearchTarget|null>(null);
   const [researchWidth,setResearchWidth]=useState(42);
@@ -1683,7 +1689,7 @@ export default function App() {
     <main className={`app-window ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
-        onWorkspace={mode => { if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
+        onWorkspace={mode => { setShowCalendar(false); if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => setSettingsOpen(true)}
         showAppIdentity={!isTauri()}
@@ -1691,11 +1697,17 @@ export default function App() {
       {(workspace==="board" || workspace==="split")&&<Toolbar
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
-        onRefresh={() => void refreshFromTitlebar()}
+        calendarOpen={calendarOpen}
+        onToggleCalendar={() => setShowCalendar(open => !open)}
+        onRefresh={() => {
+          if (calendarOpen) setCalendarRefresh(previous => previous + 1);
+          void refreshFromTitlebar();
+        }}
         query={query}
         onQueryChange={setQuery}
-        onCreateLane={() => setShowLanePopover(true)}
+        onCreateLane={() => { setShowCalendar(false); setShowLanePopover(true); }}
         onAddStock={() => {
+          setShowCalendar(false);
           const firstLane = appState.lanes[0];
           if (!firstLane) {
             setShowLanePopover(true);
@@ -1704,7 +1716,10 @@ export default function App() {
           setAddStockForm({ laneId: firstLane.id, market: "SZ", symbol: "" });
         }}
       />}
-      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: workspace === "market" ? "none" : undefined} as React.CSSProperties}>
+      {calendarOpen && <ProfitCalendar cards={appState.cards} quotes={quotes} tradeCardIds={tradeCardIds}
+        loadTrades={loadCalendarTrades} settings={appState.settings} refreshRevision={calendarRefresh}
+        onBack={() => setShowCalendar(false)} />}
+      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: workspace === "market" || calendarOpen ? "none" : undefined} as React.CSSProperties}>
       <section className="board-wrap">
         <AddLanePopover
           open={showLanePopover}
@@ -1734,7 +1749,7 @@ export default function App() {
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}
         />
-        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: workspace === "board" || workspace === "split", autoRefresh: appState.settings.autoRefreshEnabled }}>
+        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: appState.settings.autoRefreshEnabled }}>
         <CardAlertsContext.Provider value={technicalAlertSubscriptions}><ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}

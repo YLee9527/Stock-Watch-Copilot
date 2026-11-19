@@ -1,0 +1,70 @@
+.profit-calendar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--window-bg);
+}
+.profit-calendar-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px 10px;
+}
+.profit-calendar-heading { flex: 1; min-width: 230px; }
+.profit-calendar-heading h1 { margin: 0; font-size: 19px; }
+.profit-calendar-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+.profit-calendar-nav { display: flex; align-items: center; gap: 8px; }
+.profit-calendar-nav strong { min-width: 112px; text-align: center; font-size: 14px; }
+.profit-calendar-nav button:disabled { opacity: .45; cursor: default; }
+.profit-calendar-status { padding: 0 18px; color: var(--muted); font-size: 11px; }
+.profit-calendar-status:not(:empty) { padding-bottom: 8px; }
+.profit-calendar-scroll { overflow: auto; padding: 0 18px 16px; }
+.profit-calendar-weekdays,
+.profit-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(120px, 1fr)); min-width: 840px; gap: 5px; }
+.profit-calendar-weekdays {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--window-bg);
+  color: var(--muted);
+  padding: 8px 0;
+  text-align: center;
+  font-size: 11px;
+}
+.profit-day {
+  min-width: 0;
+  min-height: 88px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+  font-variant-numeric: tabular-nums;
+}
+.profit-day.today { border-color: var(--accent); }
+.profit-day-date { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; margin-bottom: 6px; }
+.profit-day-date time { font-size: 13px; font-weight: 650; }
+.profit-day-date small { color: var(--accent); font-size: 10px; }
+.profit-day-total { display: grid; gap: 2px; padding: 5px 6px; border-radius: 4px; background: var(--soft-bg); }
+.profit-day-total small,
+.profit-day-placeholder { color: var(--muted); font-size: 10px; }
+.profit-day-total strong { font-size: 14px; overflow-wrap: anywhere; }
+.profit-day-total .profit-day-placeholder { font-size: 11px; font-weight: 500; }
+.profit-day-stocks { margin: 4px 0 0; padding: 0; max-height: 152px; overflow: auto; list-style: none; }
+.profit-day-stocks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px;
+  padding: 3px 1px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+.profit-day-stocks li:last-child { border-bottom: 0; }
+.profit-stock-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profit-stock-name small,
+.profit-stock-values small { display: block; color: var(--muted); font-size: 9px; }
+.profit-stock-values { max-width: 80px; text-align: right; overflow-wrap: anywhere; }
+.profit-calendar .up { color: var(--semantic-up); }
+.profit-calendar .down { color: var(--semantic-down); }

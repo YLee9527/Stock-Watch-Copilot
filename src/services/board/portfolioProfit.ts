@@ -15,6 +15,10 @@ export function cumulativeProfit(summary: StockPositionSummary, quote?: Normaliz
 export type ProfitTotal = { currency: "CNY" | "HKD" | "USD"; cents: bigint | null };
 const centFormatter = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+export function profitCents(value: number): bigint {
+  return BigInt(centFormatter.format(value).replace(".", ""));
+}
+
 export function portfolioProfit(cards: StockCard[], summaries: ReadonlyMap<string, StockPositionSummary>, quotes: ReadonlyMap<string, NormalizedQuote>): ProfitTotal[] {
   const totals = new Map<ProfitTotal["currency"], bigint | null>();
   const seen = new Set<string>();
@@ -29,7 +33,7 @@ export function portfolioProfit(cards: StockCard[], summaries: ReadonlyMap<strin
     const current = totals.get(currency) ?? 0n;
     // Sum the same two-decimal amounts displayed on cards, using integer cents.
     totals.set(currency, value === null || totals.get(currency) === null ? null
-      : current + BigInt(centFormatter.format(value).replace(".", "")));
+      : current + profitCents(value));
   }
   return totals.size ? [...totals].map(([currency, cents]) => ({ currency, cents })) : [{ currency: "CNY", cents: 0n }];
 }

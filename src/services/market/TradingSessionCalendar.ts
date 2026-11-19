@@ -133,6 +133,10 @@ export const TradingSessionCalendarRegistry = {
       : { status: "closed", calendarVersion: selected.version, tradingDate, timeZone: selected.timeZone, reasonCode: "weekend" };
   },
 
+  getCoverage(market: MarketType, symbol = ""): TradingSessionCalendar["coverage"] | undefined {
+    return calendarFor(market, symbol)?.coverage;
+  },
+
   getTimeZone(market: MarketType, symbol = ""): string | null {
     return calendarFor(market, symbol)?.timeZone ?? null;
   },

@@ -9,6 +9,8 @@ type ToolbarProps = {
   onQueryChange: (value: string) => void;
   onCreateLane: () => void;
   onAddStock: () => void;
+  calendarOpen: boolean;
+  onToggleCalendar: () => void;
   onRefresh: () => void;
   profitTotals: ProfitTotal[];
   onToggleProfit: () => void;
@@ -19,6 +21,8 @@ export function Toolbar({
   onQueryChange,
   onCreateLane,
   onAddStock,
+  calendarOpen,
+  onToggleCalendar,
   onRefresh,
   profitTotals,
   onToggleProfit
@@ -54,6 +58,7 @@ export function Toolbar({
         <button className="primary-btn" type="button" onClick={onAddStock}>
           {t("lane.addStock")}
         </button>
+        <HeaderIconButton icon="calendar" label={t("calendar.title")} pressed={calendarOpen} onClick={onToggleCalendar} />
         <HeaderIconButton icon="refresh" label={t("titlebar.refresh")} onClick={onRefresh} />
       </div>
     </section>

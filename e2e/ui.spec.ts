@@ -74,15 +74,29 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
-test("places the market text action after add stock and before refresh", async ({ page }) => {
+test("opens the P&L calendar between add stock and refresh", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-11-19T07:30:00Z"));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: /更多操作|More actions/ })).toHaveCount(0);
-  await expect(page.locator(".toolbar-actions > button:last-child")).toHaveAccessibleName(/立即刷新|Refresh now/);
-  await expect(page.locator(".toolbar-actions > button:nth-child(3)")).toHaveAccessibleName(/打开 A 股市场中心|Open A-Share Market Center/);
-  await expect(page.locator(".toolbar-actions > button:nth-child(3)")).toHaveText(/A 股市场中心|A-Share Market Center/);
-  await expect(page.locator(".titlebar").getByRole("button", { name: /打开 A 股市场中心|Open A-Share Market Center/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /打开设置|Open settings/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /开启顶部悬挂卡片|Enable hanging cards/ })).toHaveCount(0);
+  const toolbar = page.locator(".toolbar-actions");
+  await expect(toolbar.locator("button:nth-child(2)")).toHaveAccessibleName(/新增股票|Add stock/i);
+  const calendar = toolbar.locator("button:nth-child(3)");
+  await expect(calendar).toHaveAccessibleName(/盈亏日历|P&L calendar/);
+  await expect(toolbar.locator("button:last-child")).toHaveAccessibleName(/立即刷新|Refresh now/);
+  await calendar.click();
+  await expect(calendar).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: /盈亏日历|P&L calendar/ })).toBeVisible();
+  const day = page.getByRole("article", { name: "2026-11-18" });
+  await expect(day.getByText("***", { exact: true })).toBeVisible();
+  await expect(day.locator("li").first()).toContainText(/%/);
+  await page.getByRole("button", { name: /显示持仓与收益|Show positions and P&L/ }).click();
+  await expect(day.getByText("***", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /上个月|Previous month/ }).click();
+  await expect(page.getByRole("article", { name: "2026-10-01" })).toBeVisible();
+  await page.getByRole("button", { name: /本月|This month/ }).click();
+  await expect(day).toBeVisible();
+  await page.getByRole("button", { name: /返回股票看板|Back to watchlist/ }).click();
+  await expect(calendar).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".stock-card").first()).toBeVisible();
 });
 
 test("separates remote preview from the stable market scanner", async ({ page }) => {
