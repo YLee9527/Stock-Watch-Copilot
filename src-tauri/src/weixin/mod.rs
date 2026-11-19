@@ -476,10 +476,18 @@ async fn tick(app: &AppHandle, client: &reqwest::Client) -> Result<(), String> {
             &[],
         )
         .await;
-        if state.session.lock().map_err(err)?.epoch != epoch {
+        let mut session = state.session.lock().map_err(err)?;
+        if session.epoch != epoch {
             return Ok(());
         }
-        storage.with_db(|db|db.connection.execute("UPDATE weixin_outbox SET status=?2,error=?3 WHERE id=?1 AND status='sending'",params![id,if result.is_ok(){"sent"}else{"unknown"},result.as_ref().err().cloned().unwrap_or_default()]).map_err(err))?;
+        let rejected = result.as_ref().err().is_some_and(|error| error == api::CONVERSATION_REJECTED);
+        storage.with_db(|db|db.connection.execute("UPDATE weixin_outbox SET status=?2,error=?3 WHERE id=?1 AND status='sending'",params![id,if result.is_ok(){"sent"}else if rejected{"failed"}else{"unknown"},result.as_ref().err().cloned().unwrap_or_default()]).map_err(err))?;
+        if rejected {
+            c.context.clear();
+            session.credential = Some(c.clone());
+            save_credential(&state.account, &c)?;
+            return Ok(());
+        }
         result?;
         return Ok(());
     }

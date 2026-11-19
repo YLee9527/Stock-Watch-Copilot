@@ -93,14 +93,25 @@ pub async fn request(
         bytes.extend_from_slice(&chunk);
     }
     let v: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid WeChat response")?;
-    for key in ["ret", "errcode"] {
+    check_result(endpoint, &v)?;
+    Ok(v)
+}
+
+pub(super) const CONVERSATION_REJECTED: &str =
+    "WeChat rejected the conversation (-2); send a new private message to the bot";
+
+fn check_result(endpoint: &str, v: &Value) -> Result<(), String> {
+    for key in ["errcode", "ret"] {
         if let Some(code) = v[key].as_i64().filter(|n| *n != 0) {
+            if endpoint == "sendmessage" && code == -2 {
+                return Err(CONVERSATION_REJECTED.into());
+            }
             return Err(format!(
                 "WeChat service error {code}; reconnect if the session has expired"
             ));
         }
     }
-    Ok(v)
+    Ok(())
 }
 pub fn text_message(owner: &str, context: &str, id: &str, text: &str) -> Value {
     json!({"msg":{"from_user_id":"","to_user_id":owner,"client_id":id,"message_type":2,"message_state":2,
@@ -110,6 +121,22 @@ pub fn text_message(owner: &str, context: &str, id: &str, text: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distinguishes_send_context_rejection_from_poll_and_session_errors() {
+        assert_eq!(
+            check_result("sendmessage", &json!({"ret":-2})).unwrap_err(),
+            CONVERSATION_REJECTED
+        );
+        assert_ne!(
+            check_result("getupdates", &json!({"ret":-2})).unwrap_err(),
+            CONVERSATION_REJECTED
+        );
+        assert!(
+            check_result("sendmessage", &json!({"ret":-2,"errcode":-14}))
+                .unwrap_err()
+                .contains("-14")
+        );
+    }
     #[test]
     fn rejects_external_hosts_credentials_and_redirect_paths() {
         assert!(origin(ORIGIN).is_ok());

@@ -15,7 +15,7 @@ describe("WeChat channel settings", () => {
     const html = render({ ...base, connected: true, enabled: true });
     expect(html.match(/checked=""/g)).toHaveLength(1);
     expect(html).toContain("再次确认"); expect(html).toContain("模型额度"); expect(html).toContain("不会回传");
-    expect(html).toContain("已绑定 · 等待微信消息"); expect(html).toContain("发送“帮助”"); expect(html).toContain('disabled=""');
+    expect(html).toContain("已绑定 · 等待微信消息"); expect(html).toContain("发送“帮助”"); expect(html).toContain("无需重新扫码"); expect(html).toContain('disabled=""');
   });
   it("reports ambiguous delivery without claiming success or replaying it", () => {
     const html = render({ ...base, connected: true, enabled: true, conversationReady: true, failedMessages: 1 });
