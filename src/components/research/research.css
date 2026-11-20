@@ -365,3 +365,52 @@
   .research-workspace .research-task-list { display: block; overflow: auto; }
   .research-workspace .research-nav .research-search { display: block; }
 }
+
+.research-reading-area { position: relative; display: flex; flex: 1; min-height: 0; }
+.research-reading-area .research-scroll { min-width: 0; }
+.research-reading-area:has(.research-outline) .research-scroll {
+  padding-inline-end: max(38px, clamp(16px, 3.5cqw, 56px));
+}
+.research-outline {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  width: 28px;
+  max-height: 76%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-block: 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+.research-outline:is(:hover, :has(:focus-visible)) {
+  width: min(258px, calc(100% - 16px));
+  background: var(--overlay-bg);
+  border-color: var(--border);
+  box-shadow: 0 5px 20px rgb(0 0 0 / 12%);
+}
+.research-outline button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 6px;
+  color: var(--muted);
+  background: transparent;
+  border-radius: 4px;
+  text-align: start;
+  font-size: 12px;
+}
+.research-outline button:is(:hover, :focus-visible, [aria-current]) { color: var(--fg); }
+.research-outline button:is(:hover, :focus-visible) { background: var(--hover-bg); }
+.research-outline button:focus-visible { outline-offset: -2px; }
+.research-outline button[aria-current] { font-weight: 650; }
+.research-outline-title { visibility: hidden; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.research-outline:is(:hover, :has(:focus-visible)) .research-outline-title { visibility: visible; padding-inline-start: 5px; }
+.research-outline-mark { justify-self: end; width: 8px; height: 2px; border-radius: 2px; background: currentColor; opacity: .5; }
+.research-outline button:is(:hover, :focus-visible, [aria-current]) .research-outline-mark { width: 12px; opacity: 1; }

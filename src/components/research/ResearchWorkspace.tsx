@@ -2,7 +2,7 @@ import { Select } from "../Select";
 import { researchPlugins, type ResearchPluginStatus, type ResearchPluginId } from "../../services/analysis/ResearchPluginService";
 import { ResearchUsage, capabilityNames, type ResearchUsageData } from "./ResearchUsage";
 import { hasScheduleIntent, type ScheduleContext, type TaskTarget } from "./taskSchedules";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { NormalizedQuote, StockCard, StockLane } from "../../types/domain";
 import { identityKey } from "../../services/market/MarketDataService";
@@ -11,6 +11,7 @@ import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { ResearchLink, ResearchMarkdown } from "./ResearchMarkdown";
 import { researchElapsed, researchErrorMessage } from "./researchProgress";
 import { HeaderIconButton } from "../HeaderIconButton";
+import { ResearchOutline } from "./ResearchOutline";
 import { TaskTree } from "./TaskTree";
 import { taskTitle, useTaskOrganization } from "./taskOrganization";
 import "./research.css";
@@ -80,6 +81,7 @@ export function ResearchWorkspace({
   const [archives, setArchives] = useState<
     { id: string; name: string; removed: number; trades: number }[]
   >([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const capabilityMenu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
@@ -95,6 +97,9 @@ export function ResearchWorkspace({
   const organization = useTaskOrganization();
   const [runs, setRuns] = useState<Run[]>([]);
   const [selected, setSelected] = useState("");
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [selected]);
   const [instrument, setInstrument] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [plans, setPlans] = useState(false),
@@ -326,7 +331,8 @@ export function ResearchWorkspace({
           </div>
         </nav>
         <div className="research-main">
-          <div className="research-scroll">
+          <div className="research-reading-area">
+          <div ref={scrollRef} className="research-scroll">
             {!current && archives.length > 0 && (
               <details className="research-scope">
                 <summary>
@@ -569,6 +575,9 @@ export function ResearchWorkspace({
                 </div>
               </>
             )}
+          </div>
+          {current && runs.length > 0 && <ResearchOutline key={current.id} runs={runs} scrollRef={scrollRef}
+            label={l("对话索引", "Conversation outline")} untitled={l("未命名记录", "Untitled entry")} />}
           </div>
           <form
             className="research-compose"

@@ -94,3 +94,39 @@ test("supports keyboard menus and readable grouped navigation in dark split view
   expect(bounds?.height).toBeLessThanOrEqual(240);
   expect(await nav.locator(".task-tree-select").first().evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(800);
 });
+
+test("opens the conversation outline and follows the current research entry", async ({ page }) => {
+  await page.goto("/e2e/research-tree-preview.html?outline=1");
+  const taskNav = page.getByRole("navigation", { name: "研究任务" });
+  await taskNav.getByRole("button", { name: "分析季度业绩", exact: true }).click();
+  const outline = page.getByRole("navigation", { name: "对话索引" });
+  const first = outline.getByRole("button", { name: "分析季度业绩" });
+  const second = outline.getByRole("button", { name: "复核现金流" });
+  const last = outline.getByRole("button", { name: "整理风险结论" });
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await expect(second.locator("span").first()).toBeHidden();
+  const currentColor = await first.evaluate(element => getComputedStyle(element).color);
+  await expect(second).not.toHaveCSS("color", currentColor);
+  await second.hover();
+  await expect(second.locator("span").first()).toBeVisible();
+  await expect(second).toHaveCSS("color", currentColor);
+  await second.click();
+  await expect(second).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("heading", { name: "复核现金流" })).toBeInViewport();
+
+  const content = page.locator(".research-scroll");
+  await content.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await expect(last).toHaveAttribute("aria-current", "location");
+  await taskNav.getByRole("searchbox").hover();
+  await expect(second.locator("span").first()).toBeHidden();
+  await last.focus();
+  await last.press("Shift+Tab");
+  await expect(second).toBeFocused();
+  await expect(second.locator("span").first()).toBeVisible();
+  await second.press("Enter");
+  await expect(second).toHaveAttribute("aria-current", "location");
+
+  await taskNav.getByRole("button", { name: "栏目每日复盘", exact: true }).click();
+  await expect(outline.getByRole("button")).toHaveText(["栏目快照", "栏目跟踪"]);
+  await expect(outline.getByRole("button", { name: "栏目快照" })).toHaveAttribute("aria-current", "location");
+});
