@@ -222,6 +222,11 @@ export function CompanyInformationPanel({
   const { t } = useI18n();
   const [kind, setKind] = useState<CompanyInformationKind>("companyNews");
   const source = snapshot?.sources[kind] ?? null;
+  const overviewLabel = {
+    sina: "detail.informationViewAll",
+    eastmoney: "detail.informationViewAllEastmoney",
+    tencent: "detail.informationViewAllTencent"
+  } as const;
   return (
     <section className="company-information-section">
       <div className="company-information-toolbar">
@@ -237,6 +242,7 @@ export function CompanyInformationPanel({
             onChange={event => onProviderChange(event.target.value as CompanyInformationProviderId)}>
             <option value="sina">{formatMarketProviderName("sina")}</option>
             <option value="eastmoney">{formatMarketProviderName("eastmoney")}</option>
+            <option value="tencent">{formatMarketProviderName("tencent")}</option>
           </Select>}
           <button className="ghost-btn" type="button" disabled={loading} onClick={onRefresh}>{loading ? t("detail.informationRefreshing") : t("detail.informationRefresh")}</button>
         </div>
@@ -268,7 +274,7 @@ export function CompanyInformationPanel({
       </> : null}
       {source?.overviewUrl || tonghuashunUrl ? <div className="information-source-actions information-overview-link">
         {source?.overviewUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(source.overviewUrl!)}>
-          {t(provider === "eastmoney" ? "detail.informationViewAllEastmoney" : "detail.informationViewAll")}
+          {t(overviewLabel[provider])}
         </button>}
         {tonghuashunUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(tonghuashunUrl)}>
           {t("detail.informationOpenTonghuashun")}

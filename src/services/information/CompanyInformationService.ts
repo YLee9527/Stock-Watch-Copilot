@@ -14,11 +14,28 @@ import {
   parseSinaResearchReports
 } from "./SinaCompanyInformationParser";
 import { eastmoneyCompanyRequest, parseEastmoneyCompanyInformation } from "./EastmoneyCompanyInformation";
+import { parseTencentCompanyInformation, tencentCompanyRequest } from "./TencentCompanyInformation";
 import { normalizeExternalUrl } from "./externalUrl";
 import { SINA_CAPABILITY, supportsProviderFeature } from "../market/providerCapabilities";
 
 const KINDS: CompanyInformationKind[] = ["companyNews", "companyAnnouncement", "researchReport"];
 const DEFAULT_TTL_MS = 15 * 60 * 1000;
+
+type CompanyInformationEndpoint = { url: string; referer: string; overviewUrl: string };
+const adapters = {
+  sina: {
+    request: sinaCompanyRequest,
+    parse: (text, input, kind, url) => parseResponse(kind, text, url)
+  },
+  eastmoney: {
+    request: eastmoneyCompanyRequest,
+    parse: (text, input, kind) => parseEastmoneyCompanyInformation(text, input.symbol.trim(), kind)
+  },
+  tencent: { request: tencentCompanyRequest, parse: parseTencentCompanyInformation }
+} satisfies Record<CompanyInformationProviderId, {
+  request: (input: StockIdentity, kind: CompanyInformationKind, now: Date) => CompanyInformationEndpoint | null;
+  parse: (text: string, input: StockIdentity, kind: CompanyInformationKind, url: string) => CompanyInformationItem[];
+}>;
 
 type CachedSource = {
   fetchedAt: string;
@@ -77,9 +94,8 @@ export class CompanyInformationService {
       return sourceSnapshot(kind, cached.items.length ? "fresh" : "empty", cached, null);
     }
 
-    const endpoint = this.provider === "eastmoney"
-      ? eastmoneyCompanyRequest(input, kind, now)
-      : sinaCompanyRequest(input, kind);
+    const adapter = adapters[this.provider];
+    const endpoint = adapter.request(input, kind, now);
     if (!endpoint) return unsupportedSource(kind);
     try {
       const response = await this.fetchText({
@@ -93,9 +109,7 @@ export class CompanyInformationService {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`Company information HTTP ${response.statusCode}`);
       }
-      const items = this.provider === "eastmoney"
-        ? parseEastmoneyCompanyInformation(response.text, input.symbol.trim(), kind)
-        : parseResponse(kind, response.text, endpoint.url);
+      const items = adapter.parse(response.text, input, kind, endpoint.url);
       const next: CachedSource = { fetchedAt: now.toISOString(), items, overviewUrl: endpoint.overviewUrl };
       this.cache.set(key, next);
       return sourceSnapshot(kind, items.length ? "fresh" : "empty", next, null);
@@ -185,5 +199,6 @@ function unsupportedSource(kind: CompanyInformationKind): CompanyInformationSour
 export const companyInformationService = new CompanyInformationService();
 export const companyInformationProviders = {
   sina: companyInformationService,
-  eastmoney: new CompanyInformationService({ provider: "eastmoney" })
+  eastmoney: new CompanyInformationService({ provider: "eastmoney" }),
+  tencent: new CompanyInformationService({ provider: "tencent" })
 };

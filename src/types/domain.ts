@@ -877,7 +877,7 @@ export type AiProviderConfig = {
   enabled: boolean;
 };
 
-export type CompanyInformationProviderId = "sina" | "eastmoney";
+export type CompanyInformationProviderId = "sina" | "eastmoney" | "tencent";
 
 export type CompanyInformationKind = "companyNews" | "companyAnnouncement" | "researchReport";
 

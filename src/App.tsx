@@ -174,7 +174,10 @@ const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificatio
 
 export default function App() {
   const uiPreferences = useUiPreferences(storage);
-  const informationProvider = uiPreferences.companyInformationProvider === "eastmoney" ? "eastmoney" : "sina";
+  const savedInformationProvider = uiPreferences.companyInformationProvider;
+  const informationProvider = savedInformationProvider === "eastmoney" || savedInformationProvider === "tencent"
+    ? savedInformationProvider
+    : "sina";
   const { language, t } = useI18n(uiPreferences);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [showGuide, setShowGuide] = useState(() => (storage.loadUiPreferences().onboardingVersion ?? 0) < ONBOARDING_VERSION);

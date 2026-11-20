@@ -10,6 +10,7 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   "stock.eastmoney.com",
   "data.eastmoney.com",
   "so.eastmoney.com",
+  "gu.qq.com",
   "stockpage.10jqka.com.cn"
 ]);
 

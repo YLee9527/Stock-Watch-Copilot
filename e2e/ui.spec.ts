@@ -297,8 +297,13 @@ test("switches and remembers the company information source", async ({ page }) =
   await expect(source).toHaveText("东方财富");
   await expect(source.locator("img")).toHaveAttribute("src", "/market-logos/eastmoney.png");
   await expect(page.getByRole("button", { name: "在同花顺查看" })).toBeVisible();
+  await source.click();
+  await page.getByRole("option", { name: "腾讯财经" }).click();
+  await expect(source).toHaveText("腾讯财经");
+  await expect(source.locator("img")).toHaveAttribute("src", "/market-logos/tencent.png");
+  await expect(page.getByRole("button", { name: "在腾讯财经查看全部" })).toBeVisible();
   await page.reload();
-  await expect(await openInformation()).toHaveText("东方财富");
+  await expect(await openInformation()).toHaveText("腾讯财经");
 });
 
 test("supports the review tab and note editor", async ({ page }) => {
