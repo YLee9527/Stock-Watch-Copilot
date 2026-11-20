@@ -96,6 +96,7 @@ test("supports keyboard menus and readable grouped navigation in dark split view
 });
 
 test("opens the conversation outline and follows the current research entry", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/e2e/research-tree-preview.html?outline=1");
   const taskNav = page.getByRole("navigation", { name: "研究任务" });
   await taskNav.getByRole("button", { name: "分析季度业绩", exact: true }).click();
@@ -107,8 +108,17 @@ test("opens the conversation outline and follows the current research entry", as
   await expect(second.locator("span").first()).toBeHidden();
   const currentColor = await first.evaluate(element => getComputedStyle(element).color);
   await expect(second).not.toHaveCSS("color", currentColor);
+  await expect(outline).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const mark = second.locator(".research-outline-mark");
+  const collapsedMark = (await mark.boundingBox())!;
   await second.hover();
   await expect(second.locator("span").first()).toBeVisible();
+  const expandedMark = (await mark.boundingBox())!;
+  expect(expandedMark.x + expandedMark.width / 2).toBeCloseTo(collapsedMark.x + collapsedMark.width / 2);
+  await expect(second).toHaveCSS("border-top-width", "0px");
+  await expect(second).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const card = (await page.locator(".research-run").first().boundingBox())!;
+  expect((await outline.boundingBox())!.x).toBeGreaterThan(card.x + card.width);
   await expect(second).toHaveCSS("color", currentColor);
   await second.click();
   await expect(second).toHaveAttribute("aria-current", "location");

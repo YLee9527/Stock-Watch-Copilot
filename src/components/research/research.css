@@ -368,49 +368,85 @@
 
 .research-reading-area { position: relative; display: flex; flex: 1; min-height: 0; }
 .research-reading-area .research-scroll { min-width: 0; }
+.research-main { --research-outline-width: clamp(182px, 19cqw, 246px); }
 .research-reading-area:has(.research-outline) .research-scroll {
-  padding-inline-end: max(38px, clamp(16px, 3.5cqw, 56px));
+  padding-inline-end: max(42px, clamp(16px, 3.5cqw, 56px));
 }
 .research-outline {
   position: absolute;
   z-index: 2;
-  inset-inline-end: 8px;
+  inset-inline-end: 12px;
   top: 50%;
   transform: translateY(-50%);
   box-sizing: border-box;
-  width: 28px;
+  width: 30px;
   max-height: 76%;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding-block: 4px;
+  padding-block: 8px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 12px;
 }
 .research-outline:is(:hover, :has(:focus-visible)) {
-  width: min(258px, calc(100% - 16px));
+  width: min(var(--research-outline-width), calc(100% - 24px));
   background: var(--overlay-bg);
   border-color: var(--border);
-  box-shadow: 0 5px 20px rgb(0 0 0 / 12%);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 9%);
+}
+.research-outline button,
+.research-outline button:hover:not(:disabled) {
+  background: transparent;
+  border: 0;
 }
 .research-outline button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 14px;
+  grid-template-columns: minmax(0, 1fr) 28px;
   align-items: center;
   width: 100%;
-  min-height: 26px;
-  padding: 3px 6px;
+  min-height: 28px;
+  padding: 0;
   color: var(--muted);
-  background: transparent;
-  border-radius: 4px;
+  border-radius: 0;
   text-align: start;
   font-size: 12px;
+  line-height: 1.45;
 }
 .research-outline button:is(:hover, :focus-visible, [aria-current]) { color: var(--fg); }
-.research-outline button:is(:hover, :focus-visible) { background: var(--hover-bg); }
 .research-outline button:focus-visible { outline-offset: -2px; }
-.research-outline button[aria-current] { font-weight: 650; }
-.research-outline-title { visibility: hidden; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.research-outline:is(:hover, :has(:focus-visible)) .research-outline-title { visibility: visible; padding-inline-start: 5px; }
-.research-outline-mark { justify-self: end; width: 8px; height: 2px; border-radius: 2px; background: currentColor; opacity: .5; }
-.research-outline button:is(:hover, :focus-visible, [aria-current]) .research-outline-mark { width: 12px; opacity: 1; }
+.research-outline-title {
+  min-width: 0;
+  visibility: hidden;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.research-outline:is(:hover, :has(:focus-visible)) .research-outline-title {
+  visibility: visible;
+  margin-inline: 14px 2px;
+}
+.research-outline-mark {
+  justify-self: center;
+  width: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: .36;
+}
+.research-outline button:is(:hover, :focus-visible, [aria-current]) .research-outline-mark { width: 11px; opacity: .78; }
+
+/* Keep the expanded outline outside the reading column when there is room. */
+@container (min-width: 1120px) {
+  .research-main:has(.research-outline) {
+    --research-reading-start: clamp(16px, 3.5cqw, 56px);
+    --research-reading-end: calc(var(--research-outline-width) + 26px);
+  }
+  .research-reading-area:has(.research-outline) .research-scroll {
+    padding-inline-end: var(--research-reading-end);
+  }
+  .research-main:has(.research-outline) .research-compose {
+    width: min(900px, calc(100% - var(--research-reading-start) - var(--research-reading-end)));
+    margin-inline-start: max(var(--research-reading-start), calc((100% - 900px + var(--research-reading-start) - var(--research-reading-end)) / 2));
+    margin-inline-end: 0;
+  }
+}
