@@ -1433,7 +1433,6 @@ button {
   box-shadow: 0 24px 58px oklch(0% 0 0 / 0.52);
 }
 
-.detail-quote-summary,
 .detail-chart-toolbar {
   display: flex;
   align-items: center;
@@ -1441,11 +1440,9 @@ button {
   gap: 16px;
 }
 
-.detail-info-section h4 {
-  margin: 0;
-}
-
 .detail-quote-summary {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 10px 24px;
   padding: 14px 0 12px;
@@ -1461,10 +1458,15 @@ button {
 .detail-quote-price strong { font-size: 24px; line-height: 1.15; }
 .detail-quote-price.up { color: var(--semantic-up); }
 .detail-quote-price.down { color: var(--semantic-down); }
-.detail-quote-metrics { display: flex; flex-wrap: wrap; flex: 1; gap: 8px 18px; margin: 0; }
-.detail-quote-metrics div { display: grid; gap: 4px; }
-.detail-quote-metrics dt { color: var(--muted); font-size: 11px; }
-.detail-quote-metrics dd { margin: 0; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.detail-quote-fields { display: grid; flex: 1 1 380px; min-width: 0; gap: 9px; }
+.detail-quote-metrics,
+.detail-quote-metadata { display: flex; flex-wrap: wrap; gap: 7px 18px; margin: 0; }
+.detail-quote-metrics div { display: grid; gap: 3px; }
+.detail-quote-summary dt { color: var(--muted); font-size: 11px; }
+.detail-quote-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+.detail-quote-metrics dd { font-size: 12px; font-weight: 650; }
+.detail-quote-metadata div { display: flex; align-items: baseline; gap: 5px; }
+.detail-quote-metadata dd { font-size: 11px; }
 
 .detail-chart-warning {
   margin: 0 0 8px;
@@ -1828,7 +1830,6 @@ button {
 .chart-drawing-layer.inactive, .chart-tooltip { pointer-events: none; }
 .chart-tool-cursor .candle-hit-area:active { cursor: grabbing; }
 @media (max-width: 520px) {
-  .detail-quote-metrics { order: 3; flex-basis: 100%; }
   .chart-workspace-body { grid-template-columns: 34px minmax(0, 1fr); }
   .chart-tool-rail button { width: 25px; height: 26px; min-height: 26px; }
 }
@@ -1994,10 +1995,6 @@ button {
 
 .candle .volume-bar {
   opacity: 0.38;
-}
-
-.detail-info-section {
-  margin-top: 16px;
 }
 
 .technical-analysis-section {
@@ -2266,33 +2263,7 @@ button {
   margin-top: 10px;
 }
 
-.detail-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 24px;
-  gap: 7px;
-  margin-top: 10px;
-}
-
-.detail-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 26px;
-  border-bottom: 1px solid oklch(100% 0 0 / 0.06);
-  color: var(--muted);
-}
-
-.detail-row b {
-  color: var(--fg);
-  font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-  font-weight: 650;
-  text-align: right;
-}
-
 @media (max-width: 680px) {
-  .detail-grid,
   .technical-dimensions,
   .technical-level-grid,
   .technical-indicator-grid {

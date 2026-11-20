@@ -288,8 +288,17 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   const detail = page.locator(".stock-detail-page");
   await expect(page.getByRole("dialog", { name: "查看详情" })).toHaveCount(0);
   await expect(page.locator(".stock-card").first()).toBeHidden();
-  await expect(detail.locator(".detail-grid")).toBeVisible();
+  const summary = detail.getByRole("region", { name: "行情与计划信息" });
+  await expect(summary.locator("dt")).toHaveText([
+    "今开", "最高", "最低", "成交量", "成交额", "昨收", "计划买入价", "计划卖出价",
+    "币种", "交易时间", "实时行情源", "状态", "更新时间"
+  ]);
   await expect(detail.locator(".chart-intervals button")).toHaveText(["5分钟", "日K", "周K", "月K"]);
+  const price = await summary.locator(".detail-quote-price").boundingBox();
+  const fields = await summary.locator(".detail-quote-fields").boundingBox();
+  const intervals = await detail.locator(".chart-intervals").boundingBox();
+  expect(fields!.x).toBeGreaterThan(price!.x + price!.width);
+  expect(fields!.y + fields!.height).toBeLessThan(intervals!.y);
   await expect(detail.locator(".review-timeline-section")).toHaveCount(0);
 });
 
