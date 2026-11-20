@@ -402,7 +402,6 @@ export function ResearchWorkspace({
                       catch { setError(l("复制失败，请选择报告文字复制", "Copy failed. Select and copy the report text.")); }
                     }}>{copied === r.id ? l("已复制 Markdown", "Markdown copied") : l("复制报告", "Copy report")}</button>}
                     </div>
-                    <h3>{r.question}</h3>
                     {r.reason && (
                       <p>
                         <strong>{r.reason}</strong>
@@ -454,7 +453,6 @@ export function ResearchWorkspace({
                       {l("已运行", "Elapsed")} {researchElapsed(r.started)}
                       {r.timeoutSeconds && <> · {l("最长", "Limit")} {r.timeoutSeconds / 60} {l("分钟", "minutes")}</>}
                     </p>}
-                    <ResearchUsage usage={r.usage} running={r.status === "running"} zh={zh} />
                     {r.error && <p role="alert">{researchErrorMessage(r.error, zh)}</p>}
                     {["running", "queued"].includes(r.status) && (
                       <button
@@ -491,6 +489,11 @@ export function ResearchWorkspace({
                         )}
                       </button>
                     )}
+                    <ResearchUsage usage={r.usage} running={r.status === "running"} zh={zh} />
+                    <details className="research-run-prompt">
+                      <summary>{l("本次提示词", "Prompt for this run")}</summary>
+                      <p>{r.question}</p>
+                    </details>
                   </article>
                 ))}
               </>

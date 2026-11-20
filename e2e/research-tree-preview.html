@@ -13,7 +13,7 @@ const tasks=[task('one','CN:SZ:002463','沪电股份','分析季度业绩'),task
 const outlineRuns = (taskId, titles) => titles.map((question, i) => ({
   id: `${taskId}-${i}`, question, status: 'completed', model: 'fixture',
   created: 1784000000 + i, report: Array.from({ length: 18 }, () => '复核财报和公告中的关键信息。').join('\n\n'),
-  sources: '[]', snapshot: '{}'
+  sources: '[]', snapshot: '{}', usage: { snapshot: { plugins: [] }, events: [] }
 }));
 globalThis.isTauri=true;
 window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
