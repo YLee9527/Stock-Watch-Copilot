@@ -28,7 +28,6 @@ type PageProps = {
 
 export function CompanyInformationPage({ card, quote, provider, onProviderChange, onBack, ...loadingProps }: PageProps) {
   const { t } = useI18n();
-  const [kind, setKind] = useState<CompanyInformationKind>("companyNews");
   const { market, symbol } = card;
   return (
     <StockPage card={card} quote={quote} title={t("detail.information")} className="company-information-page" onBack={onBack} actions={
@@ -41,18 +40,15 @@ export function CompanyInformationPage({ card, quote, provider, onProviderChange
     }>
       <CompanyInformationContent
         key={`${market}:${symbol}:${provider}`}
-        market={market} symbol={symbol} provider={provider} kind={kind} onKindChange={setKind} {...loadingProps}
+        market={market} symbol={symbol} provider={provider} {...loadingProps}
       />
     </StockPage>
   );
 }
 
-type ContentProps = Pick<StockCard, "market" | "symbol"> & Pick<PageProps, "provider" | "autoRefresh" | "refreshIntervalMs" | "active" | "onOpenUrl"> & {
-  kind: CompanyInformationKind;
-  onKindChange: (kind: CompanyInformationKind) => void;
-};
+type ContentProps = Pick<StockCard, "market" | "symbol"> & Pick<PageProps, "provider" | "autoRefresh" | "refreshIntervalMs" | "active" | "onOpenUrl">;
 
-function CompanyInformationContent({ market, symbol, provider, kind, onKindChange, autoRefresh, refreshIntervalMs, active, onOpenUrl }: ContentProps) {
+function CompanyInformationContent({ market, symbol, provider, autoRefresh, refreshIntervalMs, active, onOpenUrl }: ContentProps) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<CompanyInformationSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -87,21 +83,22 @@ function CompanyInformationContent({ market, symbol, provider, kind, onKindChang
 
   return (
     <div className="company-information-content">
-      <div className="company-information-toolbar">
-        <div className="information-subtabs" role="tablist" aria-label={t("detail.information")}>
-          {kinds.map(item => (
-            <button key={item} id={`information-tab-${item}`} type="button" role="tab" aria-selected={kind === item}
-              aria-controls="information-panel" className={kind === item ? "active" : ""} onClick={() => onKindChange(item)}>
-              {t(kindLabels[item])}
-            </button>
-          ))}
+      {!autoRefresh && (
+        <div className="company-information-toolbar">
+          <button type="button" className="ghost-btn" onClick={refresh} disabled={loading}>
+            {t(loading ? "detail.informationRefreshing" : "detail.informationRefresh")}
+          </button>
         </div>
-        {!autoRefresh && <button type="button" className="ghost-btn" onClick={refresh} disabled={loading}>
-          {t(loading ? "detail.informationRefreshing" : "detail.informationRefresh")}
-        </button>}
-      </div>
-      <div key={kind} id="information-panel" role="tabpanel" aria-labelledby={`information-tab-${kind}`} aria-busy={loading} className="company-information-scroll">
-        <CompanyInformationList source={snapshot?.sources[kind]} loading={loading} onOpenUrl={onOpenUrl} />
+      )}
+      <div className="company-information-columns">
+        {kinds.map(kind => (
+          <section key={kind} className="company-information-column" aria-labelledby={`information-heading-${kind}`}>
+            <h2 id={`information-heading-${kind}`}>{t(kindLabels[kind])}</h2>
+            <div className="company-information-scroll" aria-busy={loading} tabIndex={0}>
+              <CompanyInformationList source={snapshot?.sources[kind]} loading={loading} onOpenUrl={onOpenUrl} />
+            </div>
+          </section>
+        ))}
       </div>
     </div>
   );
@@ -129,14 +126,19 @@ export function CompanyInformationList({ source, loading, onOpenUrl }: {
     {items.length > 0 && <ul className="information-list">
       {items.map((item, index) => {
         const url = item.url;
-        return <li key={`${item.publishedAt ?? "unknown"}:${item.title}:${index}`}>
-          {url ? <button className="information-link" type="button" onClick={() => onOpenUrl(url)}>{item.title}</button> : <span className="information-title">{item.title}</span>}
-          <div className="information-item-meta">
-            {item.publishedAt && <span>{item.publishedAt}</span>}
+        const card = <>
+          <span className="information-title" title={item.title}>{item.title}</span>
+          <span className="information-item-meta">
+            {item.publishedAt && <time>{item.publishedAt}</time>}
             {item.reportType && <span>{item.reportType}</span>}
             {item.organization && <span>{item.organization}</span>}
             {item.analyst && <span>{item.analyst}</span>}
-          </div>
+          </span>
+        </>;
+        return <li key={`${item.publishedAt ?? "unknown"}:${item.title}:${index}`}>
+          {url
+            ? <button className="information-card" type="button" onClick={() => onOpenUrl(url)}>{card}</button>
+            : <div className="information-card">{card}</div>}
         </li>;
       })}
     </ul>}

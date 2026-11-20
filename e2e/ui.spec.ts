@@ -376,7 +376,9 @@ test("switches and remembers the company information source", async ({ page }) =
     await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "查看详情" })).toBeHidden();
     await expect(page.locator(".company-information-page .stock-page-header h1")).toBeVisible();
-    await expect(page.getByRole("tab", { name: "新闻资讯", selected: true })).toBeVisible();
+    for (const name of ["新闻资讯", "公司公告", "研究报告"]) {
+      await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
+    }
     return page.getByRole("combobox", { name: "公司资料来源" });
   };
   const source = await openInformation();
@@ -424,12 +426,16 @@ for (const autoRefreshEnabled of [true, false]) {
             if (command === "fetch_market_text") {
               const url = args?.request?.url ?? "";
               if (url.includes("vCB_AllNewsStock")) {
-                return { statusCode: 200, text: `个股相关资讯2026-11-20&nbsp;15:16&nbsp;<a href="https://finance.sina.com.cn/a">资讯版本 ${++newsLoads}</a>` };
+                const moreNews = Array.from({ length: 19 }, (_, index) =>
+                  `2026-11-19&nbsp;<a href="https://finance.sina.com.cn/${index}">资讯长标题 ${index} ${"公司经营情况与行业动态".repeat(18)}</a>`).join("\n");
+                return { statusCode: 200, text: `个股相关资讯2026-11-20&nbsp;15:16&nbsp;<a href="https://finance.sina.com.cn/a">资讯版本 ${++newsLoads}</a>\n${moreNews}` };
               }
               if (url.includes("vCB_AllBulletin")) {
                 return { statusCode: 200, text: '快速通道2026-11-20&nbsp;<a href="https://vip.stock.finance.sina.com.cn/a">公告示例</a>' };
               }
-              if (url.includes("vReport_List")) return { statusCode: 200, text: "发布日期" };
+              if (url.includes("vReport_List")) {
+                return { statusCode: 200, text: '发布日期<table><tr><td>1</td><td><a href="https://stock.finance.sina.com.cn/report/a">研报示例</a></td><td>公司报告</td><td>2026-11-20</td><td>测试证券</td><td>研究员</td></tr></table>' };
+              }
             }
             return [];
           }
@@ -442,7 +448,12 @@ for (const autoRefreshEnabled of [true, false]) {
     await page.locator(".stock-card").first().click({ button: "right" });
     await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
     const content = page.locator(".company-information-page");
+    const news = content.getByRole("region", { name: "新闻资讯", exact: true });
+    const announcements = content.getByRole("region", { name: "公司公告", exact: true });
+    const reports = content.getByRole("region", { name: "研究报告", exact: true });
     await expect(content.getByText("资讯版本 1")).toBeVisible();
+    await expect(announcements.getByText("公告示例")).toBeVisible();
+    await expect(reports.getByText("研报示例")).toBeVisible();
     await expect(content.getByRole("heading", { name: "沪电股份" })).toBeVisible();
     await expect(content.getByText("SZ 002463 · 信息汇总")).toBeVisible();
     const refresh = content.getByRole("button", { name: "刷新", exact: true });
@@ -455,9 +466,24 @@ for (const autoRefreshEnabled of [true, false]) {
       await refresh.click();
     }
     await expect(content.getByText("资讯版本 2")).toBeVisible();
-    await content.getByRole("tab", { name: "公司公告" }).click();
-    await expect(content.getByText("公告示例")).toBeVisible();
-    await content.getByRole("button", { name: "查看全部" }).click();
+    if (autoRefreshEnabled) {
+      const boxes = await Promise.all([news, announcements, reports].map(column => column.boundingBox()));
+      expect(boxes[0]!.width).toBeCloseTo(boxes[1]!.width, 0);
+      expect(boxes[1]!.width).toBeCloseTo(boxes[2]!.width, 0);
+      expect(boxes[0]!.y).toBe(boxes[2]!.y);
+      expect(boxes[0]!.x + boxes[0]!.width).toBeLessThan(boxes[1]!.x);
+      expect(boxes[1]!.x + boxes[1]!.width).toBeLessThan(boxes[2]!.x);
+      const title = news.getByText(/^资讯长标题 0 /);
+      await expect(title).toHaveCSS("-webkit-line-clamp", "3");
+      const newsList = news.locator(".company-information-scroll");
+      await newsList.hover();
+      await page.mouse.wheel(0, 500);
+      await expect.poll(() => newsList.evaluate(list => list.scrollTop)).toBeGreaterThan(0);
+      for (const column of [announcements, reports]) {
+        expect(await column.locator(".company-information-scroll").evaluate(list => list.scrollTop)).toBe(0);
+      }
+    }
+    await announcements.getByRole("button", { name: "查看全部" }).click();
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem("informationTestExternalUrl")))
       .toContain("vCB_AllBulletin");
     await content.getByRole("button", { name: "返回股票看板" }).click();
