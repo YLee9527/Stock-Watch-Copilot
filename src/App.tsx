@@ -29,6 +29,7 @@ import {
 } from "./components/Popover";
 import { StatusBar } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
+import { CompanyInformationPage } from "./components/CompanyInformationPage";
 import { ProfitCalendar } from "./components/ProfitCalendar";
 import { Toolbar } from "./components/Toolbar";
 import { useI18n } from "./services/i18n/useI18n";
@@ -42,7 +43,6 @@ import type {
   AlertState,
   ChartInterval,
   ChartLoadResult,
-  CompanyInformationSnapshot,
   ContextMenuState,
   FloatingStockSnapshot,
   FloatingStockWindow,
@@ -96,7 +96,7 @@ import { OpenAiCompatibleTechnicalProvider } from "./services/technical/OpenAiCo
 import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
 import { showToast, ToastViewport } from "./components/ToastViewport";
 import { TechnicalAlertSubscriptionService } from "./services/technical/TechnicalAlertSubscriptionService";
-import { companyInformationProviders, companyInformationService, toAiNewsSnapshot } from "./services/information/CompanyInformationService";
+import { companyInformationService, toAiNewsSnapshot } from "./services/information/CompanyInformationService";
 import { openValidatedExternalUrl } from "./services/information/externalUrl";
 import { installWatchlistDeepLinkHandler } from "./services/deepLink";
 
@@ -261,8 +261,7 @@ export default function App() {
   const [detailChartInterval, setDetailChartInterval] = useState<ChartInterval>("5m");
   const [detailChartResult, setDetailChartResult] = useState<ChartLoadResult | null>(null);
   const [detailChartLoading, setDetailChartLoading] = useState(false);
-  const [detailInformationSnapshot, setDetailInformationSnapshot] = useState<CompanyInformationSnapshot | null>(null);
-  const [detailInformationLoading, setDetailInformationLoading] = useState(false);
+  const [showCompanyInformation, setShowCompanyInformation] = useState(false);
   const [latestTechnicalAiReport, setLatestTechnicalAiReport] = useState<TechnicalAiReport | null>(null);
   const [technicalAiHistory, setTechnicalAiHistory] = useState<TechnicalAiReport[]>([]);
   const [technicalAiRunning, setTechnicalAiRunning] = useState(false);
@@ -310,7 +309,6 @@ export default function App() {
   const technicalAlertSubscriptionsRef = useRef<TechnicalAlertSubscription[]>([]);
   const detailChartRequestRef = useRef(0);
   const detailTechnicalAiRequestRef = useRef(0);
-  const detailInformationRequestRef = useRef(0);
 
   useEffect(() => {
     if (!canUseTauriEvents()) {
@@ -321,6 +319,7 @@ export default function App() {
     void installWatchlistDeepLinkHandler(() => {
       window.location.hash = "#/";
       setContextMenu(null);
+      setShowCompanyInformation(false);
       setDetailCardId(null);
     }).then((handler) => {
       if (cancelled) {
@@ -865,7 +864,8 @@ export default function App() {
         setAlertSettings(null);
         setRenameLaneDialog(null);
         setDeleteDialog(null);
-        closeDetails();
+        if (showCompanyInformation) setShowCompanyInformation(false);
+        else closeDetails();
         setAnalysisReportDialog(null);
         setAnalysisHistoryDialog(null);
         setAnalysisPriceConfirm(null);
@@ -880,10 +880,11 @@ export default function App() {
       document.removeEventListener("click", closeFloatingUi);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, []);
+  }, [showCompanyInformation]);
 
   const selectedCard = contextMenu ? appState.cards.find((card) => card.id === contextMenu.cardId) : undefined;
   const detailCard = detailCardId ? appState.cards.find((card) => card.id === detailCardId) : undefined;
+  const informationOpen = Boolean(detailCard && showCompanyInformation);
   const detailQuote = detailCard ? quotes.get(identityKey(detailCard)) : undefined;
   const detailTechnicalAnalysis: TechnicalAnalysisResult | null = detailChartResult?.series?.kind === "kline"
     ? technicalAnalysisEngine.analyze(detailChartResult.series)
@@ -953,15 +954,6 @@ export default function App() {
       });
   }, [detailCard?.id, detailTechnicalAiRequest?.interval]);
 
-  useEffect(() => {
-    setDetailInformationSnapshot(null);
-    if (!detailCard) {
-      detailInformationRequestRef.current += 1;
-      setDetailInformationLoading(false);
-      return;
-    }
-    void loadDetailInformation(detailCard, false);
-  }, [detailCard?.id, detailCard?.market, detailCard?.symbol, informationProvider]);
   const alertSettingsCard = alertSettings ? appState.cards.find((card) => card.id === alertSettings.cardId) : undefined;
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
@@ -1187,7 +1179,6 @@ export default function App() {
     setAnalysisRunStates((current) => upsertAnalysisRunState(current, cardId, { running: true, errorMessage: null }));
     try {
       const informationSnapshot = await companyInformationService.loadSnapshot(card, true);
-      if (detailCardId === card.id) setDetailInformationSnapshot(informationSnapshot);
       const report = await aiAnalysisService.runAnalysis({
         card,
         quote,
@@ -1304,6 +1295,7 @@ export default function App() {
     const card = selectedCard;
     if (!card) return;
     setContextMenu(null);
+    setShowCompanyInformation(false);
     setDetailCardId(card.id);
     setDetailChartInterval("5m");
     void loadDetailChart(card, "5m");
@@ -1317,15 +1309,6 @@ export default function App() {
     if (detailChartRequestRef.current !== requestId) return;
     setDetailChartResult(result);
     setDetailChartLoading(false);
-  }
-
-  async function loadDetailInformation(card: StockCard, forceRefresh: boolean) {
-    const requestId = ++detailInformationRequestRef.current;
-    setDetailInformationLoading(true);
-    const snapshot = await companyInformationProviders[informationProvider].loadSnapshot(card, forceRefresh);
-    if (detailInformationRequestRef.current !== requestId) return;
-    setDetailInformationSnapshot(snapshot);
-    setDetailInformationLoading(false);
   }
 
   async function openInformationUrl(url: string) {
@@ -1401,12 +1384,10 @@ export default function App() {
   function closeDetails() {
     detailChartRequestRef.current += 1;
     detailTechnicalAiRequestRef.current += 1;
-    detailInformationRequestRef.current += 1;
+    setShowCompanyInformation(false);
     setDetailCardId(null);
     setDetailChartResult(null);
     setDetailChartLoading(false);
-    setDetailInformationSnapshot(null);
-    setDetailInformationLoading(false);
     setLatestTechnicalAiReport(null);
     setTechnicalAiHistory([]);
     setTechnicalAiHistoryOpen(false);
@@ -1582,6 +1563,7 @@ export default function App() {
     );
     setDetailCardId((current) => current && deletedIds.has(current) ? null : current);
     if (detailCardId && deletedIds.has(detailCardId)) {
+      setShowCompanyInformation(false);
       detailChartRequestRef.current += 1;
       detailTechnicalAiRequestRef.current += 1;
       setDetailChartResult(null);
@@ -1690,15 +1672,15 @@ export default function App() {
 
   return withSettings(
     <FinancialVisibilityContext.Provider value={uiPreferences.showTotalProfit === true}>
-    <main className={`app-window ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
+    <main className={`app-window ${informationOpen ? "information-full" : ""} ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
-        onWorkspace={mode => { setShowCalendar(false); if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
+        onWorkspace={mode => { if (informationOpen) closeDetails(); setShowCalendar(false); if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => setSettingsOpen(true)}
         showAppIdentity={!isTauri()}
       />
-      {(workspace==="board" || workspace==="split")&&<Toolbar
+      {!informationOpen && (workspace==="board" || workspace==="split")&&<Toolbar
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
         calendarOpen={calendarOpen}
@@ -1720,10 +1702,23 @@ export default function App() {
           setAddStockForm({ laneId: firstLane.id, market: "SZ", symbol: "" });
         }}
       />}
-      {calendarOpen && <ProfitCalendar cards={appState.cards} quotes={quotes} tradeCardIds={tradeCardIds}
+      {informationOpen && detailCard && <CompanyInformationPage
+        key={detailCard.id}
+        name={detailQuote?.name && detailQuote.name !== `${detailCard.market} ${detailCard.symbol}` ? detailQuote.name : detailCard.name}
+        market={detailCard.market}
+        symbol={detailCard.symbol}
+        provider={informationProvider}
+        onProviderChange={provider => storage.saveUiPreferences({ ...storage.loadUiPreferences(), companyInformationProvider: provider })}
+        autoRefresh={appState.settings.autoRefreshEnabled}
+        refreshIntervalMs={appState.settings.refreshIntervalMs}
+        active={!settingsOpen}
+        onBack={() => setShowCompanyInformation(false)}
+        onOpenUrl={url => { void openInformationUrl(url); }}
+      />}
+      {!informationOpen && calendarOpen && <ProfitCalendar cards={appState.cards} quotes={quotes} tradeCardIds={tradeCardIds}
         loadTrades={loadCalendarTrades} settings={appState.settings} refreshRevision={calendarRefresh}
         onBack={() => setShowCalendar(false)} />}
-      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: workspace === "market" || calendarOpen ? "none" : undefined} as React.CSSProperties}>
+      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: workspace === "market" || calendarOpen || informationOpen ? "none" : undefined} as React.CSSProperties}>
       <section className="board-wrap">
         <AddLanePopover
           open={showLanePopover}
@@ -1753,7 +1748,7 @@ export default function App() {
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}
         />
-        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: appState.settings.autoRefreshEnabled }}>
+        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !informationOpen && !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: appState.settings.autoRefreshEnabled }}>
         <CardAlertsContext.Provider value={technicalAlertSubscriptions}><ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}
@@ -1801,7 +1796,7 @@ export default function App() {
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setResearchWidth(Math.min(70,Math.max(30,(1-e.clientX/window.innerWidth)*100)));}}/>}
       <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} lanes={appState.lanes} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
-      {marketOpened && <div className="market-workspace" hidden={workspace !== "market"}><MarketCenterWindow embedded /></div>}
+      {marketOpened && <div className="market-workspace" hidden={workspace !== "market" || informationOpen}><MarketCenterWindow embedded /></div>}
       {taskManager && <TaskManager model={effectiveModels?.agent} lanes={appState.lanes} cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}
         onEnableNotifications={async () => {
           if (!(await notificationService.requestPermission())) return false;
@@ -1830,15 +1825,8 @@ export default function App() {
         interval={detailChartInterval}
         chartResult={detailChartResult}
         chartLoading={detailChartLoading}
-        informationSnapshot={detailInformationSnapshot}
-        informationProvider={informationProvider}
-        onInformationProviderChange={provider => {
-          if (provider === informationProvider) return;
-          detailInformationRequestRef.current += 1;
-          setDetailInformationSnapshot(null);
-          storage.saveUiPreferences({ ...storage.loadUiPreferences(), companyInformationProvider: provider });
-        }}
-        informationLoading={detailInformationLoading}
+        suspended={informationOpen}
+        onOpenInformation={() => setShowCompanyInformation(true)}
         technicalAnalysis={detailTechnicalAnalysis}
         technicalInterpretation={detailTechnicalInterpretation}
         technicalAiRequest={detailTechnicalAiRequest}
@@ -1852,8 +1840,6 @@ export default function App() {
         onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
         onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
         onIntervalChange={changeDetailChartInterval}
-        onRefreshInformation={() => { if (detailCard) void loadDetailInformation(detailCard, true); }}
-        onOpenInformationUrl={(url) => void openInformationUrl(url)}
         onClose={closeDetails}
       />
       {alertSettings && alertSettingsCard && <AlertSettingsDialog

@@ -288,6 +288,9 @@ test("switches and remembers the company information source", async ({ page }) =
     await page.locator(".stock-card").first().click({ button: "right" });
     await page.getByRole("menuitem", { name: "查看详情" }).click();
     await page.getByRole("button", { name: "信息", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "查看详情" })).toBeHidden();
+    await expect(page.locator(".company-information-header h1")).toBeVisible();
+    await expect(page.getByRole("tab", { name: "新闻资讯", selected: true })).toBeVisible();
     return page.getByRole("combobox", { name: "公司资料来源" });
   };
   const source = await openInformation();
@@ -296,20 +299,88 @@ test("switches and remembers the company information source", async ({ page }) =
   await page.getByRole("option", { name: "东方财富" }).click();
   await expect(source).toHaveText("东方财富");
   await expect(source.locator("img")).toHaveAttribute("src", "/market-logos/eastmoney.png");
-  await expect(page.getByRole("button", { name: "在同花顺查看" })).toBeVisible();
   await source.click();
   await page.getByRole("option", { name: "腾讯财经" }).click();
   await expect(source).toHaveText("腾讯财经");
   await expect(source.locator("img")).toHaveAttribute("src", "/market-logos/tencent.png");
-  await expect(page.getByRole("button", { name: "在腾讯财经查看全部" })).toBeVisible();
   await source.click();
   await page.getByRole("option", { name: "同花顺" }).click();
   await expect(source).toHaveText("同花顺");
   await expect(source.locator("img")).toHaveAttribute("src", "/market-logos/tonghuashun.png");
-  await expect(page.getByRole("button", { name: "在同花顺查看", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "返回股票详情" }).click();
+  await expect(page.locator(".detail-dialog")).toBeVisible();
+  await expect(page.locator(".company-information-page")).toHaveCount(0);
   await page.reload();
   await expect(await openInformation()).toHaveText("同花顺");
 });
+
+for (const autoRefreshEnabled of [true, false]) {
+  test(`company information follows ${autoRefreshEnabled ? "automatic" : "manual"} refresh settings`, async ({ page }) => {
+    await page.clock.install();
+    await page.addInitScript(autoRefreshEnabled => {
+      const createdAt = "2026-11-01T00:00:00Z";
+      const state = {
+        lanes: [{ id: "watchlist", name: "自选", sortOrder: 0, createdAt, updatedAt: createdAt }],
+        cards: [{ id: "stock", laneId: "watchlist", market: "SZ", symbol: "002463", name: "沪电股份", sortOrder: 0,
+          createdAt, updatedAt: createdAt, plannedBuyPrice: null, plannedSellPrice: null }],
+        settings: { autoRefreshEnabled, refreshIntervalMs: 15000 }
+      };
+      let newsLoads = 0;
+      let callbackId = 0;
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+          metadata: { currentWindow: { label: "main" } },
+          transformCallback: () => ++callbackId,
+          invoke: async (command: string, args?: { request?: { url: string }; url?: string }) => {
+            if (command === "load_business_state") return { state, legacyImported: false };
+            if (command === "plugin:opener|open_url") sessionStorage.setItem("informationTestExternalUrl", args?.url ?? "");
+            if (command === "fetch_market_text") {
+              const url = args?.request?.url ?? "";
+              if (url.includes("vCB_AllNewsStock")) {
+                return { statusCode: 200, text: `个股相关资讯2026-11-20&nbsp;15:16&nbsp;<a href="https://finance.sina.com.cn/a">资讯版本 ${++newsLoads}</a>` };
+              }
+              if (url.includes("vCB_AllBulletin")) {
+                return { statusCode: 200, text: '快速通道2026-11-20&nbsp;<a href="https://vip.stock.finance.sina.com.cn/a">公告示例</a>' };
+              }
+              if (url.includes("vReport_List")) return { statusCode: 200, text: "发布日期" };
+            }
+            return [];
+          }
+        },
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+      });
+    }, autoRefreshEnabled);
+
+    await page.goto("/");
+    await page.locator(".stock-card").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "查看详情" }).click();
+    await page.getByRole("button", { name: "信息", exact: true }).click();
+    const content = page.locator(".company-information-page");
+    await expect(content.getByText("资讯版本 1")).toBeVisible();
+    await expect(content.getByRole("heading", { name: "沪电股份" })).toBeVisible();
+    await expect(content.getByText("SZ 002463")).toBeVisible();
+    const refresh = content.getByRole("button", { name: "刷新", exact: true });
+    if (autoRefreshEnabled) {
+      await expect(refresh).toHaveCount(0);
+      await page.clock.fastForward(15000);
+    } else {
+      await page.clock.fastForward(15000);
+      await expect(content.getByText("资讯版本 1")).toBeVisible();
+      await refresh.click();
+    }
+    await expect(content.getByText("资讯版本 2")).toBeVisible();
+    await content.getByRole("tab", { name: "公司公告" }).click();
+    await expect(content.getByText("公告示例")).toBeVisible();
+    await content.getByRole("button", { name: "查看全部" }).click();
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("informationTestExternalUrl")))
+      .toContain("vCB_AllBulletin");
+    await content.getByRole("button", { name: "返回股票详情" }).click();
+    await page.clock.fastForward(30000);
+    await page.getByRole("button", { name: "信息", exact: true }).click();
+    await expect(content.getByText("资讯版本 3")).toBeVisible();
+  });
+}
 
 test("supports the review tab and note editor", async ({ page }) => {
   await page.goto("/");

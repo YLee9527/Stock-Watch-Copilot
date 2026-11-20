@@ -1,6 +1,8 @@
 import type { CompanyInformationItem, CompanyInformationKind } from "../../types/domain";
 import { normalizeExternalUrl } from "./externalUrl";
 
+const listLimit = 20;
+
 export function parseSinaCompanyNews(html: string, baseUrl: string): CompanyInformationItem[] {
   return parseDatedLinks(requiredSectionFrom(html, "个股相关资讯"), "companyNews", baseUrl, true);
 }
@@ -33,7 +35,7 @@ export function parseSinaResearchReports(html: string, baseUrl: string): Company
       organization: decodeHtmlText(cells[4]) || null,
       analyst: decodeHtmlText(cells[5]) || null
     });
-    if (items.length === 10) break;
+    if (items.length === listLimit) break;
   }
   return items;
 }
@@ -62,7 +64,7 @@ function parseDatedLinks(
       organization: null,
       analyst: null
     });
-    if (items.length === 10) break;
+    if (items.length === listLimit) break;
   }
   return items;
 }

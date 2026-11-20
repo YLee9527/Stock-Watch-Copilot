@@ -2,9 +2,6 @@ import { useEffect, useState } from "react";
 import type {
   ChartInterval,
   ChartLoadResult,
-  CompanyInformationKind,
-  CompanyInformationProviderId,
-  CompanyInformationSnapshot,
   KLinePoint,
   MetricResult,
   NormalizedQuote,
@@ -16,9 +13,7 @@ import type {
   TechnicalStrength
 } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
-import { Select } from "./Select";
-import { toAshareInstrumentId } from "../services/market/securityIdentity";
-import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
+import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { DETAIL_CHART_VISIBLE_POINTS } from "../services/technical/TechnicalAnalysisConfig";
 import { presentPlanAssessment, presentStrength, presentTechnicalMessage } from "../services/technical/TechnicalAnalysisPresenter";
 import { evaluateTechnicalReportStaleness, parseTechnicalAiResult } from "../services/technical/TechnicalAiCopilotService";
@@ -31,15 +26,13 @@ const detailIntervals: ChartInterval[] = ["5m", "1d"];
 
 type QuoteDetailsDialogProps = {
   open: boolean;
+  suspended?: boolean;
+  onOpenInformation: () => void;
   card?: StockCard;
   quote?: NormalizedQuote;
   interval: ChartInterval;
   chartResult: ChartLoadResult | null;
   chartLoading: boolean;
-  informationSnapshot: CompanyInformationSnapshot | null;
-  informationProvider?: CompanyInformationProviderId;
-  onInformationProviderChange?: (provider: CompanyInformationProviderId) => void;
-  informationLoading: boolean;
   technicalAnalysis: TechnicalAnalysisResult | null;
   technicalInterpretation: TechnicalInterpretationResult | null;
   technicalAiRequest: TechnicalAiRequest | null;
@@ -53,22 +46,18 @@ type QuoteDetailsDialogProps = {
   onRunTechnicalAi: () => void;
   onToggleTechnicalAiHistory: () => void;
   onIntervalChange: (interval: ChartInterval) => void;
-  onRefreshInformation: () => void;
-  onOpenInformationUrl: (url: string) => void;
   onClose: () => void;
 };
 
 export function QuoteDetailsDialog({
   open,
+  suspended,
+  onOpenInformation,
   card,
   quote,
   interval,
   chartResult,
   chartLoading,
-  informationSnapshot,
-  informationProvider,
-  onInformationProviderChange,
-  informationLoading,
   technicalAnalysis,
   technicalInterpretation,
   technicalAiRequest,
@@ -82,14 +71,12 @@ export function QuoteDetailsDialog({
   onRunTechnicalAi,
   onToggleTechnicalAiHistory,
   onIntervalChange,
-  onRefreshInformation,
-  onOpenInformationUrl,
   onClose
 }: QuoteDetailsDialogProps) {
   const { language, t } = useI18n();
-  const [activeTab, setActiveTab] = useState<"analysis" | "information" | "review">("analysis");
+  const [activeTab, setActiveTab] = useState<"analysis" | "review">("analysis");
   useEffect(() => { if (open) setActiveTab("analysis"); }, [open, card?.id]);
-  if (!open || !card) return null;
+  if (!open || suspended || !card) return null;
 
   const rows = [
     [t("detail.name"), quote?.name ?? card.name],
@@ -127,7 +114,7 @@ export function QuoteDetailsDialog({
 
         <div className="detail-tabs" role="tablist">
           <button className={activeTab === "analysis" ? "active" : ""} type="button" onClick={() => setActiveTab("analysis")}>{language === "zh-CN" ? "图表与分析" : "Chart & analysis"}</button>
-          <button className={activeTab === "information" ? "active" : ""} type="button" onClick={() => setActiveTab("information")}>{t("detail.information")}</button>
+          <button type="button" onClick={onOpenInformation}>{t("detail.information")}</button>
           <button className={activeTab === "review" ? "active" : ""} type="button" onClick={() => setActiveTab("review")}>{language === "zh-CN" ? "复盘" : "Review"}</button>
         </div>
 
@@ -186,111 +173,10 @@ export function QuoteDetailsDialog({
             ))}
           </div>
         </section>
-        </> : activeTab === "information" ? (
-          <CompanyInformationPanel
-            snapshot={informationSnapshot}
-            provider={informationProvider}
-            onProviderChange={onInformationProviderChange}
-            tonghuashunUrl={toAshareInstrumentId(card) ? `https://stockpage.10jqka.com.cn/${card.symbol.trim()}/news/` : undefined}
-            loading={informationLoading}
-            onRefresh={onRefreshInformation}
-            onOpenUrl={onOpenInformationUrl}
-          />
-        ) : <StockReviewTimeline stockCardId={card.id} language={language} />}
+        </> : <StockReviewTimeline stockCardId={card.id} language={language} />}
       </div>
     </div>
   );
-}
-
-export function CompanyInformationPanel({
-  snapshot,
-  provider = "sina",
-  onProviderChange,
-  tonghuashunUrl,
-  loading,
-  onRefresh,
-  onOpenUrl
-}: {
-  snapshot: CompanyInformationSnapshot | null;
-  provider?: CompanyInformationProviderId;
-  onProviderChange?: (provider: CompanyInformationProviderId) => void;
-  tonghuashunUrl?: string;
-  loading: boolean;
-  onRefresh: () => void;
-  onOpenUrl: (url: string) => void;
-}) {
-  const { t } = useI18n();
-  const [kind, setKind] = useState<CompanyInformationKind>("companyNews");
-  const source = snapshot?.sources[kind] ?? null;
-  const overviewLabel = {
-    sina: "detail.informationViewAll",
-    eastmoney: "detail.informationViewAllEastmoney",
-    tencent: "detail.informationViewAllTencent",
-    tonghuashun: "detail.informationOpenTonghuashun"
-  } as const;
-  const alternateTonghuashunUrl = provider === "tonghuashun" && source?.overviewUrl ? undefined : tonghuashunUrl;
-  return (
-    <section className="company-information-section">
-      <div className="company-information-toolbar">
-        <div className="information-subtabs" role="tablist" aria-label={t("detail.information")}>
-          {(["companyNews", "companyAnnouncement", "researchReport"] as CompanyInformationKind[]).map((item) => (
-            <button className={kind === item ? "active" : ""} type="button" key={item} onClick={() => setKind(item)}>
-              {informationKindLabel(item, t)}
-            </button>
-          ))}
-        </div>
-        <div className="information-source-actions">
-          {onProviderChange && <Select aria-label={t("detail.informationProvider")} value={provider} optionIcon={marketProviderIcon}
-            onChange={event => onProviderChange(event.target.value as CompanyInformationProviderId)}>
-            <option value="sina">{formatMarketProviderName("sina")}</option>
-            <option value="eastmoney">{formatMarketProviderName("eastmoney")}</option>
-            <option value="tencent">{formatMarketProviderName("tencent")}</option>
-            <option value="tonghuashun">{formatMarketProviderName("tonghuashun")}</option>
-          </Select>}
-          <button className="ghost-btn" type="button" disabled={loading} onClick={onRefresh}>{loading ? t("detail.informationRefreshing") : t("detail.informationRefresh")}</button>
-        </div>
-      </div>
-
-      {loading && !source ? <div className="information-state">{t("detail.informationLoading")}</div> : null}
-      {source ? <>
-        <div className="information-source-meta">
-          <span>{source.fetchedAt ? `${t("detail.updatedAt")}: ${formatTime(source.fetchedAt)}` : t("detail.informationNeverFetched")}</span>
-          {source.state === "cached" ? <span className="information-cached">{t("detail.informationCached")}</span> : null}
-        </div>
-        {source.state === "unsupported" ? <div className="information-state">{t("detail.informationUnsupported")}</div> : null}
-        {source.state === "error" ? <div className="information-state error">{source.errorMessage ?? t("detail.informationFailed")}</div> : null}
-        {source.state === "empty" ? <div className="information-state">{t("detail.informationEmpty")}</div> : null}
-        {source.state === "cached" && source.errorMessage ? <div className="information-state warning">{t("detail.informationCachedAfterFailure")}</div> : null}
-        {source.items.length ? <ul className="information-list">
-          {source.items.map((item, index) => (
-            <li key={`${item.publishedAt ?? "unknown"}:${item.title}:${index}`}>
-              {item.url ? <button className="information-link" type="button" onClick={() => onOpenUrl(item.url!)}>{item.title}</button> : <span className="information-title">{item.title}</span>}
-              <div className="information-item-meta">
-                {item.publishedAt ? <span>{item.publishedAt}</span> : null}
-                {item.reportType ? <span>{item.reportType}</span> : null}
-                {item.organization ? <span>{item.organization}</span> : null}
-                {item.analyst ? <span>{item.analyst}</span> : null}
-              </div>
-            </li>
-          ))}
-        </ul> : null}
-      </> : null}
-      {source?.overviewUrl || alternateTonghuashunUrl ? <div className="information-source-actions information-overview-link">
-        {source?.overviewUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(source.overviewUrl!)}>
-          {t(overviewLabel[provider])}
-        </button>}
-        {alternateTonghuashunUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(alternateTonghuashunUrl)}>
-          {t("detail.informationOpenTonghuashun")}
-        </button>}
-      </div> : null}
-    </section>
-  );
-}
-
-function informationKindLabel(kind: CompanyInformationKind, t: (key: any) => string): string {
-  if (kind === "companyNews") return t("detail.companyNews");
-  if (kind === "companyAnnouncement") return t("detail.companyAnnouncement");
-  return t("detail.researchReport");
 }
 
 function TechnicalAnalysisPanel({

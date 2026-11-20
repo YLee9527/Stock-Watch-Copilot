@@ -69,7 +69,7 @@ export class CompanyInformationService {
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   }
 
-  async loadSnapshot(input: StockIdentity, forceRefresh = false): Promise<CompanyInformationSnapshot> {
+  async loadSnapshot(input: StockIdentity, forceRefresh = false, maxItems = this.provider === "sina" ? 10 : 20): Promise<CompanyInformationSnapshot> {
     const createdAt = this.now().toISOString();
     if (this.provider === "sina" && !supportsProviderFeature(SINA_CAPABILITY, "companyInfo", input.market)) {
       return {
@@ -83,7 +83,9 @@ export class CompanyInformationService {
     return {
       ...input,
       createdAt,
-      sources: Object.fromEntries(loaded.map((source) => [source.kind, source])) as CompanyInformationSnapshot["sources"]
+      sources: Object.fromEntries(loaded.map(source => [
+        source.kind, { ...source, items: source.items.slice(0, maxItems) }
+      ])) as CompanyInformationSnapshot["sources"]
     };
   }
 

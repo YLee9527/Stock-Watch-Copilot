@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CompanyInformationPanel, KLineChart, QuoteDetailsDialog } from "./QuoteDetailsDialog";
+import { KLineChart, QuoteDetailsDialog } from "./QuoteDetailsDialog";
+import { CompanyInformationList } from "./CompanyInformationPage";
 import { TechnicalAnalysisEngine } from "../services/technical/TechnicalAnalysisEngine";
 import { makeSeries } from "../services/technical/technicalTestFixtures";
 import { TechnicalInterpretationEngine } from "../services/technical/TechnicalInterpretationEngine";
@@ -36,8 +37,6 @@ describe("KLineChart", () => {
         interval="1d"
         chartResult={{ requestedChartProviderId: "sina", effectiveChartProviderId: "sina", series, attempts: [] }}
         chartLoading={false}
-        informationSnapshot={null}
-        informationLoading={false}
         technicalAnalysis={analysis}
         technicalInterpretation={interpretation}
         technicalAiRequest={null}
@@ -50,8 +49,7 @@ describe("KLineChart", () => {
         onRunTechnicalAi={() => {}}
         onToggleTechnicalAiHistory={() => {}}
         onIntervalChange={() => {}}
-        onRefreshInformation={() => {}}
-        onOpenInformationUrl={() => {}}
+        onOpenInformation={() => {}}
         onClose={() => {}}
       />
     );
@@ -66,35 +64,26 @@ describe("KLineChart", () => {
   });
 });
 
-describe("CompanyInformationPanel", () => {
-  it("renders category tabs, metadata, and safe clickable content", () => {
+describe("CompanyInformationList", () => {
+  it("shows the latest 20 items in order and links to the provider's full list", () => {
     const markup = renderToStaticMarkup(
-      <CompanyInformationPanel
+      <CompanyInformationList
         loading={false}
-        onRefresh={() => {}}
         onOpenUrl={() => {}}
-        snapshot={{
-          market: "SH",
-          symbol: "688276",
-          createdAt: "2026-08-20T10:00:00.000Z",
-          sources: {
-            companyNews: {
-              kind: "companyNews", state: "fresh", fetchedAt: "2026-08-20T10:00:00.000Z", errorMessage: null,
-              overviewUrl: "https://vip.stock.finance.sina.com.cn/news", items: [{
-                kind: "companyNews", sourceName: "新浪财经", title: "公司资讯标题", url: "https://finance.sina.com.cn/a",
-                publishedAt: "2026-08-20 10:00", summary: "", relevance: null, reportType: null, organization: null, analyst: null
-              }]
-            },
-            companyAnnouncement: { kind: "companyAnnouncement", state: "empty", fetchedAt: null, errorMessage: null, overviewUrl: null, items: [] },
-            researchReport: { kind: "researchReport", state: "empty", fetchedAt: null, errorMessage: null, overviewUrl: null, items: [] }
-          }
+        source={{
+          kind: "companyNews", state: "fresh", fetchedAt: "2026-08-25T10:00:00.000Z", errorMessage: null,
+          overviewUrl: "https://vip.stock.finance.sina.com.cn/news",
+          items: Array.from({ length: 22 }, (_, index) => ({
+            kind: "companyNews", sourceName: "新浪财经", title: `资讯条目 ${index + 1} 号`,
+            url: `https://finance.sina.com.cn/${index + 1}`, publishedAt: `2026-08-${String(index + 1).padStart(2, "0")} 10:00`,
+            summary: "", relevance: null, reportType: null, organization: null, analyst: null
+          }))
         }}
       />
     );
-    expect(markup).toContain("公司资讯");
-    expect(markup).toContain("公司公告");
-    expect(markup).toContain("研究报告");
-    expect(markup).toContain("公司资讯标题");
-    expect(markup).toContain("在新浪查看全部");
+    expect(markup.match(/<li>/g)).toHaveLength(20);
+    expect(markup).not.toContain("资讯条目 2 号");
+    expect(markup.indexOf("资讯条目 22 号")).toBeLessThan(markup.indexOf("资讯条目 3 号"));
+    expect(markup).toContain("查看全部");
   });
 });
