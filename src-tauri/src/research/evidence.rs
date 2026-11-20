@@ -89,6 +89,14 @@ fn titled_report(report: String, language: &str) -> String {
     {
         return report;
     }
+    for marker in ["**", "__"] {
+        if let Some(title) = first_line.trim().strip_prefix(marker).and_then(|line| line.strip_suffix(marker)) {
+            let title = title.trim();
+            if !title.is_empty() {
+                return report.replacen(first_line, &format!("## {title}"), 1);
+            }
+        }
+    }
     let title = if language == "zh-CN" { "研究报告" } else { "Research report" };
     format!("## {title}\n\n{}", report.trim_start_matches(['\n', '\r']))
 }
@@ -96,6 +104,7 @@ fn titled_report(report: String, language: &str) -> String {
 #[test]
 fn keeps_or_supplies_a_report_title() {
     assert_eq!(titled_report("## 持仓盘前观察\n\n正文".into(), "zh-CN"), "## 持仓盘前观察\n\n正文");
+    assert_eq!(titled_report("**盘前观察**\n\n## 一、背景".into(), "zh-CN"), "## 盘前观察\n\n## 一、背景");
     assert_eq!(titled_report("结论\n\n### 来源".into(), "zh-CN"), "## 研究报告\n\n结论\n\n### 来源");
     assert_eq!(titled_report("### ###\nAnalysis".into(), "en-US"), "## Research report\n\n### ###\nAnalysis");
 }

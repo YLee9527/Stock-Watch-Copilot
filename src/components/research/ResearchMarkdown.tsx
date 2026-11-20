@@ -70,24 +70,11 @@ function plainHeading(text: string, depth = 0): string {
 }
 
 export function researchReportTitle(report: string): string {
-  let close: RegExp | undefined;
-  for (const line of report.split(/\r\n?|\n/)) {
-    if (close) {
-      if (close.test(line)) close = undefined;
-      continue;
-    }
-    const code = line.match(fence);
-    if (code) {
-      close = closingFence(code[1]);
-      continue;
-    }
-    const title = line.match(heading);
-    if (title) {
-      const text = plainHeading(title[2]).trim();
-      if (text) return text;
-    }
-  }
-  return "";
+  const firstLine = report.split(/\r\n?|\n/).find(line => line.trim());
+  if (!firstLine) return "";
+  const markdownTitle = firstLine.match(heading)?.[2];
+  const boldTitle = firstLine.trim().match(/^(?:\*\*(.+?)\*\*|__(.+?)__)$/);
+  return plainHeading(markdownTitle ?? boldTitle?.[1] ?? boldTitle?.[2] ?? "").trim();
 }
 
 const rule = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;

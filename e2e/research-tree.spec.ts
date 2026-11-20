@@ -141,7 +141,8 @@ test("opens the conversation outline and follows the current research entry", as
   await expect(outline.getByRole("button")).toHaveText(["栏目快照", "栏目跟踪"]);
   await expect(outline.getByRole("button", { name: "栏目快照" })).toHaveAttribute("aria-current", "location");
   await outline.getByRole("button", { name: "栏目跟踪" }).click();
-  await expect(page.getByRole("heading", { name: "栏目跟踪" })).toBeInViewport();
+  await expect(outline.getByRole("button", { name: "栏目跟踪" })).toHaveAttribute("aria-current", "location");
+  await expect(page.locator("#research-run-lane1-1").getByText("栏目跟踪", { exact: true })).toBeInViewport();
   const scheduledRun = page.locator("#research-run-lane1-0");
   const prompt = scheduledRun.locator("details:last-child");
   const usage = scheduledRun.locator(".research-usage");

@@ -5,11 +5,14 @@ import { ResearchMarkdown, researchLink, researchReportTitle } from "./ResearchM
 const render = (text: string) => renderToStaticMarkup(<ResearchMarkdown text={text} />);
 
 describe("research report Markdown", () => {
-  it("uses the first report heading as plain text and skips headings in code", () => {
-    expect(researchReportTitle("~~~text\r\n# 示例\r\n~~~\r\n## **持仓盘前观察**（2026-11-19） ##\r\n## 大盘与板块"))
+  it("reads a leading Markdown title or standalone bold title without promoting sections", () => {
+    expect(researchReportTitle("\r\n## **持仓盘前观察**（2026-11-19） ##\r\n## 大盘与板块"))
       .toBe("持仓盘前观察（2026-11-19）");
+    expect(researchReportTitle("**持仓盘前观察（2026-11-20）**\n\n北京时间：07:30\n\n## 一、A股盘前背景"))
+      .toBe("持仓盘前观察（2026-11-20）");
     expect(researchReportTitle("## [季度业绩](https://example.com) 与 `现金流`")).toBe("季度业绩 与 现金流");
-    expect(researchReportTitle("暂无报告标题\n\n> ## 引用标题")).toBe("");
+    expect(researchReportTitle("北京时间：07:30\n\n## 一、A股盘前背景")).toBe("");
+    expect(researchReportTitle("~~~text\n# 示例\n~~~\n\n## 附录")).toBe("");
   });
   it("renders headings, emphasis, nested lists, quotations, code and comparison tables", () => {
     const html = render("## 核心判断\n\n**增长**与*风险*\n\n1. 事实\n   - 子项\n2. 推断\n\n> 待核实\n\n```ts\nconst value = 1;\n```\n\n| 周期 | 观点 |\n| --- | ---: |\n| 短期 | 观察 |\n| 长期 | `增长` |\n");
