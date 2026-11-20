@@ -7,10 +7,10 @@
       "title": "Stock Watch Copilot Pro · Selection Smoke",
       "titleBarStyle": "Overlay",
       "decorations": true,
-      "width": 1470,
-      "height": 1020,
-      "minWidth": 1470,
-      "minHeight": 1020
+      "width": 1176,
+      "height": 816,
+      "minWidth": 1176,
+      "minHeight": 816
     }]
   },
   "plugins": {
