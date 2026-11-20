@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { KLineChart, QuoteDetailsDialog } from "./QuoteDetailsDialog";
+import { KLineChart, StockAnalysisPanel } from "./StockAnalysisPanel";
 import { CompanyInformationList } from "./CompanyInformationPage";
 import { TechnicalAnalysisEngine } from "../services/technical/TechnicalAnalysisEngine";
 import { makeSeries } from "../services/technical/technicalTestFixtures";
@@ -31,8 +31,7 @@ describe("KLineChart", () => {
     };
     const interpretation = new TechnicalInterpretationEngine().interpret({ analysis, card });
     const markup = renderToStaticMarkup(
-      <QuoteDetailsDialog
-        open
+      <StockAnalysisPanel
         card={card}
         interval="1d"
         chartResult={{ requestedChartProviderId: "sina", effectiveChartProviderId: "sina", series, attempts: [] }}
@@ -49,7 +48,6 @@ describe("KLineChart", () => {
         onRunTechnicalAi={() => {}}
         onToggleTechnicalAiHistory={() => {}}
         onIntervalChange={() => {}}
-        onClose={() => {}}
       />
     );
     expect(markup).toContain("技术分析 · 1d");

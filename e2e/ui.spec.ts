@@ -277,10 +277,16 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   const card = page.locator(".stock-card").first();
   await expect(card).toBeVisible();
   await card.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "查看详情", "图表与分析", "信息", "复盘", "交给 Agent 研究",
+    "交易与收益", "设置提醒", "置顶窗口", "删除股票"
+  ]);
+  await expect(menu.getByRole("separator")).toHaveCount(3);
   await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
-  await expect(page.locator(".detail-dialog")).toBeVisible();
-  await expect(page.locator(".chart-intervals button")).toHaveText(["5分钟", "日K"]);
-  await expect(page.locator(".detail-dialog").getByRole("button", { name: "信息", exact: true })).toHaveCount(0);
+  const detail = page.locator(".detail-dialog");
+  await expect(detail.locator(".detail-grid")).toBeVisible();
+  await expect(detail.locator(".chart-intervals, .review-timeline-section")).toHaveCount(0);
 });
 
 test("switches and remembers the company information source", async ({ page }) => {
@@ -291,7 +297,7 @@ test("switches and remembers the company information source", async ({ page }) =
     await expect(menu.last()).toHaveText("删除股票");
     await page.getByRole("menuitem", { name: "信息", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "查看详情" })).toBeHidden();
-    await expect(page.locator(".company-information-header h1")).toBeVisible();
+    await expect(page.locator(".company-information-page .stock-page-header h1")).toBeVisible();
     await expect(page.getByRole("tab", { name: "新闻资讯", selected: true })).toBeVisible();
     return page.getByRole("combobox", { name: "公司资料来源" });
   };
@@ -360,7 +366,7 @@ for (const autoRefreshEnabled of [true, false]) {
     const content = page.locator(".company-information-page");
     await expect(content.getByText("资讯版本 1")).toBeVisible();
     await expect(content.getByRole("heading", { name: "沪电股份" })).toBeVisible();
-    await expect(content.getByText("SZ 002463")).toBeVisible();
+    await expect(content.getByText("SZ 002463 · 信息")).toBeVisible();
     const refresh = content.getByRole("button", { name: "刷新", exact: true });
     if (autoRefreshEnabled) {
       await expect(refresh).toHaveCount(0);
@@ -384,24 +390,33 @@ for (const autoRefreshEnabled of [true, false]) {
   });
 }
 
-test("supports the review tab and note editor", async ({ page }) => {
+test("opens the stock review page and note editor from the card menu", async ({ page }) => {
   await page.goto("/");
   await page.locator(".stock-card").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
-  await page.getByRole("button", { name: /复盘|Review/ }).click();
-  await expect(page.locator(".review-note-editor textarea")).toBeVisible();
+  await page.getByRole("menuitem", { name: "复盘", exact: true }).click();
+  await expect(page.locator(".stock-review-page .review-note-editor textarea")).toBeVisible();
+  await expect(page.locator(".detail-dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "返回股票看板" }).click();
+  await expect(page.locator(".stock-card").first()).toBeVisible();
+  await expect(page.locator(".stock-review-page")).toHaveCount(0);
 });
 
-test("pins and releases the chart data overlay", async ({ page }) => {
+test("opens chart analysis from the card menu and pins and releases its chart overlay", async ({ page }) => {
   await page.goto("/");
   await page.locator(".stock-card").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
-  const candle = page.locator(".candle-hit-area").first();
+  await page.getByRole("menuitem", { name: "图表与分析", exact: true }).click();
+  const analysis = page.locator(".stock-analysis-page");
+  await expect(analysis.locator(".chart-intervals button")).toHaveText(["5分钟", "日K"]);
+  await expect(page.locator(".detail-dialog")).toHaveCount(0);
+  const candle = analysis.locator(".candle-hit-area").first();
   await expect(candle).toBeVisible();
   await candle.click();
   await expect(page.locator(".candle-pin-highlight")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".candle-pin-highlight")).toHaveCount(0);
+  await expect(analysis).toBeVisible();
+  await page.getByRole("button", { name: "返回股票看板" }).click();
+  await expect(page.locator(".stock-card").first()).toBeVisible();
 });
 
 

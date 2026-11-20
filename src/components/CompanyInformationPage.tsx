@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../services/i18n/useI18n";
 import { companyInformationProviders } from "../services/information/CompanyInformationService";
 import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
-import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, StockIdentity } from "../types/domain";
+import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, NormalizedQuote, StockCard } from "../types/domain";
 import { formatTime } from "../utils/format";
-import { HeaderIconButton } from "./HeaderIconButton";
 import { Select } from "./Select";
+import { StockPage } from "./StockPage";
 
 const kindLabels = {
   companyNews: "detail.companyNews",
@@ -14,8 +14,9 @@ const kindLabels = {
 } as const;
 const kinds = Object.keys(kindLabels) as CompanyInformationKind[];
 
-type PageProps = StockIdentity & {
-  name: string;
+type PageProps = {
+  card: StockCard;
+  quote?: NormalizedQuote;
   provider: CompanyInformationProviderId;
   onProviderChange: (provider: CompanyInformationProviderId) => void;
   autoRefresh: boolean;
@@ -25,34 +26,28 @@ type PageProps = StockIdentity & {
   onOpenUrl: (url: string) => void;
 };
 
-export function CompanyInformationPage({ name, market, symbol, provider, onProviderChange, onBack, ...loadingProps }: PageProps) {
+export function CompanyInformationPage({ card, quote, provider, onProviderChange, onBack, ...loadingProps }: PageProps) {
   const { t } = useI18n();
   const [kind, setKind] = useState<CompanyInformationKind>("companyNews");
-  const stockCode = `${market} ${symbol}`;
+  const { market, symbol } = card;
   return (
-    <section className="company-information-page" aria-labelledby="company-information-stock">
-      <header className="company-information-header">
-        <HeaderIconButton icon="back" label={t("detail.informationBack")} onClick={onBack} autoFocus />
-        <div className="company-information-stock">
-          <h1 id="company-information-stock">{name || stockCode}</h1>
-          {name && name !== stockCode && <span>{stockCode}</span>}
-        </div>
+    <StockPage card={card} quote={quote} title={t("detail.information")} className="company-information-page" onBack={onBack} actions={
         <Select aria-label={t("detail.informationProvider")} value={provider} optionIcon={marketProviderIcon}
           onChange={event => onProviderChange(event.target.value as CompanyInformationProviderId)}>
           {Object.keys(companyInformationProviders).map(id => (
             <option key={id} value={id}>{formatMarketProviderName(id as CompanyInformationProviderId)}</option>
           ))}
         </Select>
-      </header>
+    }>
       <CompanyInformationContent
         key={`${market}:${symbol}:${provider}`}
         market={market} symbol={symbol} provider={provider} kind={kind} onKindChange={setKind} {...loadingProps}
       />
-    </section>
+    </StockPage>
   );
 }
 
-type ContentProps = Pick<PageProps, "market" | "symbol" | "provider" | "autoRefresh" | "refreshIntervalMs" | "active" | "onOpenUrl"> & {
+type ContentProps = Pick<StockCard, "market" | "symbol"> & Pick<PageProps, "provider" | "autoRefresh" | "refreshIntervalMs" | "active" | "onOpenUrl"> & {
   kind: CompanyInformationKind;
   onKindChange: (kind: CompanyInformationKind) => void;
 };

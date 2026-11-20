@@ -72,10 +72,16 @@ function ChartSvg({ points, indicators, preferences, analysis, card, language }:
   const [hovered, setHovered] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setPinned(null); };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    if (pinned === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest('[aria-modal="true"]'))) return;
+      event.preventDefault();
+      setPinned(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [pinned]);
   const width = 820; const left = 14; const right = 68; const mainTop = 18; const mainBottom = 258;
   const volumeTop = 278; const volumeBottom = preferences.volume ? 348 : 278;
   const macdTop = volumeBottom + (preferences.volume ? 22 : 0); const macdBottom = macdTop + (preferences.macd ? 78 : 0);

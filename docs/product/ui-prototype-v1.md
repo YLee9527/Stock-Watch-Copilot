@@ -480,15 +480,16 @@ abs(currentPrice - targetPrice) / targetPrice <= 0.01
 
 ### 9.3 菜单项
 
-菜单顺序固定：
+菜单按下列顺序分组，通过分隔线划分：
 
-```text
-设置提醒
-标记为重点
-查看详情
-信息
-删除
-```
+| 分组 | 菜单项 |
+| --- | --- |
+| 查看资料 | 查看详情 → 图表与分析 → 信息 |
+| 复盘与研究 | 复盘 → 交给 Agent 研究（支持研究的股票） |
+| 股票管理 | 交易与收益 → 设置提醒 → 置顶窗口或取消置顶窗口 |
+| 删除 | 删除股票 |
+
+「查看详情」打开行情明细弹窗。「图表与分析」「信息」「复盘」各自从右键菜单直接进入主窗口的独立页面，使用页头左侧的返回按钮回到股票看板。
 
 卡片跨栏移动与排序使用拖拽，右键菜单不提供移动入口。
 
@@ -1059,14 +1060,7 @@ Status rules:
 - 观察中: gray badge
 
 Right-click context menu:
-When right-clicking a stock card, show a native macOS-style floating menu with:
-- 设置提醒
-- 标记为重点
-- 查看详情
-- 信息
-- 删除
-
-The last item must be 删除, styled as destructive red text.
+Group the items in the order specified in [section 9.3](#93-菜单项). The final item is 删除股票, styled as destructive red text.
 
 Use China stock color convention:
 - Red means up.

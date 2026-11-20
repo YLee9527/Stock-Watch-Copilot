@@ -1467,18 +1467,6 @@ button {
   line-height: 1;
 }
 
-.detail-tabs {
-  display: flex;
-  gap: 4px;
-  margin-top: 14px;
-  padding: 3px;
-  width: fit-content;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--soft-bg);
-}
-
-.detail-tabs button,
 .timeline-filters button,
 .chart-indicator-legend button {
   padding: 5px 9px;
@@ -1487,47 +1475,46 @@ button {
   color: var(--muted);
 }
 
-.detail-tabs button.active,
 .timeline-filters button.active,
 .chart-indicator-legend button.active {
   background: var(--hover-bg);
   color: var(--fg);
 }
 
-.app-window.information-full {
+.app-window.stock-page-open {
   grid-template-rows: 40px minmax(0, 1fr) 26px;
 }
 
-.company-information-page {
+.stock-page {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  --information-inset: clamp(12px, 3vw, 32px);
+  --stock-page-inset: clamp(12px, 3vw, 32px);
 }
 
-.company-information-header {
+.stock-page-header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 12px var(--information-inset);
+  padding: 12px var(--stock-page-inset);
   background: var(--card-bg);
   border-bottom: 1px solid var(--border);
 }
 
-.company-information-stock {
+.stock-page-heading {
   min-width: 0;
 }
 
-.company-information-stock h1 {
+.stock-page-heading h1 {
   margin: 0 0 2px;
   font-size: 18px;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-.company-information-stock span {
+.stock-page-heading span {
   color: var(--muted);
   font-size: 12px;
 }
@@ -1540,7 +1527,17 @@ button {
 
 .company-information-scroll {
   overflow: auto;
-  padding: 0 var(--information-inset) 20px;
+  padding: 0 var(--stock-page-inset) 20px;
+}
+
+.stock-page-scroll {
+  overflow: auto;
+  padding: 0 var(--stock-page-inset) 20px;
+}
+
+.stock-page-content {
+  max-width: 1200px;
+  margin-inline: auto;
 }
 
 .company-information-toolbar,
@@ -1554,7 +1551,7 @@ button {
 .company-information-toolbar {
   justify-content: space-between;
   flex-wrap: wrap;
-  padding: 12px var(--information-inset) 8px;
+  padding: 12px var(--stock-page-inset) 8px;
 }
 
 .information-subtabs {

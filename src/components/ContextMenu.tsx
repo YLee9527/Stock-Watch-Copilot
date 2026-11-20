@@ -11,7 +11,7 @@ type ContextMenuProps = {
   onToggleFloatingWindow: () => void;
   onResearch?: () => void;
   onDetails: () => void;
-  onInformation: () => void;
+  onStockPage: (page: "analysis" | "information" | "review") => void;
   onDelete: () => void;
 };
 
@@ -24,7 +24,7 @@ export function ContextMenu({
   onToggleFloatingWindow,
   onResearch,
   onDetails,
-  onInformation,
+  onStockPage,
   onDelete
 }: ContextMenuProps) {
   const { t, language } = useI18n();
@@ -37,27 +37,33 @@ export function ContextMenu({
       style={{ left: state.x, top: state.y }}
       onClick={(event) => event.stopPropagation()}
     >
-      <button className="menu-item" type="button" role="menuitem" onClick={onSetAlerts}>
-        {language === "zh-CN" ? "设置提醒" : "Set alerts"}
+      <button className="menu-item" type="button" role="menuitem" onClick={onDetails}>
+        {t("context.details")}
+      </button>
+      <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("analysis")}>
+        {t("detail.chartAnalysis")}
+      </button>
+      <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("information")}>
+        {t("detail.information")}
       </button>
       <div className="menu-separator" role="separator" />
-      <button className="menu-item" type="button" role="menuitem" onClick={onOpenTrading}>
-        {t("context.trading")}
-      </button>
-      <div className="menu-separator" role="separator" />
-      <button className="menu-item" type="button" role="menuitem" onClick={onToggleFloatingWindow}>
-        {getFloatingWindowMenuLabel(fixedToScreen, t)}
+      <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("review")}>
+        {t("detail.review")}
       </button>
       {onResearch && (
         <button className="menu-item" type="button" role="menuitem" onClick={onResearch}>
           {language === "zh-CN" ? "交给 Agent 研究" : "Research with Agent"}
         </button>
       )}
-      <button className="menu-item" type="button" role="menuitem" onClick={onDetails}>
-        {t("context.details")}
+      <div className="menu-separator" role="separator" />
+      <button className="menu-item" type="button" role="menuitem" onClick={onOpenTrading}>
+        {t("context.trading")}
       </button>
-      <button className="menu-item" type="button" role="menuitem" onClick={onInformation}>
-        {t("detail.information")}
+      <button className="menu-item" type="button" role="menuitem" onClick={onSetAlerts}>
+        {language === "zh-CN" ? "设置提醒" : "Set alerts"}
+      </button>
+      <button className="menu-item" type="button" role="menuitem" onClick={onToggleFloatingWindow}>
+        {getFloatingWindowMenuLabel(fixedToScreen, t)}
       </button>
       <div className="menu-separator" role="separator" />
       <button className="menu-item destructive" type="button" role="menuitem" onClick={onDelete}>
