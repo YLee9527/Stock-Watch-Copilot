@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
 import type { NormalizedQuote, StockCard } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
 import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 
-export function QuoteDetailsDialog({ card, quote, onClose }: {
+export function QuoteDetailsDialog({ card, quote, onClose, children }: {
   card?: StockCard;
   quote?: NormalizedQuote;
   onClose: () => void;
+  children: ReactNode;
 }) {
   const { t } = useI18n();
   if (!card) return null;
@@ -41,6 +43,7 @@ export function QuoteDetailsDialog({ card, quote, onClose }: {
           </div>
           <button className="ghost-btn detail-close" type="button" onClick={onClose} aria-label={t("dialog.close")}>×</button>
         </header>
+        {children}
         <section className="detail-info-section">
           <h4>{t("detail.quoteInformation")}</h4>
           <div className="detail-grid">

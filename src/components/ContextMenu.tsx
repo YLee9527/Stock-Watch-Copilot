@@ -11,7 +11,7 @@ type ContextMenuProps = {
   onToggleFloatingWindow: () => void;
   onResearch?: () => void;
   onDetails: () => void;
-  onStockPage: (page: "analysis" | "information" | "review") => void;
+  onStockPage: (page: "information" | "review") => void;
   onDelete: () => void;
 };
 
@@ -39,9 +39,6 @@ export function ContextMenu({
     >
       <button className="menu-item" type="button" role="menuitem" onClick={onDetails}>
         {t("context.details")}
-      </button>
-      <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("analysis")}>
-        {t("detail.chartAnalysis")}
       </button>
       <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("information")}>
         {t("detail.information")}

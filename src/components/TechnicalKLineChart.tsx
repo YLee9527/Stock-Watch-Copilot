@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartDisplayPreferences, KLinePoint, StockCard, TechnicalAnalysisResult, TechnicalIndicatorPoint } from "../types/domain";
 import type { SupportedLanguage } from "../services/i18n/I18nService";
 import { DETAIL_CHART_VISIBLE_POINTS } from "../services/technical/TechnicalAnalysisConfig";
@@ -71,11 +71,13 @@ function ChartSvg({ points, indicators, preferences, analysis, card, language }:
 }) {
   const [hovered, setHovered] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
+  const chartRef = useRef<SVGSVGElement>(null);
   useEffect(() => {
     if (pinned === null) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented ||
-        (event.target instanceof Element && event.target.closest('[aria-modal="true"]'))) return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const dialog = event.target instanceof Element ? event.target.closest('[aria-modal="true"]') : null;
+      if (dialog && !dialog.contains(chartRef.current)) return;
       event.preventDefault();
       setPinned(null);
     };
@@ -138,7 +140,7 @@ function ChartSvg({ points, indicators, preferences, analysis, card, language }:
       {[0,Math.floor((points.length-1)/2),points.length-1].map((index)=><text className="chart-axis-label chart-time-label" key={index} x={x(index)} y={height-6} textAnchor="middle">{formatTime(points[index]?.time)}</text>)}
     </>, [analysis, card, height, indicators, language, points, preferences, rawMin, rawMax, range]);
   return (
-    <svg className="kline-chart technical-kline-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="K line technical chart"
+    <svg ref={chartRef} className="kline-chart technical-kline-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="K line technical chart"
       onClick={() => setPinned(null)} onMouseLeave={() => setHovered(null)} onMouseMove={(event) => {
         const bounds = event.currentTarget.getBoundingClientRect();
         const svgX = (event.clientX - bounds.left) / bounds.width * width;
