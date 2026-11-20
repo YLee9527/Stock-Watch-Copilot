@@ -197,6 +197,11 @@
 .research-workspace { container-type: inline-size; }
 .research-workspace button { transition: background .15s, border-color .15s; }
 .research-workspace button:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--border-strong); }
+.research-workspace .dialog .solid-btn.destructive {
+  background: oklch(50% 0.17 28);
+  border-color: transparent;
+  color: white;
+}
 .research-workspace :is(button, input, select, textarea, a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .research-workspace button:disabled { cursor: default; opacity: .45; }
 .research-header { min-height: 56px; flex-shrink: 0; padding: 10px 20px; background: var(--card-bg); }

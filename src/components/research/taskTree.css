@@ -45,7 +45,7 @@
 }
 .task-tree-menu button { display: block; width: 100%; max-width: none; margin: 0; padding: 7px 9px; text-align: left; background: transparent; border: 0; border-radius: 4px; color: inherit; font: inherit; font-size: 12px; }
 .task-tree-menu button.destructive { color: var(--sell); }
-.task-tree-menu button:hover, .task-tree-menu button:focus-visible { background: var(--control-bg); }
+.task-tree-menu button:hover, .task-tree-menu button:focus-visible { background: var(--hover-bg); }
 .task-tree-menu button:focus-visible, .task-tree button:focus-visible, .task-tree input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .task-tree .task-tree-rename { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding: 6px; }
 .task-tree .task-tree-rename input { width: 100%; min-width: 0; padding: 6px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--control-bg); color: var(--fg); font: inherit; font-size: 12px; }
