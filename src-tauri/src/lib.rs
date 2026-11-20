@@ -180,6 +180,7 @@ pub fn run() {
             research::research_changes,
             research::research_mark_seen,
             research::research_list,
+            research::research_delete_task,
             research::research_history,
             research::schedules::research_schedule_save,
             research::schedules::research_schedule_action,

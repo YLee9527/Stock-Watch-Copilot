@@ -8,10 +8,10 @@ type OrganizationControls = {
   updateTask: (id: string, patch: TaskPresentation) => boolean;
   toggleGroup: (id: string) => boolean;
 };
-export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected, onSelect, name, organization: controls, search = "", status, renderDetails, showActions = true }: {
+export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected, onSelect, name, organization: controls, search = "", status, renderDetails, onDelete, showActions = true }: {
   tasks: T[]; lanes: StockLane[]; zh: boolean; selected?: string; onSelect: (task: T) => void;
   name: (task: T) => string; organization: OrganizationControls; search?: string;
-  status?: (task: T) => string; renderDetails?: (task: T) => ReactNode; showActions?: boolean;
+  status?: (task: T) => string; renderDetails?: (task: T) => ReactNode; onDelete?: (task: T) => void; showActions?: boolean;
 }) {
   const l = (cn: string, en: string) => zh ? cn : en;
   const { organization, updateTask, toggleGroup } = controls;
@@ -91,6 +91,7 @@ export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected
               <button type="button" onClick={() => { setTitle(label); setRenaming(task.id); setMenu(""); }}>{l("重命名", "Rename")}</button>
               {presentation.title && <button type="button" onClick={() => { updateTask(task.id, { title: undefined }); closeMenu(); }}>{l("恢复原始名称", "Restore original name")}</button>}
               <button type="button" onClick={() => { updateTask(task.id, { archived: !presentation.archived }); closeMenu(); }}>{presentation.archived ? l("恢复到列表", "Restore to list") : l("归档", "Archive")}</button>
+              {onDelete && <button className="destructive" type="button" onClick={() => { closeMenu(); onDelete(task); }}>{l("删除", "Delete")}</button>}
             </div>}
             {selected === task.id && renderDetails?.(task)}
           </div>;

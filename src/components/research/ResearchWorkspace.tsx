@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "../Popover";
 import { Select } from "../Select";
 import { researchPlugins, type ResearchPluginStatus, type ResearchPluginId } from "../../services/analysis/ResearchPluginService";
 import { ResearchUsage, capabilityNames, type ResearchUsageData } from "./ResearchUsage";
@@ -108,6 +109,8 @@ export function ResearchWorkspace({
     [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [deleteTask, setDeleteTask] = useState<Task | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [revision, refresh] = useState(0);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -191,6 +194,43 @@ export function ResearchWorkspace({
       clearTimeout(timer);
     };
   }, [selected, revision, native, mode]);
+  async function confirmDeleteTask() {
+    if (!deleteTask || deleting) return;
+    const { id } = deleteTask;
+    setDeleting(true);
+    setError("");
+    try {
+      await invoke("research_delete_task", { task: id });
+      setTasks(previous => previous.filter(task => task.id !== id));
+      if (selected === id) {
+        setSelected("");
+        setRuns([]);
+      }
+      setDrafts(previous => {
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
+      setCapabilityChoices(previous => {
+        const next = { ...previous };
+        delete next[id];
+        return next;
+      });
+      organization.removeTask(id);
+      refresh(previous => previous + 1);
+    } catch (error) {
+      const message = String(error);
+      setError(message === "research_delete_running"
+        ? l("任务正在执行。请取消本次运行或等它结束后再删除。", "Cancel the active run or wait for it to finish before deleting the task.")
+        : message === "research_delete_batch_linked"
+          ? l("此任务关联选股核查批次，已保留以维护该批次的记录。", "This task is linked to a stock-selection review batch and is needed for its history.")
+          : message);
+    } finally {
+      setDeleteTask(null);
+      setDeleting(false);
+    }
+  }
+
   async function submit() {
     if (
       busy ||
@@ -327,7 +367,8 @@ export function ResearchWorkspace({
             <TaskTree tasks={visibleTasks} lanes={lanes} zh={zh} selected={selected}
               name={taskName} organization={organization} search={search}
               status={task => task.scheduleEnabled ? l("持续跟踪中", "Tracking enabled") : ""}
-              onSelect={task => { setRuns([]); setSelected(task.id); setError(""); }} />
+              onSelect={task => { setRuns([]); setSelected(task.id); setError(""); }}
+              onDelete={native ? setDeleteTask : undefined} />
           </div>
         </nav>
         <div className="research-main">
@@ -659,6 +700,14 @@ export function ResearchWorkspace({
           </form>
         </div>
       </div>
+      <ConfirmDialog open={Boolean(deleteTask)} title={l("删除任务", "Delete task")}
+        message={deleteTask ? l(
+          `将永久删除「${taskTitle(deleteTask, organization.organization)}」及其对话、报告、执行记录和定时计划。`,
+          `Permanently delete “${taskTitle(deleteTask, organization.organization)}” and its conversation, reports, run history, and schedule.`
+        ) : ""}
+        confirmText={l("确认删除", "Confirm deletion")} disabled={deleting}
+        onCancel={() => { if (!deleting) setDeleteTask(null); }}
+        onConfirm={() => void confirmDeleteTask()} />
     </section>
   );
 }

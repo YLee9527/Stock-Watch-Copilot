@@ -18,6 +18,12 @@ const outlineRuns = (taskId, titles) => titles.map((question, i) => ({
 globalThis.isTauri=true;
 window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
  if(command==='research_list') return structuredClone(tasks);
+ if(command==='research_delete_task') {
+   window.fixtureDeletedTask = args.task;
+   const index = tasks.findIndex(task => task.id === args.task);
+   if (index >= 0) tasks.splice(index, 1);
+   return null;
+ }
  if (command === 'research_history' && params.has('outline')) {
    if (args.task === 'one') return outlineRuns('one', ['分析季度业绩', '复核现金流', '整理风险结论']);
    if (args.task === 'lane1') return outlineRuns('lane1', ['栏目快照', '栏目跟踪']);

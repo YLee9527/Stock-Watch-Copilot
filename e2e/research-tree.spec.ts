@@ -154,3 +154,40 @@ test("opens the conversation outline and follows the current research entry", as
   await prompt.locator("summary").click();
   await expect(prompt.getByText("汇总栏目动态", { exact: true })).toBeVisible();
 });
+
+test("shows task deletion in red and waits for explicit confirmation", async ({ page }) => {
+  await page.goto("/e2e/research-tree-preview.html?outline=1");
+  const nav = page.getByRole("navigation", { name: "研究任务" });
+  const task = nav.getByRole("button", { name: "分析季度业绩", exact: true });
+  const more = nav.getByRole("button", { name: "任务操作: 分析季度业绩" });
+  await task.click();
+  await more.click();
+  await nav.getByRole("button", { name: "归档", exact: true }).click();
+  await nav.getByRole("button", { name: "已归档 1" }).click();
+  await more.click();
+  const remove = nav.getByRole("button", { name: "删除", exact: true });
+  const red = await remove.evaluate(button => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--sell)";
+    button.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(remove).toHaveCSS("color", red);
+  await remove.click();
+  const confirmation = page.getByRole("alertdialog", { name: "删除任务" });
+  await expect(confirmation).toContainText("分析季度业绩");
+  await expect(confirmation).toContainText("对话、报告、执行记录和定时计划");
+  await confirmation.getByRole("button", { name: "取消" }).click();
+  await expect(task).toBeVisible();
+  await more.click();
+  await remove.click();
+  await confirmation.getByRole("button", { name: "确认删除" }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(task).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "对话索引" })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as Window & { fixtureDeletedTask?: string }).fixtureDeletedTask)).toBe("one");
+  await nav.getByRole("button", { name: "未归档" }).click();
+  await expect(nav.getByRole("button", { name: "跟踪公告风险", exact: true })).toBeVisible();
+});

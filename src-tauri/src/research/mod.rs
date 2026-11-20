@@ -198,6 +198,44 @@ pub fn research_ask(
     })
 }
 #[tauri::command]
+pub fn research_delete_task(storage: State<'_, AppStorage>, task: String) -> Result<(), String> {
+    storage.with_db(|db| delete_task(&mut db.connection, &task))
+}
+
+fn delete_task(db: &mut Connection, task: &str) -> Result<(), String> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(err)?;
+    let running: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM research_runs WHERE task_id=?1 AND status='running')",
+        [task], |row| row.get(0),
+    ).map_err(err)?;
+    if running {
+        return Err("research_delete_running".into());
+    }
+    let linked: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM selection_review_items WHERE task_id=?1)",
+        [task], |row| row.get(0),
+    ).map_err(err)?;
+    if linked {
+        return Err("research_delete_batch_linked".into());
+    }
+    tx.execute(
+        "DELETE FROM weixin_outbox WHERE EXISTS(
+             SELECT 1 FROM research_runs r WHERE r.task_id=?1
+             AND (weixin_outbox.id='result-'||r.id OR instr(weixin_outbox.id,'result-'||r.id||'-')=1)
+         )",
+        [task],
+    ).map_err(err)?;
+    tx.execute("DELETE FROM weixin_runs WHERE task=?1", [task]).map_err(err)?;
+    tx.execute(
+        "DELETE FROM research_tool_events WHERE run_id IN (SELECT id FROM research_runs WHERE task_id=?1)",
+        [task],
+    ).map_err(err)?;
+    tx.execute("DELETE FROM research_runs WHERE task_id=?1", [task]).map_err(err)?;
+    tx.execute("DELETE FROM research_tasks WHERE id=?1", [task]).map_err(err)?;
+    tx.commit().map_err(err)
+}
+
+#[tauri::command]
 pub fn research_list(storage: State<'_, AppStorage>) -> Result<Vec<Value>, String> {
     storage.with_db(|db| list_tasks(&db.connection))
 }
@@ -496,6 +534,48 @@ mod tests {
         schedules::initialize(&db).unwrap();
         db
     }
+    #[test]
+    fn deletes_a_task_and_only_its_dependent_records() {
+        let mut db = database();
+        db.execute_batch("PRAGMA foreign_keys=ON; CREATE TABLE selection_runs(id TEXT PRIMARY KEY);").unwrap();
+        crate::selection::batches::initialize(&db).unwrap();
+        crate::weixin::initialize(&db).unwrap();
+        db.execute_batch(
+            "INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language)
+                SELECT 'other',instrument,stock_name,card,scope,goal,created,language FROM research_tasks WHERE id='task';
+             INSERT INTO research_runs(id,task_id,question,created,status)
+                VALUES('completed','task','report',1,'completed'),('queued','task','next',2,'queued'),
+                      ('other-run','other','other',3,'completed');
+             INSERT INTO research_tool_events VALUES('completed','tool','search','completed',1);
+             INSERT INTO weixin_runs VALUES('completed','task');
+             INSERT INTO weixin_outbox(id,body,created)
+                VALUES('result-completed','body',1),('result-completed-2','body',1),('result-other-run','other',1);"
+        ).unwrap();
+
+        db.execute("UPDATE research_runs SET status='running' WHERE id='queued'", []).unwrap();
+        assert_eq!(delete_task(&mut db, "task").unwrap_err(), "research_delete_running");
+        db.execute("UPDATE research_runs SET status='queued' WHERE id='queued'", []).unwrap();
+
+        db.execute_batch(
+            "INSERT INTO selection_runs VALUES('selection');
+             INSERT INTO selection_review_batches VALUES('batch','request','selection',1,'{}','active');
+             INSERT INTO selection_review_items VALUES('batch','instrument','name','task','completed',1);"
+        ).unwrap();
+        assert_eq!(delete_task(&mut db, "task").unwrap_err(), "research_delete_batch_linked");
+        db.execute("DELETE FROM selection_review_items", []).unwrap();
+
+        delete_task(&mut db, "task").unwrap();
+        delete_task(&mut db, "task").unwrap();
+        for (table, expected) in [
+            ("research_tasks", 1), ("research_runs", 1), ("research_tool_events", 0),
+            ("weixin_runs", 0), ("weixin_outbox", 1),
+        ] {
+            let count: i64 = db.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
+            assert_eq!(count, expected, "{table}");
+        }
+        assert_eq!(db.query_row("SELECT id FROM weixin_outbox", [], |row| row.get::<_, String>(0)).unwrap(), "result-other-run");
+    }
+
     #[test]
     fn overdue_periods_coalesce_and_open_run_is_unique() {
         let db = database();

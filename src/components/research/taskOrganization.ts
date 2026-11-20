@@ -41,6 +41,10 @@ export function useTaskOrganization() {
   }
   return { organization, error,
     updateTask: (id: string, patch: TaskPresentation) => save(current => ({ ...current, tasks: { ...current.tasks, [id]: { ...current.tasks[id], ...patch } } })),
+    removeTask: (id: string) => save(current => {
+      delete current.tasks[id];
+      return current;
+    }),
     toggleGroup: (id: string) => save(current => ({ ...current, collapsed: { ...current.collapsed, [id]: !current.collapsed[id] } })),
   };
 }
