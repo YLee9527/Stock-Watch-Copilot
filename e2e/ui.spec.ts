@@ -466,6 +466,27 @@ test("opens chart analysis inside stock details and pins and releases its chart 
   await expect(candle).toBeVisible();
   await candle.click();
   await expect(page.locator(".candle-pin-highlight")).toBeVisible();
+  const indicatorTrigger = analysis.getByRole("button", { name: "指标", exact: true });
+  await indicatorTrigger.click();
+  const indicatorPanel = analysis.getByRole("group", { name: "指标", exact: true });
+  const themeColors = await indicatorPanel.evaluate(panel => {
+    const root = document.documentElement;
+    const originalTheme = root.dataset.theme;
+    const tooltip = document.querySelector(".chart-tooltip rect")!;
+    const colors = ["light", "dark"].map(theme => {
+      root.dataset.theme = theme;
+      return { panel: getComputedStyle(panel).backgroundColor, tooltip: getComputedStyle(tooltip).fill };
+    });
+    if (originalTheme) root.dataset.theme = originalTheme;
+    else delete root.dataset.theme;
+    return colors;
+  });
+  expect(themeColors[0].panel).toBe(themeColors[0].tooltip);
+  expect(themeColors[1].panel).toBe(themeColors[1].tooltip);
+  expect(themeColors[0].panel).not.toBe(themeColors[1].panel);
+  await page.keyboard.press("Escape");
+  await expect(indicatorTrigger).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".candle-pin-highlight")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".candle-pin-highlight")).toHaveCount(0);
   await expect(analysis).toBeVisible();
@@ -522,14 +543,23 @@ test("zooms, pans, changes chart style and saves a drawing per period", async ({
   expect(Number(await body.getAttribute("width"))).toBeCloseTo(initialWidth * 60 / 51);
   await analysis.getByRole("button", { name: "重置视图" }).click();
 
-  const style = analysis.getByRole("combobox", { name: "图表样式" });
-  await style.selectOption("line");
+  await analysis.getByRole("button", { name: "蜡烛图", exact: true }).click();
+  const styles = analysis.getByRole("group", { name: "图表样式" });
+  await expect(styles.getByRole("button", { name: "蜡烛图", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await styles.getByRole("button", { name: "收盘线", exact: true }).click();
   await expect(analysis.locator(".chart-close-line")).toBeVisible();
-  await style.selectOption("candles");
-  await analysis.getByText("指标", { exact: true }).click();
-  await analysis.getByRole("button", { name: "MACD", exact: true }).click();
+  await analysis.getByRole("button", { name: "收盘线", exact: true }).click();
+  await styles.getByRole("button", { name: "蜡烛图", exact: true }).click();
+  const indicatorTrigger = analysis.getByRole("button", { name: "指标", exact: true });
+  await indicatorTrigger.click();
+  const macd = analysis.getByRole("button", { name: "MACD", exact: true });
+  await expect(macd).toHaveAttribute("aria-pressed", "true");
+  const selectedBackground = await macd.evaluate(button => getComputedStyle(button).backgroundColor);
+  await macd.click();
+  await expect(macd).toHaveAttribute("aria-pressed", "false");
+  await expect(macd).not.toHaveCSS("background-color", selectedBackground);
   await expect(analysis.locator(".indicator-line.macd-dif")).toHaveCount(0);
-  await analysis.getByText("指标", { exact: true }).click();
+  await indicatorTrigger.click();
 
   await analysis.getByRole("button", { name: "趋势线", exact: true }).click();
   await analysis.locator(".candle-hit-area").nth(12).click({ position: { x: 2, y: 66 } });

@@ -80,6 +80,9 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const total = allPoints.length;
   const [view, setView] = useState<ChartViewport>({ count: DETAIL_CHART_VISIBLE_POINTS, anchorTime: null });
   const [style, setStyle] = useState<"candles" | "line">("candles");
+  const [openOptions, setOpenOptions] = useState<"style" | "indicators" | null>(null);
+  const optionsRef = useRef<HTMLDivElement>(null);
+  const optionsId = useId();
   const [tool, setTool] = useState<ChartDrawTool>("cursor");
   const [snap, setSnap] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -111,6 +114,25 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const indicators = useMemo(() => allIndicators.slice(viewport.start, end), [allIndicators, viewport.start, end]);
   const pinnedIndex = pinnedTime === null ? -1 : (indexByTime.get(pinnedTime) ?? -1) - viewport.start;
   const pinned = pinnedIndex >= 0 && pinnedIndex < viewport.count ? pinnedIndex : null;
+
+  useEffect(() => {
+    if (!openOptions) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !optionsRef.current?.contains(event.target)) setOpenOptions(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      optionsRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus();
+      setOpenOptions(null);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape, true);
+    };
+  }, [openOptions]);
 
   useEffect(() => {
     if (pinned === null && pending === null && tool === "cursor") return;
@@ -396,6 +418,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
       </text>)}
     </>, [points, indicators, preferences, style, card, analysis, lastIsCurrent, language, width, height]);
   const visibleDrawings = hidden ? [] : drawings.map(drawing => moving?.id === drawing.id ? moving : drawing);
+  const chartStyles = { candles: text("蜡烛图", "Candles"), line: text("收盘线", "Close line") };
   return (
     <div className="technical-chart-wrap">
       <div className="chart-workspace-toolbar">
@@ -406,21 +429,35 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
             {text("重置视图", "Reset view")}
           </button>
         </div>
-        <div className="chart-view-options">
-          <select className="chart-style-select" aria-label={text("图表样式", "Chart style")} value={style}
-            onChange={event => setStyle(event.target.value === "line" ? "line" : "candles")}>
-            <option value="candles">{text("蜡烛图", "Candles")}</option>
-            <option value="line">{text("收盘线", "Close line")}</option>
-          </select>
-          <details className="chart-indicators-menu">
-            <summary>{text("指标", "Indicators")}</summary>
-            <div className="chart-indicator-legend">
+        <div className="chart-view-options" ref={optionsRef}>
+          <div className="chart-dropdown">
+            <button className="chart-dropdown-trigger" type="button" aria-expanded={openOptions === "style"}
+              aria-controls={`${optionsId}-style`} onClick={() => setOpenOptions(openOptions === "style" ? null : "style")}>
+              {chartStyles[style]}
+            </button>
+            <div id={`${optionsId}-style`} className="chart-dropdown-panel" role="group" aria-label={text("图表样式", "Chart style")} hidden={openOptions !== "style"}>
+              {(["candles", "line"] as const).map(value => (
+                <button type="button" key={value} aria-pressed={style === value} onClick={() => {
+                  setStyle(value);
+                  optionsRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus();
+                  setOpenOptions(null);
+                }}>{chartStyles[value]}</button>
+              ))}
+            </div>
+          </div>
+          <div className="chart-dropdown">
+            <button className="chart-dropdown-trigger" type="button" aria-expanded={openOptions === "indicators"}
+              aria-controls={`${optionsId}-indicators`} onClick={() => setOpenOptions(openOptions === "indicators" ? null : "indicators")}>
+              {text("指标", "Indicators")}
+            </button>
+            <div id={`${optionsId}-indicators`} className="chart-dropdown-panel chart-indicator-legend" role="group"
+              aria-label={text("指标", "Indicators")} hidden={openOptions !== "indicators"}>
               {legendItems(language, preferences.interval).map(([key, label]) => (
-                <button className={preferences[key] ? `active indicator-${key}` : ""} type="button" key={key}
+                <button type="button" key={key}
                   aria-pressed={preferences[key]} onClick={() => onToggle(key)}>{label}</button>
               ))}
             </div>
-          </details>
+          </div>
         </div>
       </div>
       <div className="chart-workspace-body">
