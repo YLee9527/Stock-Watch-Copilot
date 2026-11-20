@@ -15,6 +15,7 @@ import {
 } from "./SinaCompanyInformationParser";
 import { eastmoneyCompanyRequest, parseEastmoneyCompanyInformation } from "./EastmoneyCompanyInformation";
 import { parseTencentCompanyInformation, tencentCompanyRequest } from "./TencentCompanyInformation";
+import { parseTonghuashunCompanyInformation, tonghuashunCompanyRequest } from "./TonghuashunCompanyInformation";
 import { normalizeExternalUrl } from "./externalUrl";
 import { SINA_CAPABILITY, supportsProviderFeature } from "../market/providerCapabilities";
 
@@ -31,7 +32,11 @@ const adapters = {
     request: eastmoneyCompanyRequest,
     parse: (text, input, kind) => parseEastmoneyCompanyInformation(text, input.symbol.trim(), kind)
   },
-  tencent: { request: tencentCompanyRequest, parse: parseTencentCompanyInformation }
+  tencent: { request: tencentCompanyRequest, parse: parseTencentCompanyInformation },
+  tonghuashun: {
+    request: tonghuashunCompanyRequest,
+    parse: (text, input, kind) => parseTonghuashunCompanyInformation(text, kind)
+  }
 } satisfies Record<CompanyInformationProviderId, {
   request: (input: StockIdentity, kind: CompanyInformationKind, now: Date) => CompanyInformationEndpoint | null;
   parse: (text: string, input: StockIdentity, kind: CompanyInformationKind, url: string) => CompanyInformationItem[];
@@ -200,5 +205,6 @@ export const companyInformationService = new CompanyInformationService();
 export const companyInformationProviders = {
   sina: companyInformationService,
   eastmoney: new CompanyInformationService({ provider: "eastmoney" }),
-  tencent: new CompanyInformationService({ provider: "tencent" })
+  tencent: new CompanyInformationService({ provider: "tencent" }),
+  tonghuashun: new CompanyInformationService({ provider: "tonghuashun" })
 };

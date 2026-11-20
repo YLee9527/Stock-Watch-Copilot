@@ -11,7 +11,8 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   "data.eastmoney.com",
   "so.eastmoney.com",
   "gu.qq.com",
-  "stockpage.10jqka.com.cn"
+  "stockpage.10jqka.com.cn",
+  "news.10jqka.com.cn"
 ]);
 
 export function normalizeExternalUrl(value: string | null | undefined, baseUrl: string): string | null {

@@ -225,8 +225,10 @@ export function CompanyInformationPanel({
   const overviewLabel = {
     sina: "detail.informationViewAll",
     eastmoney: "detail.informationViewAllEastmoney",
-    tencent: "detail.informationViewAllTencent"
+    tencent: "detail.informationViewAllTencent",
+    tonghuashun: "detail.informationOpenTonghuashun"
   } as const;
+  const alternateTonghuashunUrl = provider === "tonghuashun" && source?.overviewUrl ? undefined : tonghuashunUrl;
   return (
     <section className="company-information-section">
       <div className="company-information-toolbar">
@@ -243,6 +245,7 @@ export function CompanyInformationPanel({
             <option value="sina">{formatMarketProviderName("sina")}</option>
             <option value="eastmoney">{formatMarketProviderName("eastmoney")}</option>
             <option value="tencent">{formatMarketProviderName("tencent")}</option>
+            <option value="tonghuashun">{formatMarketProviderName("tonghuashun")}</option>
           </Select>}
           <button className="ghost-btn" type="button" disabled={loading} onClick={onRefresh}>{loading ? t("detail.informationRefreshing") : t("detail.informationRefresh")}</button>
         </div>
@@ -272,11 +275,11 @@ export function CompanyInformationPanel({
           ))}
         </ul> : null}
       </> : null}
-      {source?.overviewUrl || tonghuashunUrl ? <div className="information-source-actions information-overview-link">
+      {source?.overviewUrl || alternateTonghuashunUrl ? <div className="information-source-actions information-overview-link">
         {source?.overviewUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(source.overviewUrl!)}>
           {t(overviewLabel[provider])}
         </button>}
-        {tonghuashunUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(tonghuashunUrl)}>
+        {alternateTonghuashunUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(alternateTonghuashunUrl)}>
           {t("detail.informationOpenTonghuashun")}
         </button>}
       </div> : null}

@@ -175,7 +175,7 @@ const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificatio
 export default function App() {
   const uiPreferences = useUiPreferences(storage);
   const savedInformationProvider = uiPreferences.companyInformationProvider;
-  const informationProvider = savedInformationProvider === "eastmoney" || savedInformationProvider === "tencent"
+  const informationProvider = savedInformationProvider === "eastmoney" || savedInformationProvider === "tencent" || savedInformationProvider === "tonghuashun"
     ? savedInformationProvider
     : "sina";
   const { language, t } = useI18n(uiPreferences);
