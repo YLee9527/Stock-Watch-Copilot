@@ -8,6 +8,7 @@ import { ResearchRuntimeSettings } from "./components/ResearchRuntimeSettings";
 import "./components/researchPlugins.css";
 import { WeixinNotificationSettings } from "./components/WeixinNotificationSettings";
 import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
+import { LocalAiSettings } from "./components/LocalAiSettings";
 import { ModelManager } from "./components/ModelManager";
 import { HeaderIconButton } from "./components/HeaderIconButton";
 import { ConfirmDialog } from "./components/Popover";
@@ -35,7 +36,7 @@ import type {
   MarketProviderSettings
 } from "./types/domain";
 
-type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "runtime" | "plugins" | "ai" | "storage" | "advanced";
+type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "local-ai" | "runtime" | "plugins" | "ai" | "storage" | "advanced";
 type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
 
 const storage = new StorageService();
@@ -50,6 +51,7 @@ const sectionGroups: { label: [string, string]; items: { id: SettingsSection; la
   { label: ["行情与研究", "Market & research"], items: [
     { id: "market", labelKey: "settings.market", path: "M4 4v16h16M7 15l4-5 4 2 5-6" },
     { id: "models", labelKey: "settings.models", path: "M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4" },
+    { id: "local-ai", labelKey: "settings.localAi", path: "M5 5h14v11H5zM9 20h6m-3-4v4M8 9h8m-8 3h5" },
     { id: "ai", labelKey: "settings.aiAnalysis", path: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" },
     { id: "runtime", labelKey: "runtime.title", path: "M4 5h16v14H4zM7 9l3 3-3 3m6 0h4" },
     { id: "plugins", labelKey: "plugins.title", path: "M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0zm6 9v4" },
@@ -510,6 +512,11 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
         {section === "models" ? (
           <SettingsPanel title={t("settings.models")} description={t("settings.modelsDescription")}>
             <ModelManager onChanged={async () => setSettings(await storage.loadAppSettings())} />
+          </SettingsPanel>
+        ) : null}
+        {section === "local-ai" ? (
+          <SettingsPanel title={t("settings.localAi")} description={label("按需下载模型，在本机生成轻量草稿。", "Download a model to generate lightweight drafts on this device.")}>
+            <LocalAiSettings zh={languageIndex === 0} />
           </SettingsPanel>
         ) : null}
         {section === "runtime" ? (

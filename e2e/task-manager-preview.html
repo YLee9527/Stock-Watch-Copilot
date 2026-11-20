@@ -14,7 +14,7 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
  if(command==='research_schedules') return structuredClone(tasks);
  if(command==='research_schedule_draft') {
   if(args.text.includes('每月')) throw new Error('请明确支持的执行周期');
-  return {goal:'整理沪电股份当天复盘与风险',schedule:{...schedule,time:'16:30'}};
+  return {goal:'整理沪电股份当天复盘与风险',schedule:{...schedule,time:'16:30'},processing:new URLSearchParams(location.search).has('local')?'local':'cloud'};
  }
  if(command==='research_schedule_action') {
   const task=tasks.find(t=>t.id===args.task);

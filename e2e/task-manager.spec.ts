@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("manages custom schedules and reviews a DSH draft before saving", async ({ page }) => {
+test("manages custom schedules and reviews a cloud draft before saving", async ({ page }) => {
   await page.goto("/e2e/task-manager-preview.html");
   const dialog = page.getByRole("dialog", { name: "任务管理" });
   await expect(dialog.getByText("每个 A 股交易日 16:00 · 北京时间", { exact: true })).toBeVisible();
@@ -20,8 +20,8 @@ test("manages custom schedules and reviews a DSH draft before saving", async ({ 
   await card.getByRole("button", { name: "任务操作" }).click();
   await dialog.getByRole("menuitem", { name: "编辑", exact: true }).click();
   await dialog.getByLabel("用自然语言描述任务").fill("每个交易日下午4点半整理沪电股份复盘");
-  await dialog.getByRole("button", { name: "使用 DSH 生成计划草案" }).click();
-  await expect(dialog.getByRole("status")).toContainText("请核对时间");
+  await dialog.getByRole("button", { name: "生成计划草案" }).click();
+  await expect(dialog.getByRole("status")).toContainText("云端已生成草案，请核对时间");
   await expect(dialog.getByLabel("执行时间（北京时间）")).toHaveValue("16:30");
   await expect(page.locator(".managed-task")).toHaveCount(1);
   await dialog.getByRole("button", { name: "保存计划", exact: true }).click();
@@ -34,4 +34,16 @@ test("manages custom schedules and reviews a DSH draft before saving", async ({ 
   await expect(page.locator(".managed-task")).toHaveCount(1);
   await dialog.getByRole("button", { name: "确认删除计划（保留报告）" }).click();
   await expect(page.locator(".managed-task")).toHaveCount(0);
+});
+
+test("identifies a local draft without saving a schedule", async ({ page }) => {
+  await page.goto("/e2e/task-manager-preview.html?local");
+  const dialog = page.getByRole("dialog", { name: "任务管理" });
+  await dialog.locator(".managed-task").getByRole("button", { name: "任务操作" }).click();
+  await dialog.getByRole("menuitem", { name: "编辑", exact: true }).click();
+  await dialog.getByLabel("用自然语言描述任务").fill("每个交易日下午4点半整理沪电股份复盘");
+  await dialog.getByRole("button", { name: "生成计划草案" }).click();
+  await expect(dialog.getByRole("status")).toContainText("本机已生成草案");
+  await expect(dialog.getByLabel("执行时间（北京时间）")).toHaveValue("16:30");
+  await expect(dialog.locator(".managed-task")).toContainText("16:00");
 });

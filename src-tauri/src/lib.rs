@@ -13,6 +13,7 @@ mod intraday_cache;
 mod information_marks;
 mod market_intelligence;
 mod models;
+mod local_ai;
 mod research;
 mod research_plugins;
 mod research_runtime;
@@ -124,6 +125,11 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            local_ai::local_ai_status,
+            local_ai::local_ai_download,
+            local_ai::local_ai_cancel,
+            local_ai::local_ai_configure,
+            local_ai::local_ai_delete,
             selection::selection_catalogue,
             selection::studies::selection_study_create,
             selection::studies::selection_study_seal,
@@ -286,6 +292,7 @@ pub fn run() {
         .expect("error while building Tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                local_ai::shutdown();
                 research::shutdown(app);
             }
             #[cfg(target_os = "macos")]

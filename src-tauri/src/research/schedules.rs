@@ -336,43 +336,42 @@ pub async fn research_schedule_draft(
     target: Option<super::task_targets::Target>,
 ) -> Result<Value, String> {
     question(&text)?;
-    let root = crate::research_runtime::root(&app)?;
-    let guard = crate::research_runtime::execution_guard(&root)?;
-    let (model, base, account, name, now) = storage.with_db(|db| {
-        let crate::models::Route { model, base, account } = crate::models::require_route(&db.connection, crate::models::Scope::Agent)?;
-        let selected=target.clone().unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
-        let (_,name,_)=super::task_targets::identity(&db.connection,&selected)?;
-        let now: String = db
-            .connection
-            .query_row("SELECT datetime('now','+8 hours')", [], |r| r.get(0))
+    let selected_scope = target.clone().unwrap_or(super::task_targets::Target::Stock { card: card.clone() });
+    let (name, now) = storage.with_db(|db| {
+        let (_, name, _) = super::task_targets::identity(&db.connection, &selected_scope)?;
+        let now: String = db.connection
+            .query_row("SELECT datetime('now','+8 hours')", [], |row| row.get(0))
             .map_err(err)?;
-        Ok((
+        Ok((name, now))
+    })?;
+    let prompt=format!("Convert the user's flexible scheduled report/research request into a draft. The selected scope may be a stock, an entire category lane, or the full watchlist. Preserve the user's arbitrary read-only task instructions; do not substitute a fixed report template. Do not execute or create jobs. Return ONLY a JSON object with keys delivery (object with success/failure booleans and content: summary|full when the user explicitly requests WeChat sending; otherwise null), taskMode (snapshot only when the user explicitly requests a raw quote snapshot with no AI; research only when explicitly requesting AI processing; otherwise null), stockQuery (the exact stock name or six-digit code explicitly present in the user request, or null when no stock is explicitly named), goal (research instructions, no scheduling wording), schedule (kind: once|daily|weekdays|weekly|trading_days, time: HH:MM, date: YYYY-MM-DD or null, weekdays: array of Monday=1 through Sunday=7, timeZone: Asia/Shanghai). If the requested recurrence cannot be represented by these kinds, return clarification instead of substituting a different recurrence. Use the selected stock only when the user does not explicitly name a stock. Never invent stockQuery; it must be a verbatim substring of the user request. Require a specific execution time: if ambiguous, return only {{\"clarification\":\"a concise Chinese question\"}}. Never equate weekdays with exchange trading days. Preserve the requested intent. Never substitute a single stock for a requested lane/watchlist scope; if the request requires a different scope, return clarification asking the user to change the data scope selector. Selected scope={selected_scope:?}, selected name={name:?}, Beijing local now={now}. User request={text:?}");
+    let local = crate::local_ai::enabled(&app);
+    let raw = if local {
+        crate::local_ai::draft(&app, prompt).await?
+    } else {
+        let root = crate::research_runtime::root(&app)?;
+        let guard = crate::research_runtime::execution_guard(&root)?;
+        let crate::models::Route { model, base, account } = storage.with_db(|db| {
+            crate::models::require_route(&db.connection, crate::models::Scope::Agent)
+        })?;
+        let work = Work {
+            id: String::new(),
+            draft_id: None,
+            review_input: None,
+            prompt,
             model,
             base,
-            account,
-            name,
-            now,
-        ))
-    })?;
-    let selected_scope=target.clone().unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
-    let prompt=format!("Convert the user's flexible scheduled report/research request into a draft. The selected scope may be a stock, an entire category lane, or the full watchlist. Preserve the user's arbitrary read-only task instructions; do not substitute a fixed report template. Do not execute or create jobs. Return ONLY a JSON object with keys delivery (object with success/failure booleans and content: summary|full when the user explicitly requests WeChat sending; otherwise null), taskMode (snapshot only when the user explicitly requests a raw quote snapshot with no AI; research only when explicitly requesting AI processing; otherwise null), stockQuery (the exact stock name or six-digit code explicitly present in the user request, or null when no stock is explicitly named), goal (research instructions, no scheduling wording), schedule (kind: once|daily|weekdays|weekly|trading_days, time: HH:MM, date: YYYY-MM-DD or null, weekdays: array of Monday=1 through Sunday=7, timeZone: Asia/Shanghai). If the requested recurrence cannot be represented by these kinds, return clarification instead of substituting a different recurrence. Use the selected stock only when the user does not explicitly name a stock. Never invent stockQuery; it must be a verbatim substring of the user request. Require a specific execution time: if ambiguous, return only {{\"clarification\":\"a concise Chinese question\"}}. Never equate weekdays with exchange trading days. Preserve the requested intent. Never substitute a single stock for a requested lane/watchlist scope; if the request requires a different scope, return clarification asking the user to change the data scope selector. Selected scope={selected_scope:?}, selected name={name:?}, Beijing local now={now}. User request={text:?}");
-    let work = Work {
-        id: String::new(),
-        draft_id: None,
-        review_input: None,
-        prompt,
-        model,
-        base,
-        account: Ok(account),
-        _runtime_guard: guard,
-        private: true,
-        prior: false,
-        web_subjects: vec![],
-        language: String::new(),
+            account: Ok(account),
+            _runtime_guard: guard,
+            private: true,
+            prior: false,
+            web_subjects: vec![],
+            language: String::new(),
+        };
+        tauri::async_runtime::spawn_blocking(move || super::runtime::execute(&app, work))
+            .await
+            .map_err(err)??
     };
-    let raw = tauri::async_runtime::spawn_blocking(move || super::runtime::execute(&app, work))
-        .await
-        .map_err(err)??;
     let (mut draft, s) = parse_draft(&raw)?;
     if let Some(object)=draft.as_object_mut(){object.remove("card");object.remove("target");}
     storage.with_db(|db| {
@@ -386,6 +385,7 @@ pub async fn research_schedule_draft(
         draft["target"] = serde_json::to_value(&target).map_err(err)?;
         Ok(())
     })?;
+    draft["processing"] = json!(if local { "local" } else { "cloud" });
     Ok(draft)
 }
 

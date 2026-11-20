@@ -75,6 +75,19 @@ pub(crate) fn selection_usage(db:&Connection,run:&str)->Result<Value,String>{usa
 pub(crate) fn selection_mark_attempt(db:&Connection,run:&str,batch:&str,instrument:&str,attempt:u8)->Result<(),String>{usage::mark_attempt(db,run,batch,instrument,attempt)}
 pub(crate) fn selection_attempt_usage(db:&Connection,task:&str,batch:&str,instrument:&str,current:&str)->Result<Vec<Value>,String>{usage::attempts(db,task,batch,instrument,current)}
 pub(crate) async fn execute_condition_draft(app:AppHandle,id:String,text:String)->Result<String,String> {
+    if crate::local_ai::enabled(&app) {
+        app.state::<AppStorage>().with_db(|db| {
+            let updated = db.connection.execute(
+                "UPDATE selection_condition_drafts SET status='running',model=?1,attempted=1 WHERE id=?2 AND status='queued'",
+                params![crate::local_ai::MODEL, id],
+            ).map_err(err)?;
+            if updated != 1 {
+                return Err("Condition draft cancelled or unavailable".into());
+            }
+            Ok(())
+        })?;
+        return crate::local_ai::draft(&app, crate::selection::drafts::prompt(&text)).await;
+    }
     let root=crate::research_runtime::root(&app)?;
     let guard=crate::research_runtime::execution_guard(&root)?;
     let (model,base,account)=app.state::<AppStorage>().with_db(|db| {

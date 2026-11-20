@@ -103,13 +103,15 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
     if (!prompt.trim()) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const proposal = await invoke<{ card?: string; goal: string; schedule: ResearchSchedule; delivery?: TaskDelivery | null; taskMode?: "snapshot" | "research" | null }>("research_schedule_draft", { text: prompt, card, target });
+      const proposal = await invoke<{ card?: string; goal: string; schedule: ResearchSchedule; delivery?: TaskDelivery | null; taskMode?: "snapshot" | "research" | null; processing?: "local" | "cloud" }>("research_schedule_draft", { text: prompt, card, target });
       if (proposal.card && editing?.task && proposal.card !== card) throw new Error(l("已有研究不能切换股票，请新建任务。", "Create a new task to research a different stock."));
       if (proposal.card) { setCard(proposal.card); setTarget({ kind: "stock", card: proposal.card }); }
       setGoal(proposal.goal); setSchedule(proposal.schedule);
       if (proposal.delivery) { deliveryModified.current = true; setDelivery(proposal.delivery); }
       if (proposal.taskMode) setTaskMode(proposal.taskMode);
-      setNotice(l("DSH 已生成草案，请核对时间和研究要求，再保存。", "DSH draft ready. Review the schedule and instructions before saving."));
+      setNotice(proposal.processing === "local"
+        ? l("本机已生成草案，请核对时间和研究要求，再保存。", "Draft created on this device. Review it before saving.")
+        : l("云端已生成草案，请核对时间和研究要求，再保存。", "Cloud draft ready. Review it before saving."));
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
   async function save() {
@@ -231,7 +233,7 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
           {target.kind === "stock" && <label>{l("股票", "Stock")}<Select value={target.card} disabled={!!editing.task || busy} onChange={e => { setCard(e.target.value); setTarget({ kind: "stock", card: e.target.value }); }}>{stocks.map(c => <option key={c.id} value={c.id}>{c.name} · {c.market} {c.symbol}</option>)}</Select></label>}
           {target.kind === "lane" && <label>{l("栏目", "Lane")}<Select value={target.lane} disabled={!!editing.task || busy} onChange={e => setTarget({ kind: "lane", lane: e.target.value })}>{lanes.map(lane => <option key={lane.id} value={lane.id}>{lane.name}</option>)}</Select></label>}
           <details><summary>{l("还可以这样使用", "Ideas for your own tasks")}</summary><p>{l("例如：每天18点汇总自选栏目表现；每周比较栏目中的公司；定期核查某个风险或研究问题。示例只是提示，可自由描述任务要求。只读执行，使用当前研究能力和模型额度；不支持的要求会显示限制。", "Examples: summarize a lane at 18:00, compare its companies weekly, or revisit a risk or research question. These are suggestions, not fixed task types. Describe your own read-only task; current research capabilities and model usage apply.")}</p></details>
-          <label>{l("用自然语言描述任务", "Describe the task")}<textarea disabled={busy} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={l("例如：每个交易日下午4点整理当天复盘", "E.g. recap this stock at 16:00 each trading day")} /></label><button type="button" className="ghost-btn" disabled={!native || busy || !prompt.trim()} onClick={() => void draft()}>{busy ? l("处理中…", "Working…") : l("使用 DSH 生成计划草案", "Draft schedule with DSH")}</button>
+          <label>{l("用自然语言描述任务", "Describe the task")}<textarea disabled={busy} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={l("例如：每个交易日下午4点整理当天复盘", "E.g. recap this stock at 16:00 each trading day")} /></label><small>{l("内置 AI 可用时在本机生成；否则使用云端 Agent 模型。也可直接填写下方表单。", "Uses on-device AI when available, otherwise the cloud Agent model. You can also fill out the form directly.")}</small><button type="button" className="ghost-btn" disabled={!native || busy || !prompt.trim()} onClick={() => void draft()}>{busy ? l("处理中…", "Working…") : l("生成计划草案", "Generate schedule draft")}</button>
           <label>{l("执行方式", "Execution mode")}<Select value={taskMode} disabled={busy} onChange={e => setTaskMode(e.target.value as typeof taskMode)}><option value="research">{l("按自由要求生成报告（使用模型）", "Follow instructions (uses model)")}</option><option value="snapshot">{l("行情数据快照（不调用模型）", "Quote data snapshot (no model)")}</option></Select></label>
           {taskMode === "snapshot" && <small>{l("快照直接列出股票、价格、涨跌幅、来源和时间；任务要求作为标题，不解释分析性要求。需要比较、核查等自由处理时请选择模型报告。", "A snapshot lists quotes, changes, sources and times, using the instructions as its title. Select model reporting for free-form analysis or comparisons.")}</small>}
           <label>{l("任务要求（自由描述）", "Task instructions (free text)")}<textarea value={goal} required maxLength={4000} disabled={busy} onChange={e => setGoal(e.target.value)} /></label>

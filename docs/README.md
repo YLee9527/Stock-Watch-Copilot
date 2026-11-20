@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | 产品 | [A Share Agent PRD](product/a-share-agent-v1.md) | 详细产品需求、25 项决策、UI 交互、状态及验收矩阵 |
 | 产品 | [AI 选股 PRD](product/ai-stock-selection-prd.md) | v0.3 简洁版：现有数据 → AI 分析 → 候选列表；真实模型/原生验收待完成，专业策略/回测/前向评估留待后续 |
+| 产品 | [内置 AI](product/local-ai.md) | 本地模型下载、任务路由和真机验收 |
 | 参考 | [A 股选股策略研究](reference/a-share-stock-selection-strategies.md) | v0.2 三类策略修订、六项新增研究队列及 PIT/AI 评价；旧参数仅作对照，未回测 |
 | 产品 | [V1 产品需求](product/prd-v1.md) | MVP 需求基线、原始里程碑与规划 |
 | 产品 | [V1 UI 原型规格](product/ui-prototype-v1.md) | 看板、卡片、菜单与视觉设计基线 |
