@@ -307,6 +307,13 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   await expect(detail.locator(".review-timeline-section")).toHaveCount(0);
 
   await page.setViewportSize({ width: 980, height: 680 });
+  const compactFields = (await summary.locator(".detail-quote-metrics").boundingBox())!;
+  const compactMetadata = (await metadata.boundingBox())!;
+  const compactSummary = (await summary.boundingBox())!;
+  expect(compactMetadata.y).toBeGreaterThan(compactFields.y + compactFields.height);
+  expect(compactMetadata.x + compactMetadata.width).toBeCloseTo(compactSummary.x + compactSummary.width);
+  const items = await metadata.locator("div").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().top));
+  expect(new Set(items).size).toBe(1);
   const chart = detail.getByRole("region", { name: "K 线图" });
   const analysis = detail.getByRole("region", { name: /^技术分析/ });
   const slider = chart.getByRole("slider", { name: "浏览历史 K 线" });

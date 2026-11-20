@@ -1465,7 +1465,8 @@ button {
 .detail-quote-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
 .detail-quote-metrics dd { font-size: 12px; font-weight: 650; }
 .detail-quote-metadata {
-  flex: 1 1 180px;
+  flex: 1 0 max-content;
+  max-width: 100%;
   align-self: flex-end;
   justify-content: flex-end;
   gap: 4px 12px;
