@@ -16,6 +16,7 @@
 | 架构 | [macOS Widget](architecture/macos-widget.md) | App Group、快照、深链接与原生构建 |
 | 参考 | [新浪接口](reference/sina-http-market-api.md) | 接口调研、解析和市场/资讯扩展参考；历史验证 |
 | 参考 | [腾讯接口](reference/tencent-http-market-api.md) | 接口调研、字段及示例；历史验证 |
+| 参考 | [东方财富与同花顺网页行情](reference/china-web-market-api.md) | 报价、分时、日 K、字段与验证边界 |
 | 参考 | [技术分析契约](reference/technical-analysis.md) | 版本化规则、指纹、收盘确认、提醒与复盘 |
 | 发布 | [桌面自动发布](operations/desktop-release.md) | 本地版本同步与 deploy 脚本、Tag/main 门禁、平台产物与 GitHub Releases |
 | 开发 | [开发指南](development/getting-started.md) | 环境、启动、检查、版本与构建命令 |

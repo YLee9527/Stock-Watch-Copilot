@@ -30,7 +30,7 @@ export const SINA_CAPABILITY: ProviderCapability = {
 export const TENCENT_CAPABILITY: ProviderCapability = {
   supportsBatch: true,
   supportsQuote: true,
-  supportsKLine: false,
+  supportsKLine: true,
   supportsIntraday: true,
   supportsAStock: true,
   supportsETF: true,
@@ -42,9 +42,25 @@ export const TENCENT_CAPABILITY: ProviderCapability = {
   unofficial: true,
   features: {
     quote: feature([...A_SHARE_MARKETS, "ETF", "HK", "US"], true, true, true),
+    kline: feature([...A_SHARE_MARKETS, "ETF"], false, false, true),
     intraday: feature([...A_SHARE_MARKETS, "ETF", "HK", "US"], false, true, true)
   }
 };
+
+const WEB_A_SHARE_MARKETS: MarketType[] = [...A_SHARE_MARKETS, "ETF"];
+
+export function chinaWebCapability(supportsBatch: boolean): ProviderCapability {
+  return {
+    supportsBatch, supportsQuote: true, supportsKLine: true, supportsIntraday: true,
+    supportsAStock: true, supportsETF: true, supportsHK: false, supportsUS: false,
+    supportsFutures: false, supportsRealtime: true, requiresApiKey: false, unofficial: true,
+    features: {
+      quote: feature(WEB_A_SHARE_MARKETS, supportsBatch, true, true),
+      kline: feature(WEB_A_SHARE_MARKETS, false, false, true),
+      intraday: feature(WEB_A_SHARE_MARKETS, false, true, true)
+    }
+  };
+}
 
 export const MOCK_CAPABILITY: ProviderCapability = {
   supportsBatch: true,

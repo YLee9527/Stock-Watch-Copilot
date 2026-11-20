@@ -9,7 +9,7 @@ export interface IntradayPersistence {
   save(series: IntradaySeries): Promise<IntradaySeries>;
 }
 export function nativeIntradayPersistence(providers: MarketProviderId[]): IntradayPersistence {
-  const allowed: MarketProviderId[] = [...new Set(providers.filter(p => p === "sina" || p === "tencent"))];
+  const allowed: MarketProviderId[] = [...new Set(providers.filter(p => p !== "mock"))];
   return {
     async read(stock, date) {
       if (!canUseTauriTransport() || !allowed.length) return null;

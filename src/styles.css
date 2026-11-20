@@ -3514,6 +3514,7 @@ button {
 
 .settings-group h2 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
 .settings-group-card { padding-inline: 14px; background: var(--card); border: 1px solid var(--border); border-radius: 11px; }
+.settings-footnote { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .settings-group-card > .settings-row:last-child { border-bottom: 0; }
 .settings-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 205px);

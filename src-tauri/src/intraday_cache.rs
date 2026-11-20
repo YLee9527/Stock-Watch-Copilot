@@ -66,7 +66,7 @@ fn validate_key(db: &Connection, market: &str, symbol: &str, date: &str) -> Resu
 fn validate(db: &Connection, series: &Series) -> Result<(), String> {
     validate_key(db, &series.market, &series.symbol, &series.trading_date)?;
     if series.kind != "intraday"
-        || !matches!(series.chart_provider_id.as_str(), "sina" | "tencent")
+        || !matches!(series.chart_provider_id.as_str(), "sina" | "tencent" | "eastmoney" | "tonghuashun")
         || series.provider_symbol.len() > 64
         || series.points.is_empty()
         || series.points.len() > 1500
@@ -94,10 +94,10 @@ fn read(
     providers: &[String],
 ) -> Result<Option<Series>, String> {
     validate_key(db, market, symbol, date)?;
-    if providers.len() > 2
+    if providers.len() > 4
         || providers
             .iter()
-            .any(|p| !matches!(p.as_str(), "sina" | "tencent"))
+            .any(|p| !matches!(p.as_str(), "sina" | "tencent" | "eastmoney" | "tonghuashun"))
     {
         return Err("Invalid intraday cache sources".into());
     }
@@ -231,6 +231,21 @@ mod tests {
         assert!(read(&db, "SZ", "000960", "2026-11-13", &["tencent".into()])
             .unwrap()
             .is_none());
+    }
+    #[test]
+    fn caches_new_providers_by_source() {
+        let mut db = Connection::open_in_memory().unwrap();
+        init(&db).unwrap();
+        let date = "2026-11-13";
+        for provider in ["eastmoney", "tonghuashun"] {
+            let mut series = sample(date, &["01:30"]);
+            series.chart_provider_id = provider.into();
+            save(&mut db, series).unwrap();
+        }
+        for provider in ["eastmoney", "tonghuashun"] {
+            let loaded = read(&db, "SZ", "000960", date, &[provider.into()]).unwrap().unwrap();
+            assert_eq!(loaded.chart_provider_id, provider);
+        }
     }
     #[test]
     fn saved_series_survives_reopening_the_database() {

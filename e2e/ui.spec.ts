@@ -227,6 +227,25 @@ test("filters grouped settings and opens the result with Enter", async ({ page }
   expect(await page.locator(".settings-window").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
+test("offers all four market providers in quote and chart settings", async ({ page }) => {
+  await page.goto("/#/settings");
+  await page.getByRole("navigation", { name: "设置分类" }).getByRole("button", { name: "行情数据", exact: true }).click();
+  const quote = page.getByRole("combobox", { name: "实时行情数据源", exact: true });
+  await quote.click();
+  for (const name of ["行情源S", "行情源T", "东方财富", "同花顺"]) {
+    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+  }
+  await page.getByRole("option", { name: "东方财富", exact: true }).click();
+  await expect(quote).toHaveText("东方财富");
+  const chart = page.getByRole("combobox", { name: "图表数据源", exact: true });
+  await chart.click();
+  for (const name of ["行情源S", "行情源T", "东方财富", "同花顺"]) {
+    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+  }
+  await page.getByRole("option", { name: "同花顺", exact: true }).click();
+  await expect(chart).toHaveText("同花顺");
+});
+
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");
   const card = page.locator(".stock-card").first();

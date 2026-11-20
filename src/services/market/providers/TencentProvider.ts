@@ -21,6 +21,7 @@ import { parseTencentQuotes } from "./TencentParser";
 import { cardIntradaySession, completeIntraday } from "../cardIntradaySession";
 import { parseTencentIntraday } from "./TencentIntradayParser";
 import { toProviderSymbol } from "./symbolMapper";
+import { asRow, bar, chinaSymbol, ChinaWebError, fetchChinaWeb, lineSeries } from "./chinaWebMarket";
 import { TENCENT_CAPABILITY } from "../providerCapabilities";
 
 export class TencentProvider implements MarketDataProvider {
@@ -72,8 +73,9 @@ export class TencentProvider implements MarketDataProvider {
   }
 
   async getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
-    if (request.kind !== "intraday" || input.market === "FUTURES") {
-      return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源T仅支持股票分时图"));
+    if (request.kind === "kline") return this.loadDaily(input, request);
+    if (input.market === "FUTURES") {
+      return failure(createProviderError(input, this.id, "chart", "unsupported_market", "行情源T暂不支持期货分时"));
     }
     const session = cardIntradaySession(input);
     let best: ProviderResult<NormalizedChartSeries> = failure(createProviderError(input, this.id, "chart", "not_found", "分时数据未返回"));
@@ -98,6 +100,30 @@ export class TencentProvider implements MarketDataProvider {
       }
     }
     return best;
+  }
+
+  private async loadDaily(input: StockIdentity, request: Extract<ChartRequest, { kind: "kline" }>): Promise<ProviderResult<NormalizedChartSeries>> {
+    if (!chinaSymbol(input)) return failure(createProviderError(input, this.id, "chart", "unsupported_market", "行情源T日 K 线仅支持沪深京股票和场内 ETF"));
+    if (request.interval !== "1d") return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源T当前仅支持日 K 线周期"));
+    const key = toProviderSymbol(input, this.id);
+    const limit = Math.min(240, Math.max(1, Math.floor(request.limit)));
+    const params = new URLSearchParams({ param: `${key},day,,,${limit}` });
+    try {
+      const raw = await fetchChinaWeb(
+        `https://web.ifzq.gtimg.cn/appstock/app/kline/kline?${params}`,
+        "https://gu.qq.com/", this.requestTimeoutMs
+      );
+      const payload = asRow(JSON.parse(raw));
+      const rows = asRow(asRow(payload?.data)?.[key])?.day;
+      const series = payload?.code === 0 && Array.isArray(rows) ? lineSeries(input, this.id, key, "1d", rows.map(row => {
+        if (!Array.isArray(row) || typeof row[0] !== "string") return null;
+        const [date, open, close, high, low, volume] = row;
+        return bar(input, "1d", date, [open, high, low, close, volume], 100);
+      }), limit) : null;
+      return series ? success(series) : failure(createProviderError(input, this.id, "chart", "not_found", "行情源T未返回不复权日 K 线"));
+    } catch (error) {
+      return failure(createProviderError(input, this.id, "chart", error instanceof ChinaWebError ? error.code : classifyRequestError(error), String(error)));
+    }
   }
 
   async healthCheck(): Promise<ProviderHealth> {

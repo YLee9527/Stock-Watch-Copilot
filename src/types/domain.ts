@@ -1,6 +1,6 @@
 export type MarketType = "SZ" | "SH" | "BJ" | "HK" | "US" | "ETF" | "FUTURES";
 
-export type MarketProviderId = "mock" | "sina" | "tencent";
+export type MarketProviderId = "mock" | "sina" | "tencent" | "eastmoney" | "tonghuashun";
 
 export type FloatingWindowInitialPosition = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 

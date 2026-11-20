@@ -635,3 +635,7 @@ export function getStockCardStatus(params: {
 首先请求 `https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=<providerSymbol>`；分钟响应缺失、日期非当天或收盘数据未完整时，尝试同源 `/appstock/app/day/query?code=<providerSymbol>`，通过 Rust 通用行情传输发起；符号沿用腾讯 Provider 映射。日内备用接口允许 `data[providerSymbol].data` 为按日期组织的数组，优先选择当前市场本地交易日记录。适配器预期 `code=0`，读取 `data[providerSymbol].data.date`（`YYYYMMDD` 或 `YYYY-MM-DD`）和 `.data.data` 的 `HHmm price volume` 字符串数组；昨收读取 `data[providerSymbol].qt[providerSymbol][4]`，缺失时保留为空。成交量保留供应商值，不另行推断其累计/增量口径。
 
 解析器校验日期、时间与正价格，将市场本地时间转为 UTC，并对重复分钟保留最后一个点；不填补未来数据。请求可使用沪深北、ETF、港股和美股符号，具体标的是否返回有效分时由上游决定。当前验证依据是固定响应样本和模拟传输测试，尚未完成这些市场的真实联网验收；该接口属于非官方稳定开放 API，不保证可用性或字段稳定。
+
+## 不复权日 K（已接入）
+
+A 股和场内 ETF 的日 K 请求使用 `https://web.ifzq.gtimg.cn/appstock/app/kline/kline`，例如参数 `param=sz300910,day,,,3`。只读取 `data.<证券代码>.day`，按日期、开盘、收盘、最高、最低、成交量解析，成交量从手转为股。瑞丰新材日 K 样本与分时验证共享同一证券，其他市场及分钟 K 未在此接入。选择腾讯作为 K 线源时，可配置新浪或东方财富作为分钟周期备用来源。

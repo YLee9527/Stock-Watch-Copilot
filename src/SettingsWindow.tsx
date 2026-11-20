@@ -366,6 +366,10 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
               />
             </SettingsGroup>
             <SettingsGroup title={label("图表数据", "Chart data")}>
+              <p className="settings-footnote">{label(
+                "腾讯和同花顺的 K 线支持日线，分钟周期可使用兼容的图表备用源。",
+                "Tencent and Tonghuashun provide daily K-lines. Use a compatible chart fallback for minute intervals."
+              )}</p>
               <SelectRow
                 label={t("settings.chartProvider")}
                 value={settings.chartProviderId}
