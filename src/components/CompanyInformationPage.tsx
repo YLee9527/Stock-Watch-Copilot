@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../services/i18n/useI18n";
+import { hasRunningInformationMarks, informationItemKey, informationMarksRevision, markCompanyInformation, readInformationMarks, subscribeToInformationMarks, type InformationMark } from "../services/information/CompanyInformationMarks";
 import { companyInformationProviders } from "../services/information/CompanyInformationService";
 import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
 import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, NormalizedQuote, StockCard } from "../types/domain";
@@ -13,6 +14,11 @@ const kindLabels = {
   researchReport: "detail.researchReport"
 } as const;
 const kinds = Object.keys(kindLabels) as CompanyInformationKind[];
+const markLabels = {
+  positive: "detail.informationPositive",
+  negative: "detail.informationNegative",
+  neutral: "detail.informationNeutral"
+} as const;
 
 type PageProps = {
   card: StockCard;
@@ -49,9 +55,16 @@ export function CompanyInformationPage({ card, quote, provider, onProviderChange
 type ContentProps = Pick<StockCard, "market" | "symbol"> & Pick<PageProps, "provider" | "autoRefresh" | "refreshIntervalMs" | "active" | "onOpenUrl">;
 
 function CompanyInformationContent({ market, symbol, provider, autoRefresh, refreshIntervalMs, active, onOpenUrl }: ContentProps) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const [snapshot, setSnapshot] = useState<CompanyInformationSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [markError, setMarkError] = useState<string | null>(null);
+  useSyncExternalStore(subscribeToInformationMarks, informationMarksRevision, informationMarksRevision);
+  const stock = { market, symbol };
+  const marks = readInformationMarks(stock);
+  const marking = hasRunningInformationMarks(stock);
+  const items = kinds.flatMap(kind => visibleInformationItems(snapshot?.sources[kind]));
+  const hasUnmarkedItems = items.some(item => !marks[informationItemKey(item)]);
   const requestRef = useRef<Promise<CompanyInformationSnapshot> | null>(null);
   const mountedRef = useRef(false);
   const refresh = useCallback(() => {
@@ -81,21 +94,35 @@ function CompanyInformationContent({ market, symbol, provider, autoRefresh, refr
     return () => window.clearInterval(timer);
   }, [active, autoRefresh, refreshIntervalMs, refresh]);
 
+  async function markItems() {
+    setMarkError(null);
+    try {
+      await markCompanyInformation(stock, items, language);
+    } catch (error) {
+      setMarkError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   return (
     <div className="company-information-content">
-      {!autoRefresh && (
-        <div className="company-information-toolbar">
-          <button type="button" className="ghost-btn" onClick={refresh} disabled={loading}>
-            {t(loading ? "detail.informationRefreshing" : "detail.informationRefresh")}
-          </button>
-        </div>
-      )}
+      <div className="company-information-toolbar">
+        {markError !== null && <span className="information-mark-error" role="alert" title={markError}>
+          {t("detail.informationMarkFailed")}
+        </span>}
+        {!autoRefresh && <button type="button" className="ghost-btn" onClick={refresh} disabled={loading}>
+          {t(loading ? "detail.informationRefreshing" : "detail.informationRefresh")}
+        </button>}
+        <button type="button" className="ghost-btn" onClick={() => void markItems()} disabled={marking || !hasUnmarkedItems}
+          title={hasUnmarkedItems ? undefined : t("detail.informationNothingToMark")}>
+          {t(marking ? "detail.informationMarking" : "detail.informationMark")}
+        </button>
+      </div>
       <div className="company-information-columns">
         {kinds.map(kind => (
           <section key={kind} className="company-information-column" aria-labelledby={`information-heading-${kind}`}>
             <h2 id={`information-heading-${kind}`}>{t(kindLabels[kind])}</h2>
             <div className="company-information-scroll" aria-busy={loading} tabIndex={0}>
-              <CompanyInformationList source={snapshot?.sources[kind]} loading={loading} onOpenUrl={onOpenUrl} />
+              <CompanyInformationList source={snapshot?.sources[kind]} loading={loading} onOpenUrl={onOpenUrl} marks={marks} />
             </div>
           </section>
         ))}
@@ -104,14 +131,19 @@ function CompanyInformationContent({ market, symbol, provider, autoRefresh, refr
   );
 }
 
-export function CompanyInformationList({ source, loading, onOpenUrl }: {
+function visibleInformationItems(source?: CompanyInformationSourceSnapshot) {
+  return source ? [...source.items].sort((left, right) => (right.publishedAt ?? "").localeCompare(left.publishedAt ?? "")).slice(0, 20) : [];
+}
+
+export function CompanyInformationList({ source, loading, onOpenUrl, marks }: {
   source?: CompanyInformationSourceSnapshot;
   loading: boolean;
   onOpenUrl: (url: string) => void;
+  marks?: Record<string, InformationMark>;
 }) {
   const { t } = useI18n();
   if (!source) return loading ? <div className="information-state" role="status">{t("detail.informationLoading")}</div> : null;
-  const items = [...source.items].sort((left, right) => (right.publishedAt ?? "").localeCompare(left.publishedAt ?? "")).slice(0, 20);
+  const items = visibleInformationItems(source);
   const overviewUrl = source.overviewUrl;
 
   return <>
@@ -126,8 +158,14 @@ export function CompanyInformationList({ source, loading, onOpenUrl }: {
     {items.length > 0 && <ul className="information-list">
       {items.map((item, index) => {
         const url = item.url;
+        const mark = marks?.[informationItemKey(item)];
+        const status = t(mark ? markLabels[mark.label] : "detail.informationUnmarked");
         const card = <>
-          <span className="information-title" title={item.title}>{item.title}</span>
+          <span className="information-card-heading">
+            <span className="information-title" title={item.title}>{item.title}</span>
+            <span className={`information-mark ${mark?.label ?? "unmarked"}`} role="img" aria-label={status}
+              title={mark?.reason ? `${status} · ${mark.reason}` : status} />
+          </span>
           <span className="information-item-meta">
             {item.publishedAt && <time>{item.publishedAt}</time>}
             {item.reportType && <span>{item.reportType}</span>}

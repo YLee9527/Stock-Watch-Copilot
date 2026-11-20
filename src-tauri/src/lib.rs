@@ -256,6 +256,7 @@ pub fn run() {
             analysis::load_ai_prompt_defaults,
             analysis::run_stock_analysis,
             analysis::run_technical_ai_analysis,
+            analysis::mark_company_information,
             tray::apply_theme_icon,
             tray::open_settings_window,
             tray::update_tray_summary,

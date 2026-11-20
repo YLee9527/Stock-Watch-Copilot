@@ -420,9 +420,21 @@ for (const autoRefreshEnabled of [true, false]) {
         __TAURI_INTERNALS__: {
           metadata: { currentWindow: { label: "main" } },
           transformCallback: () => ++callbackId,
-          invoke: async (command: string, args?: { request?: { url: string }; url?: string }) => {
+          invoke: async (command: string, args?: { request?: { url?: string; items?: Array<{ kind: string; title: string }> }; url?: string }) => {
             if (command === "load_business_state") return { state, legacyImported: false };
             if (command === "plugin:opener|open_url") sessionStorage.setItem("informationTestExternalUrl", args?.url ?? "");
+            if (command === "mark_company_information") {
+              const items = args?.request?.items ?? [];
+              const previous = JSON.parse(sessionStorage.getItem("informationMarkRequests") ?? "[]") as string[][];
+              sessionStorage.setItem("informationMarkRequests", JSON.stringify([...previous, items.map(item => item.title)]));
+              return items.map((item, id) => ({
+                id,
+                label: item.kind === "companyAnnouncement" ? "negative"
+                  : item.kind === "researchReport" ? "neutral"
+                  : item.title.startsWith("资讯版本") ? "positive" : null,
+                reason: "判断依据示例"
+              }));
+            }
             if (command === "fetch_market_text") {
               const url = args?.request?.url ?? "";
               if (url.includes("vCB_AllNewsStock")) {
@@ -466,6 +478,26 @@ for (const autoRefreshEnabled of [true, false]) {
       await refresh.click();
     }
     await expect(content.getByText("资讯版本 2")).toBeVisible();
+    if (!autoRefreshEnabled) {
+      const markButton = content.getByRole("button", { name: "AI 标记", exact: true });
+      const unmarked = news.getByRole("img", { name: "未分析" }).first();
+      await expect(unmarked).toHaveClass("information-mark unmarked");
+      await expect(unmarked).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await markButton.click();
+      const positive = news.getByRole("img", { name: "正面", exact: true });
+      await expect(positive).toHaveClass("information-mark positive");
+      await expect(positive).toHaveAttribute("title", /判断依据示例/);
+      await expect(announcements.getByRole("img", { name: "负面" })).toHaveClass("information-mark negative");
+      await expect(reports.getByRole("img", { name: "中", exact: true })).toHaveClass("information-mark neutral");
+      await expect(markButton).toBeEnabled();
+      await markButton.click();
+      const requests = await page.evaluate(() => JSON.parse(sessionStorage.getItem("informationMarkRequests") ?? "[]") as string[][]);
+      expect(requests).toHaveLength(3);
+      expect(requests[2]).toHaveLength(19);
+      for (const title of ["资讯版本 2", "公告示例", "研报示例"]) {
+        expect(requests.flat().filter(item => item === title)).toHaveLength(1);
+      }
+    }
     if (autoRefreshEnabled) {
       const boxes = await Promise.all([news, announcements, reports].map(column => column.boundingBox()));
       expect(boxes[0]!.width).toBeCloseTo(boxes[1]!.width, 0);
@@ -491,6 +523,14 @@ for (const autoRefreshEnabled of [true, false]) {
     await page.locator(".stock-card").first().click({ button: "right" });
     await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
     await expect(content.getByText("资讯版本 3")).toBeVisible();
+    if (!autoRefreshEnabled) {
+      await page.reload();
+      await page.locator(".stock-card").first().click({ button: "right" });
+      await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
+      await expect(announcements.getByRole("img", { name: "负面" })).toBeVisible();
+      await expect(reports.getByRole("img", { name: "中", exact: true })).toBeVisible();
+      await expect(news.getByRole("img", { name: "未分析" }).first()).toBeVisible();
+    }
   });
 
   test(`stock details follow ${autoRefreshEnabled ? "automatic" : "manual"} refresh without clearing the pinned candle`, async ({ page }) => {

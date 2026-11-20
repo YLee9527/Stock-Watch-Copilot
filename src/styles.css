@@ -1616,6 +1616,8 @@ button {
 
 .company-information-toolbar {
   display: flex;
+  align-items: center;
+  gap: 8px;
   justify-content: flex-end;
 }
 
@@ -1670,6 +1672,31 @@ button.information-card:hover {
   border-color: var(--border-strong);
   background: var(--card-hover-bg);
 }
+
+.information-card-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+
+.information-mark {
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  color: var(--subtle);
+}
+
+.information-mark.positive { color: var(--semantic-up); }
+.information-mark.negative { color: var(--semantic-down); }
+.information-mark.unmarked {
+  border: 1px solid #000;
+  background: transparent;
+}
+[data-theme="dark"] .information-mark.unmarked { border-color: var(--fg); }
+.information-mark-error { color: var(--warn); font-size: 12px; }
 
 .information-title {
   display: -webkit-box;
