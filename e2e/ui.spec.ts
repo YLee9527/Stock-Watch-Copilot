@@ -301,6 +301,7 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   const intervals = await detail.locator(".chart-intervals").boundingBox();
   expect(fields!.x).toBeGreaterThan(price!.x + price!.width);
   expect(metadataBox!.x).toBeGreaterThan(fields!.x + fields!.width);
+  expect(metadataBox!.y + metadataBox!.height).toBeCloseTo(fields!.y + fields!.height);
   await expect(metadata).toHaveCSS("font-size", "10px");
   expect(fields!.y + fields!.height).toBeLessThan(intervals!.y);
   await expect(detail.locator(".review-timeline-section")).toHaveCount(0);

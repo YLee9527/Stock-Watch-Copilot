@@ -1466,6 +1466,7 @@ button {
 .detail-quote-metrics dd { font-size: 12px; font-weight: 650; }
 .detail-quote-metadata {
   flex: 1 1 180px;
+  align-self: flex-end;
   justify-content: flex-end;
   gap: 4px 12px;
   color: var(--subtle);
