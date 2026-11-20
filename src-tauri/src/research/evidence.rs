@@ -24,7 +24,7 @@ pub struct Answer {
     #[serde(default)]
     pub selection_review: Option<crate::selection::review::DraftReview>,
 }
-pub const FORMAT: &str = r#"Output only JSON {"send_result":true,"report":"Markdown report in the task language: use ## and ### headings, concise paragraphs, lists, comparison tables where useful, source links and limitations. Bold key conclusions and figures with **text**; highlight only 1-3 essential takeaways using ==text==. Keep evidence, assumptions and risks distinct; never use raw HTML or color to imply certainty","change":"baseline|unchanged|stronger|weaker|invalidated","reason":"one sentence","supporting_evidence":[0],"evidence":[{"url":"https://...","excerpt":"verbatim supporting passage","published":"publication date","period":"reporting period"}]}. Set send_result=false only when the user explicitly requested conditional delivery and the evidence does not meet that condition; still produce and save the report explaining the decision. Never suppress delivery on your own. Compare against the previous report only if available. supporting_evidence contains zero-based indices of the passages that directly support the changed judgment. Omit indices when no passage supports it. A headline alone is a lead. Within the same research request, determine whether each material source is a financial report, another announcement, an analyst report, news, other material or uncertain. Use document content when available; title-only judgments remain preliminary. An earnings forecast, performance briefing or analyst report is not itself a financial statement. Include this concise document-type judgment in the report, without asking the user to classify documents. If a financial report is readable, analyze relevant facts with period, accounting scope and units; missing or unreadable fields remain unknown. Do not infer original disclosure, verified numeric accuracy or historical availability merely from your classification."#;
+pub const FORMAT: &str = r#"Output only JSON {"send_result":true,"report":"Markdown report in the task language: start every answer with a short, specific title on the first line using ##. Name the subject and angle of the answer, and include the report date for time-based reports. Use ### for sections, concise paragraphs, lists, comparison tables where useful, source links and limitations. Bold key conclusions and figures with **text**; highlight only 1-3 essential takeaways using ==text==. Keep evidence, assumptions and risks distinct; never use raw HTML or color to imply certainty","change":"baseline|unchanged|stronger|weaker|invalidated","reason":"one sentence","supporting_evidence":[0],"evidence":[{"url":"https://...","excerpt":"verbatim supporting passage","published":"publication date","period":"reporting period"}]}. Set send_result=false only when the user explicitly requested conditional delivery and the evidence does not meet that condition; still produce and save the report explaining the decision. Never suppress delivery on your own. Compare against the previous report only if available. supporting_evidence contains zero-based indices of the passages that directly support the changed judgment. Omit indices when no passage supports it. A headline alone is a lead. Within the same research request, determine whether each material source is a financial report, another announcement, an analyst report, news, other material or uncertain. Use document content when available; title-only judgments remain preliminary. An earnings forecast, performance briefing or analyst report is not itself a financial statement. Include this concise document-type judgment in the report, without asking the user to classify documents. If a financial report is readable, analyze relevant facts with period, accounting scope and units; missing or unreadable fields remain unknown. Do not infer original disclosure, verified numeric accuracy or historical availability merely from your classification."#;
 fn permitted(raw: &str) -> bool {
     let Ok(u) = reqwest::Url::parse(raw) else {
         return false;
@@ -79,10 +79,32 @@ async fn check(client: &reqwest::Client, c: &Citation) -> bool {
 pub(super) fn answer_json(text: &str) -> &str {
     text.trim().trim_start_matches("```json").trim_start_matches("```").trim_end_matches("```").trim()
 }
+fn titled_report(report: String, language: &str) -> String {
+    let first_line = report.lines().find(|line| !line.trim().is_empty()).unwrap_or("");
+    let heading_level = first_line.bytes().take_while(|byte| *byte == b'#').count();
+    let title = &first_line[heading_level..];
+    if (1..=6).contains(&heading_level)
+        && title.starts_with(char::is_whitespace)
+        && !title.trim_matches(|c: char| c.is_whitespace() || c == '#').is_empty()
+    {
+        return report;
+    }
+    let title = if language == "zh-CN" { "研究报告" } else { "Research report" };
+    format!("## {title}\n\n{}", report.trim_start_matches(['\n', '\r']))
+}
+
+#[test]
+fn keeps_or_supplies_a_report_title() {
+    assert_eq!(titled_report("## 持仓盘前观察\n\n正文".into(), "zh-CN"), "## 持仓盘前观察\n\n正文");
+    assert_eq!(titled_report("结论\n\n### 来源".into(), "zh-CN"), "## 研究报告\n\n结论\n\n### 来源");
+    assert_eq!(titled_report("### ###\nAnalysis".into(), "en-US"), "## Research report\n\n### ###\nAnalysis");
+}
+
 pub async fn evaluate(
     text: String,
     prior: bool,
     private: bool,
+    language: &str,
     review_input: Option<&crate::selection::review::Input>,
 ) -> Result<(String, String, String, String, Option<String>), String> {
     let raw = answer_json(&text);
@@ -122,7 +144,7 @@ pub async fn evaluate(
         Some(serde_json::to_string(&crate::selection::review::evaluate(input,draft,&sources,now)?).map_err(super::err)?)
     } else {None};
     Ok((
-        parsed.report,
+        titled_report(parsed.report, language),
         if changed {
             parsed.change
         } else {

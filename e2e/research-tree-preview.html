@@ -11,8 +11,8 @@ const cards=[{id:'card',laneId:'chips',market:'SZ',symbol:'002463',name:'沪电�
 const task=(id,instrument,name,goal,target)=>({id,instrument,name,goal,target,scope:'{}',nextDue:null,capabilities:null,scheduled:false,scheduleEnabled:false});
 const tasks=[task('one','CN:SZ:002463','沪电股份','分析季度业绩'),task('bank','CN:SH:600036','招商银行','核查分红变化'),task('two','CN:SZ:002463','沪电股份','跟踪公告风险'),task('lane1','TASK:LANE','半导体','栏目每日复盘',{kind:'lane',lane:'chips'}),task('lane2','TASK:LANE','半导体','栏目风险汇总',{kind:'lane',lane:'chips'}),task('lane3','TASK:LANE','银行','银行栏目复盘',{kind:'lane',lane:'banks'})];
 const outlineRuns = (taskId, titles) => titles.map((question, i) => ({
-  id: `${taskId}-${i}`, question, status: 'completed', model: 'fixture',
-  created: 1784000000 + i, report: Array.from({ length: 18 }, () => '复核财报和公告中的关键信息。').join('\n\n'),
+  id: `${taskId}-${i}`, question: taskId === 'lane1' ? '汇总栏目动态' : question, status: 'completed', model: 'fixture',
+  created: 1784000000 + i, report: (taskId === 'lane1' ? `## ${question}\n\n` : '') + Array.from({ length: 18 }, () => '复核财报和公告中的关键信息。').join('\n\n'),
   sources: '[]', snapshot: '{}', usage: { snapshot: { plugins: [] }, events: [] }
 }));
 globalThis.isTauri=true;

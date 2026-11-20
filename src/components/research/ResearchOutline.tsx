@@ -1,7 +1,8 @@
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { researchReportTitle } from "./ResearchMarkdown";
 
 type Props = {
-  runs: { id: string; question: string }[];
+  runs: { id: string; question: string; report: string }[];
   scrollRef: RefObject<HTMLDivElement | null>;
   label: string;
   untitled: string;
@@ -11,6 +12,9 @@ export function ResearchOutline({ runs, scrollRef, label, untitled }: Props) {
   const railRef = useRef<HTMLElement>(null);
   const jumpPosition = useRef<number | null>(null);
   const [active, setActive] = useState(runs[0]?.id);
+  const entries = useMemo(() => runs.map(({ id, question, report }) => ({
+    id, title: researchReportTitle(report) || question.trim() || untitled
+  })), [runs, untitled]);
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -68,13 +72,12 @@ export function ResearchOutline({ runs, scrollRef, label, untitled }: Props) {
 
   return (
     <nav ref={railRef} className="research-outline" aria-label={label}>
-      {runs.map(run => {
-        const title = run.question.trim() || untitled;
-        return <button key={run.id} type="button" aria-label={title} aria-current={active === run.id ? "location" : undefined} onClick={() => jumpTo(run.id)}>
+      {entries.map(({ id, title }) => (
+        <button key={id} type="button" aria-label={title} aria-current={active === id ? "location" : undefined} onClick={() => jumpTo(id)}>
           <span className="research-outline-title" title={title}>{title}</span>
           <span className="research-outline-mark" aria-hidden="true" />
-        </button>;
-      })}
+        </button>
+      ))}
     </nav>
   );
 }

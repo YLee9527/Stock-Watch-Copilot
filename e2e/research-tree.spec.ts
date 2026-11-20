@@ -140,6 +140,8 @@ test("opens the conversation outline and follows the current research entry", as
   await taskNav.getByRole("button", { name: "栏目每日复盘", exact: true }).click();
   await expect(outline.getByRole("button")).toHaveText(["栏目快照", "栏目跟踪"]);
   await expect(outline.getByRole("button", { name: "栏目快照" })).toHaveAttribute("aria-current", "location");
+  await outline.getByRole("button", { name: "栏目跟踪" }).click();
+  await expect(page.getByRole("heading", { name: "栏目跟踪" })).toBeInViewport();
   const scheduledRun = page.locator("#research-run-lane1-0");
   const prompt = scheduledRun.locator("details:last-child");
   const usage = scheduledRun.locator(".research-usage");
@@ -147,7 +149,7 @@ test("opens the conversation outline and follows the current research entry", as
   await expect(prompt.locator("summary")).toHaveText("本次提示词");
   const usageSize = await usage.locator("summary").evaluate(element => getComputedStyle(element).fontSize);
   await expect(prompt.locator("summary")).toHaveCSS("font-size", usageSize);
-  await expect(prompt.getByText("栏目快照", { exact: true })).toBeHidden();
+  await expect(prompt.getByText("汇总栏目动态", { exact: true })).toBeHidden();
   await prompt.locator("summary").click();
-  await expect(prompt.getByText("栏目快照", { exact: true })).toBeVisible();
+  await expect(prompt.getByText("汇总栏目动态", { exact: true })).toBeVisible();
 });

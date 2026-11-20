@@ -408,7 +408,7 @@ export function ResearchWorkspace({
                       </p>
                     )}
                     {r.report && (
-                      <ResearchMarkdown text={r.model === "local-data-snapshot" && r.report.startsWith(`## ${r.question}\n`) ? r.report.slice(r.question.length + 4).trimStart() : r.report} />
+                      <ResearchMarkdown text={r.report} />
                     )}
                     <div className="research-run-details">
                     {r.sources !== "[]" && (

@@ -24,14 +24,15 @@ export function ResearchLink({ url, children }: { url: string; children: ReactNo
   }}>{children}</a>{failed && <small role="alert" className="research-link-error">{language === "zh-CN" ? " 无法打开浏览器，请重试或复制链接。" : " Could not open the browser. Retry or copy the link."}</small>}</>;
 }
 
+const inlineTokens = /(`+)([^`\n]+?)\1|\[([^\]\n]+)\]\(([^\s)]+)\)|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|==([^\n]+?)==|【([^】\n]{1,40})】|https?:\/\/[^\s<>]+/g;
+
 // A deliberately bounded Markdown subset for research reports. All source
 // content stays React text: no raw HTML, remote images, or executable URLs.
 function inline(text: string, depth = 0): ReactNode {
   if (depth > 8) return text;
-  const tokens = /(`+)([^`\n]+?)\1|\[([^\]\n]+)\]\(([^\s)]+)\)|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|==([^\n]+?)==|【([^】\n]{1,40})】|https?:\/\/[^\s<>]+/g;
   const result: ReactNode[] = [];
   let last = 0;
-  for (const match of text.matchAll(tokens)) {
+  for (const match of text.matchAll(inlineTokens)) {
     const at = match.index!;
     result.push(text.slice(last, at));
     const [token, ticks, code, label, url, bold, strong, deleted, emphasis, italic, highlight, section] = match;
@@ -56,6 +57,39 @@ function inline(text: string, depth = 0): ReactNode {
 const listItem = /^(\s*)([-+*]|\d+[.)])\s+(.+)$/;
 const heading = /^(#{1,6})\s+(.+?)(?:\s+#+)?$/;
 const fence = /^\s*(`{3,}|~{3,})(.*)$/;
+function closingFence(marker: string): RegExp {
+  return new RegExp(`^\\s*${marker[0]}{${marker.length},}\\s*$`);
+}
+
+function plainHeading(text: string, depth = 0): string {
+  if (depth > 8) return text;
+  return text.replace(inlineTokens, (token, ticks, code, label, url, bold, strong, deleted, emphasis, italic, highlight) => {
+    const formatted = url ? label : bold || strong || deleted || emphasis || italic || highlight;
+    return ticks ? code : formatted ? plainHeading(formatted, depth + 1) : token;
+  });
+}
+
+export function researchReportTitle(report: string): string {
+  let close: RegExp | undefined;
+  for (const line of report.split(/\r\n?|\n/)) {
+    if (close) {
+      if (close.test(line)) close = undefined;
+      continue;
+    }
+    const code = line.match(fence);
+    if (code) {
+      close = closingFence(code[1]);
+      continue;
+    }
+    const title = line.match(heading);
+    if (title) {
+      const text = plainHeading(title[2]).trim();
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
 const rule = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 function cells(line: string): string[] {
   return line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map(s => s.trim().replace(/\\\|/g, "|"));
@@ -83,7 +117,8 @@ function blocks(source: string, depth = 0): ReactNode[] {
     if (code) {
       const content: string[] = [];
       i++;
-      while (i < lines.length && !new RegExp(`^\\s*${code[1][0]}{${code[1].length},}\\s*$`).test(lines[i])) content.push(lines[i++]);
+      const close = closingFence(code[1]);
+      while (i < lines.length && !close.test(lines[i])) content.push(lines[i++]);
       i++;
       output.push(<pre key={start}><code>{content.join("\n")}</code></pre>);
     } else if (title) {

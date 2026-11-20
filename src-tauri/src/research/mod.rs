@@ -305,6 +305,7 @@ pub fn start(app: AppHandle) {
                     let id = work.id.clone();
                     let prior = work.prior;
                     let private = work.private;
+                    let language = work.language.clone();
                     let review_input = work.review_input.clone();
                     let handle = app.clone();
                     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -315,7 +316,7 @@ pub fn start(app: AppHandle) {
                     .and_then(|v| v);
                     let delivery_decision = result.as_ref().map(|raw| task_targets::should_deliver(raw)).unwrap_or(true);
                     let outcome = match result {
-                        Ok(raw) => evidence::evaluate(raw, prior, private,review_input.as_ref()).await,
+                        Ok(raw) => evidence::evaluate(raw, prior, private, &language, review_input.as_ref()).await,
                         Err(e) => Err(e),
                     };
                     let (status, report, change, reason, sources, error, selection_review) = match outcome {

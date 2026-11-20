@@ -1,10 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ResearchMarkdown, researchLink } from "./ResearchMarkdown";
+import { ResearchMarkdown, researchLink, researchReportTitle } from "./ResearchMarkdown";
 
 const render = (text: string) => renderToStaticMarkup(<ResearchMarkdown text={text} />);
 
 describe("research report Markdown", () => {
+  it("uses the first report heading as plain text and skips headings in code", () => {
+    expect(researchReportTitle("~~~text\r\n# 示例\r\n~~~\r\n## **持仓盘前观察**（2026-11-19） ##\r\n## 大盘与板块"))
+      .toBe("持仓盘前观察（2026-11-19）");
+    expect(researchReportTitle("## [季度业绩](https://example.com) 与 `现金流`")).toBe("季度业绩 与 现金流");
+    expect(researchReportTitle("暂无报告标题\n\n> ## 引用标题")).toBe("");
+  });
   it("renders headings, emphasis, nested lists, quotations, code and comparison tables", () => {
     const html = render("## 核心判断\n\n**增长**与*风险*\n\n1. 事实\n   - 子项\n2. 推断\n\n> 待核实\n\n```ts\nconst value = 1;\n```\n\n| 周期 | 观点 |\n| --- | ---: |\n| 短期 | 观察 |\n| 长期 | `增长` |\n");
     for (const fragment of ["<h2>核心判断</h2>", "<strong>增长</strong>", "<em>风险</em>", '<ol start="1">', "<ul>", "子项", "<blockquote>", "<pre><code>const value = 1;", "<table>", '<th style="text-align:right">观点</th>', "<code>增长</code>"]) {
