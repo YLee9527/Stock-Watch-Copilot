@@ -506,6 +506,22 @@ test("zooms, pans, changes chart style and saves a drawing per period", async ({
   await analysis.getByRole("button", { name: "重置视图" }).click();
   await expect(analysis.locator(".candle")).toHaveCount(60);
 
+  const latestStart = Number(await history.inputValue());
+  const body = analysis.locator(".candle-body").first();
+  const initialWidth = Number(await body.getAttribute("width"));
+  await plot.hover({ position: { x: 320, y: 100 } });
+  await page.mouse.wheel(-220, 4);
+  await expect.poll(async () => Number(await history.inputValue())).toBeLessThan(latestStart);
+  const earlierStart = Number(await history.inputValue());
+  await expect(analysis.locator(".candle")).toHaveCount(60);
+  await page.mouse.wheel(220, 0);
+  await expect.poll(async () => Number(await history.inputValue())).toBeGreaterThan(earlierStart);
+  await expect(analysis.locator(".candle")).toHaveCount(60);
+  await page.mouse.wheel(0, -180);
+  await expect(analysis.locator(".candle")).toHaveCount(51);
+  expect(Number(await body.getAttribute("width"))).toBeCloseTo(initialWidth * 60 / 51);
+  await analysis.getByRole("button", { name: "重置视图" }).click();
+
   const style = analysis.getByRole("combobox", { name: "图表样式" });
   await style.selectOption("line");
   await expect(analysis.locator(".chart-close-line")).toBeVisible();

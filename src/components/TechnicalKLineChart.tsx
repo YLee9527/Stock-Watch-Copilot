@@ -97,7 +97,8 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const [pinnedTime, setPinnedTime] = useState<string | null>(null);
   const chartRef = useRef<SVGSVGElement>(null);
   const drag = useRef<ChartDrag | null>(null);
-  const zoomRef = useRef<(scale: number, anchor: number) => void>(() => {});
+  const wheelHandler = useRef<(event: WheelEvent, chart: SVGSVGElement) => void>(() => {});
+  const horizontalWheelOffset = useRef(0);
   const indexByTime = useMemo(() => new Map(allPoints.map((point, index) => [point.time, index])), [allPoints]);
   function visibleRange(current: ChartViewport) {
     const count = Math.min(current.count, total);
@@ -134,12 +135,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
       const height = Math.round(entry.contentRect.height);
       if (width > 0 && height > 0) setSize(current => current.width === width && current.height === height ? current : { width, height });
     });
-    const onWheel = (event: WheelEvent) => {
-      if (!event.deltaY) return;
-      event.preventDefault();
-      const bounds = chart.getBoundingClientRect();
-      zoomRef.current(event.deltaY < 0 ? 0.85 : 1.18, (event.clientX - bounds.left - 14) / (bounds.width - 88));
-    };
+    const onWheel = (event: WheelEvent) => wheelHandler.current(event, chart);
     observer.observe(chart);
     chart.addEventListener("wheel", onWheel, { passive: false });
     return () => {
@@ -186,7 +182,6 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
     setPinnedTime(null);
     setHovered(null);
   }
-  zoomRef.current = zoom;
 
   const { width, height } = size;
   const left = 14;
@@ -201,6 +196,29 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const rsiBottom = preferences.rsi ? rsiTop + 46 : macdBottom;
   const chartWidth = width - left - right;
   const step = chartWidth / points.length;
+  wheelHandler.current = (event, chart) => {
+    if (!event.deltaX && !event.deltaY) return;
+    event.preventDefault();
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? chartWidth : 1;
+      horizontalWheelOffset.current += event.deltaX * unit;
+      const offset = Math.trunc(horizontalWheelOffset.current / step);
+      if (!offset) return;
+      horizontalWheelOffset.current -= offset * step;
+      setView(current => {
+        const { start, count } = visibleRange(current);
+        return anchorViewport(start + offset, count);
+      });
+      setPinnedTime(null);
+      setHovered(null);
+      return;
+    }
+    horizontalWheelOffset.current = 0;
+    const bounds = chart.getBoundingClientRect();
+    const plotX = (event.clientX - bounds.left) * width / bounds.width - left;
+    zoom(event.deltaY < 0 ? 0.85 : 1.18, plotX / chartWidth);
+  };
   const levelPrices = [...(analysis?.supports.flatMap((zone) => [zone.low, zone.high]) ?? []),
     ...(analysis?.resistances.flatMap((zone) => [zone.low, zone.high]) ?? [])].filter((value): value is number => value !== null);
   const plannedPrices = preferences.plannedPrices
@@ -218,7 +236,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const macdRange = Math.max(...histValues.map(Math.abs), ...indicators.flatMap((item) => [Math.abs(item.macdDif ?? 0), Math.abs(item.macdDea ?? 0)]), 0.001);
   const macdY = (value: number) => macdTop + (macdRange - value) / (macdRange * 2) * (macdBottom - macdTop);
   const rsiY = (value: number) => rsiTop + (100 - value) / 100 * (rsiBottom - rsiTop);
-  const bodyWidth = Math.max(1.5, Math.min(8, step * 0.58));
+  const bodyWidth = step * 0.68;
   const activeIndex = pinned ?? hovered;
   const hover = activeIndex === null || !points[activeIndex] ? null
     : { point: points[activeIndex], metric: indicators[activeIndex], x: x(activeIndex) };
