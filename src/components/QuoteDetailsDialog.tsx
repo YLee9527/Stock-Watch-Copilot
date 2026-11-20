@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { NormalizedQuote, StockCard } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
 import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
+import { HeaderIconButton } from "./HeaderIconButton";
 
 export function QuoteDetailsDialog({ card, quote, onClose, children }: {
   card?: StockCard;
@@ -10,8 +11,10 @@ export function QuoteDetailsDialog({ card, quote, onClose, children }: {
   onClose: () => void;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
   if (!card) return null;
+  const direction = (quote?.changePercent ?? 0) > 0 ? "up" : (quote?.changePercent ?? 0) < 0 ? "down" : "";
   const rows = [
     [t("detail.name"), quote?.name ?? card.name],
     [t("detail.market"), card.market],
@@ -35,13 +38,30 @@ export function QuoteDetailsDialog({ card, quote, onClose, children }: {
   ];
   return (
     <div className="dialog-backdrop detail-backdrop" role="presentation" onClick={onClose}>
-      <div className="dialog detail-dialog" role="dialog" aria-modal="true" aria-label={t("dialog.detailsTitle")} onClick={(event) => event.stopPropagation()}>
+      <div className={`dialog detail-dialog${expanded ? " is-expanded" : ""}`} role="dialog" aria-modal="true" aria-label={t("dialog.detailsTitle")} onClick={(event) => event.stopPropagation()}>
         <header className="detail-dialog-header">
-          <div>
-            <h3>{quote?.name ?? card.name}</h3>
-            <p>{card.market} {card.symbol}</p>
+          <div className="detail-stock-heading">
+            <div><h3>{quote?.name ?? card.name}</h3><span>{card.market} {card.symbol}</span></div>
+            <div className={`detail-quote-price ${direction}`}>
+              <strong>{formatPrice(quote?.price ?? null)}</strong>
+              {quote?.changeAmount != null && <span>{formatSignedPrice(quote.changeAmount)}</span>}
+              {quote?.changePercent != null && <span>{formatChangePercent(quote.changePercent)}</span>}
+            </div>
           </div>
-          <button className="ghost-btn detail-close" type="button" onClick={onClose} aria-label={t("dialog.close")}>×</button>
+          {quote && <dl className="detail-quote-metrics">
+            {[
+              [t("detail.open"), formatPrice(quote.open)],
+              [t("detail.high"), formatPrice(quote.high)],
+              [t("detail.low"), formatPrice(quote.low)],
+              [t("detail.volume"), formatNumber(quote.volume)],
+              [t("detail.turnoverAmount"), formatNumber(quote.turnoverAmount)]
+            ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>}
+          <div className="detail-window-actions">
+            <HeaderIconButton icon="expand" pressed={expanded} onClick={() => setExpanded(!expanded)}
+              label={language === "zh-CN" ? (expanded ? "还原图表窗口" : "展开图表窗口") : expanded ? "Restore chart window" : "Expand chart window"} />
+            <button className="ghost-btn detail-close" type="button" onClick={onClose} aria-label={t("dialog.close")}>×</button>
+          </div>
         </header>
         {children}
         <section className="detail-info-section">

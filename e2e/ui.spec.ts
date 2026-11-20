@@ -427,6 +427,71 @@ test("opens chart analysis inside stock details and pins and releases its chart 
   await expect(page.locator(".stock-card").first()).toBeVisible();
 });
 
+test("zooms, pans, changes chart style and saves a drawing per period", async ({ page }) => {
+  await page.goto("/");
+  const analysis = page.locator(".detail-dialog");
+  async function openDailyChart() {
+    await page.locator(".stock-card").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
+    await analysis.getByRole("button", { name: "日K", exact: true }).click();
+    await expect(analysis.locator(".candle")).toHaveCount(60);
+  }
+  await openDailyChart();
+  await analysis.getByRole("button", { name: "展开图表窗口" }).click();
+  await expect(analysis).toHaveClass(/is-expanded/);
+  const plot = analysis.locator(".technical-kline-chart");
+  await plot.hover({ position: { x: 320, y: 100 } });
+  await page.mouse.wheel(0, 180);
+  await expect(analysis.locator(".candle")).toHaveCount(71);
+  const dateBeforeDrag = await analysis.locator(".chart-time-label").first().textContent();
+  const plotBounds = await plot.boundingBox();
+  expect(plotBounds).toBeTruthy();
+  await page.mouse.move(plotBounds!.x + 320, plotBounds!.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(plotBounds!.x + 460, plotBounds!.y + 100, { steps: 6 });
+  await page.mouse.up();
+  await expect(analysis.locator(".chart-time-label").first()).not.toHaveText(dateBeforeDrag!);
+  await analysis.getByRole("button", { name: "重置视图" }).click();
+  await analysis.getByRole("button", { name: "缩小图表" }).click();
+  await expect(analysis.locator(".candle")).toHaveCount(75);
+  const firstDate = await analysis.locator(".chart-time-label").first().textContent();
+  const history = analysis.getByRole("slider", { name: "浏览历史 K 线" });
+  await history.press("Home");
+  await expect(analysis.locator(".chart-time-label").first()).not.toHaveText(firstDate!);
+  await analysis.getByRole("button", { name: "重置视图" }).click();
+  await expect(analysis.locator(".candle")).toHaveCount(60);
+
+  const style = analysis.getByRole("combobox", { name: "图表样式" });
+  await style.selectOption("line");
+  await expect(analysis.locator(".chart-close-line")).toBeVisible();
+  await style.selectOption("candles");
+  await analysis.getByText("指标", { exact: true }).click();
+  await analysis.getByRole("button", { name: "MACD", exact: true }).click();
+  await expect(analysis.locator(".indicator-line.macd-dif")).toHaveCount(0);
+  await analysis.getByText("指标", { exact: true }).click();
+
+  await analysis.getByRole("button", { name: "趋势线", exact: true }).click();
+  await analysis.locator(".candle-hit-area").nth(12).click({ position: { x: 2, y: 66 } });
+  await analysis.locator(".candle-hit-area").nth(38).click({ position: { x: 2, y: 115 } });
+  const drawing = analysis.locator('.chart-drawing[data-drawing-kind="trend"]:not(.preview)');
+  await expect(drawing).toBeVisible();
+  await analysis.getByRole("button", { name: "隐藏标注" }).click();
+  await expect(drawing).toHaveCount(0);
+  await analysis.getByRole("button", { name: "隐藏标注" }).click();
+  await analysis.getByRole("button", { name: "锁定标注" }).click();
+  await expect(analysis.getByRole("button", { name: "删除所选标注" })).toBeDisabled();
+  await analysis.getByRole("button", { name: "关闭", exact: true }).click();
+
+  await page.reload();
+  await openDailyChart();
+  await expect(drawing).toBeVisible();
+  await analysis.getByRole("button", { name: "周K", exact: true }).click();
+  await expect(analysis.locator(".candle").first()).toBeVisible();
+  await expect(drawing).toHaveCount(0);
+  await analysis.getByRole("button", { name: "日K", exact: true }).click();
+  await expect(drawing).toBeVisible();
+});
+
 
 test("keeps stock title and icons above quote, code and chart", async ({ page }) => {
   await page.goto("/");

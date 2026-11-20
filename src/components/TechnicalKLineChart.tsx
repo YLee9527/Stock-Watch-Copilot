@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ChartDisplayPreferences, KLinePoint, StockCard, TechnicalAnalysisResult, TechnicalIndicatorPoint } from "../types/domain";
 import type { SupportedLanguage } from "../services/i18n/I18nService";
 import { DETAIL_CHART_VISIBLE_POINTS } from "../services/technical/TechnicalAnalysisConfig";
@@ -6,6 +6,7 @@ import { buildTechnicalIndicatorSeries } from "../services/technical/TechnicalIn
 import { movingAverageLabel } from "../services/technical/TechnicalIndicatorPresenter";
 import { StorageService } from "../services/storage/StorageService";
 import { isLongChartInterval } from "../services/market/barTime";
+import { ChartDrawingShape, readChartDrawings, writeChartDrawings, type ChartAnchor, type ChartDrawing, type ChartDrawTool } from "./ChartDrawings";
 
 const storage = new StorageService();
 
@@ -31,9 +32,7 @@ export function TechnicalKLineChart({
     return () => { active = false; };
   }, [card.id, interval]);
   const fullIndicators = useMemo(() => buildTechnicalIndicatorSeries(points).points, [points]);
-  const visiblePoints = useMemo(() => points.slice(-DETAIL_CHART_VISIBLE_POINTS), [points]);
-  const visibleIndicators = useMemo(() => fullIndicators.slice(-visiblePoints.length), [fullIndicators, visiblePoints.length]);
-  if (visiblePoints.length === 0) return null;
+  if (!points.length) return null;
 
   const toggle = (key: PreferenceKey) => {
     const next = { ...preferences, [key]: !preferences[key], updatedAt: new Date().toISOString() };
@@ -41,55 +40,145 @@ export function TechnicalKLineChart({
     void storage.saveChartDisplayPreferences(next);
   };
 
-  return (
-    <div className="technical-chart-wrap">
-      <div className="chart-indicator-legend">
-        {legendItems(language, interval).map(([key, label]) => (
-          <button className={preferences[key] ? `active indicator-${key}` : ""} type="button" key={key} onClick={() => toggle(key)}>{label}</button>
-        ))}
-      </div>
-      <ChartSvg
-        points={visiblePoints}
-        indicators={visibleIndicators}
-        preferences={preferences}
-        analysis={analysis}
-        card={card}
-        language={language}
-      />
-    </div>
-  );
+  return <ChartWorkspace
+    key={`${card.id}:${interval}`} allPoints={points} allIndicators={fullIndicators}
+    preferences={preferences} analysis={analysis} card={card} language={language} onToggle={toggle}
+  />;
 }
 
 type PreferenceKey = Exclude<keyof ChartDisplayPreferences, "stockCardId" | "interval" | "updatedAt">;
+type ChartDrag = {
+  x: number;
+  start: number;
+  moved: boolean;
+  drawing?: ChartDrawing;
+  anchorIndex?: number;
+  anchorPrice?: number;
+};
 
-function ChartSvg({ points, indicators, preferences, analysis, card, language }: {
-  points: KLinePoint[];
-  indicators: TechnicalIndicatorPoint[];
+const drawingTools = [
+  ["cursor", "⌖", "十字光标", "Crosshair"],
+  ["trend", "╱", "趋势线", "Trend line"],
+  ["level", "━", "水平线", "Horizontal line"],
+  ["box", "▭", "矩形", "Rectangle"],
+  ["measure", "↔", "区间测量", "Measure range"],
+  ["text", "T", "文字标注", "Text annotation"]
+] as const;
+
+function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card, language, onToggle }: {
+  allPoints: KLinePoint[];
+  allIndicators: TechnicalIndicatorPoint[];
   preferences: ChartDisplayPreferences;
   analysis: TechnicalAnalysisResult | null;
   card: StockCard;
   language: SupportedLanguage;
+  onToggle: (key: PreferenceKey) => void;
 }) {
+  const text = (zh: string, en: string) => language === "zh-CN" ? zh : en;
+  const clipId = useId();
+  const total = allPoints.length;
+  const initialCount = Math.min(DETAIL_CHART_VISIBLE_POINTS, total);
+  const [viewport, setViewport] = useState(() => ({ start: total - initialCount, count: initialCount }));
+  const [style, setStyle] = useState<"candles" | "line">("candles");
+  const [tool, setTool] = useState<ChartDrawTool>("cursor");
+  const [snap, setSnap] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState<ChartAnchor | null>(null);
+  const [pointer, setPointer] = useState<ChartAnchor | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [moving, setMoving] = useState<ChartDrawing | null>(null);
+  const [size, setSize] = useState({ width: 940, height: 550 });
+  const drawingKey = `stock-watch-copilot-chart-drawings-v1:${card.id}:${preferences.interval}`;
+  const [drawings, setDrawings] = useState(() => readChartDrawings(drawingKey));
   const [hovered, setHovered] = useState<number | null>(null);
+  const [cursorY, setCursorY] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   const chartRef = useRef<SVGSVGElement>(null);
+  const drag = useRef<ChartDrag | null>(null);
+  const zoomRef = useRef<(scale: number, anchor: number) => void>(() => {});
+  const points = useMemo(() => allPoints.slice(viewport.start, viewport.start + viewport.count), [allPoints, viewport]);
+  const indicators = useMemo(() => allIndicators.slice(viewport.start, viewport.start + viewport.count), [allIndicators, viewport]);
+  const indexByTime = useMemo(() => new Map(allPoints.map((point, index) => [point.time, index])), [allPoints]);
+
   useEffect(() => {
-    if (pinned === null) return;
+    if (pinned === null && pending === null && tool === "cursor") return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const dialog = event.target instanceof Element ? event.target.closest('[aria-modal="true"]') : null;
       if (dialog && !dialog.contains(chartRef.current)) return;
       event.preventDefault();
       setPinned(null);
+      setPending(null);
+      setTool("cursor");
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [pinned]);
-  const width = 820; const left = 14; const right = 68; const mainTop = 18; const mainBottom = 258;
-  const volumeTop = 278; const volumeBottom = preferences.volume ? 348 : 278;
-  const macdTop = volumeBottom + (preferences.volume ? 22 : 0); const macdBottom = macdTop + (preferences.macd ? 78 : 0);
-  const rsiTop = macdBottom + (preferences.macd ? 22 : 0); const rsiBottom = rsiTop + (preferences.rsi ? 74 : 0);
-  const height = rsiBottom + (preferences.rsi ? 28 : 22);
+  }, [pending, pinned, tool]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry.contentRect.width);
+      const height = Math.round(entry.contentRect.height);
+      if (width > 0 && height > 0) setSize(current => current.width === width && current.height === height ? current : { width, height });
+    });
+    const onWheel = (event: WheelEvent) => {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      const bounds = chart.getBoundingClientRect();
+      zoomRef.current(event.deltaY < 0 ? 0.85 : 1.18, (event.clientX - bounds.left - 14) / (bounds.width - 88));
+    };
+    observer.observe(chart);
+    chart.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      chart.removeEventListener("wheel", onWheel);
+    };
+  }, []);
+
+  function commitDrawings(next: ChartDrawing[]) {
+    setDrawings(next);
+    writeChartDrawings(drawingKey, next);
+  }
+
+  function removeDrawing() {
+    if (!selected || locked) return;
+    commitDrawings(drawings.filter(drawing => drawing.id !== selected));
+    setSelected(null);
+  }
+
+  function panTo(start: number) {
+    setViewport(current => ({ ...current, start: Math.max(0, Math.min(total - current.count, start)) }));
+    setPinned(null);
+    setHovered(null);
+  }
+
+  function zoom(scale: number, anchor = 1) {
+    const ratio = Math.max(0, Math.min(1, anchor));
+    setViewport(current => {
+      const count = Math.max(Math.min(8, total), Math.min(total, Math.round(current.count * scale)));
+      const start = Math.max(0, Math.min(total - count, Math.round(current.start + (current.count - count) * ratio)));
+      return { start, count };
+    });
+    setPinned(null);
+    setHovered(null);
+  }
+  zoomRef.current = zoom;
+
+  const { width, height } = size;
+  const left = 14;
+  const right = 74;
+  const mainTop = 22;
+  const mainBottom = height - 22 - (preferences.volume ? 76 : 0) - (preferences.macd ? 70 : 0) - (preferences.rsi ? 64 : 0);
+  const volumeTop = mainBottom + 18;
+  const volumeBottom = preferences.volume ? volumeTop + 58 : mainBottom;
+  const macdTop = volumeBottom + 18;
+  const macdBottom = preferences.macd ? macdTop + 52 : volumeBottom;
+  const rsiTop = macdBottom + 18;
+  const rsiBottom = preferences.rsi ? rsiTop + 46 : macdBottom;
   const chartWidth = width - left - right;
   const step = chartWidth / points.length;
   const levelPrices = [...(analysis?.supports.flatMap((zone) => [zone.low, zone.high]) ?? []),
@@ -111,8 +200,123 @@ function ChartSvg({ points, indicators, preferences, analysis, card, language }:
   const rsiY = (value: number) => rsiTop + (100 - value) / 100 * (rsiBottom - rsiTop);
   const bodyWidth = Math.max(1.5, Math.min(8, step * 0.58));
   const activeIndex = pinned ?? hovered;
-  const hover = activeIndex === null ? null : { point: points[activeIndex], metric: indicators[activeIndex], x: x(activeIndex) };
+  const hover = activeIndex === null || !points[activeIndex] ? null
+    : { point: points[activeIndex], metric: indicators[activeIndex], x: x(activeIndex) };
+  const shownPoint = hover?.point ?? points.at(-1)!;
+  const shownIndicator = hover?.metric ?? indicators.at(-1)!;
+  const last = points.at(-1)!;
+  const lastIsCurrent = viewport.start + viewport.count === total;
+  const ticks = [...new Set(Array.from({ length: 6 }, (_, i) => Math.round((points.length - 1) * i / 5)))];
+  const priceAt = (py: number) => max - (py - mainTop) / (mainBottom - mainTop) * range;
+  const xAt = (time: string) => {
+    const index = indexByTime.get(time);
+    return index === undefined ? null : x(index - viewport.start);
+  };
+
+  function chartPosition(event: React.PointerEvent<SVGElement>) {
+    const bounds = chartRef.current!.getBoundingClientRect();
+    const px = (event.clientX - bounds.left) / bounds.width * width;
+    const py = (event.clientY - bounds.top) / bounds.height * height;
+    const index = Math.max(0, Math.min(points.length - 1, Math.floor((px - left) / step)));
+    return { px, py, index };
+  }
+
+  function anchorAt(index: number, py: number) {
+    const point = points[index];
+    const price = priceAt(Math.max(mainTop, Math.min(mainBottom, py)));
+    const prices = [point.open, point.high, point.low, point.close];
+    return {
+      time: point.time,
+      price: snap ? prices.reduce((nearest, value) => Math.abs(value - price) < Math.abs(nearest - price) ? value : nearest) : price
+    };
+  }
+
+  function onMove(event: React.PointerEvent<SVGSVGElement>) {
+    const { index, py } = chartPosition(event);
+    const activeDrag = drag.current;
+    if (activeDrag && activeDrag.drawing) {
+      if (activeDrag.anchorIndex === undefined || activeDrag.anchorPrice === undefined) return;
+      const drawing = activeDrag.drawing;
+      const startIndex = indexByTime.get(drawing.start.time);
+      const endIndex = drawing.end ? indexByTime.get(drawing.end.time) : startIndex;
+      if (startIndex === undefined || endIndex === undefined) return;
+      const indexDelta = Math.max(-Math.min(startIndex, endIndex),
+        Math.min(total - 1 - Math.max(startIndex, endIndex), viewport.start + index - activeDrag.anchorIndex));
+      const priceDelta = priceAt(py) - activeDrag.anchorPrice;
+      if (Math.abs(event.clientX - activeDrag.x) > 2 || Math.abs(priceDelta) > range * 0.003) {
+        activeDrag.moved = true;
+        setMoving({
+          ...drawing,
+          start: { time: allPoints[startIndex + indexDelta].time, price: drawing.start.price + priceDelta },
+          end: drawing.end ? { time: allPoints[endIndex + indexDelta].time, price: drawing.end.price + priceDelta } : undefined
+        });
+      }
+      return;
+    }
+    if (activeDrag && tool === "cursor") {
+      const dx = event.clientX - activeDrag.x;
+      if (activeDrag.moved || Math.abs(dx) > 5) {
+        activeDrag.moved = true;
+        const scaled = dx * width / chartRef.current!.getBoundingClientRect().width;
+        panTo(activeDrag.start - Math.round(scaled / step));
+        return;
+      }
+    }
+    setHovered(index);
+    setCursorY(py >= mainTop && py <= mainBottom ? py : null);
+    if (pending) setPointer(anchorAt(index, py));
+  }
+
+  function onPointerUp(event: React.PointerEvent<SVGSVGElement>) {
+    const activeDrag = drag.current;
+    drag.current = null;
+    if (!activeDrag) return;
+    if (activeDrag.drawing) {
+      if (activeDrag.moved && moving) commitDrawings(drawings.map(drawing => drawing.id === moving.id ? moving : drawing));
+      setMoving(null);
+      return;
+    }
+    if (activeDrag.moved) return;
+    const { index, px, py } = chartPosition(event);
+    if (px < left || px > width - right || py < mainTop || py > mainBottom) return;
+    setSelected(null);
+    if (tool === "cursor") {
+      setPinned(pinned === index ? null : index);
+      return;
+    }
+    if (locked || hidden || (tool === "text" && !note.trim())) return;
+    const anchor = anchorAt(index, py);
+    if (!pending && tool !== "level" && tool !== "text") {
+      setPending(anchor);
+      setPointer(anchor);
+      return;
+    }
+    const next: ChartDrawing = { id: crypto.randomUUID(), kind: tool, start: pending ?? anchor };
+    if (pending) next.end = anchor;
+    if (tool === "text") next.text = note.trim();
+    commitDrawings([...drawings, next]);
+    setSelected(next.id);
+    setPending(null);
+    setTool("cursor");
+  }
+
+  function selectDrawing(event: React.PointerEvent<SVGGElement>, drawing: ChartDrawing) {
+    if (tool !== "cursor" || event.button !== 0) return;
+    event.stopPropagation();
+    setSelected(drawing.id);
+    if (locked) return;
+    const { index, py } = chartPosition(event);
+    drag.current = { x: event.clientX, start: viewport.start, moved: false, drawing, anchorIndex: viewport.start + index, anchorPrice: priceAt(py) };
+    chartRef.current?.setPointerCapture(event.pointerId);
+  }
+
   const staticLayer = useMemo(() => <>
+      {ticks.map(index => <line className="chart-grid-line chart-grid-vertical" key={index} x1={x(index)} x2={x(index)} y1={mainTop} y2={rsiBottom} />)}
+      {lastIsCurrent && <g className={`chart-last-price ${last.close >= last.open ? "up" : "down"}`}>
+        <line x1={left} x2={width - right} y1={priceY(last.close)} y2={priceY(last.close)} />
+        <rect x={width - right + 1} y={priceY(last.close) - 8} width={57} height={16} rx={3} />
+        <text x={width - right + 29} y={priceY(last.close) + 3} textAnchor="middle">{axisPrice(last.close)}</text>
+      </g>}
       {[0,1,2,3,4].map((index) => { const value=max-range*index/4; const y=priceY(value); return <g key={index}><line className="chart-grid-line" x1={left} x2={width-right} y1={y} y2={y}/><text className="chart-axis-label" x={width-right+7} y={y+4}>{axisPrice(value)}</text></g>; })}
       {preferences.priceLevels && analysis ? <>
         {analysis.supports.map((zone) => <rect className="price-zone support-zone" key={zone.id} x={left} width={chartWidth} y={priceY(zone.high)} height={Math.max(1,priceY(zone.low)-priceY(zone.high))}/>) }
@@ -123,36 +327,155 @@ function ChartSvg({ points, indicators, preferences, analysis, card, language }:
         {card.plannedSellPrice !== null && !scale.farPrices.includes(card.plannedSellPrice) ? <HorizontalLine value={card.plannedSellPrice} y={priceY(card.plannedSellPrice)} left={left} right={width-right} className="planned-sell-line" label={language === "zh-CN" ? "计划卖" : "Plan sell"}/> : null}
         {scale.farPrices.map((value, index) => <PlanPriceEdgeMarker key={`${value}-${index}`} value={value} min={rawMin} max={rawMax} left={left} top={mainTop} bottom={mainBottom} language={language}/>) }
       </> : null}
-      {points.map((point,index) => { const openY=priceY(point.open);const closeY=priceY(point.close);const up=point.close>=point.open;return <g className={`candle ${up?"up":"down"}`} key={point.time}><line className="candle-wick" x1={x(index)} x2={x(index)} y1={priceY(point.high)} y2={priceY(point.low)}/><rect className="candle-body" x={x(index)-bodyWidth/2} y={Math.min(openY,closeY)} width={bodyWidth} height={Math.max(1,Math.abs(closeY-openY))}/></g>; })}
+      {style === "line" ? <path className="chart-close-line" d={linePath(points.map(point => point.close), x, priceY)} />
+        : points.map((point,index) => { const openY=priceY(point.open);const closeY=priceY(point.close);const up=point.close>=point.open;return <g className={`candle ${up?"up":"down"}`} key={point.time}><line className="candle-wick" x1={x(index)} x2={x(index)} y1={priceY(point.high)} y2={priceY(point.low)}/><rect className="candle-body" x={x(index)-bodyWidth/2} y={Math.min(openY,closeY)} width={bodyWidth} height={Math.max(1,Math.abs(closeY-openY))}/></g>; })}
+      {priceExtrema(points).map(({ value, index, above }) => (
+        <text className="chart-extreme-label" key={`${index}:${above}`} x={x(index)}
+          y={priceY(value) + (above ? -7 : 13)} textAnchor={index === 0 ? "start" : index === points.length - 1 ? "end" : "middle"}>
+          {axisPrice(value)}
+        </text>
+      ))}
       {([5,10,20,60] as const).map((period) => preferences[`ma${period}`] ? <path className={`indicator-line ma${period}`} key={period} d={linePath(indicators.map((item) => item[`ma${period}`]),x,priceY)}/> : null)}
       {preferences.volume ? <>
+        <text className="chart-pane-label" x={left} y={volumeTop - 4}>VOL</text>
         <line className="panel-zero-line" x1={left} x2={width-right} y1={volumeBottom} y2={volumeBottom}/>
         {points.map((point,index)=><rect className={`volume-panel-bar ${point.close>=point.open?"up":"down"}`} key={point.time} x={x(index)-bodyWidth/2} y={volumeBottom-(point.volume??0)/maxVolume*(volumeBottom-volumeTop)} width={bodyWidth} height={(point.volume??0)/maxVolume*(volumeBottom-volumeTop)}/>) }
       </> : null}
       {preferences.macd ? <>
+        <text className="chart-pane-label" x={left} y={macdTop - 4}>MACD</text>
         <line className="panel-zero-line" x1={left} x2={width-right} y1={macdY(0)} y2={macdY(0)}/>
         {indicators.map((item,index)=>item.macdHistogram===null?null:<rect className={`macd-bar ${(item.macdHistogram??0)>=0?"up":"down"}`} key={item.time} x={x(index)-bodyWidth/2} y={Math.min(macdY(item.macdHistogram),macdY(0))} width={bodyWidth} height={Math.max(1,Math.abs(macdY(item.macdHistogram)-macdY(0)))}/>) }
         <path className="indicator-line macd-dif" d={linePath(indicators.map((item)=>item.macdDif),x,macdY)}/><path className="indicator-line macd-dea" d={linePath(indicators.map((item)=>item.macdDea),x,macdY)}/>
       </> : null}
       {preferences.rsi ? <>
+        <text className="chart-pane-label" x={left} y={rsiTop - 4}>RSI</text>
         {[30,70].map((value)=><line className="rsi-guide" key={value} x1={left} x2={width-right} y1={rsiY(value)} y2={rsiY(value)}/>) }
         <path className="indicator-line rsi-line" d={linePath(indicators.map((item)=>item.rsi14),x,rsiY)}/>
       </> : null}
-      {[...new Set([0,Math.floor((points.length-1)/2),points.length-1])].map((index)=><text className="chart-axis-label chart-time-label" key={index} x={x(index)} y={height-6} textAnchor="middle">{formatChartTime(points[index].time, preferences.interval, language, false)}</text>)}
-    </>, [analysis, card, height, indicators, language, points, preferences, rawMin, rawMax, range]);
+      {ticks.map(index => <text className="chart-axis-label chart-time-label" key={index} x={x(index)} y={height - 6}
+        textAnchor={index === 0 ? "start" : index === points.length - 1 ? "end" : "middle"}>
+        {formatChartTime(points[index].time, preferences.interval, language, false)}
+      </text>)}
+    </>, [points, indicators, preferences, style, card, analysis, lastIsCurrent, language, width, height]);
+  const visibleDrawings = hidden ? [] : drawings.map(drawing => moving?.id === drawing.id ? moving : drawing);
   return (
-    <svg ref={chartRef} className="kline-chart technical-kline-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="K line technical chart"
-      onClick={() => setPinned(null)} onMouseLeave={() => setHovered(null)} onMouseMove={(event) => {
-        const bounds = event.currentTarget.getBoundingClientRect();
-        const svgX = (event.clientX - bounds.left) / bounds.width * width;
-        setHovered(Math.max(0, Math.min(points.length - 1, Math.floor((svgX - left) / step))));
-      }}>
-      {staticLayer}
-      {points.map((point,index)=><rect className="candle-hit-area" key={point.time} x={left+step*index} y={mainTop} width={step} height={mainBottom-mainTop} onClick={(event)=>{event.stopPropagation();setPinned(pinned===index?null:index);}}/>)}
-      {pinned !== null ? <rect className="candle-pin-highlight" x={left+step*pinned} y={mainTop} width={step} height={mainBottom-mainTop}/> : null}
-      {hover ? <><line className="chart-crosshair" x1={hover.x} x2={hover.x} y1={mainTop} y2={rsiBottom}/><ChartTooltip point={hover.point} metric={hover.metric} interval={analysis?.interval ?? "5m"} x={hover.x > width/2 ? left+8 : width-right-314} y={mainTop+8} language={language}/></> : null}
-    </svg>
+    <div className="technical-chart-wrap">
+      <div className="chart-workspace-toolbar">
+        <div className="chart-viewport-actions" role="group" aria-label={text("图表视图", "Chart view")}>
+          <button type="button" aria-label={text("缩小图表", "Zoom out")} title={text("缩小图表", "Zoom out")} onClick={() => zoom(1.25)} disabled={viewport.count === total}>−</button>
+          <button type="button" aria-label={text("放大图表", "Zoom in")} title={text("放大图表", "Zoom in")} onClick={() => zoom(0.8)} disabled={viewport.count <= 8}>+</button>
+          <button type="button" onClick={() => { setViewport({ start: total - initialCount, count: initialCount }); setHovered(null); setPinned(null); }}>
+            {text("重置视图", "Reset view")}
+          </button>
+        </div>
+        <div className="chart-view-options">
+          <select className="chart-style-select" aria-label={text("图表样式", "Chart style")} value={style}
+            onChange={event => setStyle(event.target.value === "line" ? "line" : "candles")}>
+            <option value="candles">{text("蜡烛图", "Candles")}</option>
+            <option value="line">{text("收盘线", "Close line")}</option>
+          </select>
+          <details className="chart-indicators-menu">
+            <summary>{text("指标", "Indicators")}</summary>
+            <div className="chart-indicator-legend">
+              {legendItems(language, preferences.interval).map(([key, label]) => (
+                <button className={preferences[key] ? `active indicator-${key}` : ""} type="button" key={key}
+                  aria-pressed={preferences[key]} onClick={() => onToggle(key)}>{label}</button>
+              ))}
+            </div>
+          </details>
+        </div>
+      </div>
+      <div className="chart-workspace-body">
+        <div className="chart-tool-rail" role="toolbar" aria-label={text("画线工具", "Drawing tools")}>
+          {drawingTools.map(([value, icon, zh, en]) => (
+            <button type="button" key={value} aria-label={text(zh, en)} title={text(zh, en)} aria-pressed={tool === value}
+              disabled={value !== "cursor" && (hidden || locked)}
+              onClick={() => { setTool(value); setPending(null); setPinned(null); setSelected(null); }}>{icon}</button>
+          ))}
+          <span className="chart-tool-divider" />
+          <button type="button" title={text("吸附价格", "Snap to price")} aria-label={text("吸附价格", "Snap to price")}
+            aria-pressed={snap} onClick={() => setSnap(!snap)}>⊙</button>
+          <button type="button" title={text("锁定标注", "Lock drawings")} aria-label={text("锁定标注", "Lock drawings")}
+            aria-pressed={locked} onClick={() => { setLocked(!locked); setPending(null); setTool("cursor"); }}>▣</button>
+          <button type="button" title={text("隐藏标注", "Hide drawings")} aria-label={text("隐藏标注", "Hide drawings")}
+            aria-pressed={hidden} onClick={() => { setHidden(!hidden); setPending(null); setTool("cursor"); }}>◉</button>
+          <button type="button" title={text("删除所选标注", "Delete selected drawing")} aria-label={text("删除所选标注", "Delete selected drawing")}
+            disabled={!selected || locked || hidden} onClick={removeDrawing}>×</button>
+        </div>
+        <div className="chart-workspace-plot">
+          <div className="chart-readout">
+            <span className="chart-readout-date">{formatChartTime(shownPoint.time, preferences.interval, language, true)}</span>
+            {[[text("开", "O"), shownPoint.open], [text("高", "H"), shownPoint.high], [text("低", "L"), shownPoint.low], [text("收", "C"), shownPoint.close]].map(([label, value]) => (
+              <span key={label}>{label} <b>{axisPrice(Number(value))}</b></span>
+            ))}
+            {([5, 10, 20, 60] as const).map(period => preferences[`ma${period}`] && shownIndicator[`ma${period}`] !== null && (
+              <span key={period} className={`chart-readout-ma ma${period}`}>MA{period} {fmt(shownIndicator[`ma${period}`])}</span>
+            ))}
+          </div>
+          {tool === "text" && <input className="chart-annotation-input" aria-label={text("标注文字", "Annotation text")}
+            placeholder={text("输入文字后点击图表放置", "Type a note, then click the chart")} value={note}
+            maxLength={100} onChange={event => setNote(event.target.value)} autoFocus />}
+          <svg ref={chartRef} className={`kline-chart technical-kline-chart chart-tool-${tool}`} viewBox={`0 0 ${width} ${height}`}
+            role="img" aria-label={text("K 线图表", "K line technical chart")} tabIndex={0}
+            onPointerDown={event => {
+              if (event.button !== 0) return;
+              drag.current = { x: event.clientX, start: viewport.start, moved: false };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={onMove} onPointerUp={onPointerUp}
+            onPointerCancel={() => { drag.current = null; setMoving(null); }}
+            onPointerLeave={() => { setHovered(null); setCursorY(null); }}
+            onDoubleClick={() => { if (tool === "cursor") setViewport({ start: total - initialCount, count: initialCount }); }}
+            onKeyDown={event => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                panTo(viewport.start + (event.key === "ArrowLeft" ? -1 : 1));
+              } else if (event.key === "+" || event.key === "-") {
+                event.preventDefault();
+                zoom(event.key === "+" ? 0.8 : 1.25);
+              } else if (event.key === "Delete" || event.key === "Backspace") {
+                event.preventDefault();
+                if (!hidden) removeDrawing();
+              }
+            }}>
+            <defs><clipPath id={clipId}><rect x={left} y={mainTop} width={chartWidth} height={mainBottom - mainTop} /></clipPath></defs>
+            {staticLayer}
+            {points.map((point, index) => <rect className="candle-hit-area" key={point.time} x={left + step * index}
+              y={mainTop} width={step} height={mainBottom - mainTop} />)}
+            {pinned !== null && <rect className="candle-pin-highlight" x={left + step * pinned} y={mainTop} width={step} height={mainBottom - mainTop} />}
+            <g clipPath={`url(#${clipId})`} className={tool === "cursor" ? "chart-drawing-layer" : "chart-drawing-layer inactive"}>
+              {visibleDrawings.map(drawing => <ChartDrawingShape key={drawing.id} drawing={drawing} xAt={xAt} yAt={priceY}
+                barIndex={time => indexByTime.get(time)} left={left} right={width - right} selected={drawing.id === selected}
+                onPointerDown={event => selectDrawing(event, drawing)} />)}
+              {pending && pointer && tool !== "cursor" && <ChartDrawingShape drawing={{ id: "preview", kind: tool, start: pending, end: pointer }}
+                xAt={xAt} yAt={priceY} barIndex={time => indexByTime.get(time)} left={left} right={width - right} preview />}
+            </g>
+            {hover && tool === "cursor" && <>
+              <line className="chart-crosshair" x1={hover.x} x2={hover.x} y1={mainTop} y2={rsiBottom} />
+              {cursorY !== null && pinned === null && <line className="chart-crosshair" x1={left} x2={width - right} y1={cursorY} y2={cursorY} />}
+              {pinned !== null && <ChartTooltip point={hover.point} metric={hover.metric} interval={preferences.interval}
+                x={hover.x > width / 2 ? left + 8 : width - right - 314} y={mainTop + 8} language={language} />}
+            </>}
+          </svg>
+          <div className="chart-history">
+            <input type="range" min={0} max={Math.max(0, total - viewport.count)} value={viewport.start}
+              aria-label={text("浏览历史 K 线", "Browse chart history")} onChange={event => panTo(Number(event.target.value))}
+              disabled={viewport.count === total} />
+            <span>{viewport.start + 1}–{viewport.start + viewport.count} / {total}</span>
+          </div>
+        </div>
+      </div>
+    </div>
   );
+}
+
+function priceExtrema(points: KLinePoint[]) {
+  let high = 0, low = 0;
+  points.forEach((point, index) => {
+    if (point.high > points[high].high) high = index;
+    if (point.low < points[low].low) low = index;
+  });
+  return [{ value: points[high].high, index: high, above: true }, { value: points[low].low, index: low, above: false }];
 }
 
 function HorizontalLine({value,y,left,right,className,label}:{value:number;y:number;left:number;right:number;className:string;label:string}) { return <g className={className}><line x1={left} x2={right} y1={y} y2={y}/><text x={left+4} y={y-3}>{label} {axisPrice(value)}</text></g>; }
@@ -208,8 +531,8 @@ function fmt(value:number|null):string{return value===null?"--":value.toFixed(2)
 function formatChartTime(value: string, interval: ChartDisplayPreferences["interval"], language: SupportedLanguage, tooltip: boolean): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return value;
-  if (isLongChartInterval(interval)) return date.toISOString().slice(0, interval === "1mo" && !tooltip ? 7 : 10);
-  return date.toLocaleString(tooltip ? language : undefined, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  if (interval === "1d" || isLongChartInterval(interval)) return date.toISOString().slice(0, interval === "1mo" && !tooltip ? 7 : 10);
+  return date.toLocaleString(language, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 export function resolveChartPriceRange(points: KLinePoint[], levelPrices: number[], plannedPrices: number[], includeFar: boolean): { min: number; max: number; farPrices: number[] } {

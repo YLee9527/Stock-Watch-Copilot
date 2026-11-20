@@ -1835,7 +1835,7 @@ export default function App() {
         failed={lastRefresh.failed}
         requested={lastRefresh.requested}
       />
-      <QuoteDetailsDialog card={detailCard} quote={detailQuote} onClose={closeDetails}>
+      <QuoteDetailsDialog key={detailCard?.id} card={detailCard} quote={detailQuote} onClose={closeDetails}>
         {detailCard && (
           <StockAnalysisPanel
             card={detailCard}
