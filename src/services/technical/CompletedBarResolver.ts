@@ -1,8 +1,10 @@
 import type { ChartInterval, KLinePoint, KLineSeries } from "../../types/domain";
-import { getLocalDate, getMarketLocalParts } from "../market/barTime";
+import { getLocalDate, getMarketLocalParts, isLongChartInterval } from "../market/barTime";
 import { TradingSessionCalendarRegistry } from "../market/TradingSessionCalendar";
 
-const COMPLETION_GRACE_MS: Record<ChartInterval, number> = {
+type AlertInterval = Exclude<ChartInterval, "1w" | "1mo">;
+
+const COMPLETION_GRACE_MS: Record<AlertInterval, number> = {
   "5m": 30_000,
   "15m": 30_000,
   "30m": 30_000,
@@ -16,14 +18,16 @@ export class CompletedBarResolver {
   }
 
   resolveWithStatus(series: KLineSeries, now = new Date()): CompletedBarResolution {
+    const { interval } = series;
+    if (isLongChartInterval(interval)) return { status: "ready", points: [], calendarVersion: null };
     const byTime = new Map<string, KLinePoint>();
     let calendarVersion: string | null = null;
     let calendarUnavailable = false;
     for (const point of series.points) {
       const end = new Date(point.time);
       if (!Number.isFinite(end.getTime())) continue;
-      if (end.getTime() + COMPLETION_GRACE_MS[series.interval] > now.getTime()) continue;
-      const expected = resolveExpectedBarEnd(end, series.market, series.symbol, series.interval);
+      if (end.getTime() + COMPLETION_GRACE_MS[interval] > now.getTime()) continue;
+      const expected = resolveExpectedBarEnd(end, series.market, series.symbol, interval);
       if (expected.status === "unavailable") {
         calendarUnavailable = true;
         continue;
@@ -44,11 +48,12 @@ export type CompletedBarResolution =
   | { status: "calendar_unavailable"; points: KLinePoint[]; calendarVersion: null };
 
 export function isExpectedBarEnd(date: Date, market: KLineSeries["market"], interval: ChartInterval, symbol = ""): boolean {
+  if (isLongChartInterval(interval)) return false;
   const result = resolveExpectedBarEnd(date, market, symbol, interval);
   return result.status === "ready" && result.expected;
 }
 
-function resolveExpectedBarEnd(date: Date, market: KLineSeries["market"], symbol: string, interval: ChartInterval):
+function resolveExpectedBarEnd(date: Date, market: KLineSeries["market"], symbol: string, interval: AlertInterval):
   | { status: "ready"; expected: boolean; calendarVersion: string | null }
   | { status: "unavailable" } {
   const timeZone = TradingSessionCalendarRegistry.getTimeZone(market, symbol);
@@ -78,7 +83,7 @@ function resolveExpectedBarEnd(date: Date, market: KLineSeries["market"], symbol
     : { status: "unavailable" };
 }
 
-function intervalMinutes(interval: Exclude<ChartInterval, "1d">): number {
+function intervalMinutes(interval: Exclude<AlertInterval, "1d">): number {
   return Number(interval.slice(0, -1));
 }
 

@@ -53,8 +53,8 @@ describe("KLineChart", () => {
     expect(markup).toContain("技术分析 · 1d");
     expect(markup).toContain("5分钟");
     expect(markup).toContain("日K");
-    expect(markup).not.toContain("周K");
-    expect(markup).not.toContain("月K");
+    expect(markup).toContain("周K");
+    expect(markup).toContain("月K");
     expect(markup).toContain("MA60");
     expect(markup).toContain("AI 技术解读");
     expect(markup.match(/class="candle /g)).toHaveLength(60);

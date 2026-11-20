@@ -19,7 +19,12 @@ import { formatPrice } from "../utils/format";
 import { TechnicalKLineChart } from "./TechnicalKLineChart";
 import { movingAverageLabel } from "../services/technical/TechnicalIndicatorPresenter";
 
-const detailIntervals: ChartInterval[] = ["5m", "1d"];
+const detailIntervals = [
+  { value: "5m", zh: "5分钟", en: "5m" },
+  { value: "1d", zh: "日K", en: "1d" },
+  { value: "1w", zh: "周K", en: "1w" },
+  { value: "1mo", zh: "月K", en: "1mo" }
+] as const;
 
 type StockAnalysisPanelProps = {
   card: StockCard;
@@ -66,14 +71,15 @@ export function StockAnalysisPanel({
     <section className="detail-chart-section" aria-label={t("detail.klineChart")}>
       <div className="detail-chart-toolbar">
         <div className="chart-intervals" role="group" aria-label={t("detail.chartInterval")}>
-          {detailIntervals.map((item) => (
+          {detailIntervals.map(({ value, zh, en }) => (
             <button
-              className={item === interval ? "active" : ""}
+              className={value === interval ? "active" : ""}
+              aria-pressed={value === interval}
               type="button"
-              key={item}
-              onClick={() => onIntervalChange(item)}
+              key={value}
+              onClick={() => onIntervalChange(value)}
             >
-              {item === "5m" ? (language === "zh-CN" ? "5分钟" : "5m") : (language === "zh-CN" ? "日K" : "1d")}
+              {language === "zh-CN" ? zh : en}
             </button>
           ))}
         </div>

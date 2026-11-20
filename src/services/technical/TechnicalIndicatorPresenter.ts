@@ -7,5 +7,8 @@ export function movingAverageLabel(
   language: SupportedLanguage
 ): string {
   if (language === "en-US") return `MA${period} (${period}-period)`;
-  return interval === "1d" ? `${period}日均线（MA${period}）` : `MA${period}（${period}周期）`;
+  if (interval === "1d") return `${period}日均线（MA${period}）`;
+  if (interval === "1w") return `${period}周均线（MA${period}）`;
+  if (interval === "1mo") return `${period}月均线（MA${period}）`;
+  return `MA${period}（${period}周期）`;
 }

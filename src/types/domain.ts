@@ -116,7 +116,7 @@ export type NormalizedQuote = StockIdentity & {
   errorMessage?: string;
 };
 
-export type ChartInterval = "5m" | "15m" | "30m" | "60m" | "1d";
+export type ChartInterval = "5m" | "15m" | "30m" | "60m" | "1d" | "1w" | "1mo";
 
 export type ChartRequest =
   | { kind: "kline"; interval: ChartInterval; limit: number }

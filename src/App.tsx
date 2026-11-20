@@ -8,6 +8,7 @@ import { AlertSettingsDialog, type TechnicalAlertSave } from "./components/Alert
 import { CardAlertsContext } from "./components/CardAlertIcons";
 import { CardIntradayContext } from "./components/StockSparkline";
 import { CardIntradayCache } from "./services/market/CardIntradayCache";
+import { isLongChartInterval } from "./services/market/barTime";
 import { FinancialVisibilityContext } from "./components/FinancialVisibilityContext";
 import { nativeIntradayPersistence } from "./services/market/IntradayPersistence";
 import { portfolioProfit } from "./services/board/portfolioProfit";
@@ -1850,7 +1851,10 @@ export default function App() {
             technicalAiError={technicalAiError}
             technicalAiHistoryOpen={technicalAiHistoryOpen}
             aiProviderAvailable={aiProviderStatus?.status === "available"}
-            onSetAlerts={() => setAlertSettings({ cardId: detailCard.id, field: "plannedBuyPrice", interval: detailChartInterval })}
+            onSetAlerts={() => setAlertSettings({
+              cardId: detailCard.id, field: "plannedBuyPrice",
+              interval: isLongChartInterval(detailChartInterval) ? "1d" : detailChartInterval
+            })}
             onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
             onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
             onIntervalChange={changeDetailChartInterval}

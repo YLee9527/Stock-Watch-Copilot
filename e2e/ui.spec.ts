@@ -286,7 +286,7 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
   const detail = page.locator(".detail-dialog");
   await expect(detail.locator(".detail-grid")).toBeVisible();
-  await expect(detail.locator(".chart-intervals button")).toHaveText(["5分钟", "日K"]);
+  await expect(detail.locator(".chart-intervals button")).toHaveText(["5分钟", "日K", "周K", "月K"]);
   await expect(detail.locator(".review-timeline-section")).toHaveCount(0);
 });
 
@@ -407,9 +407,13 @@ test("opens chart analysis inside stock details and pins and releases its chart 
   await page.locator(".stock-card").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
   const analysis = page.locator(".detail-dialog");
-  await expect(analysis.locator(".chart-intervals button")).toHaveText(["5分钟", "日K"]);
-  await analysis.getByRole("button", { name: "日K", exact: true }).click();
-  await expect(analysis.getByRole("button", { name: "日K", exact: true })).toHaveClass("active");
+  await expect(analysis.locator(".chart-intervals button")).toHaveText(["5分钟", "日K", "周K", "月K"]);
+  await analysis.getByRole("button", { name: "周K", exact: true }).click();
+  await expect(analysis.getByText("技术分析 · 1w", { exact: true })).toBeVisible();
+  await expect(analysis.locator(".chart-time-label").first()).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+  await analysis.getByRole("button", { name: "月K", exact: true }).click();
+  await expect(analysis.getByText("技术分析 · 1mo", { exact: true })).toBeVisible();
+  await expect(analysis.locator(".chart-time-label").first()).toHaveText(/^\d{4}-\d{2}$/);
   const candle = analysis.locator(".candle-hit-area").first();
   await expect(candle).toBeVisible();
   await candle.click();

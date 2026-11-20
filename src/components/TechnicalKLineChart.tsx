@@ -5,6 +5,7 @@ import { DETAIL_CHART_VISIBLE_POINTS } from "../services/technical/TechnicalAnal
 import { buildTechnicalIndicatorSeries } from "../services/technical/TechnicalIndicatorSeries";
 import { movingAverageLabel } from "../services/technical/TechnicalIndicatorPresenter";
 import { StorageService } from "../services/storage/StorageService";
+import { isLongChartInterval } from "../services/market/barTime";
 
 const storage = new StorageService();
 
@@ -137,7 +138,7 @@ function ChartSvg({ points, indicators, preferences, analysis, card, language }:
         {[30,70].map((value)=><line className="rsi-guide" key={value} x1={left} x2={width-right} y1={rsiY(value)} y2={rsiY(value)}/>) }
         <path className="indicator-line rsi-line" d={linePath(indicators.map((item)=>item.rsi14),x,rsiY)}/>
       </> : null}
-      {[0,Math.floor((points.length-1)/2),points.length-1].map((index)=><text className="chart-axis-label chart-time-label" key={index} x={x(index)} y={height-6} textAnchor="middle">{formatTime(points[index]?.time)}</text>)}
+      {[...new Set([0,Math.floor((points.length-1)/2),points.length-1])].map((index)=><text className="chart-axis-label chart-time-label" key={index} x={x(index)} y={height-6} textAnchor="middle">{formatChartTime(points[index].time, preferences.interval, language, false)}</text>)}
     </>, [analysis, card, height, indicators, language, points, preferences, rawMin, rawMax, range]);
   return (
     <svg ref={chartRef} className="kline-chart technical-kline-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="K line technical chart"
@@ -171,7 +172,7 @@ export function buildChartTooltipRows(point: KLinePoint, metric: TechnicalIndica
     dif: "Fast line (DIF)", dea: "Signal line (DEA)", macd: "Histogram (MACD)", rsi: "Strength (RSI14)"
   };
   const rows: ChartTooltipRow[] = [
-    { key: "time", label: labels.time, value: formatTooltipTime(point.time, language), color: "default" },
+    { key: "time", label: labels.time, value: formatChartTime(point.time, interval, language, true), color: "default" },
     { key: "open", label: labels.open, value: axisPrice(point.open), color: candleColor },
     { key: "high", label: labels.high, value: axisPrice(point.high), color: candleColor },
     { key: "low", label: labels.low, value: axisPrice(point.low), color: candleColor },
@@ -204,8 +205,12 @@ function defaultPreferences(stockCardId:string,interval:ChartDisplayPreferences[
 function legendItems(language:SupportedLanguage,interval:ChartDisplayPreferences["interval"]):Array<[PreferenceKey,string]>{return [["ma5",movingAverageLabel(5,interval,language)],["ma10",movingAverageLabel(10,interval,language)],["ma20",movingAverageLabel(20,interval,language)],["ma60",movingAverageLabel(60,interval,language)],["priceLevels",language==="zh-CN"?"支撑/压力":"Levels"],["plannedPrices",language==="zh-CN"?"计划价":"Plans"],["includeFarPlannedPrices",language==="zh-CN"?"纳入远端计划价":"Include far plans"],["volume",language==="zh-CN"?"成交量":"Volume"],["macd","MACD"],["rsi","RSI"]];}
 function axisPrice(value:number):string{return value<10?value.toFixed(3):value.toFixed(2);}
 function fmt(value:number|null):string{return value===null?"--":value.toFixed(2);}
-function formatTime(value:string):string{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString(undefined,{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):value;}
-function formatTooltipTime(value:string,language:SupportedLanguage):string{const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString(language,{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}):value;}
+function formatChartTime(value: string, interval: ChartDisplayPreferences["interval"], language: SupportedLanguage, tooltip: boolean): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  if (isLongChartInterval(interval)) return date.toISOString().slice(0, interval === "1mo" && !tooltip ? 7 : 10);
+  return date.toLocaleString(tooltip ? language : undefined, { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
 
 export function resolveChartPriceRange(points: KLinePoint[], levelPrices: number[], plannedPrices: number[], includeFar: boolean): { min: number; max: number; farPrices: number[] } {
   const baseMin = Math.min(...points.map((point) => point.low), ...levelPrices);

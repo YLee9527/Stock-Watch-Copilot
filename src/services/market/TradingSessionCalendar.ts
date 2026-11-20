@@ -141,6 +141,10 @@ export const TradingSessionCalendarRegistry = {
     return calendarFor(market, symbol)?.timeZone ?? null;
   },
 
+  getRegularClose(market: MarketType, symbol = ""): string | undefined {
+    return calendarFor(market, symbol)?.regularWeek[1]?.filter(session => session.phase === "continuous").at(-1)?.end;
+  },
+
   registeredVersions(): string[] {
     return [SH, SZ, HK, US].map((item) => item.version);
   }

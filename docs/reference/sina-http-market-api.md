@@ -173,7 +173,7 @@ https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.g
 | 参数 | 示例 | 说明 |
 | --- | --- | --- |
 | symbol | sh601318 | 股票代码 |
-| scale | 5 | 分钟周期，常见值：5、15、30、60、240 |
+| scale | 5 | 分钟 K 用 5、15、30、60；日 K 用 240、周 K 用 1200、月 K 用 7200 |
 | ma | no | 均线参数，页面使用 no |
 | datalen | 5 | 返回条数 |
 

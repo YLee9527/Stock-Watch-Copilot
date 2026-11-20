@@ -64,9 +64,6 @@ export class TonghuashunProvider implements MarketDataProvider {
   async getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
     const symbol = chinaSymbol(input);
     if (!symbol) return failure(createProviderError(input, id, "chart", "unsupported_market", "同花顺暂不支持此标的"));
-    if (request.kind === "kline" && request.interval !== "1d") {
-      return failure(createProviderError(input, id, "chart", "unsupported_capability", "同花顺网页 K 线当前仅支持日线"));
-    }
     const key = `hs_${symbol}`;
     try {
       let series: NormalizedChartSeries | null = null;
@@ -83,11 +80,16 @@ export class TonghuashunProvider implements MarketDataProvider {
           series = intradaySeries(input, id, key, date, positive(row.pre), samples);
         }
       } else {
-        const data = await this.request(`line/${key}/00/last`, symbol);
+        const { interval } = request;
+        if (interval !== "1d" && interval !== "1w" && interval !== "1mo") {
+          return failure(createProviderError(input, id, "chart", "unsupported_capability", "同花顺网页 K 线当前支持日 K、周 K 和月 K"));
+        }
+        const period = { "1d": "00", "1w": "10", "1mo": "20" }[interval];
+        const data = await this.request(`line/${key}/${period}/last`, symbol);
         if (typeof data?.data === "string") {
-          series = lineSeries(input, id, key, request.interval, data.data.split(";").map(line => {
+          series = lineSeries(input, id, key, interval, data.data.split(";").map(line => {
             const [date, open, high, low, close, volume] = line.split(",");
-            return /^\d{8}$/.test(date) ? bar(input, "1d", date, [open, high, low, close, volume]) : null;
+            return /^\d{8}$/.test(date) ? bar(input, interval, date, [open, high, low, close, volume]) : null;
           }), request.limit);
         }
       }

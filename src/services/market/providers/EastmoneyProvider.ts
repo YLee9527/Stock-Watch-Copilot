@@ -9,7 +9,7 @@ const id = "eastmoney";
 const referer = "https://quote.eastmoney.com/";
 const quoteOrigin = "https://push2.eastmoney.com";
 const chartOrigin = "https://push2his.eastmoney.com";
-const intervals: Record<ChartInterval, number> = { "5m": 5, "15m": 15, "30m": 30, "60m": 60, "1d": 101 };
+const intervals: Record<ChartInterval, number> = { "5m": 5, "15m": 15, "30m": 30, "60m": 60, "1d": 101, "1w": 102, "1mo": 103 };
 
 function secid(input: StockIdentity): string | null {
   const symbol = chinaSymbol(input);

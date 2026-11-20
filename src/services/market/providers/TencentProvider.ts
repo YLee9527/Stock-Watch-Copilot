@@ -73,7 +73,7 @@ export class TencentProvider implements MarketDataProvider {
   }
 
   async getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
-    if (request.kind === "kline") return this.loadDaily(input, request);
+    if (request.kind === "kline") return this.loadKLine(input, request);
     if (input.market === "FUTURES") {
       return failure(createProviderError(input, this.id, "chart", "unsupported_market", "腾讯财经暂不支持期货分时"));
     }
@@ -102,23 +102,27 @@ export class TencentProvider implements MarketDataProvider {
     return best;
   }
 
-  private async loadDaily(input: StockIdentity, request: Extract<ChartRequest, { kind: "kline" }>): Promise<ProviderResult<NormalizedChartSeries>> {
-    if (!chinaSymbol(input)) return failure(createProviderError(input, this.id, "chart", "unsupported_market", "腾讯财经日 K 线仅支持沪深京股票和场内 ETF"));
-    if (request.interval !== "1d") return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "腾讯财经当前仅支持日 K 线周期"));
+  private async loadKLine(input: StockIdentity, request: Extract<ChartRequest, { kind: "kline" }>): Promise<ProviderResult<NormalizedChartSeries>> {
+    if (!chinaSymbol(input)) return failure(createProviderError(input, this.id, "chart", "unsupported_market", "腾讯财经 K 线仅支持沪深京股票和场内 ETF"));
+    const { interval } = request;
+    if (interval !== "1d" && interval !== "1w" && interval !== "1mo") {
+      return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "腾讯财经当前支持日 K、周 K 和月 K"));
+    }
+    const period = { "1d": "day", "1w": "week", "1mo": "month" }[interval];
     const key = toProviderSymbol(input, this.id);
     const limit = Math.min(240, Math.max(1, Math.floor(request.limit)));
-    const params = new URLSearchParams({ param: `${key},day,,,${limit}` });
+    const params = new URLSearchParams({ param: `${key},${period},,,${limit}` });
     try {
       const raw = await fetchChinaWeb(
         `https://web.ifzq.gtimg.cn/appstock/app/kline/kline?${params}`,
         "https://gu.qq.com/", this.requestTimeoutMs
       );
       const payload = asRow(JSON.parse(raw));
-      const rows = asRow(asRow(payload?.data)?.[key])?.day;
-      const series = payload?.code === 0 && Array.isArray(rows) ? lineSeries(input, this.id, key, "1d", rows.map(row => {
+      const rows = asRow(asRow(payload?.data)?.[key])?.[period];
+      const series = payload?.code === 0 && Array.isArray(rows) ? lineSeries(input, this.id, key, interval, rows.map(row => {
         if (!Array.isArray(row) || typeof row[0] !== "string") return null;
         const [date, open, close, high, low, volume] = row;
-        return bar(input, "1d", date, [open, high, low, close, volume], 100);
+        return bar(input, interval, date, [open, high, low, close, volume], 100);
       }), limit) : null;
       return series ? success(series) : failure(createProviderError(input, this.id, "chart", "not_found", "腾讯财经未返回不复权日 K 线"));
     } catch (error) {

@@ -96,3 +96,32 @@ it("reads Tencent's unadjusted daily row in the shared OHLC order", async () => 
   expect(chart.series?.points[0]).toMatchObject({ open: 23.08, close: 23.52, high: 23.97, low: 22.60, volume: 7745700 });
   expect(new URL(mockRequest.mock.calls[0][0].url).searchParams.get("param")).toBe("sz300910,day,,,3");
 });
+
+it.each([
+  { interval: "1w", scale: "1200", klt: "102", param: "week", path: "10" },
+  { interval: "1mo", scale: "7200", klt: "103", param: "month", path: "20" }
+] as const)("loads $interval independently from each of the four providers", async ({ interval, scale, klt, param, path }) => {
+  const periodDate = "2025-11-28";
+  const row = { day: periodDate, open: 23, high: 26, low: 22, close: 25, volume: 12300 };
+  mockRequest.mockResolvedValueOnce(json([row]))
+    .mockResolvedValueOnce(json({ code: 0, data: { sz300910: { [param]: [[periodDate, 23, 25, 26, 22, 123]] } } }))
+    .mockResolvedValueOnce(json({ rc: 0, data: { code: "300910", market: 0, klines: [`${periodDate},23,25,26,22,123`] } }))
+    .mockResolvedValueOnce(jsonp(`quotebridge_v6_line_hs_300910_${path}_last`, { data: "20251128,23,26,22,25,12300" }));
+
+  for (const chartProviderId of ["sina", "tencent", "eastmoney", "tonghuashun"] as const) {
+    const service = new MarketDataService(new ProviderRegistry(), { ...defaultMarketProviderSettings, chartProviderId });
+    const chart = await service.loadChart(stock, { kind: "kline", interval, limit: 3 });
+    expect(chart.error).toBeUndefined();
+    expect(chart.effectiveChartProviderId).toBe(chartProviderId);
+    expect(chart.series).toMatchObject({
+      kind: "kline", interval,
+      points: [{ time: "2025-11-28T07:00:00.000Z", open: 23, high: 26, low: 22, close: 25, volume: 12300 }]
+    });
+  }
+  const [sina, tencent, eastmoney, tonghuashun] = mockRequest.mock.calls.map(([request]) => new URL(request.url));
+  expect(sina.searchParams.get("scale")).toBe(scale);
+  expect(tencent.searchParams.get("param")).toBe(`sz300910,${param},,,3`);
+  expect(eastmoney.searchParams.get("klt")).toBe(klt);
+  expect(eastmoney.searchParams.get("fqt")).toBe("0");
+  expect(tonghuashun.pathname).toBe(`/v6/line/hs_300910/${path}/last.js`);
+});

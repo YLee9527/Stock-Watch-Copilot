@@ -153,12 +153,14 @@ function identityKey(input: StockIdentity): string {
   return `${input.market}:${input.symbol.toUpperCase()}`;
 }
 
-export function toSinaScale(interval: ChartInterval): 5 | 15 | 30 | 60 | 240 {
+export function toSinaScale(interval: ChartInterval): 5 | 15 | 30 | 60 | 240 | 1200 | 7200 {
   switch (interval) {
     case "5m": return 5;
     case "15m": return 15;
     case "30m": return 30;
     case "60m": return 60;
     case "1d": return 240;
+    case "1w": return 1200;
+    case "1mo": return 7200;
   }
 }

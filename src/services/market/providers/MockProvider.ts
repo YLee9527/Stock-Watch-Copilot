@@ -11,7 +11,7 @@ import type {
 import { mockQuoteSeeds, quoteKey } from "./mockQuotes";
 import { createProviderError, failure, success } from "./providerUtils";
 import { isExpectedBarEnd } from "../../technical/CompletedBarResolver";
-import { getLocalDate, normalizeBarEndTime } from "../barTime";
+import { getLocalDate, isLongChartInterval, normalizeBarEndTime } from "../barTime";
 import { TradingSessionCalendarRegistry } from "../TradingSessionCalendar";
 import { MOCK_CAPABILITY } from "../providerCapabilities";
 
@@ -117,12 +117,21 @@ function createMockBarEnds(input: StockIdentity, interval: ChartInterval, count:
   const result: Date[] = [];
   const now = Date.now();
   const today = getLocalDate(new Date(now), zone);
-  if (interval === "1d") {
+  if (interval === "1d" || isLongChartInterval(interval)) {
     const cursor = new Date(`${today < coverage.to ? today : coverage.to}T00:00:00Z`);
     const first = Date.parse(`${coverage.from}T00:00:00Z`);
+    const periods = new Set<string>();
     while (result.length < count && cursor.getTime() >= first) {
-      const time = normalizeBarEndTime(cursor.toISOString().slice(0, 10), market, interval, symbol);
-      if (time && Date.parse(time) + 120_000 <= now) result.push(new Date(time));
+      const date = cursor.toISOString().slice(0, 10);
+      const time = normalizeBarEndTime(date, market, "1d", symbol);
+      if (time && Date.parse(time) + 120_000 <= now) {
+        const monday = cursor.getTime() - ((cursor.getUTCDay() + 6) % 7) * 86_400_000;
+        const period = interval === "1w" ? String(monday) : interval === "1mo" ? date.slice(0, 7) : date;
+        if (!periods.has(period)) {
+          periods.add(period);
+          result.push(new Date(time));
+        }
+      }
       cursor.setUTCDate(cursor.getUTCDate() - 1);
     }
   } else if (today >= coverage.from && today <= coverage.to) {

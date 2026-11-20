@@ -11,6 +11,10 @@ type LocalParts = {
   weekday: number;
 };
 
+export function isLongChartInterval(interval: ChartInterval): interval is "1w" | "1mo" {
+  return interval === "1w" || interval === "1mo";
+}
+
 export function normalizeBarEndTime(raw: string, market: MarketType, interval: ChartInterval, symbol = ""): string | null {
   const trimmed = raw.trim();
   const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
@@ -19,11 +23,19 @@ export function normalizeBarEndTime(raw: string, market: MarketType, interval: C
   let hour = Number(rawHour ?? 0);
   let minute = Number(rawMinute ?? 0);
   const second = Number(rawSecond ?? 0);
-  if (interval === "1d") {
-    const resolution = TradingSessionCalendarRegistry.resolve(market, symbol, `${year}-${month}-${day}`);
-    if (resolution.status !== "open") return null;
-    const close = resolution.sessions.filter((session) => session.phase === "continuous").at(-1)?.end;
+  if (interval === "1d" || isLongChartInterval(interval)) {
+    const tradingDate = `${year}-${month}-${day}`;
+    const resolution = TradingSessionCalendarRegistry.resolve(market, symbol, tradingDate);
+    if (interval === "1d" && resolution.status !== "open") return null;
+    const close = resolution.status === "open"
+      ? resolution.sessions.filter((session) => session.phase === "continuous").at(-1)?.end
+      : TradingSessionCalendarRegistry.getRegularClose(market, symbol);
     if (!close) return null;
+    if (isLongChartInterval(interval)) {
+      // Preserve the provider's period date even when the alert calendar doesn't cover that year.
+      const date = new Date(`${tradingDate}T00:00:00Z`);
+      if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== tradingDate) return null;
+    }
     [hour, minute] = close.split(":").map(Number);
   }
   const timeZone = TradingSessionCalendarRegistry.getTimeZone(market, symbol);
