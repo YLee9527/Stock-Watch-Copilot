@@ -52,12 +52,16 @@ test("groups research by stock/lane and persists pin, rename, archive and restor
   const more = stock.getByRole("button", { name: "任务操作: 跟踪公告风险", exact: true });
   await more.focus();
   await expect(more).toHaveCSS("opacity", "1");
+  const nextGroup = (await chips.boundingBox())!;
   await more.click();
+  const menu = page.locator(".task-tree-menu");
+  await expect(menu).toHaveCSS("position", "fixed");
+  expect((await chips.boundingBox())?.y).toBe(nextGroup.y);
   await page.screenshot({ path: testInfo.outputPath("research-tree-light.png") });
-  await stock.getByRole("button", { name: "置顶", exact: true }).click();
+  await menu.getByRole("button", { name: "置顶", exact: true }).click();
   await expect(stock.locator(".task-tree-select").first()).toHaveText("跟踪公告风险");
   await more.click();
-  await stock.getByRole("button", { name: "重命名", exact: true }).click();
+  await menu.getByRole("button", { name: "重命名", exact: true }).click();
   await stock.getByRole("textbox", { name: "任务名称" }).fill("公告跟踪");
   await stock.getByRole("button", { name: "保存", exact: true }).click();
   await stock.getByRole("button", { name: "公告跟踪", exact: true }).click();
@@ -65,15 +69,25 @@ test("groups research by stock/lane and persists pin, rename, archive and restor
   await page.reload();
   await expect(stock.locator(".task-tree-select").first()).toHaveText("公告跟踪");
   await stock.getByRole("button", { name: "任务操作: 公告跟踪" }).click();
-  await stock.getByRole("button", { name: "归档", exact: true }).click();
+  await menu.getByRole("button", { name: "归档", exact: true }).click();
   await expect(stock.locator(".task-tree-row")).toHaveCount(1);
   await page.getByRole("button", { name: "已归档 1" }).click();
   await expect(stock.locator(".task-tree-select")).toHaveText("公告跟踪");
   await expect(page.getByText("归档仅整理列表，定时计划仍按原设置执行。")).toBeVisible();
   await stock.getByRole("button", { name: "任务操作: 公告跟踪" }).click();
-  await stock.getByRole("button", { name: "恢复到列表" }).click();
+  await menu.getByRole("button", { name: "恢复到列表" }).click();
   await page.getByRole("button", { name: "未归档", exact: true }).click();
   await expect(stock.locator(".task-tree-row")).toHaveCount(2);
+
+  await page.setViewportSize({ width: 1000, height: 650 });
+  const bottomTrigger = page.getByRole("button", { name: "任务操作: 银行栏目复盘" });
+  await bottomTrigger.scrollIntoViewIfNeeded();
+  await bottomTrigger.click();
+  await expect(menu).toBeVisible();
+  const bottomMenu = (await menu.boundingBox())!;
+  const bottomAnchor = (await bottomTrigger.boundingBox())!;
+  expect(bottomMenu.y + bottomMenu.height).toBeLessThan(bottomAnchor.y);
+  expect(bottomMenu.y).toBeGreaterThanOrEqual(8);
 });
 
 test("supports keyboard menus and readable grouped navigation in dark split view", async ({ page }, testInfo) => {
@@ -84,12 +98,12 @@ test("supports keyboard menus and readable grouped navigation in dark split view
   await page.screenshot({ path: testInfo.outputPath("research-tree-dark-split.png") });
   const more = nav.getByRole("button", { name: "Task actions: 分析季度业绩" });
   await more.focus(); await more.press("Enter");
-  await expect(nav.getByRole("button", { name: "Pin", exact: true })).toBeFocused();
+  await expect(page.locator(".task-tree-menu").getByRole("button", { name: "Pin", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(nav.getByRole("button", { name: "Rename", exact: true })).toBeFocused();
+  await expect(page.locator(".task-tree-menu").getByRole("button", { name: "Rename", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
-  await expect(nav.locator(".task-tree-menu")).toHaveCount(0);
+  await expect(page.locator(".task-tree-menu")).toHaveCount(0);
   const bounds = await nav.boundingBox();
   expect(bounds?.height).toBeLessThanOrEqual(240);
   expect(await nav.locator(".task-tree-select").first().evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(800);
@@ -162,10 +176,10 @@ test("shows task deletion in red and waits for explicit confirmation", async ({ 
   const more = nav.getByRole("button", { name: "任务操作: 分析季度业绩" });
   await task.click();
   await more.click();
-  await nav.getByRole("button", { name: "归档", exact: true }).click();
+  await page.locator(".task-tree-menu").getByRole("button", { name: "归档", exact: true }).click();
   await nav.getByRole("button", { name: "已归档 1" }).click();
   await more.click();
-  const remove = nav.getByRole("button", { name: "删除", exact: true });
+  const remove = page.locator(".task-tree-menu").getByRole("button", { name: "删除", exact: true });
   const red = await remove.evaluate(button => {
     const probe = document.createElement("span");
     probe.style.color = "var(--sell)";

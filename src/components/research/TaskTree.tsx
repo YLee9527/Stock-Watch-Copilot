@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { StockLane } from "../../types/domain";
 import { groupTasks, taskGroupKey, taskTitle, type OrganizableTask, type TaskOrganization, type TaskPresentation } from "./taskOrganization";
 import "./taskTree.css";
@@ -19,16 +20,46 @@ export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected
   const [menu, setMenu] = useState("");
   const [renaming, setRenaming] = useState("");
   const [title, setTitle] = useState("");
+  const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !trigger.current?.contains(event.target)) setMenu("");
+  useLayoutEffect(() => {
+    const panel = menuRef.current;
+    const anchor = trigger.current;
+    if (!menu || !panel || !anchor) return;
+
+    const locate = (event?: Event) => {
+      if (event?.target instanceof Node && panel.contains(event.target)) return;
+      const rect = anchor.getBoundingClientRect();
+      const list = anchor.closest(".research-task-list")?.getBoundingClientRect();
+      if (!rect.height || (list && (rect.bottom <= list.top || rect.top >= list.bottom))) {
+        setMenu("");
+        return;
+      }
+      const margin = 8, gap = 4;
+      const below = window.innerHeight - rect.bottom - gap - margin;
+      const above = rect.top - gap - margin;
+      const desiredHeight = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+      const opensAbove = desiredHeight > below && above > below;
+      const available = opensAbove ? above : below;
+      panel.style.maxHeight = `${Math.max(0, available)}px`;
+      panel.style.top = `${opensAbove ? rect.top - gap - panel.offsetHeight : rect.bottom + gap}px`;
+      panel.style.left = `${Math.max(margin, Math.min(rect.right - panel.offsetWidth, window.innerWidth - panel.offsetWidth - margin))}px`;
     };
-    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
+    locate();
+    panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !panel.contains(event.target) && !anchor.contains(event.target)) setMenu("");
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    window.addEventListener("scroll", locate, true);
+    window.addEventListener("resize", locate);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      window.removeEventListener("scroll", locate, true);
+      window.removeEventListener("resize", locate);
+    };
   }, [menu]);
   useEffect(() => {
     if (selected) setArchived(Boolean(organization.tasks[selected]?.archived));
@@ -41,7 +72,7 @@ export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected
   const filtered = groups.map(group => ({ ...group, tasks: group.tasks.filter(task =>
     `${groupLabel(task)} ${task.instrument} ${task.goal} ${taskTitle(task, organization)}`.toLowerCase().includes(query)) })).filter(group => group.tasks.length);
   const archivedCount = tasks.filter(task => organization.tasks[task.id]?.archived).length;
-  function closeMenu() { setMenu(""); trigger.current?.focus(); }
+  function closeMenu() { setMenu(""); trigger.current?.focus({ preventScroll: true }); }
   return <div className="task-tree">
     <div className="task-tree-views" aria-label={l("研究归档筛选", "Research archive filter")}>
       <button type="button" aria-pressed={!archived} onClick={() => { setArchived(false); setMenu(""); }}>{l("未归档", "Current")}</button>
@@ -74,10 +105,10 @@ export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected
                   {status?.(task) && <span className="task-tree-status">{status(task)}</span>}
                 </button>
                 {presentation.pinned && <svg className="task-tree-pin" viewBox="0 0 16 16" aria-label={l("已置顶", "Pinned")} role="img"><path d="m6 2 6 4-2 1-1 4-2-1-4 4m1-6 2-1Z" /></svg>}
-                {showActions && <button type="button" className="task-tree-more" aria-label={`${l("任务操作", "Task actions")}: ${label}`} aria-expanded={menu === task.id} onClick={event => { trigger.current = event.currentTarget; setMenu(menu === task.id ? "" : task.id); }}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.25" /><circle cx="8" cy="8" r="1.25" /><circle cx="13" cy="8" r="1.25" /></svg></button>}
+                {showActions && <button type="button" className="task-tree-more" aria-label={`${l("任务操作", "Task actions")}: ${label}`} aria-expanded={menu === task.id} aria-controls={menu === task.id ? menuId : undefined} onClick={event => { trigger.current = event.currentTarget; setMenu(menu === task.id ? "" : task.id); }}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.25" /><circle cx="8" cy="8" r="1.25" /><circle cx="13" cy="8" r="1.25" /></svg></button>}
               </>}
             </div>
-            {menu === task.id && <div ref={menuRef} className="task-tree-menu" aria-label={l("任务操作", "Task actions")} onKeyDown={event => {
+            {menu === task.id && createPortal(<div ref={menuRef} id={menuId} role="group" className="task-tree-menu" aria-label={l("任务操作", "Task actions")} onKeyDown={event => {
               if (event.key === "Escape") { event.stopPropagation(); closeMenu(); }
               if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
                 event.preventDefault();
@@ -92,7 +123,7 @@ export function TaskTree<T extends OrganizableTask>({ tasks, lanes, zh, selected
               {presentation.title && <button type="button" onClick={() => { updateTask(task.id, { title: undefined }); closeMenu(); }}>{l("恢复原始名称", "Restore original name")}</button>}
               <button type="button" onClick={() => { updateTask(task.id, { archived: !presentation.archived }); closeMenu(); }}>{presentation.archived ? l("恢复到列表", "Restore to list") : l("归档", "Archive")}</button>
               {onDelete && <button className="destructive" type="button" onClick={() => { closeMenu(); onDelete(task); }}>{l("删除", "Delete")}</button>}
-            </div>}
+            </div>, document.body)}
             {selected === task.id && renderDetails?.(task)}
           </div>;
         })}</div>}

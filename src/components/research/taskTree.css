@@ -27,11 +27,26 @@
 .task-tree .task-tree-more svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
 .task-tree-row:hover .task-tree-more, .task-tree-row:focus-within .task-tree-more, .task-tree-more[aria-expanded="true"] { opacity: 1; }
 .task-tree .task-tree-pin { width: 13px; height: 13px; color: var(--muted); }
-.task-tree .task-tree-menu { display: grid; gap: 2px; padding: 5px; margin: 2px 0 6px 8px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 6px 18px #0002; }
-.task-tree .task-tree-menu button { display: block; width: 100%; max-width: none; margin: 0; padding: 7px 9px; text-align: left; background: transparent; border: 0; border-radius: 4px; font-size: 12px; }
-.task-tree .task-tree-menu button.destructive { color: var(--sell); }
-.task-tree .task-tree-menu button:hover, .task-tree .task-tree-menu button:focus-visible { background: var(--control-bg); }
-.task-tree button:focus-visible, .task-tree input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.task-tree-menu {
+  position: fixed;
+  z-index: 11;
+  display: grid;
+  gap: 2px;
+  width: min(172px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  color: var(--fg);
+  background: var(--overlay-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px #0002;
+}
+.task-tree-menu button { display: block; width: 100%; max-width: none; margin: 0; padding: 7px 9px; text-align: left; background: transparent; border: 0; border-radius: 4px; color: inherit; font: inherit; font-size: 12px; }
+.task-tree-menu button.destructive { color: var(--sell); }
+.task-tree-menu button:hover, .task-tree-menu button:focus-visible { background: var(--control-bg); }
+.task-tree-menu button:focus-visible, .task-tree button:focus-visible, .task-tree input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .task-tree .task-tree-rename { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; padding: 6px; }
 .task-tree .task-tree-rename input { width: 100%; min-width: 0; padding: 6px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--control-bg); color: var(--fg); font: inherit; font-size: 12px; }
 .task-tree .task-tree-rename button { width: auto; margin: 0; padding: 3px 7px; background: var(--control-bg); border: 1px solid var(--border); border-radius: 4px; font-size: 11px; }
