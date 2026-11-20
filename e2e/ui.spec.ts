@@ -280,14 +280,16 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
   await expect(page.locator(".detail-dialog")).toBeVisible();
   await expect(page.locator(".chart-intervals button")).toHaveText(["5分钟", "日K"]);
+  await expect(page.locator(".detail-dialog").getByRole("button", { name: "信息", exact: true })).toHaveCount(0);
 });
 
 test("switches and remembers the company information source", async ({ page }) => {
   await page.goto("/");
   const openInformation = async () => {
     await page.locator(".stock-card").first().click({ button: "right" });
-    await page.getByRole("menuitem", { name: "查看详情" }).click();
-    await page.getByRole("button", { name: "信息", exact: true }).click();
+    const menu = page.getByRole("menu").getByRole("menuitem");
+    await expect(menu.last()).toHaveText("删除股票");
+    await page.getByRole("menuitem", { name: "信息", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "查看详情" })).toBeHidden();
     await expect(page.locator(".company-information-header h1")).toBeVisible();
     await expect(page.getByRole("tab", { name: "新闻资讯", selected: true })).toBeVisible();
@@ -307,8 +309,8 @@ test("switches and remembers the company information source", async ({ page }) =
   await page.getByRole("option", { name: "同花顺" }).click();
   await expect(source).toHaveText("同花顺");
   await expect(source.locator("img")).toHaveAttribute("src", "/market-logos/tonghuashun.png");
-  await page.getByRole("button", { name: "返回股票详情" }).click();
-  await expect(page.locator(".detail-dialog")).toBeVisible();
+  await page.getByRole("button", { name: "返回股票看板" }).click();
+  await expect(page.locator(".stock-card").first()).toBeVisible();
   await expect(page.locator(".company-information-page")).toHaveCount(0);
   await page.reload();
   await expect(await openInformation()).toHaveText("同花顺");
@@ -354,8 +356,7 @@ for (const autoRefreshEnabled of [true, false]) {
 
     await page.goto("/");
     await page.locator(".stock-card").first().click({ button: "right" });
-    await page.getByRole("menuitem", { name: "查看详情" }).click();
-    await page.getByRole("button", { name: "信息", exact: true }).click();
+    await page.getByRole("menuitem", { name: "信息", exact: true }).click();
     const content = page.locator(".company-information-page");
     await expect(content.getByText("资讯版本 1")).toBeVisible();
     await expect(content.getByRole("heading", { name: "沪电股份" })).toBeVisible();
@@ -375,9 +376,10 @@ for (const autoRefreshEnabled of [true, false]) {
     await content.getByRole("button", { name: "查看全部" }).click();
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem("informationTestExternalUrl")))
       .toContain("vCB_AllBulletin");
-    await content.getByRole("button", { name: "返回股票详情" }).click();
+    await content.getByRole("button", { name: "返回股票看板" }).click();
     await page.clock.fastForward(30000);
-    await page.getByRole("button", { name: "信息", exact: true }).click();
+    await page.locator(".stock-card").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "信息", exact: true }).click();
     await expect(content.getByText("资讯版本 3")).toBeVisible();
   });
 }

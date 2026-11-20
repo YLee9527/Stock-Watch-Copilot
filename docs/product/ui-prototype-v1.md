@@ -486,12 +486,13 @@ abs(currentPrice - targetPrice) / targetPrice <= 0.01
 设置提醒
 标记为重点
 查看详情
+信息
 删除
 ```
 
 卡片跨栏移动与排序使用拖拽，右键菜单不提供移动入口。
 
-从「查看详情」点击「信息」会在主窗口打开独立页面。页头依次放置返回图标、股票名称和代码，数据源选择靠右。下方切换新闻资讯、公司公告和研究报告，默认显示新闻资讯。「查看全部」位于列表底部，打开当前来源的网站。刷新行为沿用[全局自动刷新设置](../architecture/market-data-providers.md#24-公司信息数据源边界)。
+右键点击股票卡片并选择「信息」，在主窗口直接打开独立页面。页头依次放置返回股票看板的图标、股票名称和代码，数据源选择靠右。下方切换新闻资讯、公司公告和研究报告，默认显示新闻资讯。「查看全部」位于列表底部，打开当前来源的网站。刷新行为沿用[全局自动刷新设置](../architecture/market-data-providers.md#24-公司信息数据源边界)。
 
 ### 9.4 删除项规则
 
@@ -1062,6 +1063,7 @@ When right-clicking a stock card, show a native macOS-style floating menu with:
 - 设置提醒
 - 标记为重点
 - 查看详情
+- 信息
 - 删除
 
 The last item must be 删除, styled as destructive red text.

@@ -11,6 +11,7 @@ type ContextMenuProps = {
   onToggleFloatingWindow: () => void;
   onResearch?: () => void;
   onDetails: () => void;
+  onInformation: () => void;
   onDelete: () => void;
 };
 
@@ -23,6 +24,7 @@ export function ContextMenu({
   onToggleFloatingWindow,
   onResearch,
   onDetails,
+  onInformation,
   onDelete
 }: ContextMenuProps) {
   const { t, language } = useI18n();
@@ -53,6 +55,9 @@ export function ContextMenu({
       )}
       <button className="menu-item" type="button" role="menuitem" onClick={onDetails}>
         {t("context.details")}
+      </button>
+      <button className="menu-item" type="button" role="menuitem" onClick={onInformation}>
+        {t("detail.information")}
       </button>
       <div className="menu-separator" role="separator" />
       <button className="menu-item destructive" type="button" role="menuitem" onClick={onDelete}>

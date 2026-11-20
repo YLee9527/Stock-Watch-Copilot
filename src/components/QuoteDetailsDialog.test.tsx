@@ -49,7 +49,6 @@ describe("KLineChart", () => {
         onRunTechnicalAi={() => {}}
         onToggleTechnicalAiHistory={() => {}}
         onIntervalChange={() => {}}
-        onOpenInformation={() => {}}
         onClose={() => {}}
       />
     );

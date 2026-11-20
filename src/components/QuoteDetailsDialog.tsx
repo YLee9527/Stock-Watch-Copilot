@@ -26,8 +26,6 @@ const detailIntervals: ChartInterval[] = ["5m", "1d"];
 
 type QuoteDetailsDialogProps = {
   open: boolean;
-  suspended?: boolean;
-  onOpenInformation: () => void;
   card?: StockCard;
   quote?: NormalizedQuote;
   interval: ChartInterval;
@@ -51,8 +49,6 @@ type QuoteDetailsDialogProps = {
 
 export function QuoteDetailsDialog({
   open,
-  suspended,
-  onOpenInformation,
   card,
   quote,
   interval,
@@ -76,7 +72,7 @@ export function QuoteDetailsDialog({
   const { language, t } = useI18n();
   const [activeTab, setActiveTab] = useState<"analysis" | "review">("analysis");
   useEffect(() => { if (open) setActiveTab("analysis"); }, [open, card?.id]);
-  if (!open || suspended || !card) return null;
+  if (!open || !card) return null;
 
   const rows = [
     [t("detail.name"), quote?.name ?? card.name],
@@ -114,7 +110,6 @@ export function QuoteDetailsDialog({
 
         <div className="detail-tabs" role="tablist">
           <button className={activeTab === "analysis" ? "active" : ""} type="button" onClick={() => setActiveTab("analysis")}>{language === "zh-CN" ? "图表与分析" : "Chart & analysis"}</button>
-          <button type="button" onClick={onOpenInformation}>{t("detail.information")}</button>
           <button className={activeTab === "review" ? "active" : ""} type="button" onClick={() => setActiveTab("review")}>{language === "zh-CN" ? "复盘" : "Review"}</button>
         </div>
 

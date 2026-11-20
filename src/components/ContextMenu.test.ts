@@ -10,11 +10,12 @@ describe("ContextMenu", () => {
     const html = renderToStaticMarkup(createElement(ContextMenu, {
       state: { cardId: "one", x: 0, y: 0 },
       card: { id: "one", laneId: "lane", name: "测试", market: "SH", symbol: "600000", plannedBuyPrice: 10, plannedSellPrice: 12, sortOrder: 0, createdAt: "", updatedAt: "" },
-      fixedToScreen: false, onSetAlerts: () => {}, onOpenTrading: () => {}, onToggleFloatingWindow: () => {}, onDetails: () => {}, onDelete: () => {},
+      fixedToScreen: false, onSetAlerts: () => {}, onOpenTrading: () => {}, onToggleFloatingWindow: () => {}, onDetails: () => {}, onInformation: () => {}, onDelete: () => {},
     }));
     expect(html).toContain("设置提醒");
     expect(html).not.toContain("设置计划买入价");
     expect(html).not.toContain("计划卖出价");
+    expect(html).toContain(">信息</button>");
     expect(html.slice(html.lastIndexOf("<button"))).toContain('class="menu-item destructive"');
   });
   it("uses screen floating labels instead of the legacy pinned label", () => {
