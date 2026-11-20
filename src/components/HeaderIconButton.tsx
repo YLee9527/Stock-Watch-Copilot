@@ -4,7 +4,7 @@ const paths: Record<HeaderIcon, string> = {
   previous: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
   back: "M19 12H5 M12 5l-7 7 7 7",
-  tasks: "M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2 M8 17h2",
+  tasks: "M3 6l2 2 3-3 M11 7h10 M3 12l2 2 3-3 M11 13h10 M3 18l2 2 3-3 M11 19h10",
   expand: "M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5",
   split: "M4 4h16v16H4z M12 4v16",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
