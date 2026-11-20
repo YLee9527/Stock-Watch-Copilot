@@ -370,8 +370,8 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
             </SettingsGroup>
             <SettingsGroup title={label("图表数据", "Chart data")}>
               <p className="settings-footnote">{label(
-                "腾讯和同花顺的 K 线支持日线，分钟周期可使用兼容的图表备用源。",
-                "Tencent and Tonghuashun provide daily K-lines. Use a compatible chart fallback for minute intervals."
+                "四个数据源均支持 A 股日 K、周 K 和月 K。腾讯财经或同花顺作为主源时，可选择新浪财经或东方财富作为分钟 K 备用源。",
+                "All four sources provide daily, weekly, and monthly A-share candles. For minute candles, use Sina Finance or Eastmoney as a fallback when Tencent Finance or Tonghuashun is the primary source."
               )}</p>
               <SelectRow
                 label={t("settings.chartProvider")}

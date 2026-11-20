@@ -231,6 +231,7 @@ test("filters grouped settings and opens the result with Enter", async ({ page }
 test("offers all four market providers in quote and chart settings", async ({ page }) => {
   await page.goto("/#/settings");
   await page.getByRole("navigation", { name: "设置分类" }).getByRole("button", { name: "行情数据", exact: true }).click();
+  await expect(page.getByText("四个数据源均支持 A 股日 K、周 K 和月 K。", { exact: false })).toBeVisible();
   const quote = page.getByRole("combobox", { name: "实时行情数据源", exact: true });
   await quote.click();
   for (const name of ["新浪财经", "腾讯财经", "东方财富", "同花顺"]) {
