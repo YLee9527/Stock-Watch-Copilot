@@ -496,7 +496,9 @@ for (const autoRefreshEnabled of [true, false]) {
       await expect(positive).toHaveClass("information-mark positive");
       await expect(positive).toHaveAttribute("title", /判断依据示例/);
       await expect(announcements.getByRole("img", { name: "负面" })).toHaveClass("information-mark negative");
-      await expect(reports.getByRole("img", { name: "中", exact: true })).toHaveClass("information-mark neutral");
+      const neutral = reports.getByRole("img", { name: "中", exact: true });
+      await expect(neutral).toHaveClass("information-mark neutral");
+      await expect(neutral).toHaveCSS("background-color", "rgb(146, 146, 146)");
       await expect(markButton).toBeEnabled();
       await markButton.click();
       const requests = await page.evaluate(() => JSON.parse(sessionStorage.getItem("informationMarkRequests") ?? "[]") as string[][]);

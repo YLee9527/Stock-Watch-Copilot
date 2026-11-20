@@ -1710,6 +1710,7 @@ button.information-card:hover {
 
 .information-mark.positive { color: var(--semantic-up); }
 .information-mark.negative { color: var(--semantic-down); }
+.information-mark.neutral { color: #929292; }
 .information-mark.unmarked {
   border: 1px solid #000;
   background: transparent;
