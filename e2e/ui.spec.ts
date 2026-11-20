@@ -415,14 +415,29 @@ for (const autoRefreshEnabled of [true, false]) {
       };
       let newsLoads = 0;
       let callbackId = 0;
+      if (!autoRefreshEnabled && !sessionStorage.getItem("informationTestLegacySeeded")) {
+        localStorage.setItem("stock-watch-copilot:information-marks:v1:SZ:002463",
+          JSON.stringify({ legacy: { label: "positive", reason: "原有标记" } }));
+        sessionStorage.setItem("informationTestLegacySeeded", "1");
+      }
       Object.assign(window, {
         isTauri: true,
         __TAURI_INTERNALS__: {
           metadata: { currentWindow: { label: "main" } },
           transformCallback: () => ++callbackId,
-          invoke: async (command: string, args?: { request?: { url?: string; items?: Array<{ kind: string; title: string }> }; url?: string }) => {
+          invoke: async (command: string, args?: {
+            request?: { url?: string; items?: Array<{ kind: string; title: string }> };
+            url?: string;
+            marks?: Record<string, { label: string; reason: string }>;
+          }) => {
             if (command === "load_business_state") return { state, legacyImported: false };
             if (command === "plugin:opener|open_url") sessionStorage.setItem("informationTestExternalUrl", args?.url ?? "");
+            if (command === "sync_company_information_marks") {
+              const saved = JSON.parse(sessionStorage.getItem("informationTestDatabase") ?? "{}");
+              const merged = { ...args?.marks, ...saved };
+              sessionStorage.setItem("informationTestDatabase", JSON.stringify(merged));
+              return merged;
+            }
             if (command === "mark_company_information") {
               const items = args?.request?.items ?? [];
               const previous = JSON.parse(sessionStorage.getItem("informationMarkRequests") ?? "[]") as string[][];
@@ -507,6 +522,10 @@ for (const autoRefreshEnabled of [true, false]) {
       for (const title of ["资讯版本 2", "公告示例", "研报示例"]) {
         expect(requests.flat().filter(item => item === title)).toHaveLength(1);
       }
+      const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("informationTestDatabase") ?? "{}"));
+      expect(Object.keys(saved)).toHaveLength(4);
+      expect(saved.legacy).toEqual({ label: "positive", reason: "原有标记" });
+      expect(await page.evaluate(() => localStorage.getItem("stock-watch-copilot:information-marks:v1:SZ:002463"))).toBeNull();
     }
     if (autoRefreshEnabled) {
       const boxes = await Promise.all([news, announcements, reports].map(column => column.boundingBox()));

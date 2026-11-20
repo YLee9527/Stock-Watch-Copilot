@@ -610,9 +610,9 @@ pub struct CompanyInformationMarkRequest {
     items: Vec<CompanyInformationMarkInput>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum InformationSentiment {
+pub(crate) enum InformationSentiment {
     Positive,
     Negative,
     Neutral,

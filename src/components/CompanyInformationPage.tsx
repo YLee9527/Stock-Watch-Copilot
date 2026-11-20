@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../services/i18n/useI18n";
-import { hasRunningInformationMarks, informationItemKey, informationMarksRevision, markCompanyInformation, readInformationMarks, subscribeToInformationMarks, type InformationMark } from "../services/information/CompanyInformationMarks";
+import { hasRunningInformationMarks, informationItemKey, informationMarksRevision, loadInformationMarks, markCompanyInformation, readInformationMarks, subscribeToInformationMarks, type InformationMark } from "../services/information/CompanyInformationMarks";
 import { companyInformationProviders } from "../services/information/CompanyInformationService";
 import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
 import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, NormalizedQuote, StockCard } from "../types/domain";
@@ -51,6 +51,7 @@ export function CompanyInformationPage({
   const hasUnmarkedItems = items.some(item => !marks[informationItemKey(item)]);
   const requestRef = useRef<{ provider: CompanyInformationProviderId; request: Promise<CompanyInformationSnapshot> } | null>(null);
   const mountedRef = useRef(false);
+  useEffect(() => { void loadInformationMarks({ market, symbol }); }, [market, symbol]);
   const refresh = useCallback(() => {
     if (requestRef.current?.provider === provider) return;
     setRefreshing(true);

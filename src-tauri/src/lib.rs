@@ -10,6 +10,7 @@ mod floating;
 mod floating_edge;
 mod display_awake;
 mod intraday_cache;
+mod information_marks;
 mod market_intelligence;
 mod models;
 mod research;
@@ -257,6 +258,7 @@ pub fn run() {
             analysis::run_stock_analysis,
             analysis::run_technical_ai_analysis,
             analysis::mark_company_information,
+            information_marks::sync_company_information_marks,
             tray::apply_theme_icon,
             tray::open_settings_window,
             tray::update_tray_summary,

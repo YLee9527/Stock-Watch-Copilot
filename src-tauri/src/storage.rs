@@ -2348,6 +2348,7 @@ impl StorageDb {
         crate::weixin::initialize(&self.connection)?;
         crate::models::initialize(&self.connection)?;
         crate::selection::initialize(&self.connection)?;
+        crate::information_marks::initialize(&self.connection)?;
 
         Ok(())
     }
