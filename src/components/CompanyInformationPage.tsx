@@ -5,6 +5,7 @@ import { companyInformationProviders } from "../services/information/CompanyInfo
 import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
 import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, NormalizedQuote, StockCard } from "../types/domain";
 import { formatTime } from "../utils/format";
+import { HeaderIconButton } from "./HeaderIconButton";
 import { Select } from "./Select";
 import { StockPage } from "./StockPage";
 
@@ -32,32 +33,15 @@ type PageProps = {
   onOpenUrl: (url: string) => void;
 };
 
-export function CompanyInformationPage({ card, quote, provider, onProviderChange, onBack, ...loadingProps }: PageProps) {
-  const { t } = useI18n();
-  const { market, symbol } = card;
-  return (
-    <StockPage card={card} quote={quote} title={t("detail.information")} className="company-information-page" onBack={onBack} actions={
-        <Select aria-label={t("detail.informationProvider")} value={provider} optionIcon={marketProviderIcon}
-          onChange={event => onProviderChange(event.target.value as CompanyInformationProviderId)}>
-          {Object.keys(companyInformationProviders).map(id => (
-            <option key={id} value={id}>{formatMarketProviderName(id as CompanyInformationProviderId)}</option>
-          ))}
-        </Select>
-    }>
-      <CompanyInformationContent
-        key={`${market}:${symbol}:${provider}`}
-        market={market} symbol={symbol} provider={provider} {...loadingProps}
-      />
-    </StockPage>
-  );
-}
-
-type ContentProps = Pick<StockCard, "market" | "symbol"> & Pick<PageProps, "provider" | "autoRefresh" | "refreshIntervalMs" | "active" | "onOpenUrl">;
-
-function CompanyInformationContent({ market, symbol, provider, autoRefresh, refreshIntervalMs, active, onOpenUrl }: ContentProps) {
+export function CompanyInformationPage({
+  card, quote, provider, onProviderChange, onBack, autoRefresh, refreshIntervalMs, active, onOpenUrl
+}: PageProps) {
   const { language, t } = useI18n();
-  const [snapshot, setSnapshot] = useState<CompanyInformationSnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { market, symbol } = card;
+  const [result, setResult] = useState<{ provider: CompanyInformationProviderId; snapshot: CompanyInformationSnapshot } | null>(null);
+  const [refreshing, setRefreshing] = useState(true);
+  const snapshot = result?.provider === provider ? result.snapshot : null;
+  const loading = refreshing || !snapshot;
   const [markError, setMarkError] = useState<string | null>(null);
   useSyncExternalStore(subscribeToInformationMarks, informationMarksRevision, informationMarksRevision);
   const stock = { market, symbol };
@@ -65,18 +49,19 @@ function CompanyInformationContent({ market, symbol, provider, autoRefresh, refr
   const marking = hasRunningInformationMarks(stock);
   const items = kinds.flatMap(kind => visibleInformationItems(snapshot?.sources[kind]));
   const hasUnmarkedItems = items.some(item => !marks[informationItemKey(item)]);
-  const requestRef = useRef<Promise<CompanyInformationSnapshot> | null>(null);
+  const requestRef = useRef<{ provider: CompanyInformationProviderId; request: Promise<CompanyInformationSnapshot> } | null>(null);
   const mountedRef = useRef(false);
   const refresh = useCallback(() => {
-    if (requestRef.current) return;
-    setLoading(true);
+    if (requestRef.current?.provider === provider) return;
+    setRefreshing(true);
     const request = companyInformationProviders[provider].loadSnapshot({ market, symbol }, true, 20);
-    requestRef.current = request;
+    requestRef.current = { provider, request };
     void request.then(next => {
+      if (requestRef.current?.request !== request) return;
       requestRef.current = null;
       if (!mountedRef.current) return;
-      setSnapshot(next);
-      setLoading(false);
+      setResult({ provider, snapshot: next });
+      setRefreshing(false);
     });
   }, [market, symbol, provider]);
 
@@ -104,30 +89,43 @@ function CompanyInformationContent({ market, symbol, provider, autoRefresh, refr
   }
 
   return (
-    <div className="company-information-content">
-      <div className="company-information-toolbar">
-        {markError !== null && <span className="information-mark-error" role="alert" title={markError}>
-          {t("detail.informationMarkFailed")}
-        </span>}
-        {!autoRefresh && <button type="button" className="ghost-btn" onClick={refresh} disabled={loading}>
-          {t(loading ? "detail.informationRefreshing" : "detail.informationRefresh")}
-        </button>}
-        <button type="button" className="ghost-btn" onClick={() => void markItems()} disabled={marking || !hasUnmarkedItems}
-          title={hasUnmarkedItems ? undefined : t("detail.informationNothingToMark")}>
-          {t(marking ? "detail.informationMarking" : "detail.informationMark")}
-        </button>
+    <StockPage card={card} quote={quote} title={t("detail.information")} className="company-information-page" onBack={onBack} actions={
+      <div className="company-information-actions">
+        <HeaderIconButton icon="ai" label={t(marking ? "detail.informationMarking" : "detail.informationMark")}
+          onClick={() => void markItems()} disabled={marking || !hasUnmarkedItems}
+          title={snapshot && !hasUnmarkedItems && !marking ? t("detail.informationNothingToMark") : undefined} />
+        <Select aria-label={t("detail.informationProvider")} value={provider} optionIcon={marketProviderIcon}
+          onChange={event => {
+            setMarkError(null);
+            onProviderChange(event.target.value as CompanyInformationProviderId);
+          }}>
+          {Object.keys(companyInformationProviders).map(id => (
+            <option key={id} value={id}>{formatMarketProviderName(id as CompanyInformationProviderId)}</option>
+          ))}
+        </Select>
       </div>
-      <div className="company-information-columns">
-        {kinds.map(kind => (
-          <section key={kind} className="company-information-column" aria-labelledby={`information-heading-${kind}`}>
-            <h2 id={`information-heading-${kind}`}>{t(kindLabels[kind])}</h2>
-            <div className="company-information-scroll" aria-busy={loading} tabIndex={0}>
-              <CompanyInformationList source={snapshot?.sources[kind]} loading={loading} onOpenUrl={onOpenUrl} marks={marks} />
-            </div>
-          </section>
-        ))}
+    }>
+      <div className="company-information-content">
+        {(!autoRefresh || markError !== null) && <div className="company-information-toolbar">
+          {markError !== null && <span className="information-mark-error" role="alert" title={markError}>
+            {t("detail.informationMarkFailed")}
+          </span>}
+          {!autoRefresh && <button type="button" className="ghost-btn" onClick={refresh} disabled={loading}>
+            {t(loading ? "detail.informationRefreshing" : "detail.informationRefresh")}
+          </button>}
+        </div>}
+        <div className="company-information-columns" key={provider}>
+          {kinds.map(kind => (
+            <section key={kind} className="company-information-column" aria-labelledby={`information-heading-${kind}`}>
+              <h2 id={`information-heading-${kind}`}>{t(kindLabels[kind])}</h2>
+              <div className="company-information-scroll" aria-busy={loading} tabIndex={0}>
+                <CompanyInformationList source={snapshot?.sources[kind]} loading={loading} onOpenUrl={onOpenUrl} marks={marks} />
+              </div>
+            </section>
+          ))}
+        </div>
       </div>
-    </div>
+    </StockPage>
   );
 }
 

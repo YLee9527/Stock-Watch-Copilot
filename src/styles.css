@@ -1621,6 +1621,25 @@ button {
   justify-content: flex-end;
 }
 
+.company-information-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.company-information-actions .header-icon-button {
+  width: 34px;
+  height: 34px;
+  border-color: var(--border-strong);
+  border-radius: 8px;
+  background: var(--control-bg);
+  color: var(--accent);
+}
+
+.company-information-actions .header-icon-button svg { width: 20px; height: 20px; }
+.company-information-actions .header-icon-button:hover:not(:disabled) { background: var(--hover-bg); }
+.company-information-actions .header-icon-button:disabled { opacity: .48; cursor: default; }
+
 .information-source-meta {
   flex-wrap: wrap;
   margin-bottom: 8px;

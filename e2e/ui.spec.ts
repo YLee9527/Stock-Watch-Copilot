@@ -468,6 +468,15 @@ for (const autoRefreshEnabled of [true, false]) {
     await expect(reports.getByText("研报示例")).toBeVisible();
     await expect(content.getByRole("heading", { name: "沪电股份" })).toBeVisible();
     await expect(content.getByText("SZ 002463 · 信息汇总")).toBeVisible();
+    const header = content.locator(".stock-page-header");
+    const markButton = header.getByRole("button", { name: "AI 标记", exact: true });
+    await expect(markButton).toHaveAttribute("title", "AI 标记");
+    await expect(markButton.locator("svg")).toBeVisible();
+    await expect(markButton).toHaveText("");
+    const iconBox = (await markButton.boundingBox())!;
+    const providerBox = (await header.getByRole("combobox", { name: "公司资料来源" }).boundingBox())!;
+    expect(iconBox.x + iconBox.width).toBeLessThan(providerBox.x);
+    expect(iconBox.y + iconBox.height / 2).toBeCloseTo(providerBox.y + providerBox.height / 2, 0);
     const refresh = content.getByRole("button", { name: "刷新", exact: true });
     if (autoRefreshEnabled) {
       await expect(refresh).toHaveCount(0);
@@ -479,7 +488,6 @@ for (const autoRefreshEnabled of [true, false]) {
     }
     await expect(content.getByText("资讯版本 2")).toBeVisible();
     if (!autoRefreshEnabled) {
-      const markButton = content.getByRole("button", { name: "AI 标记", exact: true });
       const unmarked = news.getByRole("img", { name: "未分析" }).first();
       await expect(unmarked).toHaveClass("information-mark unmarked");
       await expect(unmarked).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
