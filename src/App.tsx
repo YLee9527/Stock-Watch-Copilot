@@ -96,7 +96,7 @@ import { OpenAiCompatibleTechnicalProvider } from "./services/technical/OpenAiCo
 import { TechnicalAlertScheduler } from "./services/technical/TechnicalAlertScheduler";
 import { showToast, ToastViewport } from "./components/ToastViewport";
 import { TechnicalAlertSubscriptionService } from "./services/technical/TechnicalAlertSubscriptionService";
-import { companyInformationService, toAiNewsSnapshot } from "./services/information/SinaCompanyInformationService";
+import { companyInformationProviders, companyInformationService, toAiNewsSnapshot } from "./services/information/CompanyInformationService";
 import { openValidatedExternalUrl } from "./services/information/externalUrl";
 import { installWatchlistDeepLinkHandler } from "./services/deepLink";
 
@@ -174,6 +174,7 @@ const technicalAlertScheduler = new TechnicalAlertScheduler(storage, notificatio
 
 export default function App() {
   const uiPreferences = useUiPreferences(storage);
+  const informationProvider = uiPreferences.companyInformationProvider === "eastmoney" ? "eastmoney" : "sina";
   const { language, t } = useI18n(uiPreferences);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [showGuide, setShowGuide] = useState(() => (storage.loadUiPreferences().onboardingVersion ?? 0) < ONBOARDING_VERSION);
@@ -950,14 +951,14 @@ export default function App() {
   }, [detailCard?.id, detailTechnicalAiRequest?.interval]);
 
   useEffect(() => {
+    setDetailInformationSnapshot(null);
     if (!detailCard) {
       detailInformationRequestRef.current += 1;
-      setDetailInformationSnapshot(null);
       setDetailInformationLoading(false);
       return;
     }
     void loadDetailInformation(detailCard, false);
-  }, [detailCard?.id, detailCard?.market, detailCard?.symbol]);
+  }, [detailCard?.id, detailCard?.market, detailCard?.symbol, informationProvider]);
   const alertSettingsCard = alertSettings ? appState.cards.find((card) => card.id === alertSettings.cardId) : undefined;
   const renameLaneTarget = renameLaneDialog
     ? appState.lanes.find((lane) => lane.id === renameLaneDialog.laneId)
@@ -1318,7 +1319,7 @@ export default function App() {
   async function loadDetailInformation(card: StockCard, forceRefresh: boolean) {
     const requestId = ++detailInformationRequestRef.current;
     setDetailInformationLoading(true);
-    const snapshot = await companyInformationService.loadSnapshot(card, forceRefresh);
+    const snapshot = await companyInformationProviders[informationProvider].loadSnapshot(card, forceRefresh);
     if (detailInformationRequestRef.current !== requestId) return;
     setDetailInformationSnapshot(snapshot);
     setDetailInformationLoading(false);
@@ -1827,6 +1828,13 @@ export default function App() {
         chartResult={detailChartResult}
         chartLoading={detailChartLoading}
         informationSnapshot={detailInformationSnapshot}
+        informationProvider={informationProvider}
+        onInformationProviderChange={provider => {
+          if (provider === informationProvider) return;
+          detailInformationRequestRef.current += 1;
+          setDetailInformationSnapshot(null);
+          storage.saveUiPreferences({ ...storage.loadUiPreferences(), companyInformationProvider: provider });
+        }}
         informationLoading={detailInformationLoading}
         technicalAnalysis={detailTechnicalAnalysis}
         technicalInterpretation={detailTechnicalInterpretation}

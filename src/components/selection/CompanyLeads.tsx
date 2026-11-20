@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { companyInformationService } from "../../services/information/SinaCompanyInformationService";
+import { companyInformationService } from "../../services/information/CompanyInformationService";
 import { openValidatedExternalUrl } from "../../services/information/externalUrl";
 import { selectionService } from "../../services/selection/SelectionService";
 import { selectionError } from "../../services/selection/presentation";

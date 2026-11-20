@@ -99,11 +99,11 @@ v0.2 开发门禁以 PRD §3.1/§8 为准：先完成覆盖漏斗、风险项目
 - `selection_configs` 保存数据源及条件，确认状态永不持久化为已确认；新快照/源/条件变化取消确认。v2 完整备份覆盖默认配置，v1 恢复为空。界面复用主题、下拉及语义行情颜色；窄窗详情抽屉可键盘访问，关闭后焦点回股票按钮。
 - 验证：前端 57 文件/221 项单测通过，`pnpm build` 通过；新增选股 Playwright 3 项通过，覆盖确认、预览语义、详情、历史/配置恢复、二次删除、浅色窄窗与焦点返回，并检查深浅主题截图。Rust 全量 124 项通过/1 既有忽略；配置加入备份后的往返测试另行通过。
 - 修正 Vitest 误收集 Node 发布测试：发布测试仍由 `pnpm test:release` 执行，16 项通过，未删除任何测试。
-- 用户已指定复用卡片详情的公司资讯/公告/研报列表；下一节点优先复用 [SinaCompanyInformationService](../../src/services/information/SinaCompanyInformationService.ts)，将列表保留为有抓取状态和发布时点的线索，再接工作台及有预算的 DSH 核查。结构化财务及历史风险覆盖仍未核实，不以列表取代专业策略输入。
+- 用户已指定复用卡片详情的公司资讯/公告/研报列表；下一节点优先复用 [CompanyInformationService](../../src/services/information/CompanyInformationService.ts)，将列表保留为有抓取状态和发布时点的线索，再接工作台及有预算的 DSH 核查。结构化财务及历史风险覆盖仍未核实，不以列表取代专业策略输入。
 
 ### 节点 3：复用卡片公司列表与线索存档
 
-- 看板详情和选股候选共享同一个 SinaCompanyInformationService 实例，沿用三类列表解析、15 分钟缓存与失败回退；只在用户选择获取/刷新时联网，不抓取全市场公司资料。
+- 看板详情选择新浪财经时与选股候选共享同一新浪公司信息服务实例，沿用三类列表解析、15 分钟缓存与失败回退。选股仅在用户选择获取或刷新时联网。
 - 新增 [company_leads.rs](../../src-tauri/src/selection/company_leads.rs) 与 [CompanyLeads](../../src/components/selection/CompanyLeads.tsx)：核对证券身份、分类、来源 URL/状态、列表大小及抓取时点；相同链接去重但不宣称不同链接来源独立。全部保留为未核查线索，研报观点不作为原始事实。
 - 发布时间按北京时间与原截止时间比较；同日只有日期不推算成盘前，后续资料不回填原运行。名单获取不改变规则结果、风险或 `notReviewed` 状态。
 - `selection_company_leads` 独立存档，最多 1000 份/128 MiB、单份 128 KiB；内容去重复用，v2 备份校验关联及派生时点，v1 恢复为空；删除父运行时事务内删除其线索。

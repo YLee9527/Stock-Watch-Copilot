@@ -5,7 +5,8 @@ test.beforeEach(async ({ page }) => {
   // Existing workspace tests start after the launch screen; launch.spec.ts covers entry itself.
   await page.addInitScript(() => {
     sessionStorage.setItem("stock-watch-launch-entered", "true");
-    localStorage.setItem("stock-watch-copilot-pro-ui-preferences-v1", JSON.stringify({ onboardingVersion: 1 }));
+    const key = "stock-watch-copilot-pro-ui-preferences-v1";
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ onboardingVersion: 1 }));
   });
 });
 
@@ -279,6 +280,25 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
   await expect(page.locator(".detail-dialog")).toBeVisible();
   await expect(page.locator(".chart-intervals button")).toHaveText(["5分钟", "日K"]);
+});
+
+test("switches and remembers the company information source", async ({ page }) => {
+  await page.goto("/");
+  const openInformation = async () => {
+    await page.locator(".stock-card").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "查看详情" }).click();
+    await page.getByRole("button", { name: "信息", exact: true }).click();
+    return page.getByRole("combobox", { name: "公司资料来源" });
+  };
+  const source = await openInformation();
+  await expect(source).toHaveText("新浪财经");
+  await source.click();
+  await page.getByRole("option", { name: "东方财富" }).click();
+  await expect(source).toHaveText("东方财富");
+  await expect(source.locator("img")).toHaveAttribute("src", "/market-logos/eastmoney.png");
+  await expect(page.getByRole("button", { name: "在同花顺查看" })).toBeVisible();
+  await page.reload();
+  await expect(await openInformation()).toHaveText("东方财富");
 });
 
 test("supports the review tab and note editor", async ({ page }) => {

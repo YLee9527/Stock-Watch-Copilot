@@ -1506,8 +1506,11 @@ button {
   gap: 10px;
 }
 
+.information-source-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
 .company-information-toolbar {
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .information-subtabs {

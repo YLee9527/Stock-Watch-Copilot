@@ -877,6 +877,8 @@ export type AiProviderConfig = {
   enabled: boolean;
 };
 
+export type CompanyInformationProviderId = "sina" | "eastmoney";
+
 export type CompanyInformationKind = "companyNews" | "companyAnnouncement" | "researchReport";
 
 export type CompanyInformationState = "fresh" | "cached" | "empty" | "error" | "unsupported";

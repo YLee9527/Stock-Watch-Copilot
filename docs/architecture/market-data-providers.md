@@ -41,7 +41,8 @@ Stock Watch Copilot 是一款 macOS 股票盯盘工具。用户会按卡片栏�
 | 卡片日内分时 | 暂无带可核实交易日的接入 | 支持 | 支持 | 支持，限常规连续交易时段 |
 | A 股不复权日 K | 支持 | 支持 | 支持 | 最近一段日线，样本 140 根 |
 | 5/15/30/60 分钟 K | 支持 | 暂无 | 已接入相应请求参数，盘中待验收 | 暂无 |
-| 稳定全市场快照、选股与公司资料线索 | 现有新浪路径 | 未接入 | 未接入 | 未接入 |
+| 稳定全市场快照、选股资料线索 | 现有新浪路径 | 未接入 | 未接入 | 未接入 |
+| 股票详情的公司资讯、公告、研报 | 应用内列表，默认来源 | 未接入 | 应用内列表，沪深股票 | 浏览器入口 |
 
 在「设置 → 行情数据」分别选择实时行情和图表数据源。主源与备用源都使用带平台图标的下拉框。备用源支持多选，按勾选顺序尝试，主源不出现在对应备用源列表。以同一个来源读取报价和卡片分时，须优先选择兼有两项能力的来源。即使是同源，请求时点仍可能不同。默认继续使用新浪报价和 K 线，腾讯作为报价备用。缓存中记录实际响应的来源，东方财富与同花顺的分时缓存独立保存。现有港股、美股和期货沿用原有供给，新接入来源仅覆盖沪深京及场内 ETF。
 
@@ -946,11 +947,13 @@ UI → QuoteStore → MarketService → MarketDataProvider → Provider Parser
 
 ```text
 CompanyInformationService
-  -> provider-specific HTML parser
-  -> per-symbol/per-kind cache
+  -> provider-specific HTML or JSON parser
+  -> per-provider/per-symbol/per-kind cache
   -> CompanyInformationSnapshot
-  -> AiNewsSnapshot
-  -> Detail UI / AI analysis request
+  -> Detail UI
+  -> AiNewsSnapshot (Sina)
 ```
 
-缓存按 `market + symbol + informationKind` 隔离。每类快照独立记录 `state`、`fetchedAt` 和错误；强制刷新失败时允许使用最后有效缓存，但必须把 `cached` 状态冻结进本次 AI 输入。新版分析报告以请求侧持久化的快照为权威，模型输出不得覆盖；旧报告仅在持久化快照缺失或损坏时使用模型快照兼容回退。
+在「股票详情 → 信息」的带平台图标下拉框中选择新浪财经或东方财富，三类列表一起切换，选择记在本机。东方财富读取个股页使用的 `np-listapi.eastmoney.com` 资讯、`np-anotice-stock.eastmoney.com` 公告及 `reportapi.eastmoney.com` 研报接口，研报查询近一年，每类最多 20 条。2026-11-20 以沪电股份验证了三类响应和各类首条原文链接。同花顺个股页可用浏览器访问，直连样本返回 HTTP 403，页面提供「在同花顺查看」入口。选股资料和 AI 输入继续使用新浪路径。
+
+缓存按来源、市场、代码和资料类别隔离。每类快照独立记录 `state`、`fetchedAt` 和错误。强制刷新失败时显示该来源的最后有效缓存，并在生成 AI 输入时冻结 `cached` 状态。新版分析报告以请求侧持久化的快照为权威，模型输出不得覆盖；旧报告仅在持久化快照缺失或损坏时使用模型快照兼容回退。

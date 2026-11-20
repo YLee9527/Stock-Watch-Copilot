@@ -3,6 +3,7 @@ import type {
   ChartInterval,
   ChartLoadResult,
   CompanyInformationKind,
+  CompanyInformationProviderId,
   CompanyInformationSnapshot,
   KLinePoint,
   MetricResult,
@@ -15,7 +16,9 @@ import type {
   TechnicalStrength
 } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
-import { formatMarketProviderName } from "../services/market/providerDisplay";
+import { Select } from "./Select";
+import { toAshareInstrumentId } from "../services/market/securityIdentity";
+import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
 import { DETAIL_CHART_VISIBLE_POINTS } from "../services/technical/TechnicalAnalysisConfig";
 import { presentPlanAssessment, presentStrength, presentTechnicalMessage } from "../services/technical/TechnicalAnalysisPresenter";
 import { evaluateTechnicalReportStaleness, parseTechnicalAiResult } from "../services/technical/TechnicalAiCopilotService";
@@ -34,6 +37,8 @@ type QuoteDetailsDialogProps = {
   chartResult: ChartLoadResult | null;
   chartLoading: boolean;
   informationSnapshot: CompanyInformationSnapshot | null;
+  informationProvider?: CompanyInformationProviderId;
+  onInformationProviderChange?: (provider: CompanyInformationProviderId) => void;
   informationLoading: boolean;
   technicalAnalysis: TechnicalAnalysisResult | null;
   technicalInterpretation: TechnicalInterpretationResult | null;
@@ -61,6 +66,8 @@ export function QuoteDetailsDialog({
   chartResult,
   chartLoading,
   informationSnapshot,
+  informationProvider,
+  onInformationProviderChange,
   informationLoading,
   technicalAnalysis,
   technicalInterpretation,
@@ -182,6 +189,9 @@ export function QuoteDetailsDialog({
         </> : activeTab === "information" ? (
           <CompanyInformationPanel
             snapshot={informationSnapshot}
+            provider={informationProvider}
+            onProviderChange={onInformationProviderChange}
+            tonghuashunUrl={toAshareInstrumentId(card) ? `https://stockpage.10jqka.com.cn/${card.symbol.trim()}/news/` : undefined}
             loading={informationLoading}
             onRefresh={onRefreshInformation}
             onOpenUrl={onOpenInformationUrl}
@@ -194,11 +204,17 @@ export function QuoteDetailsDialog({
 
 export function CompanyInformationPanel({
   snapshot,
+  provider = "sina",
+  onProviderChange,
+  tonghuashunUrl,
   loading,
   onRefresh,
   onOpenUrl
 }: {
   snapshot: CompanyInformationSnapshot | null;
+  provider?: CompanyInformationProviderId;
+  onProviderChange?: (provider: CompanyInformationProviderId) => void;
+  tonghuashunUrl?: string;
   loading: boolean;
   onRefresh: () => void;
   onOpenUrl: (url: string) => void;
@@ -216,7 +232,14 @@ export function CompanyInformationPanel({
             </button>
           ))}
         </div>
-        <button className="ghost-btn" type="button" disabled={loading} onClick={onRefresh}>{loading ? t("detail.informationRefreshing") : t("detail.informationRefresh")}</button>
+        <div className="information-source-actions">
+          {onProviderChange && <Select aria-label={t("detail.informationProvider")} value={provider} optionIcon={marketProviderIcon}
+            onChange={event => onProviderChange(event.target.value as CompanyInformationProviderId)}>
+            <option value="sina">{formatMarketProviderName("sina")}</option>
+            <option value="eastmoney">{formatMarketProviderName("eastmoney")}</option>
+          </Select>}
+          <button className="ghost-btn" type="button" disabled={loading} onClick={onRefresh}>{loading ? t("detail.informationRefreshing") : t("detail.informationRefresh")}</button>
+        </div>
       </div>
 
       {loading && !source ? <div className="information-state">{t("detail.informationLoading")}</div> : null}
@@ -242,8 +265,15 @@ export function CompanyInformationPanel({
             </li>
           ))}
         </ul> : null}
-        {source.overviewUrl ? <button className="ghost-btn information-overview-link" type="button" onClick={() => onOpenUrl(source.overviewUrl!)}>{t("detail.informationViewAll")}</button> : null}
       </> : null}
+      {source?.overviewUrl || tonghuashunUrl ? <div className="information-source-actions information-overview-link">
+        {source?.overviewUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(source.overviewUrl!)}>
+          {t(provider === "eastmoney" ? "detail.informationViewAllEastmoney" : "detail.informationViewAll")}
+        </button>}
+        {tonghuashunUrl && <button className="ghost-btn" type="button" onClick={() => onOpenUrl(tonghuashunUrl)}>
+          {t("detail.informationOpenTonghuashun")}
+        </button>}
+      </div> : null}
     </section>
   );
 }

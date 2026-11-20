@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import type { CompanyInformationProviderId } from "../../types/domain";
 import { defaultLanguage, normalizeLanguage, type SupportedLanguage } from "../i18n/I18nService";
 
 export type UiTheme = "dark" | "light" | "system";
@@ -8,6 +9,7 @@ export type UiPreferences = {
   language?: SupportedLanguage;
   compactCardMode?: boolean;
   showTotalProfit?: boolean;
+  companyInformationProvider?: CompanyInformationProviderId;
   onboardingVersion?: number;
   collapsedLaneIds?: string[];
   lastSearchKeyword?: string;

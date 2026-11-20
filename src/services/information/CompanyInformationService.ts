@@ -1,6 +1,7 @@
 import type {
   AiNewsSnapshot,
   CompanyInformationItem,
+  CompanyInformationProviderId,
   CompanyInformationKind,
   CompanyInformationSnapshot,
   CompanyInformationSourceSnapshot,
@@ -12,6 +13,7 @@ import {
   parseSinaCompanyNews,
   parseSinaResearchReports
 } from "./SinaCompanyInformationParser";
+import { eastmoneyCompanyRequest, parseEastmoneyCompanyInformation } from "./EastmoneyCompanyInformation";
 import { normalizeExternalUrl } from "./externalUrl";
 import { SINA_CAPABILITY, supportsProviderFeature } from "../market/providerCapabilities";
 
@@ -28,23 +30,26 @@ type ServiceOptions = {
   fetchText?: (request: MarketTextRequest) => Promise<MarketTextResponse>;
   now?: () => Date;
   ttlMs?: number;
+  provider?: CompanyInformationProviderId;
 };
 
-export class SinaCompanyInformationService {
+export class CompanyInformationService {
   private readonly cache = new Map<string, CachedSource>();
   private readonly fetchText: (request: MarketTextRequest) => Promise<MarketTextResponse>;
   private readonly now: () => Date;
+  private readonly provider: CompanyInformationProviderId;
   private readonly ttlMs: number;
 
   constructor(options: ServiceOptions = {}) {
     this.fetchText = options.fetchText ?? fetchMarketText;
     this.now = options.now ?? (() => new Date());
+    this.provider = options.provider ?? "sina";
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   }
 
   async loadSnapshot(input: StockIdentity, forceRefresh = false): Promise<CompanyInformationSnapshot> {
     const createdAt = this.now().toISOString();
-    if (!supportsProviderFeature(SINA_CAPABILITY, "companyInfo", input.market)) {
+    if (this.provider === "sina" && !supportsProviderFeature(SINA_CAPABILITY, "companyInfo", input.market)) {
       return {
         ...input,
         createdAt,
@@ -72,28 +77,33 @@ export class SinaCompanyInformationService {
       return sourceSnapshot(kind, cached.items.length ? "fresh" : "empty", cached, null);
     }
 
-    const endpoint = endpointFor(input, kind);
+    const endpoint = this.provider === "eastmoney"
+      ? eastmoneyCompanyRequest(input, kind, now)
+      : sinaCompanyRequest(input, kind);
+    if (!endpoint) return unsupportedSource(kind);
     try {
       const response = await this.fetchText({
-        url: endpoint,
+        url: endpoint.url,
         timeoutMs: 5000,
         headers: [
-          { name: "Referer", value: "https://finance.sina.com.cn/" },
+          { name: "Referer", value: endpoint.referer },
           { name: "User-Agent", value: "Mozilla/5.0" }
         ]
       });
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`Company information HTTP ${response.statusCode}`);
       }
-      const items = parseResponse(kind, response.text, endpoint);
-      const next: CachedSource = { fetchedAt: now.toISOString(), items, overviewUrl: endpoint };
+      const items = this.provider === "eastmoney"
+        ? parseEastmoneyCompanyInformation(response.text, input.symbol.trim(), kind)
+        : parseResponse(kind, response.text, endpoint.url);
+      const next: CachedSource = { fetchedAt: now.toISOString(), items, overviewUrl: endpoint.overviewUrl };
       this.cache.set(key, next);
       return sourceSnapshot(kind, items.length ? "fresh" : "empty", next, null);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Company information request failed";
       return cached
         ? sourceSnapshot(kind, "cached", cached, message)
-        : { kind, state: "error", fetchedAt: null, items: [], errorMessage: message, overviewUrl: normalizeExternalUrl(endpoint, endpoint) };
+        : { kind, state: "error", fetchedAt: null, items: [], errorMessage: message, overviewUrl: normalizeExternalUrl(endpoint.overviewUrl, endpoint.overviewUrl) };
     }
   }
 }
@@ -125,7 +135,12 @@ export function toAiNewsSnapshot(snapshot: CompanyInformationSnapshot): AiNewsSn
   };
 }
 
-function endpointFor(input: StockIdentity, kind: CompanyInformationKind): string {
+function sinaCompanyRequest(input: StockIdentity, kind: CompanyInformationKind) {
+  const url = sinaEndpoint(input, kind);
+  return { url, overviewUrl: url, referer: "https://finance.sina.com.cn/" };
+}
+
+function sinaEndpoint(input: StockIdentity, kind: CompanyInformationKind): string {
   const symbol = input.symbol.replace(/\D/g, "");
   const prefixed = `${input.market.toLowerCase()}${symbol}`;
   switch (kind) {
@@ -166,5 +181,9 @@ function unsupportedSource(kind: CompanyInformationKind): CompanyInformationSour
   return { kind, state: "unsupported", fetchedAt: null, items: [], errorMessage: null, overviewUrl: null };
 }
 
-// Shared by watchboard details and selection: keep the same cache and failure semantics.
-export const companyInformationService = new SinaCompanyInformationService();
+// AI input and selection retain their existing default. The detail page can select an independent cache.
+export const companyInformationService = new CompanyInformationService();
+export const companyInformationProviders = {
+  sina: companyInformationService,
+  eastmoney: new CompanyInformationService({ provider: "eastmoney" })
+};

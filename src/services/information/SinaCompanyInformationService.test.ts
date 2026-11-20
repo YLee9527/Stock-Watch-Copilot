@@ -6,7 +6,7 @@ import {
   parseSinaCompanyNews,
   parseSinaResearchReports
 } from "./SinaCompanyInformationParser";
-import { SinaCompanyInformationService, toAiNewsSnapshot } from "./SinaCompanyInformationService";
+import { CompanyInformationService, toAiNewsSnapshot } from "./CompanyInformationService";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
@@ -65,10 +65,10 @@ describe("Sina company information parsers", () => {
   });
 });
 
-describe("SinaCompanyInformationService", () => {
+describe("CompanyInformationService", () => {
   it("caches each symbol and information kind independently", async () => {
     const fetchText = vi.fn(async ({ url }: { url: string }) => ({ statusCode: 200, text: fixtureFor(url) }));
-    const service = new SinaCompanyInformationService({ fetchText, now: () => new Date("2026-08-20T10:00:00.000Z") });
+    const service = new CompanyInformationService({ fetchText, now: () => new Date("2026-08-20T10:00:00.000Z") });
 
     const first = await service.loadSnapshot({ market: "SH", symbol: "688276" });
     const second = await service.loadSnapshot({ market: "SH", symbol: "688276" });
@@ -85,7 +85,7 @@ describe("SinaCompanyInformationService", () => {
       if (failing) throw new Error("network unavailable");
       return { statusCode: 200, text: fixtureFor(url) };
     });
-    const service = new SinaCompanyInformationService({ fetchText, now: () => new Date("2026-08-20T10:00:00.000Z") });
+    const service = new CompanyInformationService({ fetchText, now: () => new Date("2026-08-20T10:00:00.000Z") });
     const fresh = await service.loadSnapshot({ market: "SH", symbol: "688276" });
     failing = true;
     const fallback = await service.loadSnapshot({ market: "SH", symbol: "688276" }, true);
@@ -98,10 +98,44 @@ describe("SinaCompanyInformationService", () => {
 
   it("does not request unsupported markets", async () => {
     const fetchText = vi.fn();
-    const service = new SinaCompanyInformationService({ fetchText });
+    const service = new CompanyInformationService({ fetchText });
     const snapshot = await service.loadSnapshot({ market: "ETF", symbol: "510300" });
     expect(fetchText).not.toHaveBeenCalled();
     expect(snapshot.sources.companyNews.state).toBe("unsupported");
+  });
+
+  it("loads all three Eastmoney lists and preserves that source's cached data on failure", async () => {
+    const responses = {
+      "np-listapi.eastmoney.com": { code: 1, data: { list: [
+        { Art_Title: "公司新闻", Art_ShowTime: "2026-11-20 09:15:00", Art_Url: "http://finance.eastmoney.com/a/123.html" }
+      ] } },
+      "np-anotice-stock.eastmoney.com": { success: 1, data: { list: [
+        { title: "公司公告", notice_date: "2026-11-20", art_code: "AN123", codes: [{ stock_code: "002463" }] },
+        { title: "其他公司公告", notice_date: "2026-11-20", art_code: "AN456", codes: [{ stock_code: "000001" }] }
+      ] } },
+      "reportapi.eastmoney.com": { data: [
+        { title: "公司研报", publishDate: "2026-11-20", orgSName: "测试证券", encodeUrl: "abc+=" }
+      ] }
+    };
+    let failing = false;
+    const fetchText = vi.fn(async ({ url }: { url: string }) => {
+      const host = new URL(url).hostname as keyof typeof responses;
+      return { statusCode: 200, text: JSON.stringify(failing ? {} : responses[host]) };
+    });
+    const service = new CompanyInformationService({ provider: "eastmoney", fetchText, now: () => new Date("2026-11-19T17:00:00Z") });
+    const stock = { market: "SZ", symbol: "002463" } as const;
+    const { sources } = await service.loadSnapshot(stock);
+    expect(sources.companyNews.items).toMatchObject([{ sourceName: "东方财富", publishedAt: "2026-11-20 09:15", url: "https://finance.eastmoney.com/a/123.html" }]);
+    expect(sources.companyAnnouncement.items).toMatchObject([{ title: "公司公告", url: "https://data.eastmoney.com/notices/detail/002463/AN123.html" }]);
+    expect(sources.researchReport.items).toMatchObject([{ organization: "测试证券", url: "https://data.eastmoney.com/report/zw_stock.jshtml?encodeUrl=abc%2B%3D" }]);
+    expect(fetchText.mock.calls.map(([request]) => request.url)).toEqual(expect.arrayContaining([
+      expect.stringContaining("mTypeAndCode=0.002463"),
+      expect.stringContaining("stock_list=002463"),
+      expect.stringContaining("endTime=2026-11-20")
+    ]));
+    failing = true;
+    const fallback = await service.loadSnapshot(stock, true);
+    expect(fallback.sources.companyAnnouncement).toMatchObject({ state: "cached", items: sources.companyAnnouncement.items });
   });
 });
 

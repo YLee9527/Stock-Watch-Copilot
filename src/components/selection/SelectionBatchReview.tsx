@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { selectionService } from "../../services/selection/SelectionService";
-import { companyInformationService } from "../../services/information/SinaCompanyInformationService";
+import { companyInformationService } from "../../services/information/CompanyInformationService";
 import { researchPlugins, type ResearchPluginId, type ResearchPluginStatus } from "../../services/analysis/ResearchPluginService";
 import { selectionError, selectionLabel as label } from "../../services/selection/presentation";
 import { capabilityNames, ResearchUsage, ResearchTokens } from "../research/ResearchUsage";
