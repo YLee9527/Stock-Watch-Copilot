@@ -1752,8 +1752,7 @@ button {
   border-bottom: 1px solid var(--border);
 }
 
-.chart-workspace-toolbar button,
-.chart-tool-rail button {
+.chart-workspace-toolbar button {
   min-height: 28px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -1765,10 +1764,8 @@ button {
   cursor: pointer;
 }
 
-.chart-workspace-toolbar button:hover,
-.chart-tool-rail button:hover { background: var(--hover-bg); }
-.chart-workspace-toolbar button:disabled,
-.chart-tool-rail button:disabled { opacity: 0.38; cursor: default; }
+.chart-workspace-toolbar button:hover { background: var(--hover-bg); }
+.chart-workspace-toolbar button:disabled { opacity: 0.38; cursor: default; }
 .chart-viewport-actions button { min-width: 28px; }
 .chart-dropdown { position: relative; z-index: 3; }
 .chart-dropdown-trigger {
@@ -1791,20 +1788,6 @@ button {
   border-color: var(--accent);
   background: var(--hover-bg);
 }
-.chart-workspace-body { display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-.chart-tool-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 4px;
-  background: var(--soft-bg);
-  border-right: 1px solid var(--border);
-  border-bottom-left-radius: 12px;
-}
-.chart-tool-rail button { width: 31px; height: 31px; padding: 0; background: transparent; border-color: transparent; font-size: 17px; }
-.chart-tool-rail button[aria-pressed="true"] { background: var(--hover-bg); border-color: var(--accent); color: var(--accent); }
-.chart-tool-divider { width: 21px; border-top: 1px solid var(--border); margin-block: 3px; }
 .chart-workspace-plot { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .chart-workspace-plot > :not(.technical-kline-chart) { flex: none; }
 .chart-readout {
@@ -1828,7 +1811,6 @@ button {
 .chart-history { padding: 4px 12px 8px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .chart-history input { flex: 1; min-width: 0; accent-color: var(--accent); }
 .chart-history span { flex: none; }
-.chart-annotation-input { width: calc(100% - 24px); margin: 6px 12px; }
 .technical-kline-chart { flex: 1; height: 0; min-height: 0; touch-action: none; user-select: none; }
 .technical-kline-chart:focus:not(:focus-visible) { outline: none; }
 .technical-kline-chart .chart-grid-line { stroke: var(--border); }
@@ -1847,24 +1829,8 @@ button {
 .chart-last-price rect { fill: currentColor; }
 .chart-last-price text { fill: var(--card-bg); font-size: 10px; font-weight: 750; }
 .chart-close-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.chart-drawing { color: var(--accent); cursor: move; }
-.chart-drawing line, .chart-drawing rect, .chart-drawing circle { stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.chart-drawing rect { fill: color-mix(in oklch, var(--accent) 14%, transparent); }
-.chart-drawing circle { fill: var(--card-bg); }
-.chart-drawing text { fill: currentColor; font-size: 12px; font-weight: 650; paint-order: stroke; stroke: var(--card-bg); stroke-width: 2px; }
-.chart-drawing .chart-drawing-hit { stroke: transparent; stroke-width: 12; }
-.chart-drawing.selected { color: var(--fg); }
-.chart-drawing.preview { opacity: .69; pointer-events: none; }
-.chart-drawing-layer.inactive, .chart-tooltip { pointer-events: none; }
-.chart-tool-cursor .candle-hit-area:active { cursor: grabbing; }
-@media (max-width: 520px) {
-  .chart-workspace-body { grid-template-columns: 34px minmax(0, 1fr); }
-  .chart-tool-rail button { width: 25px; height: 26px; min-height: 26px; }
-}
-@media (max-height: 740px) {
-  .chart-tool-rail { gap: 3px; padding-block: 5px; }
-  .chart-tool-rail button { height: 26px; min-height: 26px; }
-}
+.chart-tooltip { pointer-events: none; }
+.candle-hit-area:active { cursor: grabbing; }
 
 .timeline-filters,
 .technical-alert-actions,

@@ -318,7 +318,10 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   const analysis = detail.getByRole("region", { name: /^技术分析/ });
   const slider = chart.getByRole("slider", { name: "浏览历史 K 线" });
   await expect(slider).toBeInViewport({ ratio: 1 });
-  await expect(chart.getByRole("button", { name: "删除所选标注" })).toBeInViewport({ ratio: 1 });
+  await expect(chart.getByRole("toolbar", { name: "画线工具" })).toHaveCount(0);
+  const frame = (await chart.locator(".kline-frame").boundingBox())!;
+  const plotBox = (await chart.locator(".technical-kline-chart").boundingBox())!;
+  expect(plotBox.width).toBeCloseTo(frame.width - 2);
   const chartBox = (await chart.boundingBox())!;
   const analysisBox = (await analysis.boundingBox())!;
   expect(chartBox.width / analysisBox.width).toBeCloseTo(2);
@@ -533,7 +536,7 @@ test("opens chart analysis inside stock details and pins and releases its chart 
   await expect(page.locator(".stock-card").first()).toBeVisible();
 });
 
-test("zooms, pans, changes chart style and saves a drawing per period", async ({ page }) => {
+test("zooms, pans, changes chart style and toggles indicators", async ({ page }) => {
   await page.goto("/");
   const analysis = page.locator(".stock-detail-page");
   async function openDailyChart() {
@@ -599,26 +602,10 @@ test("zooms, pans, changes chart style and saves a drawing per period", async ({
   await expect(analysis.locator(".indicator-line.macd-dif")).toHaveCount(0);
   await indicatorTrigger.click();
 
-  await analysis.getByRole("button", { name: "趋势线", exact: true }).click();
-  await analysis.locator(".candle-hit-area").nth(12).click({ position: { x: 2, y: 66 } });
-  await analysis.locator(".candle-hit-area").nth(38).click({ position: { x: 2, y: 115 } });
-  const drawing = analysis.locator('.chart-drawing[data-drawing-kind="trend"]:not(.preview)');
-  await expect(drawing).toBeVisible();
-  await analysis.getByRole("button", { name: "隐藏标注" }).click();
-  await expect(drawing).toHaveCount(0);
-  await analysis.getByRole("button", { name: "隐藏标注" }).click();
-  await analysis.getByRole("button", { name: "锁定标注" }).click();
-  await expect(analysis.getByRole("button", { name: "删除所选标注" })).toBeDisabled();
-  await analysis.getByRole("button", { name: "返回股票看板", exact: true }).click();
-
-  await page.reload();
-  await openDailyChart();
-  await expect(drawing).toBeVisible();
   await analysis.getByRole("button", { name: "周K", exact: true }).click();
   await expect(analysis.locator(".candle").first()).toBeVisible();
-  await expect(drawing).toHaveCount(0);
   await analysis.getByRole("button", { name: "日K", exact: true }).click();
-  await expect(drawing).toBeVisible();
+  await expect(analysis.locator(".candle")).toHaveCount(60);
 });
 
 
