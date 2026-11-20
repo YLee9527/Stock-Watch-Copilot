@@ -300,6 +300,23 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   expect(fields!.x).toBeGreaterThan(price!.x + price!.width);
   expect(fields!.y + fields!.height).toBeLessThan(intervals!.y);
   await expect(detail.locator(".review-timeline-section")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 980, height: 680 });
+  const chart = detail.getByRole("region", { name: "K 线图" });
+  const analysis = detail.getByRole("region", { name: /^技术分析/ });
+  const slider = chart.getByRole("slider", { name: "浏览历史 K 线" });
+  await expect(slider).toBeInViewport({ ratio: 1 });
+  await expect(chart.getByRole("button", { name: "删除所选标注" })).toBeInViewport({ ratio: 1 });
+  const chartBox = (await chart.boundingBox())!;
+  const analysisBox = (await analysis.boundingBox())!;
+  expect(chartBox.width / analysisBox.width).toBeCloseTo(2);
+  expect(chartBox.y).toBe(analysisBox.y);
+  expect(chartBox.x + chartBox.width).toBeLessThan(analysisBox.x);
+  await analysis.hover();
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => analysis.evaluate(panel => panel.scrollTop)).toBeGreaterThan(0);
+  expect(await detail.locator(".stock-detail-content").evaluate(content => content.scrollHeight - content.clientHeight)).toBe(0);
+  expect(await chart.boundingBox()).toEqual(chartBox);
 });
 
 test("switches and remembers the company information source", async ({ page }) => {

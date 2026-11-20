@@ -67,7 +67,7 @@ export function StockAnalysisPanel({
 }: StockAnalysisPanelProps) {
   const { language, t } = useI18n();
   const series = chartResult?.series?.kind === "kline" ? chartResult.series : null;
-  return <>
+  return <div className="stock-analysis-layout">
     <section className="detail-chart-section" aria-label={t("detail.klineChart")}>
       <div className="detail-chart-toolbar">
         <div className="chart-intervals" role="group" aria-label={t("detail.chartInterval")}>
@@ -116,7 +116,7 @@ export function StockAnalysisPanel({
       />
     ) : null}
 
-  </>;
+  </div>;
 }
 
 function TechnicalAnalysisPanel({
@@ -160,7 +160,7 @@ function TechnicalAnalysisPanel({
   ];
   const mas = Object.values(analysis.movingAverages);
   return (
-    <section className="technical-analysis-section" aria-label={t("detail.technicalAnalysis", { interval: analysis.interval })}>
+    <section className="technical-analysis-section" aria-label={t("detail.technicalAnalysis", { interval: analysis.interval })} tabIndex={0}>
       <div className="technical-analysis-header">
         <h4>{t("detail.technicalAnalysis", { interval: analysis.interval })}</h4>
         <span className={`technical-strength ${interpretation.overall.status === "available" ? interpretation.overall.value : "unavailable"}`}>{overall}</span>

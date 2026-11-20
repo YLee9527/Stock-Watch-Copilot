@@ -209,13 +209,16 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const left = 14;
   const right = 74;
   const mainTop = 22;
-  const mainBottom = height - 22 - (preferences.volume ? 76 : 0) - (preferences.macd ? 70 : 0) - (preferences.rsi ? 64 : 0);
-  const volumeTop = mainBottom + 18;
-  const volumeBottom = preferences.volume ? volumeTop + 58 : mainBottom;
-  const macdTop = volumeBottom + 18;
-  const macdBottom = preferences.macd ? macdTop + 52 : volumeBottom;
-  const rsiTop = macdBottom + 18;
-  const rsiBottom = preferences.rsi ? rsiTop + 46 : macdBottom;
+  const indicatorHeight = (preferences.volume ? 76 : 0) + (preferences.macd ? 70 : 0) + (preferences.rsi ? 64 : 0);
+  const paneScale = Math.min(1, Math.max(0.3, (height - mainTop - 22 - 120) / Math.max(1, indicatorHeight)));
+  const mainBottom = height - 22 - indicatorHeight * paneScale;
+  const paneGap = 18 * paneScale;
+  const volumeTop = mainBottom + paneGap;
+  const volumeBottom = preferences.volume ? volumeTop + 58 * paneScale : mainBottom;
+  const macdTop = volumeBottom + paneGap;
+  const macdBottom = preferences.macd ? macdTop + 52 * paneScale : volumeBottom;
+  const rsiTop = macdBottom + paneGap;
+  const rsiBottom = preferences.rsi ? rsiTop + 46 * paneScale : macdBottom;
   const chartWidth = width - left - right;
   const step = chartWidth / points.length;
   wheelHandler.current = (event, chart) => {

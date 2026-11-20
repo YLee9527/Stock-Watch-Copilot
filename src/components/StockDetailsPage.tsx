@@ -37,7 +37,7 @@ export function StockDetailsPage({ card, quote, refreshing, onBack, onRefresh, c
     <StockPage card={card} quote={quote} title={t("dialog.detailsTitle")} className="stock-detail-page" onBack={onBack} actions={
       <HeaderIconButton icon="refresh" label={t("detail.informationRefresh")} onClick={onRefresh} disabled={refreshing} />
     }>
-      <div className="stock-page-scroll">
+      <div className="stock-detail-content">
         <section className="detail-quote-summary" aria-label={t("detail.quoteInformation")}>
           <div className={`detail-quote-price ${direction}`}>
             <strong>{formatPrice(quote?.price ?? null)}</strong>
