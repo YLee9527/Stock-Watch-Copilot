@@ -295,9 +295,13 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   ]);
   await expect(detail.locator(".chart-intervals button")).toHaveText(["5分钟", "日K", "周K", "月K"]);
   const price = await summary.locator(".detail-quote-price").boundingBox();
-  const fields = await summary.locator(".detail-quote-fields").boundingBox();
+  const fields = await summary.locator(".detail-quote-metrics").boundingBox();
+  const metadata = summary.locator(".detail-quote-metadata");
+  const metadataBox = await metadata.boundingBox();
   const intervals = await detail.locator(".chart-intervals").boundingBox();
   expect(fields!.x).toBeGreaterThan(price!.x + price!.width);
+  expect(metadataBox!.x).toBeGreaterThan(fields!.x + fields!.width);
+  await expect(metadata).toHaveCSS("font-size", "10px");
   expect(fields!.y + fields!.height).toBeLessThan(intervals!.y);
   await expect(detail.locator(".review-timeline-section")).toHaveCount(0);
 

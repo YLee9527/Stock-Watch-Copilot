@@ -44,14 +44,12 @@ export function StockDetailsPage({ card, quote, refreshing, onBack, onRefresh, c
             {quote?.changeAmount != null && <span>{formatSignedPrice(quote.changeAmount)}</span>}
             {quote?.changePercent != null && <span>{formatChangePercent(quote.changePercent)}</span>}
           </div>
-          <div className="detail-quote-fields">
-            <dl className="detail-quote-metrics">
-              {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-            </dl>
-            <dl className="detail-quote-metadata">
-              {metadata.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-            </dl>
-          </div>
+          <dl className="detail-quote-metrics">
+            {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          <dl className="detail-quote-metadata">
+            {metadata.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
         </section>
         {children}
       </div>
