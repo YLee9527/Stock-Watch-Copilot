@@ -277,6 +277,8 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   await page.goto("/");
   const card = page.locator(".stock-card").first();
   await expect(card).toBeVisible();
+  const laneScrollbar = page.locator(".lane-body .os-scrollbar-vertical.os-theme-stock-watch").first();
+  await expect(laneScrollbar).toBeAttached();
   await card.click({ button: "right" });
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem")).toHaveText([
@@ -316,6 +318,37 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   expect(new Set(items).size).toBe(1);
   const chart = detail.getByRole("region", { name: "K 线图" });
   const analysis = detail.getByRole("region", { name: /^技术分析/ });
+  const scrollbarStyles = await analysis.evaluate(panel => {
+    const root = document.documentElement;
+    const originalTheme = root.dataset.theme;
+    const laneScrollbar = document.querySelector(".lane-body .os-scrollbar-vertical.os-theme-stock-watch")!;
+    const laneHandle = laneScrollbar.querySelector(".os-scrollbar-handle")!;
+    const styles = ["light", "dark"].map(theme => {
+      root.dataset.theme = theme;
+      const lane = getComputedStyle(laneHandle);
+      const thumb = getComputedStyle(panel, "::-webkit-scrollbar-thumb");
+      const bar = getComputedStyle(panel, "::-webkit-scrollbar");
+      return {
+        laneColor: lane.backgroundColor,
+        laneRadius: lane.borderTopLeftRadius,
+        laneWidth: getComputedStyle(laneScrollbar).getPropertyValue("--os-size").trim(),
+        color: thumb.backgroundColor,
+        radius: thumb.borderTopLeftRadius,
+        width: bar.width,
+        height: bar.height
+      };
+    });
+    if (originalTheme) root.dataset.theme = originalTheme;
+    else delete root.dataset.theme;
+    return styles;
+  });
+  for (const style of scrollbarStyles) {
+    expect(style.color).toBe(style.laneColor);
+    expect(style.radius).toBe(style.laneRadius);
+    expect(style.width).toBe(style.laneWidth);
+    expect(style.height).toBe(style.laneWidth);
+  }
+  expect(scrollbarStyles[0].color).not.toBe(scrollbarStyles[1].color);
   const slider = chart.getByRole("slider", { name: "浏览历史 K 线" });
   await expect(slider).toBeInViewport({ ratio: 1 });
   await expect(chart.getByRole("toolbar", { name: "画线工具" })).toHaveCount(0);

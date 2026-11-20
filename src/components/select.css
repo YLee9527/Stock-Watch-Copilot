@@ -10,7 +10,7 @@ button.app-select-trigger { display: inline-flex; align-items: center; justify-c
 button.app-select-trigger:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--accent); }
 button.app-select-trigger[aria-expanded="true"], button.app-select-trigger:focus-visible { outline: 2px solid color-mix(in oklch, var(--accent) 65%, transparent); outline-offset: 2px; }
 button.app-select-trigger:disabled { cursor: not-allowed; color: var(--subtle); opacity: .6; box-shadow: none; }
-.app-select-menu { position: fixed; z-index: 10000; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 5px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--overlay-bg); color: var(--fg); box-shadow: 0 8px 28px oklch(0% 0 0 / .2); font: 12px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; scrollbar-width: thin; animation: app-select-enter .1s ease-out; }
+.app-select-menu { position: fixed; z-index: 10000; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 5px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--overlay-bg); color: var(--fg); box-shadow: 0 8px 28px oklch(0% 0 0 / .2); font: 12px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; animation: app-select-enter .1s ease-out; }
 .app-select-option { min-height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 9px; box-sizing: border-box; border-radius: 6px; cursor: pointer; }
 .app-select-option > span { overflow-wrap: anywhere; }
 .app-select-option > svg { flex-shrink: 0; color: var(--accent); }

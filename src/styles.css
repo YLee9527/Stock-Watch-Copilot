@@ -37,6 +37,11 @@
   --context-bg: oklch(20% 0.017 250);
   --statusbar-bg: oklch(14% 0.015 250);
   --scrollbar-thumb: oklch(100% 0 0 / 0.18);
+  --scrollbar-size: 9px;
+  --scrollbar-inset: 2px;
+  --scrollbar-radius: 999px;
+  --scrollbar-thumb-hover: color-mix(in oklch, var(--scrollbar-thumb), var(--fg) 18%);
+  --scrollbar-thumb-active: color-mix(in oklch, var(--scrollbar-thumb), var(--accent) 28%);
   --app-logo-url: url("../src-tauri/icons/128x128@2x.png");
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
 }
@@ -83,15 +88,40 @@
 }
 
 .os-theme-stock-watch {
-  --os-size: 9px;
-  --os-padding-perpendicular: 2px;
-  --os-padding-axis: 2px;
-  --os-track-border-radius: 999px;
+  --os-size: var(--scrollbar-size);
+  --os-padding-perpendicular: var(--scrollbar-inset);
+  --os-padding-axis: var(--scrollbar-inset);
+  --os-track-border-radius: var(--scrollbar-radius);
   --os-track-bg: transparent;
-  --os-handle-border-radius: 999px;
+  --os-handle-border-radius: var(--scrollbar-radius);
   --os-handle-bg: var(--scrollbar-thumb);
-  --os-handle-bg-hover: color-mix(in oklch, var(--scrollbar-thumb), var(--fg) 18%);
-  --os-handle-bg-active: color-mix(in oklch, var(--scrollbar-thumb), var(--accent) 28%);
+  --os-handle-bg-hover: var(--scrollbar-thumb-hover);
+  --os-handle-bg-active: var(--scrollbar-thumb-active);
+}
+
+::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: var(--scrollbar-inset) solid transparent;
+  border-radius: var(--scrollbar-radius);
+  background: var(--scrollbar-thumb) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
 }
 
 * {
@@ -768,22 +798,6 @@ button {
 .board.dragging {
   cursor: grabbing;
   user-select: none;
-}
-
-.board::-webkit-scrollbar,
-.lane-body::-webkit-scrollbar,
-.settings-content::-webkit-scrollbar,
-.statusbar::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
-
-.board::-webkit-scrollbar-thumb,
-.lane-body::-webkit-scrollbar-thumb,
-.settings-content::-webkit-scrollbar-thumb,
-.statusbar::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: var(--scrollbar-thumb);
 }
 
 .board [data-overlayscrollbars-contents] {

@@ -393,6 +393,7 @@
   border: 1px solid transparent;
   border-radius: 12px;
 }
+.research-outline::-webkit-scrollbar { display: none; }
 .research-outline:is(:hover, :has(:focus-visible)) {
   width: min(var(--research-outline-width), calc(100% - 24px));
   background: var(--overlay-bg);
