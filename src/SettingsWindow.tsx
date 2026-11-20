@@ -15,6 +15,7 @@ import { createDefaultAppState } from "./data/defaultState";
 import type { TranslationKey } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
 import { toProviderDescriptor } from "./services/market/MarketDataProvider";
+import { marketProviderIcon } from "./services/market/providerDisplay";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
 import { NotificationService, type NotificationPermissionStatus } from "./services/notifications/NotificationService";
 import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
@@ -341,6 +342,7 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
             <SettingsGroup title={label("实时报价", "Live quotes")}>
               <SelectRow
                 label={t("settings.quoteProvider")}
+                optionIcon={marketProviderIcon}
                 value={settings.quoteProviderId}
                 onChange={(value) =>
                   updateSettings((current) => ({
@@ -351,8 +353,9 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
                 }
                 options={quoteProviders.map((provider) => ({ value: provider.id, label: provider.name }))}
               />
-              <CheckboxGroup
+              <FallbackProviderRow
                 label={t("settings.quoteFallbackProviders")}
+                emptyLabel={label("未选择", "None selected")}
                 values={settings.quoteFallbackProviderIds}
                 options={quoteProviders.filter((provider) => provider.id !== settings.quoteProviderId).map((provider) => ({ value: provider.id, label: provider.name }))}
                 onChange={(values) =>
@@ -372,6 +375,7 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
               )}</p>
               <SelectRow
                 label={t("settings.chartProvider")}
+                optionIcon={marketProviderIcon}
                 value={settings.chartProviderId}
                 onChange={(value) =>
                   updateSettings((current) => ({
@@ -382,8 +386,9 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
                 }
                 options={chartProviders.map((provider) => ({ value: provider.id, label: provider.name }))}
               />
-              <CheckboxGroup
+              <FallbackProviderRow
                 label={t("settings.chartFallbackProviders")}
+                emptyLabel={label("未选择", "None selected")}
                 values={settings.chartFallbackProviderIds}
                 options={chartProviders.filter((provider) => provider.id !== settings.chartProviderId).map((provider) => ({ value: provider.id, label: provider.name }))}
                 onChange={(values) =>
@@ -901,17 +906,19 @@ function SelectRow({
   label,
   value,
   options,
-  onChange
+  onChange,
+  optionIcon
 }: {
   label: string;
   value: string;
   options: Array<{ value: string; label: string }>;
   onChange: (value: string) => void;
+  optionIcon?: (value: string) => string | undefined;
 }) {
   return (
     <label className="settings-row">
       <b>{label}</b>
-      <Select value={value} onChange={(event) => onChange(event.target.value)}>
+      <Select optionIcon={optionIcon} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -936,39 +943,22 @@ function formatSettingsTime(iso: string | null): string {
   return date.toLocaleTimeString("zh-CN", { hour12: false });
 }
 
-function CheckboxGroup({
-  label,
-  values,
-  options,
-  onChange
+function FallbackProviderRow({
+  label, emptyLabel, values, options, onChange
 }: {
   label: string;
+  emptyLabel: string;
   values: string[];
   options: Array<{ value: string; label: string }>;
   onChange: (values: string[]) => void;
 }) {
   return (
-    <div className="settings-row multi">
+    <label className="settings-row">
       <b>{label}</b>
-      <div className="settings-check-list">
-        {options.map((option) => (
-          <label key={option.value}>
-            <input
-              type="checkbox"
-              checked={values.includes(option.value)}
-              onChange={(event) => {
-                onChange(
-                  event.target.checked
-                    ? [...values, option.value]
-                    : values.filter((value) => value !== option.value)
-                );
-              }}
-            />
-            {option.label}
-          </label>
-        ))}
-      </div>
-    </div>
+      <Select selectedValues={values} onValuesChange={onChange} emptyLabel={emptyLabel} optionIcon={marketProviderIcon}>
+        {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+      </Select>
+    </label>
   );
 }
 

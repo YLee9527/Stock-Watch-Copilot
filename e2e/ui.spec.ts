@@ -232,18 +232,43 @@ test("offers all four market providers in quote and chart settings", async ({ pa
   await page.getByRole("navigation", { name: "设置分类" }).getByRole("button", { name: "行情数据", exact: true }).click();
   const quote = page.getByRole("combobox", { name: "实时行情数据源", exact: true });
   await quote.click();
-  for (const name of ["行情源S", "行情源T", "东方财富", "同花顺"]) {
-    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+  for (const name of ["新浪财经", "腾讯财经", "东方财富", "同花顺"]) {
+    const option = page.getByRole("option", { name, exact: true });
+    await expect(option).toBeVisible();
+    await expect(option.locator("img")).toHaveCSS("width", "16px");
+    await expect(option.locator("img")).toHaveCSS("height", "16px");
+    await expect.poll(() => option.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   }
   await page.getByRole("option", { name: "东方财富", exact: true }).click();
   await expect(quote).toHaveText("东方财富");
+  await expect(quote.locator("img")).toHaveAttribute("src", "/market-logos/eastmoney.png");
+
+  const quoteFallback = page.getByRole("combobox", { name: "实时行情备用源", exact: true });
+  await quoteFallback.click();
+  const sources = page.getByRole("listbox", { name: "实时行情备用源" });
+  await expect(sources).toHaveAttribute("aria-multiselectable", "true");
+  await expect(sources.getByRole("option", { name: "东方财富" })).toHaveCount(0);
+  await expect(sources.getByRole("option", { name: "腾讯财经", selected: true })).toBeVisible();
+  await sources.getByRole("option", { name: "同花顺" }).click();
+  await expect(sources.getByRole("option", { name: "同花顺", selected: true })).toBeVisible();
+  await expect(quoteFallback).toHaveText("腾讯财经+1");
+  await expect(quoteFallback).toHaveAttribute("title", "腾讯财经、同花顺");
+  await quoteFallback.press("Escape");
+  await expect(sources).toBeHidden();
   const chart = page.getByRole("combobox", { name: "图表数据源", exact: true });
   await chart.click();
-  for (const name of ["行情源S", "行情源T", "东方财富", "同花顺"]) {
+  for (const name of ["新浪财经", "腾讯财经", "东方财富", "同花顺"]) {
     await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
   }
   await page.getByRole("option", { name: "同花顺", exact: true }).click();
   await expect(chart).toHaveText("同花顺");
+  const chartFallback = page.getByRole("combobox", { name: "图表备用源", exact: true });
+  await expect(chartFallback).toHaveText("未选择");
+  await chartFallback.press("ArrowDown");
+  await chartFallback.press("Enter");
+  await expect(page.getByRole("listbox", { name: "图表备用源" }).getByRole("option", { selected: true })).toHaveCount(1);
+  await chartFallback.press("Enter");
+  await expect(chartFallback).toHaveText("未选择");
 });
 
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {

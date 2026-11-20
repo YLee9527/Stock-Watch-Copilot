@@ -24,7 +24,7 @@ export function parseSinaQuotes(text: string, inputs: StockIdentity[]): Normaliz
 
     const fields = rows.get(providerSymbol);
     if (!fields || !fields[0]) {
-      return createErrorQuote(input, "sina", `行情源S quote not found for ${providerSymbol}`, "not_found");
+      return createErrorQuote(input, "sina", `新浪财经 quote not found for ${providerSymbol}`, "not_found");
     }
 
     if (input.market === "FUTURES") {
@@ -56,7 +56,7 @@ export function parseSinaQuotes(text: string, inputs: StockIdentity[]): Normaliz
       updatedAt,
       status: price === null ? "error" : "ok",
       raw: fields.join(","),
-      errorMessage: price === null ? "行情源S quote price is unavailable" : undefined
+      errorMessage: price === null ? "新浪财经 quote price is unavailable" : undefined
     };
   });
 }
@@ -71,16 +71,16 @@ export function parseSinaKLines(
   try {
     rows = JSON.parse(text);
   } catch {
-    return failure(createProviderError(input, "sina", "chart", "parse_error", "行情源S K line response is invalid JSON"));
+    return failure(createProviderError(input, "sina", "chart", "parse_error", "新浪财经 K line response is invalid JSON"));
   }
 
   if (!Array.isArray(rows)) {
-    return failure(createProviderError(input, "sina", "chart", "parse_error", "行情源S K line response is unavailable"));
+    return failure(createProviderError(input, "sina", "chart", "parse_error", "新浪财经 K line response is unavailable"));
   }
 
   const points = rows.map((row) => parseKLinePoint(row, input, interval)).filter((point): point is KLinePoint => point !== null);
   if (points.length === 0) {
-    return failure(createProviderError(input, "sina", "chart", "not_found", `行情源S K line not found for ${providerSymbol}`));
+    return failure(createProviderError(input, "sina", "chart", "not_found", `新浪财经 K line not found for ${providerSymbol}`));
   }
 
   return success({
@@ -146,7 +146,7 @@ function parseSinaFuturesQuote(
     updatedAt,
     status: price === null ? "error" : "ok",
     raw: fields.join(","),
-    errorMessage: price === null ? "行情源S futures quote price is unavailable" : undefined
+    errorMessage: price === null ? "新浪财经 futures quote price is unavailable" : undefined
   };
 }
 

@@ -11,7 +11,7 @@ export function parseTencentQuotes(text: string, inputs: StockIdentity[]): Norma
     const fields = rows.get(providerSymbol);
 
     if (!fields || fields.length < 35) {
-      return createErrorQuote(input, "tencent", `行情源T quote not found for ${providerSymbol}`, "not_found");
+      return createErrorQuote(input, "tencent", `腾讯财经 quote not found for ${providerSymbol}`, "not_found");
     }
 
     const price = parseNumber(fields[3]);
@@ -41,7 +41,7 @@ export function parseTencentQuotes(text: string, inputs: StockIdentity[]): Norma
       updatedAt,
       status: price === null ? "error" : "ok",
       raw: fields.join("~"),
-      errorMessage: price === null ? "行情源T quote price is unavailable" : undefined
+      errorMessage: price === null ? "腾讯财经 quote price is unavailable" : undefined
     };
   });
 }

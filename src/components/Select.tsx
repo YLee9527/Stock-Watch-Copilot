@@ -17,8 +17,18 @@ export function selectOptions(children: ReactNode, group?: string, inheritedDisa
   });
 }
 
-/** Custom single-select surface; a hidden native control preserves real change events and form values. */
-export function Select({ children, value, defaultValue, onChange, disabled, id, className, style, title, "aria-label": ariaLabel, "aria-labelledby": labelledBy, "aria-describedby": describedBy, ...nativeProps }: SelectHTMLAttributes<HTMLSelectElement>) {
+type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "multiple"> & {
+  selectedValues?: readonly string[];
+  onValuesChange?: (values: string[]) => void;
+  emptyLabel?: string;
+  optionIcon?: (value: string) => string | undefined;
+};
+
+export function Select({
+  children, value, defaultValue, onChange, disabled, id, className, style, title,
+  selectedValues, onValuesChange, emptyLabel, optionIcon,
+  "aria-label": ariaLabel, "aria-labelledby": labelledBy, "aria-describedby": describedBy, ...nativeProps
+}: SelectProps) {
   const uid = useId();
   const listId = `${uid}-list`;
   const trigger = useRef<HTMLButtonElement>(null);
@@ -27,7 +37,12 @@ export function Select({ children, value, defaultValue, onChange, disabled, id, 
   const options = useMemo(() => selectOptions(children), [children]);
   const [internal, setInternal] = useState(String(defaultValue ?? options[0]?.value ?? ""));
   const selected = String(value ?? internal);
-  const selectedIndex = options.findIndex(o => o.value === selected);
+  const chosen = selectedValues ?? [selected];
+  const selectedIndex = options.findIndex(option => option.value === chosen[0]);
+  const displayed = options[selectedIndex] ?? (selectedValues === undefined ? options[0] : undefined);
+  const summary = displayed?.label ?? emptyLabel ?? "—";
+  const fullSummary = selectedValues?.map(id => options.find(option => option.value === id)?.label).filter(Boolean).join("、");
+  const displayIcon = displayed && optionIcon?.(displayed.value);
   const [open, setOpen] = useState(false);
   const [labelText, setLabelText] = useState("");
   useEffect(() => {
@@ -79,6 +94,12 @@ export function Select({ children, value, defaultValue, onChange, disabled, id, 
   function choose(index: number) {
     const option = options[index];
     if (!option || option.disabled || disabled) return;
+    if (selectedValues !== undefined) {
+      onValuesChange?.(selectedValues.includes(option.value)
+        ? selectedValues.filter(value => value !== option.value)
+        : [...selectedValues, option.value]);
+      return;
+    }
     if (option.value !== selected && native.current) {
       setInternal(option.value);
       native.current.value = option.value;
@@ -88,8 +109,8 @@ export function Select({ children, value, defaultValue, onChange, disabled, id, 
     trigger.current?.focus();
   }
   return <span className={`app-select ${className ?? ""}`} style={style}>
-    <select {...nativeProps} ref={native} tabIndex={-1} aria-hidden="true" hidden value={value ?? internal} disabled={disabled} onChange={onChange}>{children}</select>
-    <button ref={trigger} id={id} type="button" className="app-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-activedescendant={open && active >= 0 ? `${uid}-${active}` : undefined} aria-label={ariaLabel || labelText || undefined} aria-labelledby={labelledBy} aria-describedby={describedBy} aria-required={nativeProps.required} aria-invalid={nativeProps["aria-invalid"]} disabled={disabled} title={title ?? options[selectedIndex]?.label} onClick={() => open ? setOpen(false) : show()} onKeyDown={e => {
+    <select {...nativeProps} ref={native} tabIndex={-1} aria-hidden="true" hidden multiple={selectedValues !== undefined} value={selectedValues ?? value ?? internal} disabled={disabled} onChange={onChange}>{children}</select>
+    <button ref={trigger} id={id} type="button" className="app-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-activedescendant={open && active >= 0 ? `${uid}-${active}` : undefined} aria-label={ariaLabel || labelText || undefined} aria-labelledby={labelledBy} aria-describedby={describedBy} aria-required={nativeProps.required} aria-invalid={nativeProps["aria-invalid"]} disabled={disabled} title={title ?? (fullSummary || summary)} onClick={() => open ? setOpen(false) : show()} onKeyDown={e => {
       if (e.key === "Tab") { setOpen(false); return; }
       if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!open) show(); else move(e.key === "ArrowDown" ? 1 : -1); return; }
@@ -100,11 +121,20 @@ export function Select({ children, value, defaultValue, onChange, disabled, id, 
         const index=options.findIndex(o=>!o.disabled && o.label.toLocaleLowerCase().startsWith(prefix));
         if(index>=0){ e.preventDefault(); if(!open)show(); setActive(index); }
       }
-    }}><span>{options[selectedIndex]?.label ?? options[0]?.label ?? "—"}</span><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m4 6 4 4 4-4" /></svg></button>
-    {open && typeof document !== "undefined" && createPortal(<div ref={panel} id={listId} role="listbox" aria-label={ariaLabel || labelText || undefined} aria-labelledby={labelledBy ?? id} className="app-select-menu" style={position} onPointerDown={e=>e.preventDefault()}>
+    }}>
+      <span className="app-select-value">
+        {displayIcon && <img className="app-select-icon" src={displayIcon} alt="" />}
+        <span>{summary}</span>
+        {selectedValues && selectedValues.length > 1 && <small>+{selectedValues.length - 1}</small>}
+      </span>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m4 6 4 4 4-4" /></svg></button>
+    {open && typeof document !== "undefined" && createPortal(<div ref={panel} id={listId} role="listbox" aria-multiselectable={selectedValues !== undefined || undefined} aria-label={ariaLabel || labelText || undefined} aria-labelledby={labelledBy ?? id} className="app-select-menu" style={position} onPointerDown={e=>e.preventDefault()}>
       {options.map((option,index)=><Fragment key={`${option.value}-${index}`}>
         {option.group && (index===0 || option.group!==options[index-1].group) && <div className="app-select-group">{option.group}</div>}
-        <div id={`${uid}-${index}`} role="option" aria-selected={option.value === selected} aria-disabled={option.disabled || undefined} className={`app-select-option${active===index ? " focused" : ""}`} data-index={index} onPointerMove={()=>{if(!option.disabled)setActive(index);}} onClick={()=>choose(index)}><span>{option.label}</span>{option.value===selected && <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m3 8 3 3 7-7"/></svg>}</div>
+        <div id={`${uid}-${index}`} role="option" aria-selected={chosen.includes(option.value)} aria-disabled={option.disabled || undefined} className={`app-select-option${active===index ? " focused" : ""}`} data-index={index} onPointerMove={()=>{if(!option.disabled)setActive(index);}} onClick={()=>choose(index)}><span className="app-select-value">
+          {optionIcon?.(option.value) && <img className="app-select-icon" src={optionIcon(option.value)} alt="" />}
+          <span>{option.label}</span>
+        </span>{chosen.includes(option.value) && <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m3 8 3 3 7-7"/></svg>}</div>
       </Fragment>)}
     </div>,trigger.current?.closest("dialog") ?? document.body)}
   </span>;

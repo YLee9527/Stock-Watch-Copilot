@@ -22,7 +22,7 @@ describe("parseSinaQuotes", () => {
   it("returns unsupported errors for markets outside Sina MVP support", () => {
     const [quote] = parseSinaQuotes("", [{ market: "US", symbol: "AAPL" }]);
     expect(quote.status).toBe("error");
-    expect(quote.errorMessage).toContain("行情源S does not support US");
+    expect(quote.errorMessage).toContain("新浪财经 does not support US");
   });
 
   it("normalizes Sina futures quotes", () => {

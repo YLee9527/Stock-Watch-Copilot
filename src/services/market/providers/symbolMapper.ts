@@ -28,7 +28,7 @@ function toSinaSymbol(market: StockIdentity["market"], symbol: string): string {
       return `nf_${symbol}`;
     case "HK":
     case "US":
-      throw new Error(`行情源S does not support ${market} in this MVP`);
+      throw new Error(`新浪财经 does not support ${market} in this MVP`);
     default:
       return symbol;
   }

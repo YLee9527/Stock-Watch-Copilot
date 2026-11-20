@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { NormalizedQuote, StockIdentity } from "../types/domain";
 import { CardIntradayCache, type CardIntradayResult } from "../services/market/CardIntradayCache";
+import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { buildSparkline } from "../services/market/sparkline";
 import { useI18n } from "../services/i18n/useI18n";
 import { subscribeIntradayClock } from "../services/market/intradayClock";
@@ -53,7 +54,7 @@ export function StockSparkline({ stock, quote, snapshotData }: { stock: StockIde
   const stale = !!series && !!result?.stale;
   const incomplete = !!series && session.phase === "afterClose" && !completeIntraday(series, session);
   const title = flat ? (session.phase === "nonTrading" ? (zh ? "非交易日" : "Non-trading day") : (zh ? "尚未开盘" : "Before market open"))
-    : series ? `${zh ? "当日分时" : "Intraday"} · ${series.tradingDate} · ${series.chartProviderId}${stale ? (zh ? " · 刷新失败，暂保留当天已有走势" : " · Refresh failed; retaining today's data") : ""}${incomplete ? (zh ? " · 收盘数据尚未完整" : " · Closing data incomplete") : ""}`
+    : series ? `${zh ? "当日分时" : "Intraday"} · ${series.tradingDate} · ${formatMarketProviderName(series.chartProviderId)}${stale ? (zh ? " · 刷新失败，暂保留当天已有走势" : " · Refresh failed; retaining today's data") : ""}${incomplete ? (zh ? " · 收盘数据尚未完整" : " · Closing data incomplete") : ""}`
     : (result ? (zh ? "分时获取失败，将在下次刷新重试" : "Intraday request failed; retry on refresh") : (zh ? "正在获取当天分时" : "Loading today's intraday data"));
   return <div ref={root} className={`stock-sparkline ${flat ? "flat" : geometry?.direction ?? "flat"}`} title={title}>
     {flat ? <svg viewBox="0 0 120 52" role="img" aria-label={title}><line x1="3" x2="117" y1="26" y2="26" stroke="currentColor" strokeWidth="1.4" strokeDasharray="5 4" /></svg>

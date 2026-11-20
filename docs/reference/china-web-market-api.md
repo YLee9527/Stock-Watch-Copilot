@@ -21,3 +21,12 @@
 ## 验证记录
 
 2026-11-20 的瑞丰新材样本，东方财富与同花顺常规分时末点和日 K 收盘均为 23.52 元，昨收 23.50 元。同花顺还抽测了沪市、北交所和 ETF 报价。东方财富首次读取后，部分复测连接直接中断。东财分钟 K、各市场的持续盘中覆盖和 App Store 分发授权仍待核验。腾讯不复权日 K 经同一标的样本验证。
+
+## 供应商标识
+
+设置页显示真实平台名，四家图标统一以 16px 显示。应用内置的 PNG 来自平台官网图标，供标识来源使用。
+
+- [新浪财经](https://n0.sinaimg.cn/finance/c30320b4/20251210/logo.png)
+- [腾讯财经行情中心](https://st.gtimg.com/quotes_center/favicon.ico)
+- [东方财富行情中心](https://quote.eastmoney.com/favicon.ico)
+- [同花顺财经](https://s.thsi.cn/cd/news-p-fe-app-news-flow-home/home/_next/static/media/favicon.14a881d7.ico)

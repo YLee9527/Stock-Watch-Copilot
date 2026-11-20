@@ -25,8 +25,8 @@ import { SINA_CAPABILITY } from "../providerCapabilities";
 
 export class SinaProvider implements MarketDataProvider {
   id = "sina" as const;
-  name = "行情源S";
-  description = "行情源S HTTP 行情源";
+  name = "新浪财经";
+  description = "新浪财经 HTTP 行情源";
   private requestTimeoutMs = 5000;
   capability = SINA_CAPABILITY;
 
@@ -81,7 +81,7 @@ export class SinaProvider implements MarketDataProvider {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         const failed = new Map(supportedInputs.map((input) => [
           identityKey(input),
-          failure<NormalizedQuote>(createProviderError(input, this.id, "quote", httpErrorCode(response.statusCode), `行情源S HTTP ${response.statusCode}`))
+          failure<NormalizedQuote>(createProviderError(input, this.id, "quote", httpErrorCode(response.statusCode), `新浪财经 HTTP ${response.statusCode}`))
         ]));
         return inputs.map((input) => unsupported.get(identityKey(input)) ?? failed.get(identityKey(input))!);
       }
@@ -89,7 +89,7 @@ export class SinaProvider implements MarketDataProvider {
       const parsed = new Map(parseSinaQuotes(response.text, supportedInputs).map((quote) => [identityKey(quote), quoteResult(quote)]));
       return inputs.map((input) => unsupported.get(identityKey(input)) ?? parsed.get(identityKey(input))!);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "行情源S request failed";
+      const message = error instanceof Error ? error.message : "新浪财经 request failed";
       const failed = new Map(supportedInputs.map((input) => [
         identityKey(input),
         failure<NormalizedQuote>(createProviderError(input, this.id, "quote", classifyRequestError(error), message))
@@ -100,10 +100,10 @@ export class SinaProvider implements MarketDataProvider {
 
   async getChartSeries(input: StockIdentity, request: ChartRequest): Promise<ProviderResult<NormalizedChartSeries>> {
     if (request.kind !== "kline") {
-      return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "行情源S暂不支持分时数据"));
+      return failure(createProviderError(input, this.id, "chart", "unsupported_capability", "新浪财经暂不支持分时数据"));
     }
     if (input.market !== "SH" && input.market !== "SZ" && input.market !== "BJ" && input.market !== "ETF") {
-      return failure(createProviderError(input, this.id, "chart", "unsupported_market", `行情源S K line does not support ${input.market}`));
+      return failure(createProviderError(input, this.id, "chart", "unsupported_market", `新浪财经 K line does not support ${input.market}`));
     }
 
     const providerSymbol = toProviderSymbol(input, this.id);
@@ -120,11 +120,11 @@ export class SinaProvider implements MarketDataProvider {
         ]
       });
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return failure(createProviderError(input, this.id, "chart", httpErrorCode(response.statusCode), `行情源S K line HTTP ${response.statusCode}`));
+        return failure(createProviderError(input, this.id, "chart", httpErrorCode(response.statusCode), `新浪财经 K line HTTP ${response.statusCode}`));
       }
       return parseSinaKLines(response.text, input, request.interval);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "行情源S K line request failed";
+      const message = error instanceof Error ? error.message : "新浪财经 K line request failed";
       return failure(createProviderError(input, this.id, "chart", classifyRequestError(error), message));
     }
   }
@@ -146,7 +146,7 @@ export class SinaProvider implements MarketDataProvider {
 function quoteResult(quote: NormalizedQuote): ProviderResult<NormalizedQuote> {
   return quote.status === "ok"
     ? success(quote)
-    : failure(createProviderError(quote, "sina", "quote", errorCodeFromQuote(quote), quote.errorMessage ?? "行情源S quote unavailable"));
+    : failure(createProviderError(quote, "sina", "quote", errorCodeFromQuote(quote), quote.errorMessage ?? "新浪财经 quote unavailable"));
 }
 
 function identityKey(input: StockIdentity): string {
