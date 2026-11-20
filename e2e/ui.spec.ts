@@ -285,7 +285,9 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   ]);
   await expect(menu.getByRole("separator")).toHaveCount(3);
   await page.getByRole("menuitem", { name: /查看详情|View details/ }).click();
-  const detail = page.locator(".detail-dialog");
+  const detail = page.locator(".stock-detail-page");
+  await expect(page.getByRole("dialog", { name: "查看详情" })).toHaveCount(0);
+  await expect(page.locator(".stock-card").first()).toBeHidden();
   await expect(detail.locator(".detail-grid")).toBeVisible();
   await expect(detail.locator(".chart-intervals button")).toHaveText(["5分钟", "日K", "周K", "月K"]);
   await expect(detail.locator(".review-timeline-section")).toHaveCount(0);
@@ -390,6 +392,51 @@ for (const autoRefreshEnabled of [true, false]) {
     await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
     await expect(content.getByText("资讯版本 3")).toBeVisible();
   });
+
+  test(`stock details follow ${autoRefreshEnabled ? "automatic" : "manual"} refresh without clearing the pinned candle`, async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-11-20T02:24:00Z") });
+    await page.addInitScript(autoRefreshEnabled => {
+      const createdAt = "2026-11-01T00:00:00Z";
+      const state = {
+        lanes: [{ id: "watchlist", name: "自选", sortOrder: 0, createdAt, updatedAt: createdAt }],
+        cards: [{ id: "stock", laneId: "watchlist", market: "SZ", symbol: "002463", name: "沪电股份", sortOrder: 0,
+          createdAt, updatedAt: createdAt, plannedBuyPrice: null, plannedSellPrice: null }],
+        settings: { autoRefreshEnabled, refreshIntervalMs: 15000 }
+      };
+      let callbackId = 0;
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+          metadata: { currentWindow: { label: "main" } },
+          transformCallback: () => ++callbackId,
+          invoke: async (command: string) => command === "load_business_state" ? { state, legacyImported: false } : []
+        },
+        __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+      });
+    }, autoRefreshEnabled);
+    await page.goto("/");
+    await page.locator(".stock-card").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
+    const details = page.locator(".stock-detail-page");
+    const currentBar = details.locator(".chart-time-label").last();
+    await expect(currentBar).toBeVisible();
+    const originalTime = await currentBar.textContent();
+    await details.locator(".candle-hit-area").nth(20).click();
+    const pinnedDate = details.locator(".chart-tooltip .tooltip-value").first();
+    await expect(pinnedDate).toBeVisible();
+    const originalPinnedDate = await pinnedDate.textContent();
+
+    await page.clock.fastForward(120000);
+    if (!autoRefreshEnabled) {
+      await expect(currentBar).toHaveText(originalTime!);
+      await details.getByRole("button", { name: "刷新", exact: true }).click();
+    }
+    await expect(currentBar).not.toHaveText(originalTime!);
+    await expect(pinnedDate).toHaveText(originalPinnedDate!);
+    await details.getByRole("button", { name: "返回股票看板" }).click();
+    await expect(details).toHaveCount(0);
+    await expect(page.locator(".stock-card").first()).toBeVisible();
+  });
 }
 
 test("opens the stock review page and note editor from the card menu", async ({ page }) => {
@@ -397,7 +444,7 @@ test("opens the stock review page and note editor from the card menu", async ({ 
   await page.locator(".stock-card").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "复盘", exact: true }).click();
   await expect(page.locator(".stock-review-page .review-note-editor textarea")).toBeVisible();
-  await expect(page.locator(".detail-dialog")).toHaveCount(0);
+  await expect(page.locator(".stock-detail-page")).toHaveCount(0);
   await page.getByRole("button", { name: "返回股票看板" }).click();
   await expect(page.locator(".stock-card").first()).toBeVisible();
   await expect(page.locator(".stock-review-page")).toHaveCount(0);
@@ -407,7 +454,7 @@ test("opens chart analysis inside stock details and pins and releases its chart 
   await page.goto("/");
   await page.locator(".stock-card").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
-  const analysis = page.locator(".detail-dialog");
+  const analysis = page.locator(".stock-detail-page");
   await expect(analysis.locator(".chart-intervals button")).toHaveText(["5分钟", "日K", "周K", "月K"]);
   await analysis.getByRole("button", { name: "周K", exact: true }).click();
   await expect(analysis.getByText("技术分析 · 1w", { exact: true })).toBeVisible();
@@ -422,14 +469,14 @@ test("opens chart analysis inside stock details and pins and releases its chart 
   await page.keyboard.press("Escape");
   await expect(page.locator(".candle-pin-highlight")).toHaveCount(0);
   await expect(analysis).toBeVisible();
-  await analysis.getByRole("button", { name: "关闭", exact: true }).click();
+  await analysis.getByRole("button", { name: "返回股票看板", exact: true }).click();
   await expect(analysis).toHaveCount(0);
   await expect(page.locator(".stock-card").first()).toBeVisible();
 });
 
 test("zooms, pans, changes chart style and saves a drawing per period", async ({ page }) => {
   await page.goto("/");
-  const analysis = page.locator(".detail-dialog");
+  const analysis = page.locator(".stock-detail-page");
   async function openDailyChart() {
     await page.locator(".stock-card").first().click({ button: "right" });
     await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
@@ -437,8 +484,6 @@ test("zooms, pans, changes chart style and saves a drawing per period", async ({
     await expect(analysis.locator(".candle")).toHaveCount(60);
   }
   await openDailyChart();
-  await analysis.getByRole("button", { name: "展开图表窗口" }).click();
-  await expect(analysis).toHaveClass(/is-expanded/);
   const plot = analysis.locator(".technical-kline-chart");
   await plot.hover({ position: { x: 320, y: 100 } });
   await page.mouse.wheel(0, 180);
@@ -480,7 +525,7 @@ test("zooms, pans, changes chart style and saves a drawing per period", async ({
   await analysis.getByRole("button", { name: "隐藏标注" }).click();
   await analysis.getByRole("button", { name: "锁定标注" }).click();
   await expect(analysis.getByRole("button", { name: "删除所选标注" })).toBeDisabled();
-  await analysis.getByRole("button", { name: "关闭", exact: true }).click();
+  await analysis.getByRole("button", { name: "返回股票看板", exact: true }).click();
 
   await page.reload();
   await openDailyChart();

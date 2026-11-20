@@ -21,7 +21,7 @@ import { LaunchLanding, launchWasEntered, markLaunchEntered } from "./components
 import { Board } from "./components/Board";
 import { AiAnalysisCompareDialog, AiAnalysisHistoryDialog, AiAnalysisReportDialog } from "./components/AiAnalysis";
 import { ContextMenu } from "./components/ContextMenu";
-import { QuoteDetailsDialog } from "./components/QuoteDetailsDialog";
+import { StockDetailsPage } from "./components/StockDetailsPage";
 import { StockAnalysisPanel } from "./components/StockAnalysisPanel";
 import { StockPage } from "./components/StockPage";
 import { StockReviewTimeline } from "./components/StockReviewTimeline";
@@ -261,11 +261,10 @@ export default function App() {
   const [renameLaneDialog, setRenameLaneDialog] = useState<RenameLaneDialogState | null>(null);
   const [renameLaneInput, setRenameLaneInput] = useState("");
   const [deleteDialog, setDeleteDialog] = useState<DeleteDialogState | null>(null);
-  const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const [detailChartInterval, setDetailChartInterval] = useState<ChartInterval>("5m");
   const [detailChartResult, setDetailChartResult] = useState<ChartLoadResult | null>(null);
   const [detailChartLoading, setDetailChartLoading] = useState(false);
-  const [stockPage, setStockPage] = useState<{ cardId: string; kind: "information" | "review" } | null>(null);
+  const [stockPage, setStockPage] = useState<{ cardId: string; kind: "details" | "information" | "review" } | null>(null);
   const [latestTechnicalAiReport, setLatestTechnicalAiReport] = useState<TechnicalAiReport | null>(null);
   const [technicalAiHistory, setTechnicalAiHistory] = useState<TechnicalAiReport[]>([]);
   const [technicalAiRunning, setTechnicalAiRunning] = useState(false);
@@ -312,6 +311,7 @@ export default function App() {
   const alertStatesRef = useRef<AlertState[]>([]);
   const technicalAlertSubscriptionsRef = useRef<TechnicalAlertSubscription[]>([]);
   const detailChartRequestRef = useRef(0);
+  const detailChartInFlightRef = useRef(false);
   const detailTechnicalAiRequestRef = useRef(0);
 
   useEffect(() => {
@@ -324,7 +324,6 @@ export default function App() {
       window.location.hash = "#/";
       setContextMenu(null);
       closeStockPage();
-      closeDetails();
     }).then((handler) => {
       if (cancelled) {
         handler();
@@ -808,18 +807,6 @@ export default function App() {
   }, [language, loadStatus]);
 
   useEffect(() => {
-    if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) {
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      void refreshQuotes();
-    }, appState.settings.refreshIntervalMs);
-
-    return () => window.clearInterval(timer);
-  }, [appState.settings.autoRefreshEnabled, appState.settings.refreshIntervalMs, loadStatus, refreshQuotes]);
-
-  useEffect(() => {
     technicalAlertSubscriptionsRef.current = technicalAlertSubscriptions;
   }, [technicalAlertSubscriptions]);
 
@@ -868,10 +855,7 @@ export default function App() {
         setAlertSettings(null);
         setRenameLaneDialog(null);
         setDeleteDialog(null);
-        if (!alertSettings) {
-          closeStockPage();
-          closeDetails();
-        }
+        if (!alertSettings) closeStockPage();
         setAnalysisReportDialog(null);
         setAnalysisHistoryDialog(null);
         setAnalysisPriceConfirm(null);
@@ -889,11 +873,43 @@ export default function App() {
   }, [alertSettings]);
 
   const selectedCard = contextMenu ? appState.cards.find((card) => card.id === contextMenu.cardId) : undefined;
-  const detailCard = detailCardId ? appState.cards.find((card) => card.id === detailCardId) : undefined;
-  const detailQuote = detailCard ? quotes.get(identityKey(detailCard)) : undefined;
   const stockPageCard = stockPage ? appState.cards.find(card => card.id === stockPage.cardId) : undefined;
   const stockPageQuote = stockPageCard ? quotes.get(identityKey(stockPageCard)) : undefined;
   const stockPageOpen = Boolean(stockPageCard);
+  const detailCard = stockPage?.kind === "details" ? stockPageCard : undefined;
+  const detailQuote = detailCard ? stockPageQuote : undefined;
+
+  const loadDetailChart = useCallback(async (card: StockCard, interval: ChartInterval, keepExisting = false) => {
+    if (keepExisting && detailChartInFlightRef.current) return;
+    const requestId = ++detailChartRequestRef.current;
+    detailChartInFlightRef.current = true;
+    setDetailChartLoading(true);
+    if (!keepExisting) setDetailChartResult(null);
+    try {
+      const result = await serviceRef.current.loadChart(card, { kind: "kline", interval, limit: DETAIL_ANALYSIS_HISTORY_LIMIT });
+      if (detailChartRequestRef.current !== requestId) return;
+      setDetailChartResult(previous => keepExisting && previous?.series && !result.series
+        ? { ...previous, error: result.error, attempts: result.attempts }
+        : result);
+    } finally {
+      if (detailChartRequestRef.current === requestId) {
+        detailChartInFlightRef.current = false;
+        setDetailChartLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) return;
+    const timer = window.setInterval(() => {
+      void refreshQuotes();
+      if (detailCard && !settingsOpen && !document.hidden) {
+        void loadDetailChart(detailCard, detailChartInterval, true);
+      }
+    }, appState.settings.refreshIntervalMs);
+    return () => window.clearInterval(timer);
+  }, [appState.settings.autoRefreshEnabled, appState.settings.refreshIntervalMs, detailCard, detailChartInterval, loadDetailChart, loadStatus, refreshQuotes, settingsOpen]);
+
   const detailTechnicalAnalysis: TechnicalAnalysisResult | null = detailChartResult?.series?.kind === "kline"
     ? technicalAnalysisEngine.analyze(detailChartResult.series)
     : null;
@@ -1302,7 +1318,7 @@ export default function App() {
   function openDetails() {
     if (!selectedCard) return;
     setContextMenu(null);
-    setDetailCardId(selectedCard.id);
+    setStockPage({ kind: "details", cardId: selectedCard.id });
     setDetailChartInterval("5m");
     void loadDetailChart(selectedCard, "5m");
   }
@@ -1311,16 +1327,6 @@ export default function App() {
     if (!selectedCard) return;
     setContextMenu(null);
     setStockPage({ cardId: selectedCard.id, kind });
-  }
-
-  async function loadDetailChart(card: StockCard, interval: ChartInterval) {
-    const requestId = ++detailChartRequestRef.current;
-    setDetailChartLoading(true);
-    setDetailChartResult(null);
-    const result = await serviceRef.current.loadChart(card, { kind: "kline", interval, limit: DETAIL_ANALYSIS_HISTORY_LIMIT });
-    if (detailChartRequestRef.current !== requestId) return;
-    setDetailChartResult(result);
-    setDetailChartLoading(false);
   }
 
   async function openInformationUrl(url: string) {
@@ -1394,13 +1400,10 @@ export default function App() {
   }
 
   function closeStockPage() {
-    setStockPage(null);
-  }
-
-  function closeDetails() {
     detailChartRequestRef.current += 1;
+    detailChartInFlightRef.current = false;
     detailTechnicalAiRequestRef.current += 1;
-    setDetailCardId(null);
+    setStockPage(null);
     setDetailChartResult(null);
     setDetailChartLoading(false);
     setLatestTechnicalAiReport(null);
@@ -1577,7 +1580,6 @@ export default function App() {
         ? null
         : current
     );
-    if (detailCardId && deletedIds.has(detailCardId)) closeDetails();
     if (stockPage && deletedIds.has(stockPage.cardId)) closeStockPage();
     setPositionSummaries((current) => {
       const next = new Map(current);
@@ -1711,6 +1713,34 @@ export default function App() {
           setAddStockForm({ laneId: firstLane.id, market: "SZ", symbol: "" });
         }}
       />}
+      {detailCard && <StockDetailsPage key={detailCard.id} card={detailCard} quote={detailQuote}
+        refreshing={detailChartLoading} onBack={closeStockPage} onRefresh={() => {
+          void refreshFromTitlebar();
+          void loadDetailChart(detailCard, detailChartInterval, true);
+        }}>
+        <StockAnalysisPanel
+          card={detailCard}
+          interval={detailChartInterval}
+          chartResult={detailChartResult}
+          chartLoading={detailChartLoading}
+          technicalAnalysis={detailTechnicalAnalysis}
+          technicalInterpretation={detailTechnicalInterpretation}
+          technicalAiRequest={detailTechnicalAiRequest}
+          technicalAiReport={latestTechnicalAiReport}
+          technicalAiHistory={technicalAiHistory}
+          technicalAiRunning={technicalAiRunning}
+          technicalAiError={technicalAiError}
+          technicalAiHistoryOpen={technicalAiHistoryOpen}
+          aiProviderAvailable={aiProviderStatus?.status === "available"}
+          onSetAlerts={() => setAlertSettings({
+            cardId: detailCard.id, field: "plannedBuyPrice",
+            interval: isLongChartInterval(detailChartInterval) ? "1d" : detailChartInterval
+          })}
+          onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
+          onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
+          onIntervalChange={changeDetailChartInterval}
+        />
+      </StockDetailsPage>}
       {stockPage?.kind === "information" && stockPageCard && <CompanyInformationPage
         key={stockPageCard.id}
         card={stockPageCard}
@@ -1835,32 +1865,6 @@ export default function App() {
         failed={lastRefresh.failed}
         requested={lastRefresh.requested}
       />
-      <QuoteDetailsDialog key={detailCard?.id} card={detailCard} quote={detailQuote} onClose={closeDetails}>
-        {detailCard && (
-          <StockAnalysisPanel
-            card={detailCard}
-            interval={detailChartInterval}
-            chartResult={detailChartResult}
-            chartLoading={detailChartLoading}
-            technicalAnalysis={detailTechnicalAnalysis}
-            technicalInterpretation={detailTechnicalInterpretation}
-            technicalAiRequest={detailTechnicalAiRequest}
-            technicalAiReport={latestTechnicalAiReport}
-            technicalAiHistory={technicalAiHistory}
-            technicalAiRunning={technicalAiRunning}
-            technicalAiError={technicalAiError}
-            technicalAiHistoryOpen={technicalAiHistoryOpen}
-            aiProviderAvailable={aiProviderStatus?.status === "available"}
-            onSetAlerts={() => setAlertSettings({
-              cardId: detailCard.id, field: "plannedBuyPrice",
-              interval: isLongChartInterval(detailChartInterval) ? "1d" : detailChartInterval
-            })}
-            onRunTechnicalAi={() => void runTechnicalAiAnalysis()}
-            onToggleTechnicalAiHistory={() => void toggleTechnicalAiHistory()}
-            onIntervalChange={changeDetailChartInterval}
-          />
-        )}
-      </QuoteDetailsDialog>
       {alertSettings && alertSettingsCard && <AlertSettingsDialog
         key={`${alertSettings.cardId}:${alertSettings.field}:${alertSettings.proposedPrice ?? ""}`}
         card={alertSettingsCard} language={language} initialField={alertSettings.field} proposedPrice={alertSettings.proposedPrice} initialInterval={alertSettings.interval}

@@ -1433,19 +1433,7 @@ button {
   box-shadow: 0 24px 58px oklch(0% 0 0 / 0.52);
 }
 
-.detail-dialog {
-  width: min(1140px, calc(100vw - 40px));
-  max-height: min(820px, calc(100vh - 40px));
-  overflow: auto;
-  padding: 18px;
-}
-
-.detail-dialog.is-expanded {
-  width: calc(100vw - 24px);
-  max-height: calc(100vh - 24px);
-}
-
-.detail-dialog-header,
+.detail-quote-summary,
 .detail-chart-toolbar {
   display: flex;
   align-items: center;
@@ -1453,34 +1441,23 @@ button {
   gap: 16px;
 }
 
-.detail-dialog-header h3,
 .detail-info-section h4 {
   margin: 0;
 }
 
-.detail-dialog-header p {
-  margin: 4px 0 0;
-  color: var(--muted);
-}
-
-.detail-dialog-header {
-  align-items: flex-start;
+.detail-quote-summary {
   flex-wrap: wrap;
-  gap: 12px 24px;
-  padding: 0 2px 12px;
+  gap: 10px 24px;
+  padding: 14px 0 12px;
   border-bottom: 1px solid var(--border);
 }
 
-.detail-stock-heading > div,
-.detail-window-actions {
+.detail-quote-price {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  font-variant-numeric: tabular-nums;
 }
-
-.detail-stock-heading h3 { font-size: 19px; }
-.detail-stock-heading > div:first-child span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.detail-quote-price { margin-top: 4px; font-variant-numeric: tabular-nums; }
 .detail-quote-price strong { font-size: 24px; line-height: 1.15; }
 .detail-quote-price.up { color: var(--semantic-up); }
 .detail-quote-price.down { color: var(--semantic-down); }
@@ -1488,15 +1465,11 @@ button {
 .detail-quote-metrics div { display: grid; gap: 4px; }
 .detail-quote-metrics dt { color: var(--muted); font-size: 11px; }
 .detail-quote-metrics dd { margin: 0; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.detail-window-actions { margin-left: auto; align-items: center; }
 
-.detail-close {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 22px;
-  line-height: 1;
+.detail-chart-warning {
+  margin: 0 0 8px;
+  color: var(--warn);
+  font-size: 12px;
 }
 
 .timeline-filters button,
@@ -1815,7 +1788,7 @@ button {
 .chart-history span { flex: none; }
 .chart-annotation-input { width: calc(100% - 24px); margin: 6px 12px; }
 .technical-kline-chart { height: clamp(386px, calc(100vh - 337px), 780px); touch-action: none; user-select: none; }
-.detail-dialog.is-expanded .technical-kline-chart { height: clamp(410px, calc(100vh - 305px), 820px); }
+.stock-detail-page .technical-kline-chart { height: clamp(386px, calc(100vh - 298px), 920px); }
 .technical-kline-chart:focus:not(:focus-visible) { outline: none; }
 .technical-kline-chart .chart-grid-line { stroke: var(--border); }
 .technical-kline-chart .chart-grid-vertical { opacity: .65; }
@@ -3646,10 +3619,6 @@ button {
   padding: 12px;
 }
 
-.detail-dialog {
-  padding: 16px;
-  border-radius: 10px;
-}
 .form-row input,
 .form-row select,
 .settings-row input[type="number"],

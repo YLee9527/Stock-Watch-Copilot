@@ -83,13 +83,18 @@ export function StockAnalysisPanel({
             </button>
           ))}
         </div>
-        <span>{t("detail.chartProvider")}: {formatMarketProviderName(chartResult?.effectiveChartProviderId)}</span>
+        <span>{t("detail.chartProvider")}: {formatMarketProviderName(chartResult?.effectiveChartProviderId)}
+          {chartLoading && series?.points.length ? ` · ${t("detail.informationRefreshing")}` : ""}
+        </span>
       </div>
-      <div className="kline-frame">
-        {chartLoading ? <div className="chart-state">{t("detail.chartLoading")}</div> : null}
-        {!chartLoading && chartResult?.error ? <div className="chart-state error">{chartResult.error.message}</div> : null}
-        {!chartLoading && !chartResult?.error && !series?.points.length ? <div className="chart-state">{t("detail.chartEmpty")}</div> : null}
-        {!chartLoading && series?.points.length ? <TechnicalKLineChart points={series.points} analysis={technicalAnalysis} card={card} language={language} /> : null}
+      {series?.points.length && chartResult?.error ? (
+        <p className="detail-chart-warning" role="status">{t("detail.chartCachedAfterFailure")} {chartResult.error.message}</p>
+      ) : null}
+      <div className="kline-frame" aria-busy={chartLoading}>
+        {series?.points.length ? <TechnicalKLineChart points={series.points} analysis={technicalAnalysis} card={card} language={language} />
+          : <div className={chartResult?.error && !chartLoading ? "chart-state error" : "chart-state"}>
+            {chartLoading ? t("detail.chartLoading") : chartResult?.error?.message ?? t("detail.chartEmpty")}
+          </div>}
       </div>
     </section>
 

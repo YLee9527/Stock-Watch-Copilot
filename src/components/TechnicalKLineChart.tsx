@@ -47,6 +47,7 @@ export function TechnicalKLineChart({
 }
 
 type PreferenceKey = Exclude<keyof ChartDisplayPreferences, "stockCardId" | "interval" | "updatedAt">;
+type ChartViewport = { count: number; anchorTime: string | null };
 type ChartDrag = {
   x: number;
   start: number;
@@ -77,8 +78,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const text = (zh: string, en: string) => language === "zh-CN" ? zh : en;
   const clipId = useId();
   const total = allPoints.length;
-  const initialCount = Math.min(DETAIL_CHART_VISIBLE_POINTS, total);
-  const [viewport, setViewport] = useState(() => ({ start: total - initialCount, count: initialCount }));
+  const [view, setView] = useState<ChartViewport>({ count: DETAIL_CHART_VISIBLE_POINTS, anchorTime: null });
   const [style, setStyle] = useState<"candles" | "line">("candles");
   const [tool, setTool] = useState<ChartDrawTool>("cursor");
   const [snap, setSnap] = useState(false);
@@ -94,13 +94,22 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   const [drawings, setDrawings] = useState(() => readChartDrawings(drawingKey));
   const [hovered, setHovered] = useState<number | null>(null);
   const [cursorY, setCursorY] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
+  const [pinnedTime, setPinnedTime] = useState<string | null>(null);
   const chartRef = useRef<SVGSVGElement>(null);
   const drag = useRef<ChartDrag | null>(null);
   const zoomRef = useRef<(scale: number, anchor: number) => void>(() => {});
-  const points = useMemo(() => allPoints.slice(viewport.start, viewport.start + viewport.count), [allPoints, viewport]);
-  const indicators = useMemo(() => allIndicators.slice(viewport.start, viewport.start + viewport.count), [allIndicators, viewport]);
   const indexByTime = useMemo(() => new Map(allPoints.map((point, index) => [point.time, index])), [allPoints]);
+  function visibleRange(current: ChartViewport) {
+    const count = Math.min(current.count, total);
+    const start = current.anchorTime === null ? total - count : Math.min(total - count, indexByTime.get(current.anchorTime) ?? 0);
+    return { start, count };
+  }
+  const viewport = visibleRange(view);
+  const end = viewport.start + viewport.count;
+  const points = useMemo(() => allPoints.slice(viewport.start, end), [allPoints, viewport.start, end]);
+  const indicators = useMemo(() => allIndicators.slice(viewport.start, end), [allIndicators, viewport.start, end]);
+  const pinnedIndex = pinnedTime === null ? -1 : (indexByTime.get(pinnedTime) ?? -1) - viewport.start;
+  const pinned = pinnedIndex >= 0 && pinnedIndex < viewport.count ? pinnedIndex : null;
 
   useEffect(() => {
     if (pinned === null && pending === null && tool === "cursor") return;
@@ -109,7 +118,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
       const dialog = event.target instanceof Element ? event.target.closest('[aria-modal="true"]') : null;
       if (dialog && !dialog.contains(chartRef.current)) return;
       event.preventDefault();
-      setPinned(null);
+      setPinnedTime(null);
       setPending(null);
       setTool("cursor");
     };
@@ -151,19 +160,30 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
   }
 
   function panTo(start: number) {
-    setViewport(current => ({ ...current, start: Math.max(0, Math.min(total - current.count, start)) }));
-    setPinned(null);
+    setView(current => anchorViewport(start, visibleRange(current).count));
+    setPinnedTime(null);
+    setHovered(null);
+  }
+
+  function anchorViewport(start: number, count: number): ChartViewport {
+    const index = Math.max(0, Math.min(total - count, start));
+    return { count, anchorTime: index + count === total ? null : allPoints[index].time };
+  }
+
+  function resetView() {
+    setView({ count: DETAIL_CHART_VISIBLE_POINTS, anchorTime: null });
+    setPinnedTime(null);
     setHovered(null);
   }
 
   function zoom(scale: number, anchor = 1) {
     const ratio = Math.max(0, Math.min(1, anchor));
-    setViewport(current => {
+    setView(previous => {
+      const current = visibleRange(previous);
       const count = Math.max(Math.min(8, total), Math.min(total, Math.round(current.count * scale)));
-      const start = Math.max(0, Math.min(total - count, Math.round(current.start + (current.count - count) * ratio)));
-      return { start, count };
+      return anchorViewport(Math.round(current.start + (current.count - count) * ratio), count);
     });
-    setPinned(null);
+    setPinnedTime(null);
     setHovered(null);
   }
   zoomRef.current = zoom;
@@ -281,7 +301,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
     if (px < left || px > width - right || py < mainTop || py > mainBottom) return;
     setSelected(null);
     if (tool === "cursor") {
-      setPinned(pinned === index ? null : index);
+      setPinnedTime(pinned === index ? null : points[index].time);
       return;
     }
     if (locked || hidden || (tool === "text" && !note.trim())) return;
@@ -364,7 +384,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
         <div className="chart-viewport-actions" role="group" aria-label={text("图表视图", "Chart view")}>
           <button type="button" aria-label={text("缩小图表", "Zoom out")} title={text("缩小图表", "Zoom out")} onClick={() => zoom(1.25)} disabled={viewport.count === total}>−</button>
           <button type="button" aria-label={text("放大图表", "Zoom in")} title={text("放大图表", "Zoom in")} onClick={() => zoom(0.8)} disabled={viewport.count <= 8}>+</button>
-          <button type="button" onClick={() => { setViewport({ start: total - initialCount, count: initialCount }); setHovered(null); setPinned(null); }}>
+          <button type="button" onClick={resetView}>
             {text("重置视图", "Reset view")}
           </button>
         </div>
@@ -390,7 +410,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
           {drawingTools.map(([value, icon, zh, en]) => (
             <button type="button" key={value} aria-label={text(zh, en)} title={text(zh, en)} aria-pressed={tool === value}
               disabled={value !== "cursor" && (hidden || locked)}
-              onClick={() => { setTool(value); setPending(null); setPinned(null); setSelected(null); }}>{icon}</button>
+              onClick={() => { setTool(value); setPending(null); setPinnedTime(null); setSelected(null); }}>{icon}</button>
           ))}
           <span className="chart-tool-divider" />
           <button type="button" title={text("吸附价格", "Snap to price")} aria-label={text("吸附价格", "Snap to price")}
@@ -425,7 +445,7 @@ function ChartWorkspace({ allPoints, allIndicators, preferences, analysis, card,
             onPointerMove={onMove} onPointerUp={onPointerUp}
             onPointerCancel={() => { drag.current = null; setMoving(null); }}
             onPointerLeave={() => { setHovered(null); setCursorY(null); }}
-            onDoubleClick={() => { if (tool === "cursor") setViewport({ start: total - initialCount, count: initialCount }); }}
+            onDoubleClick={() => { if (tool === "cursor") resetView(); }}
             onKeyDown={event => {
               if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                 event.preventDefault();
