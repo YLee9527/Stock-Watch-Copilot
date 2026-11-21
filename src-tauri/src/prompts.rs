@@ -20,11 +20,12 @@ pub enum Key {
     LocalSelectionDraft,
     LocalScheduleDraft,
     LocalTitle,
+    LocalResearchResponse,
     WeixinSummary,
 }
 
 impl Key {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::StockAnalysis,
         Self::TechnicalAnalysis,
         Self::InformationMarks,
@@ -34,6 +35,7 @@ impl Key {
         Self::CloudSelectionDraft,
         Self::CloudScheduleDraft,
         Self::LocalTitle,
+        Self::LocalResearchResponse,
         Self::LocalSelectionDraft,
         Self::LocalScheduleDraft,
         Self::WeixinSummary,
@@ -52,6 +54,7 @@ impl Key {
             Self::LocalSelectionDraft => "local-selection-draft",
             Self::LocalScheduleDraft => "local-schedule-draft",
             Self::LocalTitle => "local-title",
+            Self::LocalResearchResponse => "local-research-response",
             Self::WeixinSummary => "weixin-summary",
         }
     }
@@ -61,6 +64,10 @@ impl Key {
             Self::StockAnalysis => (crate::analysis::DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT, crate::analysis::EN_AI_ANALYSIS_SYSTEM_PROMPT),
             Self::TechnicalAnalysis => (crate::analysis::DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT, crate::analysis::EN_TECHNICAL_AI_SYSTEM_PROMPT),
             Self::LocalTitle => return title::default_prompt(language),
+            Self::LocalResearchResponse => (
+                "判断云端响应中哪段 JSON 是本次最终研究报告，区分正式报告和示例或草稿。",
+                "Identify the JSON that contains the final research report and distinguish it from examples and drafts.",
+            ),
             Self::InformationMarks => ("判断每条资讯可能对指定股票产生的影响。", "Classify each item by its likely impact on the specified stock."),
             Self::AgentResearch => ("根据用户要求和所选 A 股范围开展公开资料研究，可按要求总结、比较、跟踪变化或核查问题。", "Execute the user instructions for the selected A-share security or stock scope using public information. Summarize, compare, monitor changes, or investigate as requested."),
             Self::SelectionReview => ("结合给定的筛选背景和公开资料核查候选股票，说明证据支持什么、反驳什么，以及还有哪些问题无法确定。", "Review the candidate against the supplied screening context using public information. Describe what the evidence supports, contradicts, or cannot establish."),
@@ -96,6 +103,7 @@ impl Key {
         matches!(
             self,
             Self::LocalTitle
+                | Self::LocalResearchResponse
                 | Self::LocalSelectionDraft
                 | Self::LocalScheduleDraft
                 | Self::WeixinSummary

@@ -2,6 +2,7 @@ pub(crate) mod archive;
 pub(crate) mod backup;
 pub(crate) mod context;
 mod evidence;
+mod response_recovery;
 mod runtime;
 pub(crate) mod schedules;
 pub(crate) mod title;

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::time::Duration;
 
 #[path = "evidence_text.rs"]
@@ -76,9 +77,24 @@ async fn check(client: &reqwest::Client, c: &Citation) -> bool {
     let normalize = |s: &str| s.split_whitespace().collect::<String>();
     normalize(&text).contains(&normalize(&c.excerpt))
 }
-pub(super) fn answer_json(text: &str) -> &str {
-    text.trim().trim_start_matches("```json").trim_start_matches("```").trim_end_matches("```").trim()
+const INVALID_RESPONSE: &str = "Invalid research response format; request can be retried";
+
+pub(super) fn answer_json(text: &str) -> Result<&str, String> {
+    let text = text.trim();
+    let is_object = |raw: &str| matches!(serde_json::from_str::<Value>(raw), Ok(Value::Object(_)));
+    if is_object(text) {
+        return Ok(text);
+    }
+    if let Some(wrapped) = text.strip_prefix("```").and_then(|body| body.strip_suffix("```")) {
+        let body = wrapped.strip_prefix("json").unwrap_or(wrapped);
+        if is_object(body) {
+            return Ok(body.trim());
+        }
+    }
+
+    Err(INVALID_RESPONSE.into())
 }
+
 fn titled_report(report: String, language: &str) -> String {
     let first_line = report.lines().find(|line| !line.trim().is_empty()).unwrap_or("");
     let heading_level = first_line.bytes().take_while(|byte| *byte == b'#').count();
@@ -116,9 +132,8 @@ pub async fn evaluate(
     language: &str,
     review_input: Option<&crate::selection::review::Input>,
 ) -> Result<(String, String, String, String, Option<String>), String> {
-    let raw = answer_json(&text);
-    let parsed: Answer = serde_json::from_str(raw)
-        .map_err(|_| "Invalid research response format; request can be retried".to_string())?;
+    let parsed: Answer = serde_json::from_str(answer_json(&text)?)
+        .map_err(|_| INVALID_RESPONSE.to_string())?;
     if parsed.report.trim().is_empty() {
         return Err("Research report is empty".into());
     }

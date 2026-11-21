@@ -209,16 +209,9 @@ pub fn run_snapshots(db: &Connection) -> Result<Vec<(String, String)>, String> {
 
 /// A delivery decision never suppresses report persistence or failure reporting.
 pub fn should_deliver(raw: &str) -> bool {
-    let raw = raw
-        .trim()
-        .strip_prefix("```json")
-        .or_else(|| raw.trim().strip_prefix("```"))
-        .unwrap_or(raw.trim())
-        .trim()
-        .trim_end_matches("```")
-        .trim();
-    serde_json::from_str::<Value>(raw)
+    super::evidence::answer_json(raw)
         .ok()
+        .and_then(|json| serde_json::from_str::<Value>(json).ok())
         .and_then(|v| v["send_result"].as_bool())
         .unwrap_or(true)
 }

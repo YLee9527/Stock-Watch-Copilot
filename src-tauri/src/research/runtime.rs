@@ -80,7 +80,7 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
     fs::create_dir_all(&cwd).map_err(err)?;
     fs::create_dir_all(&home).map_err(err)?;
     let bin = crate::research_runtime::ready_launcher(&root)?;
-    let _activity = crate::model_activity::Request::cloud(app, &work.base, &work.model);
+    let activity = crate::model_activity::Request::cloud(app, &work.base, &work.model);
     let config = root.join("research.patch.yml");
     let selection: Option<Vec<String>> = if work.id.is_empty() {
         None
@@ -305,9 +305,16 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
         thread::sleep(Duration::from_millis(150));
     }
     let report = reader.join().map_err(|_| "DSH output reader failed")??;
+    drop(activity);
     if report.len() > 512 * 1024 {
         return Err("DSH output exceeded limit".into());
     }
+    let report = if work.id.is_empty() {
+        report
+    } else {
+        tauri::async_runtime::block_on(super::response_recovery::recover(app, &report, &work.language))
+            .unwrap_or(report)
+    };
     match search {
         Some(result) => add_search_status(&report, result.as_ref().ok(), &work.language),
         None => Ok(report),
@@ -319,8 +326,8 @@ fn add_search_status(
     search: Option<&serde_json::Value>,
     language: &str,
 ) -> Result<String, String> {
-    let mut answer: serde_json::Value = serde_json::from_str(super::evidence::answer_json(report))
-        .map_err(|_| "Invalid research response format; request can be retried")?;
+    let mut answer: serde_json::Value =
+        serde_json::from_str(super::evidence::answer_json(report)?).map_err(err)?;
     let original = answer["report"]
         .as_str()
         .filter(|text| !text.trim().is_empty())

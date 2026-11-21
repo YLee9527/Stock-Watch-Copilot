@@ -5,6 +5,9 @@ export function researchElapsed(started: number | null | undefined, now = Date.n
 }
 
 export function researchErrorMessage(error: string, zh: boolean): string {
+  if (zh && error === "Invalid research response format; request can be retried") {
+    return "模型返回的报告格式有误，应用无法读取。可用当前资料重试。";
+  }
   const timeout = error.match(/^DSH research timeout(?: after (\d+) seconds)?$/);
   if (!timeout) return error;
   const seconds = Number(timeout[1] ?? 180);

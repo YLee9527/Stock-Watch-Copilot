@@ -13,4 +13,9 @@ describe("research progress", () => {
     expect(researchErrorMessage("DSH research timeout after 600 seconds", false)).toContain("10-minute");
     expect(researchErrorMessage("Network error", true)).toBe("Network error");
   });
+  it("localizes the format error stored on earlier failed runs", () => {
+    const error = "Invalid research response format; request can be retried";
+    expect(researchErrorMessage(error, true)).toContain("模型返回的报告格式有误");
+    expect(researchErrorMessage(error, false)).toBe(error);
+  });
 });

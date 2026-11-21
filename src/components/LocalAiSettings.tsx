@@ -150,6 +150,7 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
         <li>{t("A 股选股 · 自然语言生成筛选条件草稿", "A-share selection · Draft screening conditions")}</li>
         <li>{t("任务管理 · 自然语言生成定时计划草稿", "Task manager · Draft task schedules")}</li>
         <li>{t("Agent 工作台 · 为新研究生成标题", "Agent workspace · Generate titles for new research")}</li>
+        <li>{t("Agent 工作台 · 识别格式异常响应中的最终报告", "Agent workspace · Identify the final report in an irregular response")}</li>
         <li>{t("微信发送 · 从任务报告提取摘要", "WeChat delivery · Extract a task report summary")}</li>
       </ul>
       <p>{t("微信摘要在本机提取，模型不可用时发送报告前 1,400 字。", "WeChat summaries are extracted locally. If the model is unavailable, the first 1,400 characters are sent.")}</p>
