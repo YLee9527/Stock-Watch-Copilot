@@ -275,6 +275,7 @@ pub fn load_ai_prompt_defaults() -> AiPromptDefaultsPayload {
 
 #[tauri::command]
 pub async fn run_stock_analysis(
+    app: tauri::AppHandle,
     storage: tauri::State<'_, AppStorage>,
     request: StockAnalysisRequestPayload,
 ) -> Result<StockAnalysisReportPayload, String> {
@@ -344,13 +345,18 @@ pub async fn run_stock_analysis(
     let _ = storage.with_db(|db| db.save_ai_provider_status(provider_status));
 
     let timeout_ms = normalize_ai_analysis_timeout_ms(request.timeout_ms);
-    let output = run_openai_compatible_analysis(
-        &settings,
-        &api_key,
-        &request,
-        Duration::from_millis(timeout_ms as u64),
-    )
-    .await;
+    let output = {
+        let _activity = crate::model_activity::Request::cloud(
+            &app, &settings.openai_compatible_base_url, &settings.openai_compatible_model,
+        );
+        run_openai_compatible_analysis(
+            &settings,
+            &api_key,
+            &request,
+            Duration::from_millis(timeout_ms as u64),
+        )
+        .await
+    };
 
     match output {
         Ok(result) => save_success_report(
@@ -374,6 +380,7 @@ pub async fn run_stock_analysis(
 
 #[tauri::command]
 pub async fn run_technical_ai_analysis(
+    app: tauri::AppHandle,
     storage: tauri::State<'_, AppStorage>,
     mut request: TechnicalAiRequestPayload,
 ) -> Result<TechnicalAiReportPayload, String> {
@@ -449,7 +456,13 @@ pub async fn run_technical_ai_analysis(
     }
     let timeout =
         Duration::from_millis(normalize_ai_analysis_timeout_ms(request.timeout_ms) as u64);
-    match run_openai_compatible_technical_analysis(&settings, &api_key, &request, timeout).await {
+    let result = {
+        let _activity = crate::model_activity::Request::cloud(
+            &app, &settings.openai_compatible_base_url, &settings.openai_compatible_model,
+        );
+        run_openai_compatible_technical_analysis(&settings, &api_key, &request, timeout).await
+    };
+    match result {
         Ok(output) => save_success_technical_report(
             &storage,
             &request,
@@ -652,6 +665,7 @@ where
 
 #[tauri::command]
 pub async fn mark_company_information(
+    app: tauri::AppHandle,
     storage: tauri::State<'_, AppStorage>,
     mut request: CompanyInformationMarkRequest,
 ) -> Result<Vec<CompanyInformationMark>, String> {
@@ -690,6 +704,7 @@ pub async fn mark_company_information(
             { "role": "user", "content": input.to_string() }
         ]
     });
+    let _activity = crate::model_activity::Request::cloud(&app, &route.base, &route.model);
     let content = if route.base == crate::chatgpt::BASE {
         crate::chatgpt::complete(&key, &body, timeout).await?
     } else {

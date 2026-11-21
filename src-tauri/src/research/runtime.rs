@@ -80,6 +80,7 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
     fs::create_dir_all(&cwd).map_err(err)?;
     fs::create_dir_all(&home).map_err(err)?;
     let bin = crate::research_runtime::ready_launcher(&root)?;
+    let _activity = crate::model_activity::Request::cloud(app, &work.base, &work.model);
     let config = root.join("research.patch.yml");
     let selection: Option<Vec<String>> = if work.id.is_empty() {
         None

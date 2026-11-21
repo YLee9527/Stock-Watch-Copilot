@@ -597,9 +597,10 @@ pub async fn chatgpt_models() -> Result<Vec<ChatgptModel>, String> {
 }
 
 #[tauri::command]
-pub async fn chatgpt_test(model: String) -> Result<(), String> {
+pub async fn chatgpt_test(app: tauri::AppHandle, model: String) -> Result<(), String> {
     let token = access_token().await?;
     let body = json!({"model": model, "messages":[{"role":"user","content":"Reply with OK."}]});
+    let _activity = crate::model_activity::Request::cloud(&app, BASE, &model);
     complete(&token, &body, Duration::from_secs(45))
         .await
         .map(|_| ())

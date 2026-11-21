@@ -4200,6 +4200,26 @@ button.information-card:hover .information-title {
 .statusbar-model-icon img:is(.statusbar-model-dark, .statusbar-model-light) { width: 27px; height: 27px; margin: -4.5px; }
 .statusbar-model-light, [data-theme="light"] .statusbar-model-dark { display: none; }
 [data-theme="light"] .statusbar-model-light { display: block; }
+.statusbar-model-local { color: var(--accent); }
+.statusbar-model-kind { color: var(--muted); }
+.statusbar-model[data-running] .statusbar-model-icon {
+  animation: statusbar-model-pulse 1.3s ease-in-out infinite;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--accent) 20%, transparent);
+}
+@keyframes statusbar-model-pulse {
+  50% { opacity: .48; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .statusbar-model[data-running] .statusbar-model-icon { animation: none; }
+}
+.statusbar-model-announcement {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
 .titlebar .workspace-switch { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--soft-bg); }
 .titlebar .workspace-switch button { height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 5px; background: transparent; font: inherit; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .titlebar .workspace-switch button:hover { color: var(--fg); background: var(--hover-bg); }

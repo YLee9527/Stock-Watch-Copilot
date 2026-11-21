@@ -13,6 +13,7 @@ mod intraday_cache;
 mod information_marks;
 mod market_intelligence;
 mod models;
+mod model_activity;
 mod local_ai;
 mod research;
 mod research_plugins;
@@ -125,6 +126,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            model_activity::model_activity_snapshot,
             local_ai::local_ai_status,
             local_ai::local_ai_download,
             local_ai::local_ai_cancel,

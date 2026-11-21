@@ -31,7 +31,7 @@ import {
   ConfirmDialog,
   TextInputDialog
 } from "./components/Popover";
-import { StatusBar } from "./components/StatusBar";
+import { StatusBar, type ModelActivity } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
 import { CompanyInformationPage } from "./components/CompanyInformationPage";
 import { ProfitCalendar } from "./components/ProfitCalendar";
@@ -275,6 +275,26 @@ export default function App() {
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
   const [aiProviderStatus, setAiProviderStatus] = useState<AiProviderStatus | null>(null);
   const [aiProviderCredentialRevision, setAiProviderCredentialRevision] = useState(0);
+  const [modelActivity, setModelActivity] = useState<ModelActivity>();
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    const update = (next: ModelActivity) => {
+      if (active) setModelActivity(previous => previous && previous.revision > next.revision ? previous : next);
+    };
+    void (async () => {
+      try {
+        const stop = await listen<ModelActivity>("model-activity-changed", event => update(event.payload));
+        if (active) unsubscribe = stop;
+        else stop();
+      } catch {
+        // The initial snapshot is still useful if events are unavailable.
+      }
+      if (active) void invoke<ModelActivity>("model_activity_snapshot").then(update).catch(() => {});
+    })();
+    return () => { active = false; unsubscribe?.(); };
+  }, []);
   const [effectiveModels, setEffectiveModels] = useState<EffectiveModels | null>(null);
   useEffect(() => {
     if (!isTauri() || settingsOpen) return;
@@ -1856,6 +1876,7 @@ export default function App() {
       <StatusBar
         workspace={workspace}
         effectiveModels={effectiveModels}
+        modelActivity={modelActivity}
         requestedQuoteProviderId={appState.settings.quoteProviderId}
         effectiveQuoteProviderId={lastRefresh.effectiveQuoteProviderId}
         autoRefresh={appState.settings.autoRefreshEnabled}

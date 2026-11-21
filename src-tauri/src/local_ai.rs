@@ -319,7 +319,9 @@ pub async fn local_ai_download(app: AppHandle, target: DownloadTarget) -> Result
         if marker.exists() {
             fs::remove_file(marker).map_err(err)?;
         }
-        return fs::rename(model, destination).map_err(err);
+        fs::rename(model, destination).map_err(err)?;
+        crate::model_activity::local_configuration_changed(&app);
+        return Ok(());
     }
     let archive = staging.0.join("engine.archive");
     let unpacked = staging.0.join("engine");
@@ -357,7 +359,9 @@ pub async fn local_ai_download(app: AppHandle, target: DownloadTarget) -> Result
     if engine_dir.exists() {
         fs::remove_dir_all(&engine_dir).map_err(err)?;
     }
-    fs::rename(unpacked, engine_dir).map_err(err)
+    fs::rename(unpacked, engine_dir).map_err(err)?;
+    crate::model_activity::local_configuration_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -380,10 +384,11 @@ pub fn local_ai_configure(app: AppHandle, enable: bool) -> Result<(), String> {
         if marker.exists() {
             fs::remove_file(marker).map_err(err)?;
         }
-        Ok(())
     } else {
-        fs::write(marker, []).map_err(err)
+        fs::write(marker, []).map_err(err)?;
     }
+    crate::model_activity::local_configuration_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -395,6 +400,7 @@ pub fn local_ai_delete(app: AppHandle) -> Result<(), String> {
     if model.exists() {
         fs::remove_file(model).map_err(err)?;
     }
+    crate::model_activity::local_configuration_changed(&app);
     Ok(())
 }
 
@@ -431,10 +437,15 @@ pub fn shutdown() {
 }
 
 pub async fn draft(app: &AppHandle, prompt: String) -> Result<String, String> {
-    draft_with_installation(&root(app)?, prompt).await
+    run_draft(&root(app)?, prompt, Some(app)).await
 }
 
+#[cfg(test)]
 pub(crate) async fn draft_with_installation(root: &Path, prompt: String) -> Result<String, String> {
+    run_draft(root, prompt, None).await
+}
+
+async fn run_draft(root: &Path, prompt: String, app: Option<&AppHandle>) -> Result<String, String> {
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
     let _disk_lock = lock_installation(root)?;
     if engine().is_none() || !installed(root) || root.join("disabled").exists() {
@@ -450,6 +461,7 @@ pub(crate) async fn draft_with_installation(root: &Path, prompt: String) -> Resu
         .port();
     let key = Uuid::new_v4().to_string();
     let alias = Uuid::new_v4().to_string();
+    let _activity = app.map(crate::model_activity::Request::local);
     let process = EngineProcess::start(
         command(&server)
             .current_dir(server.parent().ok_or("Invalid inference engine path")?)
