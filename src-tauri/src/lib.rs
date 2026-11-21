@@ -181,6 +181,7 @@ pub fn run() {
             weixin::weixin_disconnect,
             weixin::weixin_test,
             research::research_create,
+            research::title::research_generate_title,
             research::archive::research_archives,
             research::archive::research_restore_archive,
             research::research_ask,

@@ -218,3 +218,33 @@ test("shows task deletion in red and waits for explicit confirmation", async ({ 
   await nav.getByRole("button", { name: "未归档" }).click();
   await expect(nav.getByRole("button", { name: "跟踪公告风险", exact: true })).toBeVisible();
 });
+
+test("starts research immediately and adds a local title without changing the question", async ({ page }) => {
+  await page.goto("/e2e/research-tree-preview.html?titles=ready");
+  await page.getByRole("button", { name: "＋ 新建研究", exact: true }).click();
+  const question = "帮我看看最新订单有没有改善，并分析对下季度收入的影响";
+  const input = page.getByRole("textbox", { name: "研究问题" });
+  await input.fill(question);
+  await input.press("Control+Enter");
+  await expect(page.getByRole("heading", { name: question, exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const fixture = window as unknown as { finishResearchTitle: () => void };
+    fixture.finishResearchTitle();
+  });
+  await expect(page.getByRole("heading", { name: "新增订单与下季度收入", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: question, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "新增订单与下季度收入", exact: true })).toBeVisible();
+});
+
+
+test("keeps the original research title when no local model is available", async ({ page }) => {
+  await page.goto("/e2e/research-tree-preview.html?titles=fallback");
+  await page.getByRole("button", { name: "＋ 新建研究", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "研究问题" });
+  const question = "核查公司过去两季度的新增订单";
+  await input.fill(question);
+  await input.press("Control+Enter");
+  await expect(page.getByRole("heading", { name: question, exact: true })).toBeVisible();
+  await expect(page.locator(".task-tree").getByRole("button", { name: question, exact: true })).toBeVisible();
+});

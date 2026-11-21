@@ -4,6 +4,7 @@ pub(crate) mod context;
 mod evidence;
 mod runtime;
 pub(crate) mod schedules;
+pub(crate) mod title;
 mod usage;
 pub(crate) mod task_targets;
 use crate::storage::AppStorage;

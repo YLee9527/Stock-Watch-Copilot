@@ -96,6 +96,7 @@ export function ResearchWorkspace({
   const [capabilityChoices, setCapabilityChoices] = useState<Record<string, ResearchPluginId[]>>({});
   const [tasks, setTasks] = useState<Task[]>([]);
   const organization = useTaskOrganization();
+  const pendingTitles = useRef(new Set<string>());
   const [runs, setRuns] = useState<Run[]>([]);
   const [selected, setSelected] = useState("");
   useLayoutEffect(() => {
@@ -216,6 +217,7 @@ export function ResearchWorkspace({
         delete next[id];
         return next;
       });
+      pendingTitles.current.delete(id);
       organization.removeTask(id);
       refresh(previous => previous + 1);
     } catch (error) {
@@ -229,6 +231,17 @@ export function ResearchWorkspace({
       setDeleteTask(null);
       setDeleting(false);
     }
+  }
+
+  function selectNewResearch(id: string) {
+    setSelected(id);
+    pendingTitles.current.add(id);
+    void invoke<string | null>("research_generate_title", { task: id })
+      .then(title => {
+        if (pendingTitles.current.has(id) && title) organization.updateTask(id, { generatedTitle: title });
+      })
+      .catch(() => {})
+      .finally(() => pendingTitles.current.delete(id));
   }
 
   async function submit() {
@@ -255,7 +268,7 @@ export function ResearchWorkspace({
         const id = await invoke<string>("research_create", {
           request: { lane: lane.id, goal: draft, capabilities: allowedCapabilities, language },
         });
-        setSelected(id);
+        selectNewResearch(id);
       }
       else if (stock) {
         const id = await invoke<string>("research_create", {
@@ -275,7 +288,7 @@ export function ResearchWorkspace({
             },
           },
         });
-        setSelected(id);
+        selectNewResearch(id);
       }
       setDrafts((d) => ({ ...d, [key]: "" }));
       refresh((n) => n + 1);

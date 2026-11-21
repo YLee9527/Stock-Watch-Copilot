@@ -29,3 +29,13 @@ it("survives damaged or unavailable local storage and validates saved metadata",
   vi.stubGlobal("localStorage", { getItem: () => JSON.stringify({ tasks: { one: { title: 42, pinned: "true", archived: true }, two: null }, collapsed: { one: true, two: "true" } }) });
   expect(readTaskOrganization()).toEqual({ tasks: { one: { title: undefined, pinned: false, archived: true } }, collapsed: { one: true } });
 });
+
+
+it("prefers the manual title over the generated title and falls back to the question", () => {
+  const research = { ...task("a"), goal: "原始研究问题" };
+  expect(taskTitle(research, empty)).toBe("原始研究问题");
+  const generated = { ...empty, tasks: { a: { generatedTitle: "生成标题" } } };
+  expect(taskTitle(research, generated)).toBe("生成标题");
+  const renamed = { ...empty, tasks: { a: { generatedTitle: "生成标题", title: "手动标题" } } };
+  expect(taskTitle(research, renamed)).toBe("手动标题");
+});

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { TaskTarget } from "./taskSchedules";
 
 export type OrganizableTask = { id: string; instrument: string; name: string; goal: string; target?: TaskTarget | null };
-export type TaskPresentation = { title?: string; pinned?: boolean; archived?: boolean };
+export type TaskPresentation = { title?: string; generatedTitle?: string; pinned?: boolean; archived?: boolean };
 export type TaskOrganization = { tasks: Record<string, TaskPresentation>; collapsed: Record<string, boolean> };
 export const TASK_ORGANIZATION_KEY = "stock-watch-copilot-pro-task-organization-v1";
 const changedEvent = "task-organization-updated";
@@ -14,7 +14,7 @@ export function readTaskOrganization(): TaskOrganization {
       for (const [id, value] of Object.entries(raw.tasks ?? {})) {
         if (!value || typeof value !== "object") continue;
         const item = value as TaskPresentation;
-        tasks[id] = { title: typeof item.title === "string" ? item.title.slice(0, 160) : undefined, pinned: item.pinned === true, archived: item.archived === true };
+        tasks[id] = { title: typeof item.title === "string" ? item.title.slice(0, 160) : undefined, generatedTitle: typeof item.generatedTitle === "string" ? item.generatedTitle.slice(0, 160) : undefined, pinned: item.pinned === true, archived: item.archived === true };
       }
       for (const [id, value] of Object.entries(raw.collapsed ?? {})) if (value === true) collapsed[id] = true;
     }
@@ -49,7 +49,8 @@ export function useTaskOrganization() {
   };
 }
 export function taskTitle(task: OrganizableTask, organization: TaskOrganization): string {
-  return organization.tasks[task.id]?.title || task.goal;
+  const presentation = organization.tasks[task.id];
+  return presentation?.title || presentation?.generatedTitle || task.goal;
 }
 export function taskGroupKey(task: OrganizableTask): string {
   if (task.target?.kind === "lane") return `lane:${task.target.lane}`;

@@ -7,7 +7,7 @@ import type { SupportedLanguage } from "../../services/i18n/I18nService";
 import { defaultSchedule, scheduleDescription, type ManagedTask, type ResearchSchedule, type ScheduleContext, type TaskTarget, type TaskDelivery } from "./taskSchedules";
 import { ConfirmDialog } from "../Popover";
 import type { EffectiveModels } from "../../services/analysis/ModelProviderService";
-import { useTaskOrganization } from "./taskOrganization";
+import { taskTitle, useTaskOrganization } from "./taskOrganization";
 import "./taskManager.css";
 import { weixinNotifications } from "../../services/notifications/WeixinNotifications";
 
@@ -132,7 +132,7 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
   const presentation = organization.organization.tasks;
   const visible = tasks.filter(task => {
     const matching = filter === "all" || (filter === "active" ? task.enabled : filter === "paused" ? !task.enabled : !!task.error || task.lastStatus === "failed" || task.lastStatus === "interrupted");
-    return matching && `${presentation[task.id]?.title ?? ""} ${task.goal} ${scopeName(task)}`.toLowerCase().includes(search.trim().toLowerCase());
+    return matching && `${taskTitle(task, organization.organization)} ${task.goal} ${scopeName(task)}`.toLowerCase().includes(search.trim().toLowerCase());
   }).sort((left, right) => Number(!!presentation[right.id]?.pinned) - Number(!!presentation[left.id]?.pinned));
   const menuTask = visible.find(task => task.id === menu?.id);
   const removeTask = tasks.find(task => task.id === confirmRemove);
@@ -177,7 +177,7 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
         <div className="task-manager-list"><div className="task-manager-tools"><input type="search" aria-label={l("搜索定时任务", "Search scheduled tasks")} placeholder={l("搜索股票或任务", "Search stocks or tasks")} value={search} onChange={e => setSearch(e.target.value)} /><button className="solid-btn" disabled={!native || busy} onClick={() => edit()}>{l("＋ 新建任务", "+ New task")}</button></div>
           <nav className="task-manager-filters" aria-label={l("任务筛选", "Task filters")}>{[["all", l("全部", "All")], ["active", l("已启用", "Enabled")], ["paused", l("已暂停", "Paused")], ["issues", l("异常", "Issues")]].map(([value, label]) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</nav>
           <div className="managed-task-grid">{visible.map(task => {
-            const title = presentation[task.id]?.title || task.goal.trim().split(/\r?\n/)[0].replace(/^#+\s*/, "") || task.name;
+            const title = taskTitle(task, organization.organization).trim().split(/\r?\n/)[0].replace(/^#+\s*/, "") || task.name;
             const modelName = task.taskMode === "snapshot" ? l("不调用模型", "No model") : model ? `${model.provider === "chatgpt" ? "ChatGPT" : "DeepSeek"} · ${model.model}` : l("未读取到工作台模型", "No workspace model available");
             const delivery = task.delivery;
             const deliveryLabel = delivery?.success ? (delivery.content === "full" ? l("完整结果", "Full result") : l("结果摘要", "Summary")) + (delivery.failure ? l(" · 失败也通知", " · Notify on failure") : "") : delivery?.failure ? l("仅失败时通知", "Failures only") : l("关闭", "Off");

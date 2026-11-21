@@ -10,6 +10,10 @@ const lanes=[{id:'chips',name:'半导体'},{id:'banks',name:'银行'}];
 const cards=[{id:'card',laneId:'chips',market:'SZ',symbol:'002463',name:'沪电股份',plannedBuyPrice:null,plannedSellPrice:null,sortOrder:0,createdAt:'',updatedAt:''}];
 const task=(id,instrument,name,goal,target)=>({id,instrument,name,goal,target,scope:'{}',nextDue:null,capabilities:null,scheduled:false,scheduleEnabled:false});
 const tasks=[task('one','CN:SZ:002463','沪电股份','分析季度业绩'),task('bank','CN:SH:600036','招商银行','核查分红变化'),task('two','CN:SZ:002463','沪电股份','跟踪公告风险'),task('lane1','TASK:LANE','半导体','栏目每日复盘',{kind:'lane',lane:'chips'}),task('lane2','TASK:LANE','半导体','栏目风险汇总',{kind:'lane',lane:'chips'}),task('lane3','TASK:LANE','银行','银行栏目复盘',{kind:'lane',lane:'banks'})];
+if (params.has('titles')) {
+  const saved = sessionStorage.getItem('fixture-created-research');
+  if (saved) tasks.unshift(JSON.parse(saved));
+}
 const outlineRuns = (taskId, titles) => titles.map((question, i) => ({
   id: `${taskId}-${i}`, question: taskId === 'lane1' ? '汇总栏目动态' : question, status: 'completed', model: 'fixture',
   created: 1784000000 + i, report: (taskId !== 'lane1' ? '' : i === 0 ? `## ${question}\n\n` : `**${question}**\n\n北京时间：07:30\n\n## 一、栏目风险\n\n`) + Array.from({ length: 18 }, () => '复核财报和公告中的关键信息。').join('\n\n'),
@@ -17,6 +21,22 @@ const outlineRuns = (taskId, titles) => titles.map((question, i) => ({
 }));
 globalThis.isTauri=true;
 window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
+ if (command === 'research_create' && params.has('titles')) {
+   const request = args.request;
+   const created = task('new-research', 'CN:SZ:002463', request.name, request.goal);
+   tasks.unshift(created);
+   sessionStorage.setItem('fixture-created-research', JSON.stringify(created));
+   return 'new-research';
+ }
+ if (command === 'research_generate_title' && params.has('titles')) {
+   if (params.get('titles') === 'fallback') return null;
+   await new Promise(resolve => { window.finishResearchTitle = resolve; });
+   return '新增订单与下季度收入';
+ }
+ if (command === 'research_history' && args.task === 'new-research') {
+   return [{ id: 'new-run', question: tasks.find(task => task.id === args.task).goal,
+     status: 'queued', model: '', created: 1784000000, report: '', sources: '[]', snapshot: '{}' }];
+ }
  if(command==='research_list') return structuredClone(tasks);
  if(command==='research_delete_task') {
    window.fixtureDeletedTask = args.task;
