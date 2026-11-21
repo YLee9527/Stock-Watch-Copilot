@@ -33,34 +33,49 @@ test("requires a separate runtime download and displays progress for both downlo
   expect(await page.evaluate(() => window.downloads)).toEqual(["engine", "model"]);
 });
 
-test("manages independent cloud and local prompts and restores defaults", async ({ page }) => {
+test("shows expandable prompt cards by source and resets a saved prompt", async ({ page }) => {
   await page.goto("/e2e/local-model-preview.html?prompts");
-  const cloud = "云端 · 股票 AI 分析";
-  const local = "内置 · 研究标题";
-  const cloudEditor = page.getByRole("textbox", { name: cloud });
-  const editor = page.getByRole("textbox", { name: local });
-  const save = page.getByRole("button", { name: "保存提示词" });
-  const choose = async (next: string) => {
-    await page.getByRole("combobox", { name: "提示词功能" }).click();
-    await page.getByRole("option", { name: next }).click();
-  };
+  const cloudTab = page.getByRole("tab", { name: "云端" });
+  const localTab = page.getByRole("tab", { name: "内置" });
+  const cloud = page.getByRole("region", { name: "股票 AI 分析" });
+  const local = page.getByRole("region", { name: "研究标题" });
 
+  await expect(cloudTab).toHaveAttribute("aria-selected", "true");
+  const disclosure = cloud.getByRole("button", { name: "股票 AI 分析" });
+  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  await expect(cloud.getByText("分析个股。")).toBeVisible();
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+  await expect(cloud.getByText("分析个股。")).toBeHidden();
+  await cloud.getByRole("button", { name: "编辑", exact: true }).click();
+  const cloudEditor = cloud.getByRole("textbox", { name: "股票 AI 分析" });
   await cloudEditor.fill("重点核对现金流。");
-  await save.click();
-  await expect(page.getByRole("status")).toContainText("已保存");
-  await choose(local);
+  await cloud.getByRole("button", { name: "保存提示词" }).click();
+  await expect(cloud.getByText("重点核对现金流。")).toBeVisible();
+
+  await cloudTab.focus();
+  await cloudTab.press("ArrowRight");
+  await expect(localTab).toBeFocused();
+  await expect(localTab).toHaveAttribute("aria-selected", "true");
+  await expect(cloud).toBeHidden();
   const original = "将研究问题概括为简短标题。";
-  await expect(editor).toHaveValue(original);
-  const custom = "用关键词开头，突出研究对象。";
-  await editor.fill(custom);
-  await save.click();
-  await expect(page.getByRole("status")).toContainText("已保存");
+  await expect(local.getByText(original)).toBeVisible();
+  await local.getByRole("button", { name: "编辑", exact: true }).click();
+  const localEditor = local.getByRole("textbox", { name: "研究标题" });
+  await localEditor.fill("用关键词开头，突出研究对象。");
+  await local.getByRole("button", { name: "取消", exact: true }).click();
+  await expect(local.getByText(original)).toBeVisible();
+  await local.getByRole("button", { name: "编辑", exact: true }).click();
+  const custom = "用短句突出研究对象。";
+  await localEditor.fill(custom);
+  await local.getByRole("button", { name: "保存提示词" }).click();
+  await expect(local.getByText(custom)).toBeVisible();
   await page.reload();
-  await expect(cloudEditor).toHaveValue("重点核对现金流。");
-  await choose(local);
-  await expect(editor).toHaveValue(custom);
-  await page.getByRole("button", { name: "恢复默认" }).click();
-  await expect(editor).toHaveValue(original);
-  await save.click();
-  await expect(page.getByRole("status")).toContainText("已保存");
+  await expect(cloud.getByText("重点核对现金流。")).toBeVisible();
+  await localTab.click();
+  await expect(local.getByText(custom)).toBeVisible();
+  await local.getByRole("button", { name: "恢复默认" }).click();
+  await expect(local.getByText(original)).toBeVisible();
+  await expect(local.getByRole("status")).toHaveText("已恢复默认。");
+  await expect(local.getByRole("button", { name: "恢复默认" })).toBeDisabled();
 });
