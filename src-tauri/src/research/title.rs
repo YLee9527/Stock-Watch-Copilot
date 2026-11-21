@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
 use tauri::{AppHandle, State};
 
@@ -11,7 +11,7 @@ const TITLE_TIMEOUT: Duration = Duration::from_secs(18);
 const MAX_TITLE_CHARS: usize = 48;
 
 const MAX_PROMPT_CHARS: usize = 1500;
-const DEFAULT_PROMPT: &str = "将研究问题概括为简短标题。保留核心研究主题，删掉“帮我看看”等客套词。\n例如：帮我看看近两季应收账款为什么增加 → 近两季应收账款增长原因";
+pub(crate) const DEFAULT_PROMPT: &str = "将研究问题概括为简短标题。保留核心研究主题，删掉“帮我看看”等客套词。\n例如：帮我看看近两季应收账款为什么增加 → 近两季应收账款增长原因";
 
 pub(super) fn initialize(db: &Connection) -> Result<(), String> {
     db.execute_batch(
@@ -23,7 +23,7 @@ pub(super) fn initialize(db: &Connection) -> Result<(), String> {
     .map_err(super::err)
 }
 
-fn get_prompt(db: &Connection) -> Result<String, String> {
+pub(crate) fn get_prompt(db: &Connection) -> Result<String, String> {
     db.query_row(
         "SELECT prompt FROM local_model_title_preferences WHERE id=1",
         [],
@@ -34,7 +34,7 @@ fn get_prompt(db: &Connection) -> Result<String, String> {
     .map_err(super::err)
 }
 
-fn save_prompt(db: &Connection, prompt: &str) -> Result<String, String> {
+pub(crate) fn save_prompt(db: &Connection, prompt: &str) -> Result<String, String> {
     let prompt = prompt.trim();
     if prompt.is_empty() || prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err("Title prompt must contain 1–1500 characters".into());
@@ -51,35 +51,6 @@ fn save_prompt(db: &Connection, prompt: &str) -> Result<String, String> {
         .map_err(super::err)?;
     }
     Ok(prompt.into())
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TitlePromptSettings {
-    prompt: String,
-    default_prompt: &'static str,
-    max_chars: usize,
-}
-
-#[tauri::command]
-pub fn research_title_prompt_settings(
-    storage: State<'_, AppStorage>,
-) -> Result<TitlePromptSettings, String> {
-    storage.with_db(|db| {
-        Ok(TitlePromptSettings {
-            prompt: get_prompt(&db.connection)?,
-            default_prompt: DEFAULT_PROMPT,
-            max_chars: MAX_PROMPT_CHARS,
-        })
-    })
-}
-
-#[tauri::command]
-pub fn research_save_title_prompt(
-    storage: State<'_, AppStorage>,
-    prompt: String,
-) -> Result<String, String> {
-    storage.with_db(|db| save_prompt(&db.connection, &prompt))
 }
 
 #[derive(Deserialize)]

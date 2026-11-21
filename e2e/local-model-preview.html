@@ -6,6 +6,7 @@
 <script type="module">
 import React from "react";
 import { createRoot } from "react-dom/client";
+import { ModelPromptSettings } from "/src/components/ModelPromptSettings.tsx";
 import { LocalAiSettings } from "/src/components/LocalAiSettings.tsx";
 import "/src/styles.css";
 
@@ -24,11 +25,15 @@ window.isTauri = true;
 const defaultTitlePrompt = "将研究问题概括为简短标题。";
 window.__TAURI_INTERNALS__ = { async invoke(command, args) {
   if (command === "local_ai_status") return { ...state };
-  if (command === "research_title_prompt_settings") {
-    return { prompt: sessionStorage.getItem("fixture-title-prompt") ?? defaultTitlePrompt, defaultPrompt: defaultTitlePrompt, maxChars: 1500 };
+  if (command === "model_prompts") {
+    return [
+      { key: "stockAnalysis", local: false, supplemental: false, defaultPrompt: "分析个股。", maxChars: null },
+      { key: "localTitle", local: true, supplemental: false, defaultPrompt: defaultTitlePrompt, maxChars: 1500 },
+      { key: "localScheduleDraft", local: true, supplemental: true, defaultPrompt: "生成计划草稿。", maxChars: 1500 },
+    ].map(entry => ({ ...entry, prompt: sessionStorage.getItem("fixture-prompt-" + entry.key) ?? entry.defaultPrompt }));
   }
-  if (command === "research_save_title_prompt") {
-    sessionStorage.setItem("fixture-title-prompt", args.prompt);
+  if (command === "model_save_prompt") {
+    sessionStorage.setItem("fixture-prompt-" + args.key, args.prompt);
     return args.prompt;
   }
   if (command === "local_ai_download") {
@@ -44,6 +49,6 @@ window.__TAURI_INTERNALS__ = { async invoke(command, args) {
   }
   throw new Error("Unexpected command: " + command);
 }};
-createRoot(document.getElementById("root")).render(React.createElement(LocalAiSettings, { zh: true }));
+createRoot(document.getElementById("root")).render(React.createElement(location.search.includes("prompts") ? ModelPromptSettings : LocalAiSettings, { zh: true }));
 </script>
 </html>

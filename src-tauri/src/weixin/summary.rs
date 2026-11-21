@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use serde::Deserialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 const SUMMARY_TIMEOUT: Duration = Duration::from_secs(25);
 const SUMMARY_CHARS: usize = 1200;
@@ -38,6 +38,13 @@ impl Worker {
             tokio::time::timeout(
                 SUMMARY_TIMEOUT,
                 summarize(&candidate.report, |prompt| async move {
+                    let prompt = app.state::<crate::storage::AppStorage>().with_db(|db| {
+                        crate::prompts::apply(
+                            &db.connection,
+                            crate::prompts::Key::WeixinSummary,
+                            prompt,
+                        )
+                    })?;
                     crate::local_ai::draft(&app, prompt).await
                 }),
             )

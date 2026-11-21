@@ -8,6 +8,7 @@ import { ResearchRuntimeSettings } from "./components/ResearchRuntimeSettings";
 import "./components/researchPlugins.css";
 import { WeixinNotificationSettings } from "./components/WeixinNotificationSettings";
 import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
+import { ModelPromptSettings } from "./components/ModelPromptSettings";
 import { LocalAiSettings } from "./components/LocalAiSettings";
 import { ModelManager } from "./components/ModelManager";
 import { HeaderIconButton } from "./components/HeaderIconButton";
@@ -24,7 +25,6 @@ import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import {
   StorageService,
-  type AiPromptDefaults,
   type AutostartSyncStatus,
   type BackupPreview,
   type StorageOverview
@@ -36,7 +36,7 @@ import type {
   MarketProviderSettings
 } from "./types/domain";
 
-type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "local-ai" | "runtime" | "plugins" | "ai" | "storage" | "advanced";
+type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "local-ai" | "prompts" | "runtime" | "plugins" | "ai" | "storage" | "advanced";
 type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
 
 const storage = new StorageService();
@@ -52,6 +52,7 @@ const sectionGroups: { label: [string, string]; items: { id: SettingsSection; la
     { id: "market", labelKey: "settings.market", path: "M4 4v16h16M7 15l4-5 4 2 5-6" },
     { id: "models", labelKey: "settings.models", path: "M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4" },
     { id: "local-ai", labelKey: "settings.localAi", path: "M5 5h14v11H5zM9 20h6m-3-4v4M8 9h8m-8 3h5" },
+    { id: "prompts", labelKey: "settings.prompts", path: "M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5" },
     { id: "ai", labelKey: "settings.aiAnalysis", path: "m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" },
     { id: "runtime", labelKey: "runtime.title", path: "M4 5h16v14H4zM7 9l3 3-3 3m6 0h4" },
     { id: "plugins", labelKey: "plugins.title", path: "M8 3v5m8-5v5M6 8h12v3a6 6 0 0 1-12 0zm6 9v4" },
@@ -86,7 +87,6 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
   const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
   const [autostartStatus, setAutostartStatus] = useState<AutostartSyncStatus | null>(null);
-  const [aiPromptDefaults, setAiPromptDefaults] = useState<AiPromptDefaults | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
@@ -120,11 +120,10 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
     }
 
     async function loadSupplementalSettings(loadedSettings: MarketProviderSettings) {
-      const [loadedOverview, loadedPermission, loadedAutostartEnabled, loadedPromptDefaults] = await Promise.allSettled([
+      const [loadedOverview, loadedPermission, loadedAutostartEnabled] = await Promise.allSettled([
         storage.loadStorageOverview(),
         notifications.getPermissionStatus(),
-        storage.readLaunchAtLoginRuntimeState(),
-        storage.loadAiPromptDefaults()
+        storage.readLaunchAtLoginRuntimeState()
       ]);
       if (cancelled) {
         return;
@@ -144,9 +143,6 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
               ? "synced"
               : "failed"
         );
-      }
-      if (loadedPromptDefaults.status === "fulfilled") {
-        setAiPromptDefaults(loadedPromptDefaults.value);
       }
     }
 
@@ -519,6 +515,14 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
             <LocalAiSettings zh={languageIndex === 0} />
           </SettingsPanel>
         ) : null}
+        {section === "prompts" ? (
+          <SettingsPanel title={t("settings.prompts")} description={label("集中管理各功能的云端和内置模型提示词。", "Manage cloud and on-device prompts by feature.")}>
+            <ModelPromptSettings zh={languageIndex === 0} onCloudAnalysisSaved={(key, prompt) => {
+              const field = key === "stockAnalysis" ? "aiAnalysisPrompt" : "technicalAiPrompt";
+              setSettings(current => ({ ...current, [field]: prompt }));
+            }} />
+          </SettingsPanel>
+        ) : null}
         {section === "runtime" ? (
           <SettingsPanel title={t("runtime.title")} description={t("runtime.description")}>
             <ResearchRuntimeSettings />
@@ -531,30 +535,6 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
         ) : null}
         {section === "ai" ? (
           <SettingsPanel title={t("settings.aiAnalysis")} description={t("settings.aiAnalysisDescription")}>
-            {aiPromptDefaults ? (
-              <>
-                <AiPromptEditor
-                  label={t("settings.aiAnalysisPrompt")}
-                  description={t("settings.aiAnalysisPromptDescription")}
-                  prompt={settings.aiAnalysisPrompt || aiPromptDefaults.aiAnalysisPrompt}
-                  saveText={t("settings.saveAiPrompt")}
-                  restoreText={t("settings.restoreDefaultAiPrompt")}
-                  onSave={(prompt) => updateSettings((current) => ({ ...current, aiAnalysisPrompt: prompt }))}
-                  onRestore={() => updateSettings((current) => ({ ...current, aiAnalysisPrompt: "" }))}
-                />
-                <AiPromptEditor
-                  label={t("settings.technicalAiPrompt")}
-                  description={t("settings.technicalAiPromptDescription")}
-                  prompt={settings.technicalAiPrompt || aiPromptDefaults.technicalAiPrompt}
-                  saveText={t("settings.saveAiPrompt")}
-                  restoreText={t("settings.restoreDefaultAiPrompt")}
-                  onSave={(prompt) => updateSettings((current) => ({ ...current, technicalAiPrompt: prompt }))}
-                  onRestore={() => updateSettings((current) => ({ ...current, technicalAiPrompt: "" }))}
-                />
-              </>
-            ) : (
-              <p className="settings-prompt-loading">{t("settings.aiPromptLoading")}</p>
-            )}
             <SettingsGroup title={label("分析偏好", "Analysis preferences")}>
               <ToggleRow
                 label={t("settings.technicalAiChartImage")}
@@ -866,46 +846,6 @@ function TextRow({
       </div>
       <input type="text" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
     </label>
-  );
-}
-
-export function AiPromptEditor({
-  label,
-  description,
-  prompt,
-  saveText,
-  restoreText,
-  onSave,
-  onRestore
-}: {
-  label: string;
-  description: string;
-  prompt: string;
-  saveText: string;
-  restoreText: string;
-  onSave: (prompt: string) => void;
-  onRestore: () => void;
-}) {
-  const [draft, setDraft] = useState(prompt);
-
-  useEffect(() => setDraft(prompt), [prompt]);
-
-  return (
-    <section className="settings-prompt-editor">
-      <div>
-        <b>{label}</b>
-        <p>{description}</p>
-      </div>
-      <textarea aria-label={label} value={draft} onChange={(event) => setDraft(event.target.value)} />
-      <div className="settings-actions-row">
-        <button className="settings-btn" type="button" onClick={onRestore}>
-          {restoreText}
-        </button>
-        <button className="settings-btn" type="button" onClick={() => onSave(draft)} disabled={!draft.trim() || draft === prompt}>
-          {saveText}
-        </button>
-      </div>
-    </section>
   );
 }
 

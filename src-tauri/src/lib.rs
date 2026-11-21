@@ -13,6 +13,7 @@ mod intraday_cache;
 mod information_marks;
 mod market_intelligence;
 mod models;
+mod prompts;
 mod model_activity;
 mod local_ai;
 mod research;
@@ -182,8 +183,8 @@ pub fn run() {
             weixin::weixin_test,
             research::research_create,
             research::title::research_generate_title,
-            research::title::research_title_prompt_settings,
-            research::title::research_save_title_prompt,
+            prompts::model_prompts,
+            prompts::model_save_prompt,
             research::archive::research_archives,
             research::archive::research_restore_archive,
             research::research_ask,

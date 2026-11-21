@@ -379,13 +379,19 @@ pub async fn research_schedule_draft(
         if !has_explicit_clock(&text) {
             return Err("请提供具体执行时间，例如 16:00。".into());
         }
-        crate::local_ai::draft(&app, local_schedule_prompt(&prompt)).await?
+        let prompt = storage.with_db(|db| crate::prompts::apply(
+            &db.connection, crate::prompts::Key::LocalScheduleDraft, local_schedule_prompt(&prompt),
+        ))?;
+        crate::local_ai::draft(&app, prompt).await?
     } else {
         let root = crate::research_runtime::root(&app)?;
         let guard = crate::research_runtime::execution_guard(&root)?;
         let crate::models::Route { model, base, account } = storage.with_db(|db| {
             crate::models::require_route(&db.connection, crate::models::Scope::Agent)
         })?;
+        let prompt = storage.with_db(|db| crate::prompts::apply(
+            &db.connection, crate::prompts::Key::CloudScheduleDraft, prompt,
+        ))?;
         let work = Work {
             id: String::new(),
             draft_id: None,

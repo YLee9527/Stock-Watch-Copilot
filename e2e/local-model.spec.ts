@@ -33,23 +33,34 @@ test("requires a separate runtime download and displays progress for both downlo
   expect(await page.evaluate(() => window.downloads)).toEqual(["engine", "model"]);
 });
 
-test("edits, reloads and restores the research title prompt in settings", async ({ page }) => {
-  await page.goto("/e2e/local-model-preview.html");
-  const editor = page.getByRole("textbox", { name: "研究标题提示词" });
+test("manages independent cloud and local prompts and restores defaults", async ({ page }) => {
+  await page.goto("/e2e/local-model-preview.html?prompts");
+  const cloud = "云端 · 股票 AI 分析";
+  const local = "内置 · 研究标题";
+  const cloudEditor = page.getByRole("textbox", { name: cloud });
+  const editor = page.getByRole("textbox", { name: local });
   const save = page.getByRole("button", { name: "保存提示词" });
-  await page.getByText("研究标题提示词", { exact: true }).click();
+  const choose = async (next: string) => {
+    await page.getByRole("combobox", { name: "提示词功能" }).click();
+    await page.getByRole("option", { name: next }).click();
+  };
+
+  await cloudEditor.fill("重点核对现金流。");
+  await save.click();
+  await expect(page.getByRole("status")).toContainText("已保存");
+  await choose(local);
   const original = "将研究问题概括为简短标题。";
   await expect(editor).toHaveValue(original);
-  await expect(save).toBeDisabled();
   const custom = "用关键词开头，突出研究对象。";
   await editor.fill(custom);
   await save.click();
-  await expect(page.getByText("已保存，下次新建研究时生效。")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("已保存");
   await page.reload();
-  await page.getByText("研究标题提示词", { exact: true }).click();
+  await expect(cloudEditor).toHaveValue("重点核对现金流。");
+  await choose(local);
   await expect(editor).toHaveValue(custom);
   await page.getByRole("button", { name: "恢复默认" }).click();
   await expect(editor).toHaveValue(original);
   await save.click();
-  await expect(page.getByText("已保存，下次新建研究时生效。")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("已保存");
 });
