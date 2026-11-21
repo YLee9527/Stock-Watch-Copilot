@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<title>内置模型测试</title>
+<div id="root" class="settings-panel"></div>
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { LocalAiSettings } from "/src/components/LocalAiSettings.tsx";
+import "/src/styles.css";
+
+if (!import.meta.env.DEV || import.meta.env.VITE_E2E !== "1") throw new Error("E2E fixture only");
+
+const state = {
+  supported: true, installed: false, enabled: false, engineInstalled: false,
+  engineVersion: "b12569", downloading: null, cancelling: false, received: 0,
+  engineBytes: 16451904, modelBytes: 1280835840, memoryBytes: 16 * 1024 ** 3,
+  recommended: true, model: "Qwen3.5-2B Q4_K_M",
+};
+let finish;
+window.finishDownload = () => finish();
+window.downloads = [];
+window.isTauri = true;
+window.__TAURI_INTERNALS__ = { async invoke(command, args) {
+  if (command === "local_ai_status") return { ...state };
+  if (command === "local_ai_download") {
+    const { target } = args;
+    window.downloads.push(target);
+    state.downloading = target;
+    state.received = target === "engine" ? state.engineBytes / 2 : state.modelBytes / 2;
+    await new Promise(resolve => { finish = resolve; });
+    if (target === "engine") state.engineInstalled = true;
+    else state.enabled = state.installed = true;
+    state.downloading = null;
+    return;
+  }
+  throw new Error("Unexpected command: " + command);
+}};
+createRoot(document.getElementById("root")).render(React.createElement(LocalAiSettings, { zh: true }));
+</script>
+</html>

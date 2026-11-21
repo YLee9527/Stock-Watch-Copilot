@@ -1,0 +1,69 @@
+.local-model-settings { display: grid; align-content: start; gap: 12px; }
+.local-model-settings p { margin: 0; color: var(--muted); line-height: 1.5; }
+.local-model-settings h2 { margin: 0; color: var(--fg); font-size: 15px; }
+.local-model-card {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  align-content: start;
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.local-model-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.local-model-card-top > div { display: grid; gap: 3px; }
+.local-model-overline { font-size: 12px; color: var(--muted); }
+.local-model-badge {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+}
+.local-model-badge[data-ready="true"] {
+  background: color-mix(in oklch, var(--accent) 16%, var(--surface));
+  color: var(--fg);
+}
+.local-model-settings .local-model-callout {
+  padding: 9px 12px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.local-model-settings button {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.local-model-settings button:disabled { opacity: .55; cursor: default; }
+.local-model-settings .local-model-primary:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.local-model-progress { display: grid; gap: 8px; justify-items: start; width: 100%; }
+.local-model-progress-info {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.local-model-progress progress { width: 100%; height: 9px; accent-color: var(--accent); }
+.local-model-usage { padding: 5px 2px; }
+.local-model-usage ul { margin: 7px 0; padding-inline-start: 20px; line-height: 1.65; }

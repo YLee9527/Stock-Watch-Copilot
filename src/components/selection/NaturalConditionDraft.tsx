@@ -58,7 +58,7 @@ export function NaturalConditionDraft({ zh, onApply }: { zh: boolean; onApply: (
   }
   const canApply = job?.draft?.parsed.segments.some(s => s.state === "supported");
   return <details className="selection-natural-draft"><summary>{zh ? "用自然语言生成条件草案" : "Draft conditions with natural language"}</summary>
-    <p>{zh ? "内置 AI 可用时在本机处理筛选要求；否则发送给已配置的云端选股模型。请逐项审核草案。" : "Uses on-device AI when available, otherwise sends the request to your configured cloud selection model. Review the draft before applying."}</p>
+    <p>{zh ? "内置模型 可用时在本机处理筛选要求；否则发送给已配置的云端选股模型。请逐项审核草案。" : "Uses the local model when available, otherwise sends the request to your configured cloud selection model. Review the draft before applying."}</p>
     <textarea aria-label={zh ? "自然语言选股要求" : "Natural language screening request"} value={text} maxLength={4000} disabled={busy || active(job)} onChange={e => { setText(e.target.value); setConfirmedCall(false); }} placeholder={zh ? "例如：沪深主板，成交额至少1亿元，价格不超过30元；我也关心利润增长。" : "Example: main boards, amount at least CNY 100m, price at most CNY 30; also consider profit growth."} />
     <label><input type="checkbox" checked={confirmedCall} disabled={busy || active(job)} onChange={e => setConfirmedCall(e.target.checked)} />{zh ? "确认生成一次草案。使用云端模型时，可能产生模型费用。" : "Confirm one draft generation. Cloud model usage may incur charges."}</label>
     <button type="button" disabled={busy || active(job) || !confirmedCall || !text.trim()} onClick={() => void start()}>{zh ? "调用模型生成草案" : "Generate draft with model"}</button>

@@ -1,18 +1,27 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import "./localAiSettings.css";
 
+type DownloadTarget = "engine" | "model";
 type Status = {
   supported: boolean;
   installed: boolean;
   enabled: boolean;
-  downloading: boolean;
+  engineInstalled: boolean;
+  engineVersion: string;
+  downloading: DownloadTarget | null;
+  cancelling: boolean;
   received: number;
-  downloadBytes: number;
+  engineBytes: number;
+  modelBytes: number;
   memoryBytes: number | null;
   recommended: boolean;
-  architecture: string;
   model: string;
 };
+
+function size(bytes: number) {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${(bytes / 1e6).toFixed(1)} MB`;
+}
 
 export function LocalAiSettings({ zh }: { zh: boolean }) {
   const [status, setStatus] = useState<Status>();
@@ -20,9 +29,12 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
   const t = (cn: string, en: string) => zh ? cn : en;
+  const native = isTauri();
+  const polling = busy || Boolean(status?.downloading);
+  const locked = busy || Boolean(status?.downloading);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!native) return;
     let active = true;
     async function refresh() {
       try {
@@ -33,18 +45,18 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
       }
     }
     void refresh();
-    const timer = busy || status?.downloading ? window.setInterval(() => void refresh(), 750) : undefined;
+    const timer = polling ? window.setInterval(() => void refresh(), 500) : undefined;
     return () => { active = false; window.clearInterval(timer); };
-  }, [busy, status?.downloading]);
+  }, [native, polling]);
 
-  async function action(name: "download" | "configure" | "delete", args?: { enable: boolean }) {
+  async function action(name: "download" | "configure" | "delete", args?: { enable: boolean } | { target: DownloadTarget }) {
     setBusy(true);
     setConfirmDelete(false);
     setError("");
     try {
       await invoke("local_ai_" + name, args);
     } catch (reason) {
-      setError(String(reason));
+      if (String(reason) !== "Download cancelled") setError(String(reason));
     } finally {
       try {
         setStatus(await invoke<Status>("local_ai_status"));
@@ -55,42 +67,90 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
     }
   }
 
-  return <div className="model-manager">
-    <div className="settings-group">
-      <h3>{t("使用内置 AI 的功能", "Features that use on-device AI")}</h3>
+  function progress(target: DownloadTarget, total: number) {
+    if (status?.downloading !== target) return null;
+    const percent = Math.min(100, Math.floor(status.received / total * 100));
+    const label = target === "engine" ? t("llama.cpp 下载进度", "llama.cpp download progress") : t("模型下载进度", "Model download progress");
+    return <div className="local-model-progress">
+      <div className="local-model-progress-info">
+        <span>{status.cancelling ? t("正在取消…", "Cancelling…")
+          : percent === 100 ? t("正在校验并安装…", "Verifying and installing…")
+            : t("正在下载", "Downloading")}</span>
+        <span>{size(status.received)} / {size(total)} · {percent}%</span>
+      </div>
+      <progress aria-label={label} value={status.received} max={total} />
+      <button type="button" disabled={status.cancelling}
+        onClick={() => void invoke("local_ai_cancel").catch(reason => setError(String(reason)))}>
+        {t("取消下载", "Cancel download")}
+      </button>
+    </div>;
+  }
+
+  const needsEngine = status?.supported && !status.engineInstalled;
+
+  return <div className="local-model-settings">
+    {!native && <p>{t("请在桌面应用中管理模型。", "Open the desktop app to manage models.")}</p>}
+    {native && !status && !error && <p role="status">{t("正在检测设备…", "Checking this device…")}</p>}
+    {status && !status.supported && <p>{t("当前系统或芯片架构暂不支持内置模型。", "Local models are unavailable for this system or architecture.")}</p>}
+    {status?.supported && <>
+      {needsEngine && <p role="status" className="local-model-callout">
+        {t("请先下载前置工具 llama.cpp，安装完成后即可下载模型。", "Download llama.cpp first. Once installed, you can download the model.")}
+      </p>}
+      <section className="local-model-card" aria-label={t("前置工具", "Required runtime")}>
+        <div className="local-model-card-top">
+          <div>
+            <div className="local-model-overline">{t("前置工具", "Required runtime")}</div>
+            <h2>llama.cpp</h2>
+            <p>{status.engineVersion} · {size(status.engineBytes)}</p>
+          </div>
+          <span className="local-model-badge" data-ready={status.engineInstalled}>
+            {status.engineInstalled ? t("已安装", "Installed") : t("未安装", "Not installed")}
+          </span>
+        </div>
+        {!status.engineInstalled && status.downloading !== "engine" &&
+          <button type="button" className="local-model-primary" disabled={locked}
+            onClick={() => void action("download", { target: "engine" })}>{t("下载 llama.cpp", "Download llama.cpp")}</button>}
+        {progress("engine", status.engineBytes)}
+      </section>
+      <section className="local-model-card" aria-label={t("模型库", "Model library")}>
+        <div className="local-model-card-top">
+          <div>
+            <div className="local-model-overline">{t("模型库", "Model library")}</div>
+            <h2>{status.model}</h2>
+            <p>{size(status.modelBytes)} · {t("本机运行", "Runs on this device")}</p>
+          </div>
+          <span className="local-model-badge" data-ready={status.enabled}>
+            {status.enabled ? t("已启用", "Enabled")
+              : needsEngine ? t("等待前置工具", "Requires runtime")
+                : status.installed ? t("已停用", "Disabled") : t("未下载", "Not downloaded")}
+          </span>
+        </div>
+        <p>{status.memoryBytes !== null && <>{(status.memoryBytes / 1024 ** 3).toFixed(0)} GiB {t("本机内存", "device RAM")} · </>}
+          {status.recommended ? t("符合 8 GiB 内存建议", "Meets the 8 GiB RAM recommendation") : t("建议至少 8 GiB 内存", "At least 8 GiB RAM recommended")}</p>
+        <div className="model-actions">
+          {status.downloading === "model" ? null : status.installed ? <>
+            <button type="button" disabled={locked || needsEngine} onClick={() => void action("configure", { enable: !status.enabled })}>
+              {status.enabled ? t("停用", "Disable") : t("启用", "Enable")}
+            </button>
+            {!confirmDelete && <button type="button" disabled={locked} onClick={() => setConfirmDelete(true)}>{t("删除模型…", "Delete model…")}</button>}
+          </> : <button type="button" className="local-model-primary" disabled={locked || needsEngine}
+            onClick={() => void action("download", { target: "model" })}>{t("下载模型并启用", "Download and enable model")}</button>}
+          {confirmDelete && <>
+            <button type="button" disabled={locked} onClick={() => void action("delete")}>{t("确认删除模型", "Confirm model removal")}</button>
+            <button type="button" onClick={() => setConfirmDelete(false)}>{t("取消", "Cancel")}</button>
+          </>}
+        </div>
+        {progress("model", status.modelBytes)}
+      </section>
+    </>}
+    {error && <p role="alert" className="local-model-callout">{error}</p>}
+    <section className="local-model-usage">
+      <h2>{t("使用内置模型的功能", "Features that use the local model")}</h2>
       <ul>
         <li>{t("A 股选股 · 自然语言生成筛选条件草稿", "A-share selection · Draft screening conditions")}</li>
         <li>{t("任务管理 · 自然语言生成定时计划草稿", "Task manager · Draft task schedules")}</li>
       </ul>
-      <p>{t("未安装或已停用时，生成草稿使用对应的云端模型，也可手动填写。完整研究和选股核查仍使用云端模型。", "When uninstalled or disabled, drafting uses the corresponding cloud model. You can also edit fields directly. Full research and candidate review use cloud models.")}</p>
-    </div>
-    <div className="settings-group">
-      <h3>{t("模型库", "Model library")}</h3>
-      {!isTauri() && <p>{t("请在桌面应用中管理模型。", "Open the desktop app to manage models.")}</p>}
-      {isTauri() && !status && !error && <p role="status">{t("正在检测设备…", "Checking this device…")}</p>}
-      {status && !status.supported && <p>{t("当前系统或芯片架构暂不支持内置 AI。", "On-device AI is unavailable on this system or architecture.")}</p>}
-      {status?.supported && <>
-        <strong>{status.model}</strong>
-        <p>{t("本机处理", "On-device processing")} · {t("下载约", "Download size")} {(status.downloadBytes / 1e9).toFixed(2)} GB
-          {status.memoryBytes !== null && <> · {(status.memoryBytes / 1024 ** 3).toFixed(0)} GiB {t("内存", "RAM")}</>} · {status.architecture}</p>
-        <p role="status">{status.installed
-          ? status.enabled ? t("已安装 · 已启用", "Installed · Enabled") : t("已安装 · 已停用", "Installed · Disabled")
-          : status.recommended ? t("符合 8 GiB 内存建议，等待下载", "Meets the 8 GiB RAM recommendation")
-            : t("建议至少 8 GiB 内存，推理速度取决于设备。", "At least 8 GiB RAM recommended. Speed depends on the device.")}</p>
-        {status.downloading && <progress aria-label={t("模型下载进度", "Model download progress")} value={status.received} max={status.downloadBytes} />}
-        <div className="model-actions">
-          {status.downloading ? <button type="button" onClick={() => void invoke("local_ai_cancel").catch(reason => setError(String(reason)))}>{t("取消下载", "Cancel download")}</button>
-            : status.installed ? <>
-              <button type="button" disabled={busy} onClick={() => void action("configure", { enable: !status.enabled })}>{status.enabled ? t("停用", "Disable") : t("启用", "Enable")}</button>
-              <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>{t("删除…", "Delete…")}</button>
-            </> : <button type="button" disabled={busy} onClick={() => void action("download")}>{t("下载并启用", "Download and enable")}</button>}
-          {confirmDelete && <>
-            <button type="button" disabled={busy} onClick={() => void action("delete")}>{t("确认删除模型和推理组件", "Confirm model and runtime removal")}</button>
-            <button type="button" onClick={() => setConfirmDelete(false)}>{t("取消", "Cancel")}</button>
-          </>}
-        </div>
-      </>}
-      {error && <p role="alert">{error}</p>}
-    </div>
+      <p>{t("模型不可用或已停用时，草稿使用对应的云端模型，也可以手动填写。", "If the model is unavailable or disabled, drafting uses the configured cloud model. You can also fill out forms manually.")}</p>
+    </section>
   </div>;
 }

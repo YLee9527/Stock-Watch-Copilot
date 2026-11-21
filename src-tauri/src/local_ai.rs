@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed},
         Mutex as ProcessLock, OnceLock,
     },
     time::{Duration, Instant},
@@ -32,7 +32,7 @@ const SERVER: &str = if cfg!(windows) {
     "llama-server"
 };
 static OPERATION: Mutex<()> = Mutex::const_new(());
-static DOWNLOADING: AtomicBool = AtomicBool::new(false);
+static DOWNLOADING: AtomicU8 = AtomicU8::new(0);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 static ENGINE_PROCESS: ProcessLock<Option<Child>> = ProcessLock::new(None);
 static RECEIVED: AtomicU64 = AtomicU64::new(0);
@@ -111,10 +111,13 @@ fn lock_installation(root: &Path) -> Result<File, String> {
     Ok(file)
 }
 
-fn installed(root: &Path) -> bool {
+fn model_installed(root: &Path) -> bool {
     fs::metadata(root.join("pack").join(MODEL_FILE))
         .is_ok_and(|file| file.is_file() && file.len() == WEIGHTS.bytes)
-        && executable(&root.join("pack").join("engine")).is_some()
+}
+
+fn installed(root: &Path) -> bool {
+    model_installed(root) && executable(&root.join("pack").join("engine")).is_some()
 }
 
 pub fn enabled(app: &AppHandle) -> bool {
@@ -170,9 +173,13 @@ pub struct Status {
     supported: bool,
     installed: bool,
     enabled: bool,
-    downloading: bool,
+    engine_installed: bool,
+    engine_version: &'static str,
+    downloading: Option<DownloadTarget>,
+    cancelling: bool,
     received: u64,
-    download_bytes: u64,
+    engine_bytes: u64,
+    model_bytes: u64,
     memory_bytes: Option<u64>,
     recommended: bool,
     architecture: &'static str,
@@ -184,15 +191,25 @@ pub async fn local_ai_status(app: AppHandle) -> Result<Status, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let supported = engine().is_some();
         let path = root(&app)?;
-        let installed = supported && installed(&path);
+        let installed = supported && model_installed(&path);
+        let engine_installed = supported && executable(&path.join("pack").join("engine")).is_some();
+        let downloading = match DOWNLOADING.load(Relaxed) {
+            1 => Some(DownloadTarget::Engine),
+            2 => Some(DownloadTarget::Model),
+            _ => None,
+        };
         let memory_bytes = if supported { memory_bytes() } else { None };
         Ok(Status {
             supported,
             installed,
-            enabled: installed && !path.join("disabled").exists(),
-            downloading: DOWNLOADING.load(Relaxed),
+            enabled: installed && engine_installed && !path.join("disabled").exists(),
+            engine_installed,
+            engine_version: ENGINE_VERSION,
+            downloading,
+            cancelling: downloading.is_some() && CANCEL.load(Relaxed),
             received: RECEIVED.load(Relaxed),
-            download_bytes: engine().map_or(WEIGHTS.bytes, |asset| asset.bytes + WEIGHTS.bytes),
+            engine_bytes: engine().map_or(0, |asset| asset.bytes),
+            model_bytes: WEIGHTS.bytes,
             memory_bytes,
             recommended: supported && memory_bytes.is_some_and(|n| n >= 8 * 1024_u64.pow(3)),
             architecture: std::env::consts::ARCH,
@@ -241,7 +258,7 @@ fn check_cancel() -> Result<(), String> {
 struct Download;
 impl Drop for Download {
     fn drop(&mut self) {
-        DOWNLOADING.store(false, Relaxed);
+        DOWNLOADING.store(0, Relaxed);
     }
 }
 
@@ -252,26 +269,37 @@ impl Drop for Staging {
     }
 }
 
+#[derive(Clone, Copy, serde::Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadTarget {
+    Engine = 1,
+    Model = 2,
+}
+
 #[tauri::command]
-pub async fn local_ai_download(app: AppHandle) -> Result<(), String> {
+pub async fn local_ai_download(app: AppHandle, target: DownloadTarget) -> Result<(), String> {
     let asset = engine().ok_or("Local AI is unavailable on this architecture")?;
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
     let root = root(&app)?;
     let _disk_lock = lock_installation(&root)?;
-    if installed(&root) {
-        return Ok(());
+    let pack = root.join("pack");
+    let engine_dir = pack.join("engine");
+    let engine_ready = executable(&engine_dir).is_some();
+    match target {
+        DownloadTarget::Engine if engine_ready => return Ok(()),
+        DownloadTarget::Model if !engine_ready => return Err("Download llama.cpp first".into()),
+        DownloadTarget::Model if model_installed(&root) => return Ok(()),
+        _ => {}
     }
     let staging = Staging(root.join("download"));
     if staging.0.exists() {
         fs::remove_dir_all(&staging.0).map_err(err)?;
     }
     fs::create_dir(&staging.0).map_err(err)?;
-    let pack = staging.0.join("pack");
-    let bin = pack.join("engine");
-    fs::create_dir_all(&bin).map_err(err)?;
+    fs::create_dir_all(&pack).map_err(err)?;
     CANCEL.store(false, Relaxed);
     RECEIVED.store(0, Relaxed);
-    DOWNLOADING.store(true, Relaxed);
+    DOWNLOADING.store(target as u8, Relaxed);
     let _download = Download;
     let client = reqwest::Client::builder()
         .https_only(true)
@@ -279,10 +307,26 @@ pub async fn local_ai_download(app: AppHandle) -> Result<(), String> {
         .read_timeout(Duration::from_secs(45))
         .build()
         .map_err(err)?;
+    if matches!(target, DownloadTarget::Model) {
+        let model = staging.0.join(MODEL_FILE);
+        fetch(&client, &WEIGHTS, &model).await?;
+        check_cancel()?;
+        let destination = pack.join(MODEL_FILE);
+        if destination.exists() {
+            fs::remove_file(&destination).map_err(err)?;
+        }
+        let marker = root.join("disabled");
+        if marker.exists() {
+            fs::remove_file(marker).map_err(err)?;
+        }
+        return fs::rename(model, destination).map_err(err);
+    }
     let archive = staging.0.join("engine.archive");
+    let unpacked = staging.0.join("engine");
+    fs::create_dir(&unpacked).map_err(err)?;
     fetch(&client, &asset, &archive).await?;
-    fetch(&client, &WEIGHTS, &pack.join(MODEL_FILE)).await?;
     check_cancel()?;
+    let bin = unpacked.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let tar = if cfg!(windows) {
             PathBuf::from(
@@ -310,21 +354,15 @@ pub async fn local_ai_download(app: AppHandle) -> Result<(), String> {
     .await
     .map_err(err)??;
     check_cancel()?;
-    let destination = root.join("pack");
-    if destination.exists() {
-        fs::remove_dir_all(&destination).map_err(err)?;
+    if engine_dir.exists() {
+        fs::remove_dir_all(&engine_dir).map_err(err)?;
     }
-    fs::rename(pack, destination).map_err(err)?;
-    let marker = root.join("disabled");
-    if marker.exists() {
-        fs::remove_file(marker).map_err(err)?;
-    }
-    Ok(())
+    fs::rename(unpacked, engine_dir).map_err(err)
 }
 
 #[tauri::command]
 pub fn local_ai_cancel() {
-    if DOWNLOADING.load(Relaxed) {
+    if DOWNLOADING.load(Relaxed) != 0 {
         CANCEL.store(true, Relaxed);
     }
 }
@@ -353,9 +391,9 @@ pub fn local_ai_delete(app: AppHandle) -> Result<(), String> {
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
     let root = root(&app)?;
     let _disk_lock = lock_installation(&root)?;
-    let pack = root.join("pack");
-    if pack.exists() {
-        fs::remove_dir_all(pack).map_err(err)?;
+    let model = root.join("pack").join(MODEL_FILE);
+    if model.exists() {
+        fs::remove_file(model).map_err(err)?;
     }
     Ok(())
 }
