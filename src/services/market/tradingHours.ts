@@ -1,9 +1,27 @@
-import type { MarketType } from "../../types/domain";
+import type { AutoRefreshMode, MarketProviderSettings, MarketType, StockCard } from "../../types/domain";
 import { TradingSessionCalendarRegistry, type TradingSessionSegment } from "./TradingSessionCalendar";
 import { getLocalDate, getMarketLocalParts } from "./barTime";
 
 export function isAnyMarketTrading(markets: MarketType[], date = new Date()): boolean {
   return [...new Set(markets)].some((market) => isMarketTrading(market, date));
+}
+
+export function getAutoRefreshMode(settings: Pick<MarketProviderSettings, "autoRefreshMode" | "autoRefreshEnabled">): AutoRefreshMode {
+  const mode = settings.autoRefreshMode;
+  return mode === "off" || mode === "on" || mode === "smart" ? mode : settings.autoRefreshEnabled ? "on" : "off";
+}
+
+export function isQuoteAutoRefreshActive(mode: AutoRefreshMode, cards: Pick<StockCard, "market" | "symbol">[], date = new Date()): boolean {
+  if (mode !== "smart") return mode === "on";
+  const markets = new Set<MarketType>();
+  for (const { market, symbol } of cards) {
+    if (market === "FUTURES") {
+      if (isMarketTrading(market, date, symbol)) return true;
+    } else {
+      markets.add(market);
+    }
+  }
+  return isAnyMarketTrading([...markets], date);
 }
 
 export function isMarketTrading(market: MarketType, date = new Date(), symbol = ""): boolean {

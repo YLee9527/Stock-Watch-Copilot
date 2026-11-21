@@ -44,6 +44,7 @@ pub struct TraySummaryPayload {
     pub requested_quote_provider_id: String,
     pub effective_quote_provider_id: String,
     pub auto_refresh_enabled: bool,
+    pub auto_refresh_mode: Option<crate::storage::AutoRefreshMode>,
     pub notifications_enabled: bool,
     pub near_buy_count: i64,
     pub near_sell_count: i64,
@@ -280,8 +281,13 @@ pub fn apply_tray_summary(app: &AppHandle, summary: &TraySummaryPayload) -> Resu
     state
         .auto_refresh
         .set_text(format!(
-            "{}{}",
+            "{}{}{}",
             labels.auto_refresh,
+            if summary.auto_refresh_mode == Some(crate::storage::AutoRefreshMode::Smart) {
+                labels.smart_prefix
+            } else {
+                ""
+            },
             if summary.auto_refresh_enabled {
                 labels.on
             } else {
@@ -356,6 +362,7 @@ struct TrayLabels {
     quit: &'static str,
     on: &'static str,
     off: &'static str,
+    smart_prefix: &'static str,
 }
 
 fn tray_labels(language: Option<&str>) -> TrayLabels {
@@ -374,6 +381,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
             quit: "Quit",
             on: "On",
             off: "Off",
+            smart_prefix: "Smart · ",
         };
     }
 
@@ -391,6 +399,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
         quit: "退出",
         on: "开启",
         off: "关闭",
+        smart_prefix: "智能 · ",
     }
 }
 

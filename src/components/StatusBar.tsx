@@ -1,5 +1,5 @@
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
-import type { MarketProviderId } from "../types/domain";
+import type { AutoRefreshMode, MarketProviderId } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
 import { horizontalOverlayScrollbarOptions } from "../services/scrollbars/overlayScrollbars";
 import { formatTime } from "../utils/format";
@@ -23,6 +23,7 @@ type StatusBarProps = {
   requestedQuoteProviderId: MarketProviderId;
   effectiveQuoteProviderId: MarketProviderId;
   autoRefresh: boolean;
+  autoRefreshMode?: AutoRefreshMode;
   refreshIntervalMs: number;
   lastUpdatedAt?: string;
   succeeded: number;
@@ -37,6 +38,7 @@ export function StatusBar({
   requestedQuoteProviderId,
   effectiveQuoteProviderId,
   autoRefresh,
+  autoRefreshMode,
   refreshIntervalMs,
   lastUpdatedAt,
   succeeded,
@@ -80,7 +82,9 @@ export function StatusBar({
         <span>
           {t("status.autoRefresh")}
           <b className={autoRefresh ? "status-auto-on" : "status-auto-off"}>
-            {autoRefresh ? t("status.autoRefreshOn", { seconds: refreshIntervalMs / 1000 }) : t("status.autoRefreshOff")}
+            {autoRefresh
+              ? t(autoRefreshMode === "smart" ? "status.autoRefreshSmartOn" : "status.autoRefreshOn", { seconds: refreshIntervalMs / 1000 })
+              : t(autoRefreshMode === "smart" ? "status.autoRefreshSmartPaused" : "status.autoRefreshOff")}
           </b>
         </span>
         <span>

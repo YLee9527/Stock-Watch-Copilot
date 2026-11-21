@@ -31,11 +31,12 @@ const TECHNICAL_AI_CHART_IMAGE_SETTINGS_SCHEMA_VERSION: &str =
     "012_technical_ai_chart_image_settings";
 const LEGACY_LOCAL_STORAGE_VERSION: &str = "legacy_local_storage_v1";
 const AGENT_DATA_RESET_VERSION: &str = "013_agent_cards_and_trades_only";
+const AUTO_REFRESH_MODE_SCHEMA_VERSION: &str = "015_auto_refresh_mode";
 const TASK_NOTIFICATION_SCHEMA_VERSION: &str = "014_task_notification_settings";
 const SETTINGS_ID: &str = "default";
 const SHARED_FLOATING_WINDOW_ID: &str = "default";
 const BACKUP_FORMAT: &str = "stock-watch-copilot-pro-backup";
-const BACKUP_FORMAT_VERSION: u32 = 7;
+const BACKUP_FORMAT_VERSION: u32 = 8;
 const BACKUP_TABLES: &[&str] = &[
     "stock_lanes",
     "stock_cards",
@@ -151,6 +152,37 @@ pub struct StockCardPayload {
     pub row_version: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AutoRefreshMode {
+    Off,
+    On,
+    Smart,
+}
+
+impl AutoRefreshMode {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            "on" => Some(Self::On),
+            "smart" => Some(Self::Smart),
+            _ => None,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On => "on",
+            Self::Smart => "smart",
+        }
+    }
+
+    fn from_legacy(enabled: bool) -> Self {
+        if enabled { Self::On } else { Self::Off }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettingsPayload {
@@ -160,6 +192,8 @@ pub struct AppSettingsPayload {
     pub chart_fallback_provider_ids: Vec<String>,
     pub refresh_interval_ms: i64,
     pub auto_refresh_enabled: bool,
+    #[serde(default)]
+    pub auto_refresh_mode: Option<AutoRefreshMode>,
     pub request_timeout_ms: i64,
     pub near_price_threshold: f64,
     pub notifications_enabled: bool,
@@ -638,6 +672,9 @@ fn json_value_to_sql(value: &JsonValue) -> Result<SqlValue, String> {
 
 // Only known omissions from older formats receive defaults. Unknown fields and explicit nulls stay invalid.
 fn legacy_backup_column_default(version:u32,table:&str,column:&str)->Option<JsonValue>{
+    if version < 8 && table == "app_settings" && column == "auto_refresh_mode" {
+        return Some(JsonValue::String(String::new()));
+    }
     if table=="stock_cards" && matches!(column,"planned_buy_quantity"|"planned_sell_quantity"){return Some(JsonValue::Null)}
     if version<5 && table=="research_runs" && column=="selection_review"{return Some(JsonValue::Null)}
     if version<=6 {
@@ -671,6 +708,8 @@ fn restore_row_for_import(
                 .get(&column.name)
                 .cloned()
                 .ok_or_else(|| format!("local setting is unavailable: {}", column.name))?
+        } else if table == "app_settings" && column.name == "auto_refresh_mode" && format_version < 8 {
+            JsonValue::from(legacy_refresh_mode(source).as_str())
         } else if let Some(value)=legacy_backup_column_default(format_version,table,&column.name) {
             value
         } else if table == "floating_stock_windows" {
@@ -966,6 +1005,12 @@ fn validate_reference(
     }
 }
 
+fn legacy_refresh_mode(row: &JsonMap<String, JsonValue>) -> AutoRefreshMode {
+    let enabled = row.get("auto_refresh_enabled")
+        .is_some_and(|value| value.as_bool().unwrap_or_else(|| int_to_bool(value.as_i64().unwrap_or_default())));
+    AutoRefreshMode::from_legacy(enabled)
+}
+
 fn backup_counts(count: impl Fn(&str) -> usize) -> BackupCounts {
     BackupCounts {
         lanes: count("stock_lanes"),
@@ -1072,10 +1117,16 @@ impl StorageDb {
         let mut tables = BTreeMap::new();
         for table in BACKUP_TABLES {
             let columns = self.backup_manifest_columns(table)?;
-            tables.insert(
-                (*table).to_string(),
-                self.read_table_rows_as_json(table, &columns)?,
-            );
+            let mut rows = self.read_table_rows_as_json(table, &columns)?;
+            if *table == "app_settings" {
+                for row in &mut rows {
+                    if row.get("auto_refresh_mode").and_then(JsonValue::as_str) == Some("") {
+                        let mode = legacy_refresh_mode(row);
+                        row.insert("auto_refresh_mode".into(), JsonValue::from(mode.as_str()));
+                    }
+                }
+            }
+            tables.insert((*table).to_string(), rows);
         }
 
         Ok(BackupManifestV1 {
@@ -1147,6 +1198,13 @@ impl StorageDb {
         crate::selection::batches::validate_backup(&manifest.data.tables)?;
         crate::selection::studies::validate_backup(&manifest.data.tables)?;
         validate_backup_ids_and_references(manifest)?;
+        for row in backup_rows(manifest, "app_settings")? {
+            if let Some(mode) = row.get("auto_refresh_mode") {
+                if mode.as_str().and_then(AutoRefreshMode::parse).is_none() {
+                    return Err("backup has an invalid auto refresh mode".into());
+                }
+            }
+        }
         validate_backup_numeric_values(manifest)
     }
 
@@ -1369,8 +1427,8 @@ impl StorageDb {
                 stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                 ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                 openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at, notify_task_completed_enabled
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)",
+                default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at, notify_task_completed_enabled, auto_refresh_mode
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)",
             params![
                 SETTINGS_ID,
                 state.settings.quote_provider_id,
@@ -1403,7 +1461,9 @@ impl StorageDb {
                 normalize_analysis_horizon(&state.settings.default_analysis_horizon),
                 bool_to_int(state.settings.technical_ai_include_chart_image),
                 now_iso(),
-                bool_to_int(state.settings.notify_task_completed_enabled)
+                bool_to_int(state.settings.notify_task_completed_enabled),
+                state.settings.auto_refresh_mode
+                    .unwrap_or_else(|| AutoRefreshMode::from_legacy(state.settings.auto_refresh_enabled)).as_str()
             ],
         )
         .map_err(|error| format!("failed to insert app settings: {error}"))?;
@@ -1516,8 +1576,8 @@ impl StorageDb {
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at, notify_task_completed_enabled
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32)
+                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, updated_at, notify_task_completed_enabled, auto_refresh_mode
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33)
                 ON CONFLICT(id) DO UPDATE SET
                     active_provider_id = excluded.active_provider_id,
                     fallback_provider_ids = excluded.fallback_provider_ids,
@@ -1549,7 +1609,8 @@ impl StorageDb {
                     default_analysis_horizon = excluded.default_analysis_horizon,
                     technical_ai_include_chart_image = excluded.technical_ai_include_chart_image,
                     notify_task_completed_enabled = excluded.notify_task_completed_enabled,
-                    updated_at = excluded.updated_at WHERE ?33=1",
+                    auto_refresh_mode = excluded.auto_refresh_mode,
+                    updated_at = excluded.updated_at WHERE ?34=1",
                 params![
                     SETTINGS_ID,
                     settings.quote_provider_id,
@@ -1583,6 +1644,8 @@ impl StorageDb {
                     bool_to_int(settings.technical_ai_include_chart_image),
                     now_iso(),
                     bool_to_int(settings.notify_task_completed_enabled),
+                    settings.auto_refresh_mode
+                        .unwrap_or_else(|| AutoRefreshMode::from_legacy(settings.auto_refresh_enabled)).as_str(),
                     bool_to_int(overwrite_existing)
                 ],
             )
@@ -1593,7 +1656,10 @@ impl StorageDb {
 
     pub fn toggle_auto_refresh_enabled(&mut self) -> Result<AppSettingsPayload, String> {
         let mut settings = self.load_settings()?;
-        settings.auto_refresh_enabled = !settings.auto_refresh_enabled;
+        let mode = settings.auto_refresh_mode
+            .unwrap_or_else(|| AutoRefreshMode::from_legacy(settings.auto_refresh_enabled));
+        settings.auto_refresh_enabled = mode == AutoRefreshMode::Off;
+        settings.auto_refresh_mode = Some(AutoRefreshMode::from_legacy(settings.auto_refresh_enabled));
         self.save_app_settings(settings)
     }
 
@@ -2373,6 +2439,15 @@ impl StorageDb {
             }
             self.record_migration(TASK_NOTIFICATION_SCHEMA_VERSION)?;
         }
+        if !self.migration_applied(AUTO_REFRESH_MODE_SCHEMA_VERSION)? {
+            if self.table_exists("app_settings")? && !self.column_exists("app_settings", "auto_refresh_mode")? {
+                self.connection.execute(
+                    "ALTER TABLE app_settings ADD COLUMN auto_refresh_mode TEXT NOT NULL DEFAULT ''
+                     CHECK (auto_refresh_mode IN ('', 'off', 'on', 'smart'))", [],
+                ).map_err(|error| error.to_string())?;
+            }
+            self.record_migration(AUTO_REFRESH_MODE_SCHEMA_VERSION)?;
+        }
         crate::technical_alerts::apply_schema(&mut self.connection)?;
         crate::market_intelligence::apply_schema(&mut self.connection)?;
         if !self.migration_applied(AGENT_DATA_RESET_VERSION)? {
@@ -3122,13 +3197,14 @@ impl StorageDb {
                     stale_after_ms, launch_at_login_enabled, floating_window_initial_position,
                     ai_analysis_provider_id, codex_cli_path, openai_compatible_base_url,
                     openai_compatible_model, ai_analysis_prompt, technical_ai_prompt, ai_analysis_timeout_ms,
-                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, notify_task_completed_enabled
+                    default_analysis_type, default_analysis_horizon, technical_ai_include_chart_image, notify_task_completed_enabled, auto_refresh_mode
                 FROM app_settings
                 WHERE id = ?1",
                 params![SETTINGS_ID],
                 |row| {
                     let quote_fallback_provider_ids: String = row.get(1)?;
                     let chart_fallback_provider_ids: String = row.get(3)?;
+                    let auto_refresh_enabled = int_to_bool(row.get(5)?);
                     Ok(AppSettingsPayload {
                         quote_provider_id: row.get(0)?,
                         quote_fallback_provider_ids: serde_json::from_str(&quote_fallback_provider_ids)
@@ -3136,7 +3212,9 @@ impl StorageDb {
                         chart_provider_id: row.get(2)?,
                         chart_fallback_provider_ids: serde_json::from_str(&chart_fallback_provider_ids).unwrap_or_default(),
                         refresh_interval_ms: row.get(4)?,
-                        auto_refresh_enabled: int_to_bool(row.get::<_, i64>(5)?),
+                        auto_refresh_enabled,
+                        auto_refresh_mode: Some(AutoRefreshMode::parse(&row.get::<_, String>(30)?)
+                            .unwrap_or_else(|| AutoRefreshMode::from_legacy(auto_refresh_enabled))),
                         request_timeout_ms: row.get(6)?,
                         near_price_threshold: row.get(7)?,
                         notifications_enabled: int_to_bool(row.get::<_, i64>(8)?),
@@ -4658,6 +4736,31 @@ mod tests {
     }
 
     #[test]
+    fn refresh_mode_persists_and_legacy_backups_restore_the_previous_switch() {
+        let mut db = test_db();
+        db.save_business_state(sample_state()).unwrap();
+        let mut settings = db.load_settings().unwrap();
+        assert_eq!(settings.auto_refresh_mode, Some(AutoRefreshMode::On));
+        settings.auto_refresh_mode = Some(AutoRefreshMode::Smart);
+        settings.auto_refresh_enabled = false;
+        assert_eq!(
+            db.save_app_settings(settings).unwrap().auto_refresh_mode,
+            Some(AutoRefreshMode::Smart)
+        );
+        let backup = db.export_backup_manifest(serde_json::json!({})).unwrap();
+        let mut legacy = backup.clone();
+        legacy.format_version = 7;
+        let row = &mut legacy.data.tables.get_mut("app_settings").unwrap()[0];
+        row.remove("auto_refresh_mode");
+        row.insert("auto_refresh_enabled".into(), JsonValue::from(1));
+        db.import_backup(&legacy).unwrap();
+        assert_eq!(db.load_settings().unwrap().auto_refresh_mode, Some(AutoRefreshMode::On));
+        db.import_backup(&backup).unwrap();
+        assert_eq!(db.load_settings().unwrap().auto_refresh_mode, Some(AutoRefreshMode::Smart));
+        assert_eq!(db.toggle_auto_refresh_enabled().unwrap().auto_refresh_mode, Some(AutoRefreshMode::Off));
+    }
+
+    #[test]
     fn backup_files_are_written_and_read_as_versioned_json() {
         let mut db = test_db();
         db.save_business_state(sample_state()).unwrap();
@@ -4744,6 +4847,7 @@ mod tests {
                 chart_fallback_provider_ids: Vec::new(),
                 refresh_interval_ms: 3000,
                 auto_refresh_enabled: true,
+                auto_refresh_mode: None,
                 request_timeout_ms: 5000,
                 near_price_threshold: 0.01,
                 notifications_enabled: false,

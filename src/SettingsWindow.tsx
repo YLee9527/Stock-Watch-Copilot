@@ -17,6 +17,7 @@ import { useI18n } from "./services/i18n/useI18n";
 import { toProviderDescriptor } from "./services/market/MarketDataProvider";
 import { marketProviderIcon } from "./services/market/providerDisplay";
 import { ProviderRegistry } from "./services/market/ProviderRegistry";
+import { getAutoRefreshMode } from "./services/market/tradingHours";
 import { NotificationService, type NotificationPermissionStatus } from "./services/notifications/NotificationService";
 import { applyThemePreference, type UiPreferences, type UiTheme } from "./services/preferences/UiPreferences";
 import { useUiPreferences } from "./services/preferences/useUiPreferences";
@@ -228,12 +229,23 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
               />
             </SettingsGroup>
             <SettingsGroup title={label("行情刷新", "Quote refresh")}>
-              <ToggleRow
-                label={t("settings.autoRefresh")}
-                description={t("settings.autoRefreshDescription")}
-                checked={settings.autoRefreshEnabled}
-                onChange={(checked) => updateSettings((current) => ({ ...current, autoRefreshEnabled: checked }))}
-              />
+              <div className="settings-row settings-refresh-mode">
+                <div>
+                  <b id="settings-refresh-mode-label">{t("settings.autoRefresh")}</b>
+                  <p id="settings-refresh-mode-description">{t("settings.autoRefreshDescription")}</p>
+                </div>
+                <div className="settings-refresh-segments" role="radiogroup" aria-labelledby="settings-refresh-mode-label" aria-describedby="settings-refresh-mode-description">
+                  {([
+                    ["off", t("settings.autoRefreshOff")],
+                    ["on", t("settings.autoRefreshOn")],
+                    ["smart", t("settings.autoRefreshSmart")],
+                  ] as const).map(([mode, text]) => <label key={mode}>
+                    <input type="radio" name="quote-refresh-mode" value={mode} checked={getAutoRefreshMode(settings) === mode}
+                      onChange={() => updateSettings((current) => ({ ...current, autoRefreshMode: mode, autoRefreshEnabled: mode === "on" }))} />
+                    <span>{text}</span>
+                  </label>)}
+                </div>
+              </div>
               <SelectRow
                 label={t("settings.refreshInterval")}
                 value={String(settings.refreshIntervalMs)}

@@ -3,6 +3,7 @@ import { emit } from "@tauri-apps/api/event";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { createDefaultAppState } from "../../data/defaultState";
 import type { SupportedLanguage } from "../i18n/I18nService";
+import { getAutoRefreshMode } from "../market/tradingHours";
 import {
   normalizeUiPreferences,
   readUiPreferencesFromLocalStorage,
@@ -938,6 +939,9 @@ export function normalizeSettings(
     quoteFallbackProviderIds,
     chartProviderId,
     chartFallbackProviderIds,
+    autoRefreshMode: getAutoRefreshMode(settings?.autoRefreshMode != null || typeof settings?.autoRefreshEnabled === "boolean"
+      ? { autoRefreshMode: settings.autoRefreshMode, autoRefreshEnabled: settings.autoRefreshEnabled ?? fallback.autoRefreshEnabled }
+      : fallback),
     enableQuoteFallback: settings?.enableQuoteFallback ?? settings?.enableFallback ?? fallback.enableQuoteFallback,
     enableChartFallback: settings?.enableChartFallback ?? fallback.enableChartFallback,
     floatingWindowInitialPosition,
@@ -963,6 +967,7 @@ function toPersistedSettings(settings: MarketProviderSettings): MarketProviderSe
     chartFallbackProviderIds: settings.chartFallbackProviderIds.filter((providerId) => providerId !== "mock"),
     refreshIntervalMs: settings.refreshIntervalMs,
     autoRefreshEnabled: settings.autoRefreshEnabled,
+    autoRefreshMode: getAutoRefreshMode(settings),
     requestTimeoutMs: settings.requestTimeoutMs,
     nearPriceThreshold: settings.nearPriceThreshold,
     notificationsEnabled: settings.notificationsEnabled,

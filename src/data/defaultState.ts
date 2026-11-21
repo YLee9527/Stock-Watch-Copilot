@@ -1,5 +1,4 @@
 import type { AppState, MarketProviderSettings, StockCard, StockLane } from "../types/domain";
-import { isAnyMarketTrading } from "../services/market/tradingHours";
 import { toAshareInstrumentId } from "../services/market/securityIdentity";
 
 const now = "2026-06-02T00:00:00.000Z";
@@ -67,7 +66,7 @@ export const defaultCards: StockCard[] = [
 
 export const defaultAppState: AppState = createDefaultAppState();
 
-export function createDefaultAppState(date = new Date()): AppState {
+export function createDefaultAppState(): AppState {
   const cards = defaultCards.map((card) => ({ ...card }));
 
   return {
@@ -76,10 +75,7 @@ export function createDefaultAppState(date = new Date()): AppState {
     cards,
     settings: {
       ...defaultMarketProviderSettings,
-      autoRefreshEnabled: isAnyMarketTrading(
-        cards.map((card) => card.market),
-        date
-      )
+      autoRefreshMode: "smart"
     }
   };
 }

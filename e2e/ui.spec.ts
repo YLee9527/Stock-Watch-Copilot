@@ -190,6 +190,43 @@ test("cancels safely and announces a newly promoted market snapshot", async ({ p
   await expect(page.getByRole("button", { name: /稳定筛选|Stable scanner/ })).toHaveClass(/active/);
 });
 
+test("chooses an automatic refresh mode with a segmented control", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto("/#/settings");
+  const modes = page.getByRole("radiogroup", { name: "自动刷新" });
+  const smart = modes.getByRole("radio", { name: "智能" });
+  const off = modes.getByRole("radio", { name: "关闭" });
+  const on = modes.getByRole("radio", { name: "打开" });
+  await expect(smart).toBeChecked();
+  await off.check();
+  await expect(off).toBeChecked();
+  await off.press("ArrowRight");
+  await expect(on).toBeChecked();
+  await on.press("ArrowRight");
+  await expect(smart).toBeChecked();
+  await expect(page.getByRole("button", { name: "立即刷新", exact: true })).toBeEnabled();
+  expect(await page.locator(".settings-window").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("smart automatic refresh pauses at lunch and resumes at the next session", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-06-02T03:55:00Z") });
+  await page.goto("/");
+  const status = page.locator(".statusbar");
+  const refreshMode = status.locator(".status-left b").first();
+  await expect(refreshMode).toHaveText("智能 · 3s");
+  const updatedAt = status.locator(".status-left b").nth(1);
+  await expect(updatedAt).not.toHaveText("--");
+  await page.clock.fastForward(6 * 60_000);
+  await expect(refreshMode).toHaveText("智能 · 休市暂停");
+  const lunchTimestamp = await updatedAt.textContent();
+  await page.clock.fastForward(30_000);
+  await expect(updatedAt).toHaveText(lunchTimestamp!);
+  await page.clock.fastForward(60 * 60_000);
+  await expect(refreshMode).toHaveText("智能 · 3s");
+  await page.clock.runFor(5000);
+  await expect(updatedAt).not.toHaveText(lunchTimestamp!);
+});
+
 test("shows full backup import and export entries in Data & Storage", async ({ page }) => {
   await page.goto("/#/settings/storage");
   await expect(page.getByRole("button", { name: /导出完整备份|Export full backup/ })).toBeVisible();

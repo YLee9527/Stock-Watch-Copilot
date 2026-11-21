@@ -3865,6 +3865,30 @@ button.information-card:hover .information-title {
 .settings-switch:checked::before { transform: translateX(15px); background: var(--accent-ink); }
 .settings-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+.settings-refresh-segments {
+  justify-self: end;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--soft-bg);
+}
+.settings-refresh-segments label { position: relative; cursor: pointer; }
+.settings-refresh-segments input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.settings-refresh-segments span {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 5px;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.settings-refresh-segments input:checked + span { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.settings-refresh-segments input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .settings-btn {
   min-width: 0;
 }
@@ -3878,6 +3902,11 @@ button.information-card:hover .information-title {
   .settings-nav-item { white-space: nowrap; }
   .settings-content-inner { padding-block: 20px; }
   .settings-row { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
+}
+
+@media (max-width: 460px) {
+  .settings-row.settings-refresh-mode { grid-template-columns: minmax(0, 1fr); }
+  .settings-refresh-segments { justify-self: start; }
 }
 
 .settings-prompt-editor textarea {

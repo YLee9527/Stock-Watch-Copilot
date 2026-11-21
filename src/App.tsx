@@ -3,12 +3,13 @@ import { SettingsWindow } from "./SettingsWindow";
 import { modelProviders, type EffectiveModels } from "./services/analysis/ModelProviderService";
 import { TaskManager } from "./components/research/TaskManager";
 import type { ScheduleContext } from "./components/research/taskSchedules";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertSettingsDialog, type TechnicalAlertSave } from "./components/AlertSettingsDialog";
 import { CardAlertsContext } from "./components/CardAlertIcons";
 import { CardIntradayContext } from "./components/StockSparkline";
 import { CardIntradayCache } from "./services/market/CardIntradayCache";
 import { isLongChartInterval } from "./services/market/barTime";
+import { getAutoRefreshMode, isQuoteAutoRefreshActive } from "./services/market/tradingHours";
 import { FinancialVisibilityContext } from "./components/FinancialVisibilityContext";
 import { nativeIntradayPersistence } from "./services/market/IntradayPersistence";
 import { portfolioProfit } from "./services/board/portfolioProfit";
@@ -61,8 +62,7 @@ import type {
   TechnicalAiReport,
   TechnicalAiRequest,
   TechnicalAnalysisResult,
-  TechnicalInterpretationResult,
-  TraySummary
+  TechnicalInterpretationResult
 } from "./types/domain";
 import type { DropPlacement } from "./services/board/reorder";
 import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
@@ -189,6 +189,11 @@ export default function App() {
   const [showLanding, setShowLanding] = useState(() => !launchWasEntered());
   const [loadError, setLoadError] = useState("");
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
+  const [marketMinute, setMarketMinute] = useState(() => Math.floor(Date.now() / 60_000));
+  const autoRefreshMode = getAutoRefreshMode(appState.settings);
+  const autoRefreshActive = useMemo(() => isQuoteAutoRefreshActive(
+    autoRefreshMode, appState.cards, new Date(marketMinute * 60_000)
+  ), [autoRefreshMode, appState.cards, marketMinute]);
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
   const [alertStates, setAlertStates] = useState<AlertState[]>([]);
   const [technicalAlertSubscriptions, setTechnicalAlertSubscriptions] = useState<TechnicalAlertSubscription[]>([]);
@@ -466,20 +471,6 @@ export default function App() {
         void storage.restoreFloatingStockWindows().then(setFloatingWindows).catch((error) => {
           console.error("failed to restore floating windows", error);
         });
-        void storage.updateTraySummary(
-          withFloatingPinnedCount(
-            alertService.evaluate({
-              cards: loadedState.cards,
-              quotes: cachedQuoteMap,
-              settings: loadedState.settings,
-              alertStates: loadedAlertStates,
-              refreshResult: cachedRefresh,
-              language
-            }).summary,
-            loadedFloatingWindows
-          ),
-          language
-        );
         setLoadStatus("ready");
       } catch (error) {
         if (cancelled) {
@@ -659,11 +650,8 @@ export default function App() {
           console.error("failed to append alert events", error);
         });
       }
-      void storage.updateTraySummary(withFloatingPinnedCount(evaluation.summary, floatingWindows), language).catch((error) => {
-        console.error("failed to update tray summary", error);
-      });
     },
-    [appState.cards, appState.settings, floatingWindows, language, positionSummaries]
+    [appState.cards, appState.settings, language, positionSummaries]
   );
 
   const recalculateAlertStateOnly = useCallback(
@@ -683,11 +671,8 @@ export default function App() {
       void storage.saveAlertStates(evaluation.states).catch((error) => {
         console.error("failed to save alert states", error);
       });
-      void storage.updateTraySummary(withFloatingPinnedCount(evaluation.summary, floatingWindows), language).catch((error) => {
-        console.error("failed to update tray summary", error);
-      });
     },
-    [appState.settings, floatingWindows, language, lastRefresh, positionSummaries]
+    [appState.settings, language, lastRefresh, positionSummaries]
   );
 
   const refreshQuotes = useCallback(async () => {
@@ -714,13 +699,10 @@ export default function App() {
     await evaluateAlerts(result, nextQuotes);
   }, [appState.cards, evaluateAlerts]);
 
+  const refreshCurrentQuotes = useEffectEvent(refreshQuotes);
   useEffect(() => {
-    if (loadStatus !== "ready") {
-      return;
-    }
-
-    void refreshQuotes();
-  }, [loadStatus, refreshQuotes, appState.settings.quoteProviderId]);
+    if (loadStatus === "ready") void refreshCurrentQuotes();
+  }, [loadStatus, appState.cards, appState.settings.quoteProviderId]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !canUseTauriEvents()) {
@@ -812,10 +794,15 @@ export default function App() {
       refreshResult: lastRefresh,
       language
     }).summary;
-    void storage.updateTraySummary(withFloatingPinnedCount(summary, floatingWindows), language).catch((error) => {
+    void storage.updateTraySummary({
+      ...summary,
+      autoRefreshMode,
+      autoRefreshEnabled: autoRefreshActive,
+      floatingPinnedCount: floatingWindows.filter((window) => window.isPinned).length
+    }, language).catch((error) => {
       console.error("failed to update tray summary", error);
     });
-  }, [appState.cards, appState.settings, floatingWindows, language, lastRefresh, loadStatus]);
+  }, [alertStates, appState.cards, appState.settings, autoRefreshActive, autoRefreshMode, floatingWindows, language, lastRefresh, loadStatus]);
 
   useEffect(() => {
     if (loadStatus !== "ready") {
@@ -823,7 +810,9 @@ export default function App() {
     }
 
     const timer = window.setInterval(() => {
-      setCurrentTime(new Date().toLocaleTimeString(language, { hour12: false }));
+      const now = new Date();
+      setCurrentTime(now.toLocaleTimeString(language, { hour12: false }));
+      setMarketMinute(Math.floor(now.getTime() / 60_000));
     }, 1000);
 
     return () => window.clearInterval(timer);
@@ -923,15 +912,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (loadStatus !== "ready" || !appState.settings.autoRefreshEnabled) return;
+    if (loadStatus !== "ready" || !autoRefreshActive) return;
     const timer = window.setInterval(() => {
+      if (!isQuoteAutoRefreshActive(autoRefreshMode, appState.cards)) return;
       void refreshQuotes();
       if (detailCard && !settingsOpen && !document.hidden) {
         void loadDetailChart(detailCard, detailChartInterval, true);
       }
     }, appState.settings.refreshIntervalMs);
     return () => window.clearInterval(timer);
-  }, [appState.settings.autoRefreshEnabled, appState.settings.refreshIntervalMs, detailCard, detailChartInterval, loadDetailChart, loadStatus, refreshQuotes, settingsOpen]);
+  }, [appState.cards, autoRefreshActive, autoRefreshMode, appState.settings.refreshIntervalMs, detailCard, detailChartInterval, loadDetailChart, loadStatus, refreshQuotes, settingsOpen]);
 
   const detailTechnicalAnalysis: TechnicalAnalysisResult | null = detailChartResult?.series?.kind === "kline"
     ? technicalAnalysisEngine.analyze(detailChartResult.series)
@@ -1770,7 +1760,7 @@ export default function App() {
         quote={stockPageQuote}
         provider={informationProvider}
         onProviderChange={provider => storage.saveUiPreferences({ ...storage.loadUiPreferences(), companyInformationProvider: provider })}
-        autoRefresh={appState.settings.autoRefreshEnabled}
+        autoRefresh={autoRefreshActive}
         refreshIntervalMs={appState.settings.refreshIntervalMs}
         active={!settingsOpen}
         onBack={closeStockPage}
@@ -1817,7 +1807,7 @@ export default function App() {
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}
         />
-        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !taskManager && !stockPageOpen && !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: appState.settings.autoRefreshEnabled }}>
+        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !taskManager && !stockPageOpen && !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: autoRefreshActive }}>
         <CardAlertsContext.Provider value={technicalAlertSubscriptions}><ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}
@@ -1889,7 +1879,8 @@ export default function App() {
         modelActivity={modelActivity}
         requestedQuoteProviderId={appState.settings.quoteProviderId}
         effectiveQuoteProviderId={lastRefresh.effectiveQuoteProviderId}
-        autoRefresh={appState.settings.autoRefreshEnabled}
+        autoRefreshMode={autoRefreshMode}
+        autoRefresh={autoRefreshActive}
         refreshIntervalMs={appState.settings.refreshIntervalMs}
         lastUpdatedAt={lastRefresh.finishedAt}
         succeeded={lastRefresh.succeeded}
@@ -2108,13 +2099,6 @@ function createFloatingSnapshots(input: {
     });
 
   return snapshots;
-}
-
-function withFloatingPinnedCount(summary: TraySummary, floatingWindows: FloatingStockWindow[]): TraySummary {
-  return {
-    ...summary,
-    floatingPinnedCount: floatingWindows.filter((window) => window.isPinned).length
-  };
 }
 
 function canUseTauriEvents(): boolean {

@@ -824,12 +824,15 @@ export type MarketProviderDescriptor = {
   enabled: boolean;
 };
 
+export type AutoRefreshMode = "off" | "on" | "smart";
+
 export type MarketProviderSettings = {
   quoteProviderId: MarketProviderId;
   quoteFallbackProviderIds: MarketProviderId[];
   chartProviderId: MarketProviderId;
   chartFallbackProviderIds: MarketProviderId[];
   autoRefreshEnabled: boolean;
+  autoRefreshMode?: AutoRefreshMode;
   refreshIntervalMs: number;
   requestTimeoutMs: number;
   nearPriceThreshold: number;
@@ -1068,6 +1071,7 @@ export type TraySummary = {
   requestedQuoteProviderId: MarketProviderId;
   effectiveQuoteProviderId: MarketProviderId;
   autoRefreshEnabled: boolean;
+  autoRefreshMode?: AutoRefreshMode;
   notificationsEnabled: boolean;
   nearBuyCount: number;
   nearSellCount: number;
