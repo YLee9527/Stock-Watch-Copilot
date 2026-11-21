@@ -373,7 +373,7 @@
 
 .research-reading-area { position: relative; display: flex; flex: 1; min-height: 0; }
 .research-reading-area .research-scroll { min-width: 0; }
-.research-main { --research-outline-width: clamp(182px, 19cqw, 246px); }
+.research-main { --research-outline-width: clamp(214px, 24cqw, 294px); }
 .research-reading-area:has(.research-outline) .research-scroll {
   padding-inline-end: max(42px, clamp(16px, 3.5cqw, 56px));
 }
@@ -420,18 +420,47 @@
 }
 .research-outline button:is(:hover, :focus-visible, [aria-current]) { color: var(--fg); }
 .research-outline button:focus-visible { outline-offset: -2px; }
-.research-outline-title {
+.research-outline-preview {
+  display: none;
   min-width: 0;
-  visibility: hidden;
+  grid-column: 1;
+}
+.research-outline-title {
+  display: block;
+  color: inherit;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.research-outline:is(:hover, :has(:focus-visible)) .research-outline-title {
-  visibility: visible;
-  margin-inline: 14px 2px;
+.research-outline:is(:hover, :has(:focus-visible)) .research-outline-preview {
+  display: block;
+  padding: 7px 2px 7px 12px;
+}
+.research-outline:is(:hover, :has(:focus-visible)) button + button {
+  box-shadow: inset 0 1px var(--border);
+}
+.research-outline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-block-start: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.research-outline-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-block-start: 3px;
+  color: var(--muted);
+  font-weight: 400;
 }
 .research-outline-mark {
+  grid-column: 2;
   justify-self: center;
   width: 8px;
   height: 2px;

@@ -61,11 +61,11 @@ function closingFence(marker: string): RegExp {
   return new RegExp(`^\\s*${marker[0]}{${marker.length},}\\s*$`);
 }
 
-function plainHeading(text: string, depth = 0): string {
+function plainInline(text: string, depth = 0): string {
   if (depth > 8) return text;
   return text.replace(inlineTokens, (token, ticks, code, label, url, bold, strong, deleted, emphasis, italic, highlight) => {
     const formatted = url ? label : bold || strong || deleted || emphasis || italic || highlight;
-    return ticks ? code : formatted ? plainHeading(formatted, depth + 1) : token;
+    return ticks ? code : formatted ? plainInline(formatted, depth + 1) : token;
   });
 }
 
@@ -74,7 +74,7 @@ export function researchReportTitle(report: string): string {
   if (!firstLine) return "";
   const markdownTitle = firstLine.match(heading)?.[2];
   const boldTitle = firstLine.trim().match(/^(?:\*\*(.+?)\*\*|__(.+?)__)$/);
-  return plainHeading(markdownTitle ?? boldTitle?.[1] ?? boldTitle?.[2] ?? "").trim();
+  return plainInline(markdownTitle ?? boldTitle?.[1] ?? boldTitle?.[2] ?? "").trim();
 }
 
 const rule = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
@@ -86,6 +86,32 @@ function tableAt(lines: string[], i: number): boolean {
     && cells(lines[i + 1]).every(cell => /^:?-{3,}:?$/.test(cell))
     && cells(lines[i]).length === cells(lines[i + 1]).length;
 }
+
+export function researchReportExcerpt(report: string, hasTitle: boolean): string {
+  const lines = report.trim().split(/\r\n?|\n/);
+  for (let i = hasTitle ? 1 : 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    const code = line.match(fence);
+    if (code) {
+      const close = closingFence(code[1]);
+      while (++i < lines.length && !close.test(lines[i])) { /* skip code */ }
+      continue;
+    }
+    if (tableAt(lines, i)) {
+      i++;
+      while (lines[i + 1]?.trim() && lines[i + 1].includes("|")) i++;
+      continue;
+    }
+    if (!line || heading.test(line) || rule.test(line)) continue;
+    const text = plainInline((line.match(listItem)?.[3] ?? line).replace(/^>\s*/, ""))
+      .replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const characters = Array.from(text);
+    return characters.length > 160 ? characters.slice(0, 160).join("").trimEnd() + "…" : text;
+  }
+  return "";
+}
+
 function blockStart(lines: string[], i: number): boolean {
   const line = lines[i] ?? "";
   return !line.trim() || heading.test(line) || fence.test(line) || rule.test(line)

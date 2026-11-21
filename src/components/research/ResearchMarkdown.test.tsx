@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ResearchMarkdown, researchLink, researchReportTitle } from "./ResearchMarkdown";
+import { ResearchMarkdown, researchLink, researchReportExcerpt, researchReportTitle } from "./ResearchMarkdown";
 
 const render = (text: string) => renderToStaticMarkup(<ResearchMarkdown text={text} />);
 
@@ -13,6 +13,13 @@ describe("research report Markdown", () => {
     expect(researchReportTitle("## [季度业绩](https://example.com) 与 `现金流`")).toBe("季度业绩 与 现金流");
     expect(researchReportTitle("北京时间：07:30\n\n## 一、A股盘前背景")).toBe("");
     expect(researchReportTitle("~~~text\n# 示例\n~~~\n\n## 附录")).toBe("");
+  });
+  it("takes a plain-text excerpt from older and newer reports without duplicating titles or markup", () => {
+    const report = "**季度跟踪**\r\n\r\n~~~text\r\n内部示例\r\n~~~\r\n## 核心判断\r\n| 项目 | 数值 |\r\n| --- | --- |\r\n| 收入 | 10 |\r\n- **收入**增长，见[报告](https://example.com)。";
+    expect(researchReportExcerpt(report, true)).toBe("收入增长，见报告。");
+    expect(researchReportExcerpt("【核心判断】保持观察", false)).toBe("【核心判断】保持观察");
+    expect(researchReportExcerpt("## 标题\n\n---", true)).toBe("");
+    expect(researchReportExcerpt("📈".repeat(161), false)).toBe("📈".repeat(160) + "…");
   });
   it("renders headings, emphasis, nested lists, quotations, code and comparison tables", () => {
     const html = render("## 核心判断\n\n**增长**与*风险*\n\n1. 事实\n   - 子项\n2. 推断\n\n> 待核实\n\n```ts\nconst value = 1;\n```\n\n| 周期 | 观点 |\n| --- | ---: |\n| 短期 | 观察 |\n| 长期 | `增长` |\n");

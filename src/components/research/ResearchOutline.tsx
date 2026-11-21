@@ -1,20 +1,32 @@
-import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { researchReportTitle } from "./ResearchMarkdown";
+import { type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { SupportedLanguage } from "../../services/i18n/I18nService";
+import { researchReportExcerpt, researchReportTitle } from "./ResearchMarkdown";
 
 type Props = {
-  runs: { id: string; question: string; report: string }[];
+  runs: { id: string; question: string; report: string; created: number; status: string }[];
   scrollRef: RefObject<HTMLDivElement | null>;
   label: string;
   untitled: string;
+  language: SupportedLanguage;
+  statuses: Record<string, string>;
 };
 
-export function ResearchOutline({ runs, scrollRef, label, untitled }: Props) {
+export function ResearchOutline({ runs, scrollRef, label, untitled, language, statuses }: Props) {
   const railRef = useRef<HTMLElement>(null);
   const jumpPosition = useRef<number | null>(null);
+  const descriptionId = useId();
   const [active, setActive] = useState(runs[0]?.id);
-  const entries = useMemo(() => runs.map(({ id, question, report }) => ({
-    id, title: researchReportTitle(report) || question.trim() || untitled
-  })), [runs, untitled]);
+  const entries = useMemo(() => runs.map(({ id, question, report, created, status }) => {
+    const reportTitle = researchReportTitle(report);
+    return {
+      id, title: reportTitle || question.trim() || untitled,
+      excerpt: researchReportExcerpt(report, Boolean(reportTitle)),
+      date: new Date(created * 1000), status,
+    };
+  }), [runs, untitled]);
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(language, {
+    year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+  }), [language]);
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -72,9 +84,19 @@ export function ResearchOutline({ runs, scrollRef, label, untitled }: Props) {
 
   return (
     <nav ref={railRef} className="research-outline" aria-label={label}>
-      {entries.map(({ id, title }) => (
-        <button key={id} type="button" aria-label={title} aria-current={active === id ? "location" : undefined} onClick={() => jumpTo(id)}>
-          <span className="research-outline-title" title={title}>{title}</span>
+      {entries.map(({ id, title, excerpt, date, status }) => (
+        <button key={id} type="button" aria-label={title} aria-describedby={descriptionId + id}
+          aria-current={active === id ? "location" : undefined} onClick={() => jumpTo(id)}>
+          <span className="research-outline-preview">
+            <span className="research-outline-title" title={title}>{title}</span>
+            <span className="research-outline-description" id={descriptionId + id}>
+              <span className="research-outline-meta">
+                <time dateTime={date.toISOString()}>{dateFormat.format(date)}</time>
+                <span>{statuses[status] ?? status}</span>
+              </span>
+              {excerpt && <span className="research-outline-excerpt">{excerpt}</span>}
+            </span>
+          </span>
           <span className="research-outline-mark" aria-hidden="true" />
         </button>
       ))}

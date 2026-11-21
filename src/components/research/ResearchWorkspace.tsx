@@ -634,7 +634,8 @@ export function ResearchWorkspace({
             )}
           </div>
           {current && runs.length > 0 && <ResearchOutline key={current.id} runs={runs} scrollRef={scrollRef}
-            label={l("对话索引", "Conversation outline")} untitled={l("未命名记录", "Untitled entry")} />}
+            label={l("对话索引", "Conversation outline")} untitled={l("未命名记录", "Untitled entry")}
+            language={language} statuses={statuses} />}
           </div>
           <form
             className="research-compose"

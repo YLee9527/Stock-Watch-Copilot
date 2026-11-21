@@ -92,7 +92,7 @@ test("groups research by stock/lane and persists pin, rename, archive and restor
 
 test("supports keyboard menus and readable grouped navigation in dark split view", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 800, height: 750 });
-  await page.goto("/e2e/research-tree-preview.html?theme=dark&mode=split&lang=en");
+  await page.goto("/e2e/research-tree-preview.html?theme=dark&mode=split&lang=en&outline=1");
   const nav = page.getByRole("navigation", { name: "Research tasks" });
   await expect(nav.locator(".task-tree-group")).toHaveCount(4);
   await page.screenshot({ path: testInfo.outputPath("research-tree-dark-split.png") });
@@ -107,6 +107,15 @@ test("supports keyboard menus and readable grouped navigation in dark split view
   const bounds = await nav.boundingBox();
   expect(bounds?.height).toBeLessThanOrEqual(240);
   expect(await nav.locator(".task-tree-select").first().evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(800);
+  await nav.getByRole("button", { name: "分析季度业绩", exact: true }).click();
+  const outline = page.getByRole("navigation", { name: "Conversation outline" });
+  const report = outline.getByRole("button", { name: "复核现金流" });
+  await report.focus();
+  await report.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(report.locator(".research-outline-excerpt")).toBeVisible();
+  await expect(report).toHaveAccessibleDescription(/Completed/);
+  await expect(outline).toBeInViewport({ ratio: 1 });
 });
 
 test("opens the conversation outline and follows the current research entry", async ({ page }) => {
@@ -120,6 +129,7 @@ test("opens the conversation outline and follows the current research entry", as
   const last = outline.getByRole("button", { name: "整理风险结论" });
   await expect(first).toHaveAttribute("aria-current", "location");
   await expect(second.locator("span").first()).toBeHidden();
+  await expect(second.locator(".research-outline-excerpt")).toBeHidden();
   const currentColor = await first.evaluate(element => getComputedStyle(element).color);
   await expect(second).not.toHaveCSS("color", currentColor);
   await expect(outline).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -127,6 +137,7 @@ test("opens the conversation outline and follows the current research entry", as
   const collapsedMark = (await mark.boundingBox())!;
   await second.hover();
   await expect(second.locator("span").first()).toBeVisible();
+  await expect(second).toHaveAccessibleDescription(/已完成.*复核财报和公告中的关键信息/);
   const expandedMark = (await mark.boundingBox())!;
   expect(expandedMark.x + expandedMark.width / 2).toBeCloseTo(collapsedMark.x + collapsedMark.width / 2);
   await expect(second).toHaveCSS("border-top-width", "0px");
@@ -152,8 +163,13 @@ test("opens the conversation outline and follows the current research entry", as
   await expect(second).toHaveAttribute("aria-current", "location");
 
   await taskNav.getByRole("button", { name: "栏目每日复盘", exact: true }).click();
-  await expect(outline.getByRole("button")).toHaveText(["栏目快照", "栏目跟踪"]);
-  await expect(outline.getByRole("button", { name: "栏目快照" })).toHaveAttribute("aria-current", "location");
+  await expect(outline.getByRole("button")).toHaveCount(2);
+  const snapshot = outline.getByRole("button", { name: "栏目快照" });
+  await expect(snapshot).toHaveAttribute("aria-current", "location");
+  await snapshot.hover();
+  await expect(snapshot.locator(".research-outline-meta time")).toBeVisible();
+  await expect(snapshot.locator(".research-outline-excerpt")).toHaveText("复核财报和公告中的关键信息。", { useInnerText: true });
+  await expect(snapshot).toHaveAccessibleDescription(/已完成.*复核财报和公告中的关键信息/);
   await outline.getByRole("button", { name: "栏目跟踪" }).click();
   await expect(outline.getByRole("button", { name: "栏目跟踪" })).toHaveAttribute("aria-current", "location");
   await expect(page.locator("#research-run-lane1-1").getByText("栏目跟踪", { exact: true })).toBeInViewport();
