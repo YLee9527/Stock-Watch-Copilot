@@ -318,6 +318,20 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   expect(new Set(items).size).toBe(1);
   const chart = detail.getByRole("region", { name: "K 线图" });
   const analysis = detail.getByRole("region", { name: /^技术分析/ });
+  const levels = analysis.locator(".technical-level-grid");
+  await expect(analysis.getByRole("heading", { name: "关键价位" })).toBeVisible();
+  const plannedPrice = levels.locator("div").filter({ hasText: "计划买入价" });
+  const priceLabel = (await plannedPrice.locator("dt").boundingBox())!;
+  const priceValue = (await plannedPrice.locator("dd").first().boundingBox())!;
+  expect(priceValue.y).toBeGreaterThanOrEqual(priceLabel.y + priceLabel.height);
+  const indicators = analysis.locator(".technical-indicators");
+  expect(await indicators.evaluate(node => (node as HTMLDetailsElement).open)).toBe(false);
+  await indicators.locator("summary").click();
+  await expect(indicators.locator(".technical-indicator-grid")).toBeVisible();
+  expect(await analysis.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+  await indicators.locator("summary").click();
+  await analysis.evaluate(panel => { panel.scrollTop = 0; });
+  await chart.hover();
   const scrollbarStyles = await analysis.evaluate(panel => {
     const root = document.documentElement;
     const originalTheme = root.dataset.theme;
