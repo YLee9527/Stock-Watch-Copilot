@@ -30,7 +30,8 @@ window.__TAURI_INTERNALS__ = { async invoke(command, args) {
     return [
       { key: "stockAnalysis", local: false, supplemental: false, defaultPrompt: en ? "Analyze an individual stock." : "分析个股。", maxChars: null },
       { key: "localTitle", local: true, supplemental: false, defaultPrompt: en ? "Summarize the research question as a short title." : defaultTitlePrompt, maxChars: 1500 },
-      { key: "localScheduleDraft", local: true, supplemental: true, defaultPrompt: en ? "Create a schedule draft." : "生成计划草稿。", maxChars: 1500 },
+      { key: "cloudSelectionDraft", local: false, supplemental: true, defaultPrompt: en ? "Create a screening draft." : "生成筛选草稿。", maxChars: 1500 },
+      { key: "cloudScheduleDraft", local: false, supplemental: true, defaultPrompt: en ? "Create a schedule draft." : "生成计划草稿。", maxChars: 1500 },
     ].map(entry => ({ ...entry, prompt: sessionStorage.getItem("fixture-prompt-" + entry.key) ?? entry.defaultPrompt }));
   }
   if (command === "model_save_prompt") {

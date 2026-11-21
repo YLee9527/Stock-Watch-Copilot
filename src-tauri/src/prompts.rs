@@ -17,15 +17,13 @@ pub enum Key {
     OpenAiSearch,
     CloudSelectionDraft,
     CloudScheduleDraft,
-    LocalSelectionDraft,
-    LocalScheduleDraft,
     LocalTitle,
     LocalResearchResponse,
     WeixinSummary,
 }
 
 impl Key {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 11] = [
         Self::StockAnalysis,
         Self::TechnicalAnalysis,
         Self::InformationMarks,
@@ -36,8 +34,6 @@ impl Key {
         Self::CloudScheduleDraft,
         Self::LocalTitle,
         Self::LocalResearchResponse,
-        Self::LocalSelectionDraft,
-        Self::LocalScheduleDraft,
         Self::WeixinSummary,
     ];
 
@@ -51,8 +47,6 @@ impl Key {
             Self::OpenAiSearch => "openai-search",
             Self::CloudSelectionDraft => "cloud-selection-draft",
             Self::CloudScheduleDraft => "cloud-schedule-draft",
-            Self::LocalSelectionDraft => "local-selection-draft",
-            Self::LocalScheduleDraft => "local-schedule-draft",
             Self::LocalTitle => "local-title",
             Self::LocalResearchResponse => "local-research-response",
             Self::WeixinSummary => "weixin-summary",
@@ -72,11 +66,11 @@ impl Key {
             Self::AgentResearch => ("根据用户要求和所选 A 股范围开展公开资料研究，可按要求总结、比较、跟踪变化或核查问题。", "Execute the user instructions for the selected A-share security or stock scope using public information. Summarize, compare, monitor changes, or investigate as requested."),
             Self::SelectionReview => ("结合给定的筛选背景和公开资料核查候选股票，说明证据支持什么、反驳什么，以及还有哪些问题无法确定。", "Review the candidate against the supplied screening context using public information. Describe what the evidence supports, contradicts, or cannot establish."),
             Self::OpenAiSearch => ("按提供的 A 股名称和代码，查找近期官方披露、公告和重大进展。", "Search for recent official filings, announcements and material developments for the supplied A-share names and codes."),
-            Self::CloudSelectionDraft | Self::LocalSelectionDraft => (
+            Self::CloudSelectionDraft => (
                 "将用户的选股要求转换为筛选条件草稿。",
                 "Convert the user's stock screening requirements into a condition draft.",
             ),
-            Self::CloudScheduleDraft | Self::LocalScheduleDraft => (
+            Self::CloudScheduleDraft => (
                 "将用户的定时报告或研究要求转换为计划草稿。",
                 "Convert the user's scheduled report or research request into a draft.",
             ),
@@ -104,8 +98,6 @@ impl Key {
             self,
             Self::LocalTitle
                 | Self::LocalResearchResponse
-                | Self::LocalSelectionDraft
-                | Self::LocalScheduleDraft
                 | Self::WeixinSummary
         )
     }
@@ -260,7 +252,7 @@ mod tests {
     fn defaults_follow_language_and_overrides_remain_separate() {
         let db = Connection::open_in_memory().unwrap();
         initialize(&db).unwrap();
-        let key = Key::LocalScheduleDraft;
+        let key = Key::CloudSelectionDraft;
         let base = "required JSON";
         for key in Key::ALL {
             assert_ne!(key.default_prompt("en-US"), key.default_prompt("zh-CN"));

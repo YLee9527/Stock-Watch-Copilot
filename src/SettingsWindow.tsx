@@ -440,7 +440,7 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
           </SettingsPanel>
         ) : null}
         {section === "local-ai" ? (
-          <SettingsPanel title={t("settings.localAi")} description={label("按需下载模型，在本机生成轻量草稿。", "Download a model to generate lightweight drafts on this device.")}>
+          <SettingsPanel title={t("settings.localAi")} description={label("按需下载模型，在本机生成研究标题、识别报告和提取微信摘要。", "Download a model for research titles, report recognition and WeChat summaries.")}>
             <LocalAiSettings zh={languageIndex === 0} />
           </SettingsPanel>
         ) : null}

@@ -41,6 +41,10 @@ test("shows expandable prompt cards by source and resets a saved prompt", async 
   const local = page.getByRole("region", { name: "研究标题" });
 
   await expect(cloudTab).toHaveAttribute("aria-selected", "true");
+  const selectionDraft = page.getByRole("region", { name: "筛选条件草稿" });
+  const scheduleDraft = page.getByRole("region", { name: "定时计划草稿" });
+  await expect(selectionDraft).toBeVisible();
+  await expect(scheduleDraft).toBeVisible();
   const disclosure = cloud.getByRole("button", { name: "股票 AI 分析" });
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
   await expect(cloud.getByText("分析个股。")).toBeVisible();
@@ -58,6 +62,8 @@ test("shows expandable prompt cards by source and resets a saved prompt", async 
   await expect(localTab).toBeFocused();
   await expect(localTab).toHaveAttribute("aria-selected", "true");
   await expect(cloud).toBeHidden();
+  await expect(selectionDraft).toBeHidden();
+  await expect(scheduleDraft).toBeHidden();
   const original = "将研究问题概括为简短标题。";
   await expect(local.getByText(original)).toBeVisible();
   await local.getByRole("button", { name: "编辑", exact: true }).click();

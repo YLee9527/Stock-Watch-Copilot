@@ -11,8 +11,6 @@ const labels = {
   openAiSearch: ["OpenAI 联网检索", "OpenAI web search"],
   cloudSelectionDraft: ["筛选条件草稿", "Screening condition drafts"],
   cloudScheduleDraft: ["定时计划草稿", "Schedule drafts"],
-  localSelectionDraft: ["筛选条件草稿", "Screening condition drafts"],
-  localScheduleDraft: ["定时计划草稿", "Schedule drafts"],
   localTitle: ["研究标题", "Research title"],
   localResearchResponse: ["研究报告格式识别", "Research response recognition"],
   weixinSummary: ["微信研究摘要", "WeChat research summary"],
