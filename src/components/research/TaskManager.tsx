@@ -1,4 +1,5 @@
 import { Select } from "../Select";
+import { HeaderIconButton } from "../HeaderIconButton";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { StockCard, StockLane } from "../../types/domain";
@@ -10,11 +11,11 @@ import { useTaskOrganization } from "./taskOrganization";
 import "./taskManager.css";
 import { weixinNotifications } from "../../services/notifications/WeixinNotifications";
 
-export function TaskManager({ cards, lanes, language, context, notificationsEnabled, onEnableNotifications, onClose, onOpenResearch, model }: {
+export function TaskManager({ cards, lanes, language, context, notificationsEnabled, onEnableNotifications, onBack, onOpenResearch, model }: {
   cards: StockCard[]; lanes: StockLane[]; language: SupportedLanguage; context: ScheduleContext;
   notificationsEnabled: boolean; onEnableNotifications: () => Promise<boolean>;
   model?: EffectiveModels["agent"];
-  onClose: () => void; onOpenResearch: (task: ManagedTask) => void;
+  onBack: () => void; onOpenResearch: (task: ManagedTask) => void;
 }) {
   const zh = language === "zh-CN", l = (cn: string, en: string) => zh ? cn : en;
   const stocks = cards.filter(c => ["SH", "SZ", "BJ"].includes(c.market));
@@ -42,11 +43,9 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
   }).catch(() => {}); }, [context.task]);
   const native = isTauri();
   const initialHydrated = useRef(false);
-  const dialog = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    return () => previous?.focus();
+    heading.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     if (!native) return;
@@ -66,15 +65,6 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
     const task = tasks.find(t => t.id === context.task);
     if (task) { deliveryModified.current = true; initialHydrated.current = true; setGoal(task.goal); setSchedule(task.schedule); setEnabled(task.enabled); setCard(task.card); setTarget(task.target ?? { kind: "stock", card: task.card }); setDelivery(task.delivery ?? defaults.current); setTaskMode(task.taskMode ?? "research"); }
   }, [context.task, tasks]);
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || busy) return;
-      if (menu) { setMenu(null); menuTrigger.current?.focus(); }
-      else if (confirmRemove) setConfirmRemove("");
-      else onClose();
-    };
-    window.addEventListener("keydown", listener); return () => window.removeEventListener("keydown", listener);
-  }, [busy, confirmRemove, menu, onClose]);
   useEffect(() => {
     if (!menu) return;
     const close = (event: PointerEvent) => { if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !menuTrigger.current?.contains(event.target)) setMenu(null); };
@@ -157,15 +147,23 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
     callback();
   }
   const statuses: Record<string, string> = { queued: l("排队中", "Queued"), running: l("执行中", "Running"), completed: l("已完成", "Completed"), failed: l("失败", "Failed"), interrupted: l("已中断", "Interrupted"), cancelled: l("已取消", "Cancelled") };
-  return <div className="dialog-backdrop task-manager-backdrop" onClick={() => { if (!busy) onClose(); }}>
-    <section ref={dialog} className="task-manager" onKeyDown={event => {
-      if (event.key !== "Tab") return;
-      const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)") ?? []).filter(el => el.offsetParent !== null);
-      const first = controls[0], last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }} role="dialog" aria-modal="true" aria-label={l("任务管理", "Task manager")} onClick={e => e.stopPropagation()}>
-      <header className="task-manager-header"><div><h2>{l("任务管理", "Task manager")}</h2><p>{l("统一管理定时任务、执行记录与结果发送", "Scheduled tasks, execution history and delivery")}</p></div><button className="ghost-btn" disabled={busy} onClick={onClose} aria-label={l("关闭任务管理", "Close task manager")}>×</button></header>
+  return <section className="task-manager" aria-labelledby="task-manager-heading" onKeyDown={event => {
+      if (event.key !== "Escape" || event.defaultPrevented || busy) return;
+      if (menu) {
+        setMenu(null);
+        menuTrigger.current?.focus();
+      } else if (confirmRemove) {
+        setConfirmRemove("");
+        menuTrigger.current?.focus();
+      }
+    }}>
+      <header className="task-manager-header">
+        <HeaderIconButton icon="back" label={l("返回原工作区", "Back to workspace")} disabled={busy} onClick={onBack} />
+        <div>
+          <h1 id="task-manager-heading" ref={heading} tabIndex={-1}>{l("任务管理", "Task manager")}</h1>
+          <p>{l("定时任务、执行记录与结果发送", "Scheduled tasks, execution history and delivery")}</p>
+        </div>
+      </header>
       <div className="task-manager-notes">{l("北京时间 · 应用运行时执行；当天错过的任务恢复后补跑一次，更早的周期跳过。暂停或删除计划会取消排队中的自动执行，正在运行的研究会继续完成。", "Asia/Shanghai · Runs while the app is running. Missed recurring tasks catch up only on the same day. Pausing/removing cancels queued automatic runs; running research finishes.")}</div>
       {native && <div className="task-manager-notes">
         <span>{notificationsEnabled ? l("执行结束后发送系统通知（完成或失败）；请在 macOS 系统设置中允许本应用通知。", "System notifications are enabled for completed or failed runs. Allow this app in macOS notification settings.") : l("系统任务通知未开启；微信结果按每个任务的配置发送。", "System task notifications are off; WeChat delivery follows each task’s settings.")}</span>
@@ -250,6 +248,5 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
           <label className="schedule-enable"><input type="checkbox" checked={enabled} disabled={busy} onChange={e => setEnabled(e.target.checked)} />{l("启用计划", "Enable schedule")}</label><div className="popover-actions"><button type="button" className="ghost-btn" disabled={busy} onClick={() => setEditing(null)}>{l("取消", "Cancel")}</button><button className="solid-btn" type="submit" disabled={!native || busy || !goal.trim() || (target.kind === "stock" ? !target.card : target.kind === "lane" ? !target.lane : false)}>{l("保存计划", "Save schedule")}</button></div>
         </form>}
       </div>
-    </section>
-  </div>;
+    </section>;
 }

@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>Task manager fixture</title></head><body><div id="root"></div><script type="module">
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>Task manager fixture</title></head><body><main id="root" class="app-window task-manager-open"></main><script type="module">
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { TaskManager } from '/src/components/research/TaskManager.tsx';
@@ -33,5 +33,5 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
 }};
 const card={id:'test-card',laneId:'lane',market:'SZ',symbol:'002463',name:'沪电股份',plannedBuyPrice:null,plannedSellPrice:null,sortOrder:0,createdAt:'2026-11-14',updatedAt:'2026-11-14'};
 const root=createRoot(document.getElementById('root'));
-root.render(React.createElement(TaskManager,{cards:[card],lanes:[{id:"lane",name:"半导体"}],model:{provider:"deepseek",model:"deepseek-flash"},notificationsEnabled:true,onEnableNotifications:async()=>true,language:'zh-CN',context:{},onClose:()=>root.render(React.createElement('h1',null,'任务管理已关闭')),onOpenResearch:task=>root.render(React.createElement('h1',null,task.goal))}));
+root.render(React.createElement(TaskManager,{cards:[card],lanes:[{id:"lane",name:"半导体"}],model:{provider:"deepseek",model:"deepseek-flash"},notificationsEnabled:true,onEnableNotifications:async()=>true,language:'zh-CN',context:{},onBack:()=>root.render(React.createElement('h1',null,'任务管理已关闭')),onOpenResearch:task=>root.render(React.createElement('h1',null,task.goal))}));
 </script></body></html>

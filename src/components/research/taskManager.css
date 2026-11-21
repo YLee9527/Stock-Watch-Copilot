@@ -1,7 +1,10 @@
-.task-manager-backdrop { z-index: 25; padding: 24px; }
-.task-manager { width: min(1100px, 100%); height: min(820px, 100%); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--window); box-shadow: 0 24px 70px #0004; color: var(--fg); }
-.task-manager-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid var(--border); }
-.task-manager-header h2 { margin: 0 0 5px; font-size: 21px; }
+.app-window.task-manager-open { grid-template-rows: 40px minmax(0, 1fr) 26px; }
+.app-window.task-manager-open > .task-manager { grid-row: 2; }
+.app-window.task-manager-open > .statusbar { grid-row: 3; }
+.task-manager { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; color: var(--fg); background: var(--window-bg); }
+.task-manager-header { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--border); }
+.task-manager-header h1 { margin: 0 0 3px; font-size: 21px; }
+.task-manager-header h1:focus { outline: none; }
 .task-manager-header p, .task-manager-notes, .task-manager-empty { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 0; }
 .task-manager-notes { padding: 12px 24px; background: var(--surface); }
 .task-manager-body { display: flex; min-height: 0; flex: 1; }
@@ -40,7 +43,7 @@
 .task-schedule-editor .schedule-enable { display: flex; align-items: center; }
 .schedule-preview { color: var(--accent); font-size: 12px; line-height: 1.6; }
 .task-schedule-editor small { color: var(--muted); font-size: 11px; line-height: 1.6; }
-@media (max-width: 760px) { .task-manager-backdrop { padding: 8px; } .task-manager-body { display: block; overflow: auto; } .task-manager-list { overflow: visible; } .task-schedule-editor { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--border); } }
+@media (max-width: 760px) { .task-manager-body { display: block; overflow: auto; } .task-manager-list { overflow: visible; } .task-schedule-editor { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--border); } }
 
 .task-schedule-editor .task-delivery-options { display: grid; gap: 10px; margin: 16px 0; min-width: 0; }
 .task-schedule-editor .task-delivery-options label { display: flex; align-items: center; text-align: left; gap: 8px; }

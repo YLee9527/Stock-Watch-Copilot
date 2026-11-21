@@ -215,6 +215,7 @@ export default function App() {
   const [workspace,setWorkspace]=useState<WorkspaceMode | "market">("board");
   const calendarOpen = showCalendar && (workspace === "board" || workspace === "split");
   const [taskManager, setTaskManager] = useState<ScheduleContext | null>(null);
+  const taskManagerOrigin = useRef<HTMLElement | null>(null);
   const [researchTarget,setResearchTarget]=useState<ResearchTarget|null>(null);
   const [researchWidth,setResearchWidth]=useState(42);
   const [researchChanges,setResearchChanges]=useState<Map<string,Change>>(new Map());
@@ -1703,15 +1704,15 @@ export default function App() {
 
   return withSettings(
     <FinancialVisibilityContext.Provider value={uiPreferences.showTotalProfit === true}>
-    <main className={`app-window ${stockPageOpen ? "stock-page-open" : ""} ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
+    <main className={`app-window ${stockPageOpen ? "stock-page-open" : ""} ${taskManager ? "task-manager-open" : ""} ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
       <TitleBar
         workspace={workspace}
-        onWorkspace={mode => { if (stockPageOpen) closeStockPage(); setShowCalendar(false); if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
+        onWorkspace={mode => { setTaskManager(null); if (stockPageOpen) closeStockPage(); setShowCalendar(false); if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => setSettingsOpen(true)}
         showAppIdentity={!isTauri()}
       />
-      {!stockPageOpen && (workspace==="board" || workspace==="split")&&<Toolbar
+      {!taskManager && !stockPageOpen && (workspace==="board" || workspace==="split")&&<Toolbar
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
         calendarOpen={calendarOpen}
@@ -1733,7 +1734,7 @@ export default function App() {
           setAddStockForm({ laneId: firstLane.id, market: "SZ", symbol: "" });
         }}
       />}
-      {detailCard && <StockDetailsPage key={detailCard.id} card={detailCard} quote={detailQuote}
+      {!taskManager && detailCard && <StockDetailsPage key={detailCard.id} card={detailCard} quote={detailQuote}
         refreshing={detailChartLoading} onBack={closeStockPage} onRefresh={() => {
           void refreshFromTitlebar();
           void loadDetailChart(detailCard, detailChartInterval, true);
@@ -1761,7 +1762,7 @@ export default function App() {
           onIntervalChange={changeDetailChartInterval}
         />
       </StockDetailsPage>}
-      {stockPage?.kind === "information" && stockPageCard && <CompanyInformationPage
+      {!taskManager && stockPage?.kind === "information" && stockPageCard && <CompanyInformationPage
         key={stockPageCard.id}
         card={stockPageCard}
         quote={stockPageQuote}
@@ -1773,7 +1774,7 @@ export default function App() {
         onBack={closeStockPage}
         onOpenUrl={url => { void openInformationUrl(url); }}
       />}
-      {stockPage?.kind === "review" && stockPageCard && <StockPage key={stockPageCard.id} card={stockPageCard} quote={stockPageQuote}
+      {!taskManager && stockPage?.kind === "review" && stockPageCard && <StockPage key={stockPageCard.id} card={stockPageCard} quote={stockPageQuote}
         title={t("detail.review")} className="stock-review-page" onBack={closeStockPage}>
         <div className="stock-page-scroll">
           <div className="stock-page-content">
@@ -1781,10 +1782,10 @@ export default function App() {
           </div>
         </div>
       </StockPage>}
-      {!stockPageOpen && calendarOpen && <ProfitCalendar cards={appState.cards} quotes={quotes} tradeCardIds={tradeCardIds}
+      {!taskManager && !stockPageOpen && calendarOpen && <ProfitCalendar cards={appState.cards} quotes={quotes} tradeCardIds={tradeCardIds}
         loadTrades={loadCalendarTrades} settings={appState.settings} refreshRevision={calendarRefresh}
         onBack={() => setShowCalendar(false)} />}
-      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: workspace === "market" || calendarOpen || stockPageOpen ? "none" : undefined} as React.CSSProperties}>
+      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: taskManager || workspace === "market" || calendarOpen || stockPageOpen ? "none" : undefined} as React.CSSProperties}>
       <section className="board-wrap">
         <AddLanePopover
           open={showLanePopover}
@@ -1814,7 +1815,7 @@ export default function App() {
           onCancel={() => setAddStockForm(null)}
           onSubmit={createStock}
         />
-        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !stockPageOpen && !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: appState.settings.autoRefreshEnabled }}>
+        <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !taskManager && !stockPageOpen && !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: appState.settings.autoRefreshEnabled }}>
         <CardAlertsContext.Provider value={technicalAlertSubscriptions}><ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
           lanes={appState.lanes}
           cards={appState.cards}
@@ -1861,9 +1862,12 @@ export default function App() {
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight")setResearchWidth(v=>Math.min(70,Math.max(30,v+(e.key==="ArrowLeft"?2:-2))));}}
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setResearchWidth(Math.min(70,Math.max(30,(1-e.clientX/window.innerWidth)*100)));}}/>}
-      <ResearchWorkspace onManageTasks={context => setTaskManager(context ?? {})} cards={appState.cards} lanes={appState.lanes} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
+      <ResearchWorkspace onManageTasks={context => {
+        taskManagerOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        setTaskManager(context ?? {});
+      }} cards={appState.cards} lanes={appState.lanes} quotes={quotes} language={language} mode={workspace === "market" ? "board" : workspace} onMode={setWorkspace} target={researchTarget}/>
       </div>
-      {marketOpened && <div className="market-workspace" hidden={workspace !== "market" || stockPageOpen}><MarketCenterWindow embedded /></div>}
+      {marketOpened && <div className="market-workspace" hidden={!!taskManager || workspace !== "market" || stockPageOpen}><MarketCenterWindow embedded /></div>}
       {taskManager && <TaskManager model={effectiveModels?.agent} lanes={appState.lanes} cards={appState.cards.map(card => ({ ...card, name: quotes.get(identityKey(card))?.name || card.name }))} language={language} context={taskManager} notificationsEnabled={appState.settings.notificationsEnabled && appState.settings.notifyTaskCompletedEnabled}
         onEnableNotifications={async () => {
           if (!(await notificationService.requestPermission())) return false;
@@ -1871,10 +1875,14 @@ export default function App() {
           const settings = await storage.saveAppSettings({ ...current, notificationsEnabled: true, notifyTaskCompletedEnabled: true });
           setAppState(current => ({ ...current, settings }));
           return true;
-        }} onClose={() => setTaskManager(null)}
+        }} onBack={() => {
+          setTaskManager(null);
+          const origin = taskManagerOrigin.current;
+          requestAnimationFrame(() => origin?.focus({ preventScroll: true }));
+        }}
         onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, instrument: task.instrument, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
       <StatusBar
-        workspace={workspace}
+        workspace={taskManager ? "agent" : workspace}
         effectiveModels={effectiveModels}
         modelActivity={modelActivity}
         requestedQuoteProviderId={appState.settings.quoteProviderId}
