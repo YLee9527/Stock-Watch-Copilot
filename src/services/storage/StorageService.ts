@@ -163,10 +163,13 @@ export type RecordTechnicalAlertEvaluationFailureRequest = {
 export type StorageOverview = {
   laneCount: number;
   cardCount: number;
-  quoteCacheCount: number;
   alertStateCount: number;
   alertEventCount: number;
   floatingWindowCount: number;
+  databaseBytes: number | null;
+  quoteCacheCount: number;
+  counts: BackupCounts;
+  latestRecovery: { path: string; createdAt: number } | null;
 };
 
 export type BackupCounts = {
@@ -194,6 +197,12 @@ export type BackupPreview = {
   exportedAt: string;
   sourceAppVersion: string;
   counts: BackupCounts;
+};
+
+export type BackupInspection = {
+  preview: BackupPreview;
+  currentCounts: BackupCounts;
+  fingerprint: string;
 };
 
 export type BackupExportResult = {
@@ -602,17 +611,6 @@ export class StorageService {
   }
 
   async loadStorageOverview(): Promise<StorageOverview> {
-    if (!canUseTauriCommands()) {
-      return {
-        laneCount: 0,
-        cardCount: 0,
-        quoteCacheCount: 0,
-        alertStateCount: 0,
-        alertEventCount: 0,
-        floatingWindowCount: 0
-      };
-    }
-
     return invoke<StorageOverview>("load_storage_overview");
   }
 
@@ -626,19 +624,20 @@ export class StorageService {
     });
   }
 
-  async inspectBackup(path: string): Promise<BackupPreview> {
+  async inspectBackup(path: string): Promise<BackupInspection> {
     if (!canUseTauriCommands()) {
       throw new Error("数据恢复仅在桌面应用中可用");
     }
-    return invoke<BackupPreview>("inspect_backup", { path });
+    return invoke<BackupInspection>("inspect_backup", { path });
   }
 
-  async importBackup(path: string, currentUiPreferences: UiPreferencesModel): Promise<BackupImportResult> {
+  async importBackup(path: string, currentUiPreferences: UiPreferencesModel, fingerprint: string): Promise<BackupImportResult> {
     if (!canUseTauriCommands()) {
       throw new Error("数据恢复仅在桌面应用中可用");
     }
     return invoke<BackupImportResult>("import_backup", {
       path,
+      fingerprint,
       currentUiPreferences: portableUiPreferences(currentUiPreferences)
     });
   }

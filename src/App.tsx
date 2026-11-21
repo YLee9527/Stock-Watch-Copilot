@@ -164,6 +164,7 @@ type AnalysisCompareDialogState = {
 };
 
 const storage = new StorageService();
+const isSettingsRoute = () => /^#\/settings(?:\/storage)?$/.test(window.location.hash);
 const loadCalendarTrades = async (id: string) => (await storage.loadStockTradingContext(id)).trades;
 const alertService = new AlertService();
 const notificationService = new NotificationService();
@@ -197,9 +198,9 @@ export default function App() {
   const [calendarRefresh, setCalendarRefresh] = useState(0);
   const tradeCardIds = useMemo(() => [...positionSummaries.values()].filter(summary => summary.hasTransactions).map(summary => summary.stockCardId), [positionSummaries]);
   const [marketOpened, setMarketOpened] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(() => window.location.hash === "#/settings");
+  const [settingsOpen, setSettingsOpen] = useState(isSettingsRoute);
   useEffect(() => {
-    const syncHash = () => setSettingsOpen(window.location.hash === "#/settings");
+    const syncHash = () => setSettingsOpen(isSettingsRoute());
     window.addEventListener("hashchange", syncHash);
     const subscription = canUseTauriEvents() ? listen("open-settings-page", () => setSettingsOpen(true)) : undefined;
     return () => {
@@ -749,6 +750,7 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     void listen<BackupImportResult>(APP_DATA_IMPORTED_EVENT, (event) => {
       storage.saveUiPreferences(event.payload.uiPreferences);
+      window.history.replaceState(null, "", "#/settings/storage");
       window.location.reload();
     })
       .then((handler) => {
@@ -1654,7 +1656,7 @@ export default function App() {
     return <>
       <div className="main-page" hidden={settingsOpen}>{page}</div>
       {settingsOpen && <SettingsWindow onBack={() => {
-        if (window.location.hash === "#/settings") window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        if (isSettingsRoute()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
         setSettingsOpen(false);
       }} />}
     </>;

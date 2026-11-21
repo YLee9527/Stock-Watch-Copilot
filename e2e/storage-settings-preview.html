@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<title>数据与存储</title>
+<div id="root" class="settings-panel"></div>
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { DataStorageSettings } from "/src/components/DataStorageSettings.tsx";
+import { StorageService } from "/src/services/storage/StorageService.ts";
+import "/src/styles.css";
+
+if (!import.meta.env.DEV || import.meta.env.VITE_E2E !== "1") throw new Error("E2E fixture only");
+
+const counts = {
+  lanes: 3, cards: 12, trades: 2, alerts: 1, alertEvents: 5, reviews: 4, analysisReports: 1,
+  technicalAnalysisReports: 2, technicalAlerts: 0, floatingWindows: 0, selectionRuns: 3,
+  researchTasks: 6, researchRuns: 15, conditionDrafts: 1,
+};
+const incoming = {...counts, cards: 5};
+const preview = { formatVersion: 7, exportedAt: "1784000000000", sourceAppVersion: "1.0.0", counts: incoming };
+const recovery = { path: "/local/backups/recovery.json", createdAt: 1784000000000 };
+const path = "/mock/user-backup.json";
+const language = new URLSearchParams(location.search).get("lang") === "en" ? "en-US" : "zh-CN";
+window.importPaths = [];
+window.exportPaths = [];
+globalThis.isTauri = true;
+let restored = false;
+window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+  switch (command) {
+    case "load_storage_overview": return { databaseBytes: 4194304, quoteCacheCount: 27, counts: restored ? incoming : counts, latestRecovery: restored ? recovery : null };
+    case "plugin:dialog|open":
+    case "plugin:dialog|save": return path;
+    case "inspect_backup":
+      if (window.rejectInspection) throw "backup JSON is invalid";
+      return { preview, fingerprint: "known-fingerprint", currentCounts: counts };
+    case "export_backup":
+      window.exportPaths.push(args.path);
+      return { preview, path };
+    case "import_backup":
+      window.importPaths.push([args.path, args.fingerprint]);
+      if (window.replaceAfterInspection) throw "backup file changed after inspection";
+      restored = true;
+      return { recoveryBackupPath: recovery.path, preview, uiPreferences: { language } };
+    default: throw new Error("Unexpected fixture command: " + command);
+  }
+}};
+createRoot(document.getElementById("root")).render(React.createElement(DataStorageSettings, {
+  storage: new StorageService(), uiPreferences: { language }, onImported: async () => {},
+}));
+</script>
+</html>

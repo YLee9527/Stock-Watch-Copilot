@@ -191,10 +191,9 @@ test("cancels safely and announces a newly promoted market snapshot", async ({ p
 });
 
 test("shows full backup import and export entries in Data & Storage", async ({ page }) => {
-  await page.goto("/#/settings");
-  await page.getByRole("button", { name: /数据与存储|Data & Storage/ }).click();
+  await page.goto("/#/settings/storage");
   await expect(page.getByRole("button", { name: /导出完整备份|Export full backup/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /导入备份|Import backup/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /选择备份文件|Choose backup file/ })).toBeVisible();
   await expect(page.getByText(/API Key.*不会|API keys.*stay/i)).toBeVisible();
 });
 
@@ -214,6 +213,7 @@ test("filters grouped settings and opens the result with Enter", async ({ page }
   await page.goto("/#/settings");
   const search = page.getByRole("searchbox", { name: /搜索设置分类|Search settings categories/ });
   const nav = page.getByRole("navigation", { name: /设置分类|Settings categories/ });
+  const categoryCount = await nav.getByRole("button").count();
   await search.fill("storage");
   await expect(nav.getByRole("button")).toHaveCount(1);
   await search.press("Enter");
@@ -222,7 +222,7 @@ test("filters grouped settings and opens the result with Enter", async ({ page }
   await search.fill("no-such-category");
   await expect(nav.getByRole("status")).toHaveText(/没有匹配的分类|No matching categories/);
   await search.clear();
-  await expect(nav.getByRole("button")).toHaveCount(10);
+  await expect(nav.getByRole("button")).toHaveCount(categoryCount);
   await page.setViewportSize({ width: 390, height: 650 });
   await expect(page.getByRole("button", { name: /返回上一页|Back to previous page/ })).toBeVisible();
   expect(await page.locator(".settings-window").evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);

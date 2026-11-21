@@ -1,0 +1,57 @@
+.storage-settings { display: grid; gap: 14px; }
+.storage-card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card);
+}
+.storage-card-heading, .storage-file, .storage-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.storage-card h2 { margin: 0; font-size: 14px; font-weight: 650; }
+.storage-card p, .storage-notice {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.storage-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.storage-metrics > div { padding: 10px 12px; background: var(--soft-bg); border-radius: 8px; }
+.storage-metrics dt, .storage-footprint dt { color: var(--muted); font-size: 12px; }
+.storage-metrics dd {
+  margin: 4px 0 0;
+  font-size: 21px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.storage-footprint { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 12px 0 0; }
+.storage-footprint > div { display: flex; align-items: baseline; gap: 8px; }
+.storage-footprint dd { margin: 0; font-size: 12px; font-weight: 650; }
+.storage-more { margin-top: 12px; font-size: 12px; }
+.storage-more summary { cursor: pointer; }
+.storage-file { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.storage-file strong, .storage-preview-heading strong { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.storage-file span { color: var(--muted); font-size: 12px; }
+.storage-file-path { flex: 1 0 100%; overflow-wrap: anywhere; user-select: text; }
+.storage-preview { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.storage-preview-heading h3 { margin: 0 0 6px; font-size: 13px; }
+.storage-preview table { width: 100%; margin-block: 12px; border-collapse: collapse; font-size: 12px; }
+.storage-preview th, .storage-preview td { border-bottom: 1px solid var(--border); padding: 5px 8px; text-align: end; }
+.storage-preview th:first-child { text-align: start; }
+.storage-preview tbody th { font-weight: 500; }
+.storage-preview td { font-variant-numeric: tabular-nums; }
+.storage-preview td.storage-count-changed { color: var(--accent); font-weight: 650; }
+.storage-card .storage-restore-impact { margin: 10px 0; color: var(--fg); }
+.storage-preview-actions { justify-content: flex-end; }
+.storage-notice { margin: 0; overflow-wrap: anywhere; }
+.storage-notice[role="alert"] { color: var(--sell); }

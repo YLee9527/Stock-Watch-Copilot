@@ -13,6 +13,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map as JsonMap, Value as JsonValue};
+use sha2::{Digest, Sha256};
 use tauri::Emitter;
 
 const INITIAL_SCHEMA_VERSION: &str = "001_initial_storage";
@@ -283,12 +284,22 @@ pub struct AlertEventPayload {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageOverviewPayload {
-    pub lane_count: i64,
-    pub card_count: i64,
-    pub quote_cache_count: i64,
+    pub lane_count: usize,
+    pub card_count: usize,
     pub alert_state_count: i64,
     pub alert_event_count: i64,
-    pub floating_window_count: i64,
+    pub floating_window_count: usize,
+    pub database_bytes: Option<u64>,
+    pub quote_cache_count: i64,
+    pub counts: BackupCounts,
+    pub latest_recovery: Option<RecoveryBackup>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryBackup {
+    path: String,
+    created_at: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -424,6 +435,14 @@ pub struct BackupPreview {
     pub exported_at: String,
     pub source_app_version: String,
     pub counts: BackupCounts,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupInspection {
+    preview: BackupPreview,
+    current_counts: BackupCounts,
+    fingerprint: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -947,44 +966,49 @@ fn validate_reference(
     }
 }
 
+fn backup_counts(count: impl Fn(&str) -> usize) -> BackupCounts {
+    BackupCounts {
+        lanes: count("stock_lanes"),
+        cards: count("stock_cards"),
+        alerts: count("alert_states") + count("technical_alert_subscriptions"),
+        alert_events: count("alert_events") + count("technical_alert_events"),
+        trades: count("stock_trades"),
+        reviews: count("stock_review_entries"),
+        analysis_reports: count("stock_analysis_reports"),
+        technical_analysis_reports: count("technical_ai_reports"),
+        technical_alerts: count("technical_alert_subscriptions"),
+        floating_windows: count("floating_stock_windows"),
+        selection_runs: count("selection_runs"),
+        research_tasks: count("research_tasks"),
+        research_runs: count("research_runs"),
+        condition_drafts: count("selection_condition_drafts"),
+        review_batches: count("selection_review_batches"),
+        studies: count("selection_studies"),
+        study_inputs: count("selection_study_inputs"),
+    }
+}
+
 fn backup_preview(manifest: &BackupManifestV1) -> BackupPreview {
-    let count = |table: &str| {
-        manifest
-            .data
-            .tables
-            .get(table)
-            .map(Vec::len)
-            .unwrap_or_default()
-    };
     BackupPreview {
         format_version: manifest.format_version,
         exported_at: manifest.exported_at.clone(),
         source_app_version: manifest.source_app_version.clone(),
-        counts: BackupCounts {
-            lanes: count("stock_lanes"),
-            cards: count("stock_cards"),
-            alerts: count("alert_states") + count("technical_alert_subscriptions"),
-            alert_events: count("alert_events") + count("technical_alert_events"),
-            trades: count("stock_trades"),
-            reviews: count("stock_review_entries"),
-            analysis_reports: count("stock_analysis_reports"),
-            technical_analysis_reports: count("technical_ai_reports"),
-            technical_alerts: count("technical_alert_subscriptions"),
-            floating_windows: count("floating_stock_windows"),
-            selection_runs: count("selection_runs"),
-            research_tasks: count("research_tasks"),
-            research_runs: count("research_runs"),
-            condition_drafts: count("selection_condition_drafts"),
-            review_batches: count("selection_review_batches"),
-            studies: count("selection_studies"),
-            study_inputs: count("selection_study_inputs"),
-        },
+        counts: backup_counts(|table| manifest.data.tables.get(table).map(Vec::len).unwrap_or_default()),
     }
 }
 
-fn read_backup_manifest(path: &str) -> Result<BackupManifestV1, String> {
+fn read_backup_manifest(
+    path: &str,
+    expected_fingerprint: Option<&str>,
+) -> Result<(BackupManifestV1, String), String> {
     let bytes = fs::read(path).map_err(|error| format!("failed to read backup file: {error}"))?;
-    serde_json::from_slice(&bytes).map_err(|error| format!("backup JSON is invalid: {error}"))
+    let fingerprint = format!("{:x}", Sha256::digest(&bytes));
+    if expected_fingerprint.is_some_and(|expected| expected != fingerprint) {
+        return Err("backup file changed after inspection".into());
+    }
+    let manifest = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("backup JSON is invalid: {error}"))?;
+    Ok((manifest, fingerprint))
 }
 
 fn write_backup_manifest(path: &Path, manifest: &BackupManifestV1) -> Result<(), String> {
@@ -1011,6 +1035,21 @@ fn write_backup_manifest(path: &Path, manifest: &BackupManifestV1) -> Result<(),
 fn recovery_backup_path(backup_dir: &Path) -> PathBuf {
     backup_dir.join(format!("stock-watch-copilot-recovery-{}.json", now_iso()))
 }
+
+fn latest_recovery_backup(dir: &Path) -> Option<RecoveryBackup> {
+    fs::read_dir(dir).ok()?.filter_map(Result::ok).filter_map(|entry| {
+        if !entry.file_type().ok()?.is_file() {
+            return None;
+        }
+        let name = entry.file_name();
+        let created_at = name.to_str()?
+            .strip_prefix("stock-watch-copilot-recovery-")?
+            .strip_suffix(".json")?
+            .parse().ok()?;
+        Some(RecoveryBackup { path: entry.path().to_string_lossy().into_owned(), created_at })
+    }).max_by_key(|file| file.created_at)
+}
+
 
 impl StorageDb {
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -2272,15 +2311,11 @@ impl StorageDb {
         self.save_shared_floating_window_state(state)
     }
 
-    pub fn load_storage_overview(&self) -> Result<StorageOverviewPayload, String> {
-        Ok(StorageOverviewPayload {
-            lane_count: self.table_count("stock_lanes")?,
-            card_count: self.table_count("stock_cards")?,
-            quote_cache_count: self.table_count("quote_cache")?,
-            alert_state_count: self.table_count("alert_states")?,
-            alert_event_count: self.table_count("alert_events")?,
-            floating_window_count: self.table_count("floating_stock_windows")?,
-        })
+    fn portable_counts(&self) -> Result<BackupCounts, String> {
+        let counts = BACKUP_TABLES.iter().map(|&table| {
+            self.table_count(table).map(|count| (table, count as usize))
+        }).collect::<Result<BTreeMap<_, _>, _>>()?;
+        Ok(backup_counts(|table| counts[table]))
     }
 
     fn run_migrations(&mut self) -> Result<(), String> {
@@ -3253,10 +3288,16 @@ pub fn export_backup(
 pub fn inspect_backup(
     storage: tauri::State<'_, AppStorage>,
     path: String,
-) -> Result<BackupPreview, String> {
-    let manifest = read_backup_manifest(&path)?;
-    storage.with_db(|db| db.validate_backup(&manifest))?;
-    Ok(backup_preview(&manifest))
+) -> Result<BackupInspection, String> {
+    let (manifest, fingerprint) = read_backup_manifest(&path, None)?;
+    storage.with_db(|db| {
+        db.validate_backup(&manifest)?;
+        Ok(BackupInspection {
+            preview: backup_preview(&manifest),
+            current_counts: db.portable_counts()?,
+            fingerprint,
+        })
+    })
 }
 
 #[tauri::command]
@@ -3265,11 +3306,12 @@ pub fn import_backup(
     storage: tauri::State<'_, AppStorage>,
     path: String,
     current_ui_preferences: JsonValue,
+    fingerprint: String,
 ) -> Result<BackupImportResult, String> {
     // Lock the shared runtime before taking the business DB lock, matching research claim order.
     let runtime_root=crate::research_runtime::root(&app)?;
     let _runtime_guard=crate::research_runtime::execution_guard(&runtime_root)?;
-    let manifest = read_backup_manifest(&path)?;
+    let (manifest, _) = read_backup_manifest(&path, Some(&fingerprint))?;
     let backup_dir = storage.backup_dir.clone();
     let result = storage.with_db(|db| {
         db.validate_backup(&manifest)?;
@@ -3284,8 +3326,7 @@ pub fn import_backup(
         })
     })?;
     let _ = crate::floating::sync_after_data_import(&app);
-    app.emit("app-data-imported", &result)
-        .map_err(|error| format!("failed to broadcast imported data: {error}"))?;
+    let _ = app.emit("app-data-imported", &result);
     Ok(result)
 }
 
@@ -3392,7 +3433,23 @@ pub fn save_floating_stock_window_geometry(
 pub fn load_storage_overview(
     storage: tauri::State<'_, AppStorage>,
 ) -> Result<StorageOverviewPayload, String> {
-    storage.with_db(|db| db.load_storage_overview())
+    let latest_recovery = latest_recovery_backup(&storage.backup_dir);
+    storage.with_db(|db| {
+        let counts = db.portable_counts()?;
+        Ok(StorageOverviewPayload {
+            lane_count: counts.lanes,
+            card_count: counts.cards,
+            alert_state_count: db.table_count("alert_states")?,
+            alert_event_count: db.table_count("alert_events")?,
+            floating_window_count: counts.floating_windows,
+            database_bytes: db.connection.path()
+                .and_then(|path| fs::metadata(path).ok())
+                .map(|info| info.len()),
+            quote_cache_count: db.table_count("quote_cache")?,
+            counts,
+            latest_recovery,
+        })
+    })
 }
 
 #[tauri::command]
@@ -4363,7 +4420,7 @@ mod tests {
     #[ignore = "requires STOCKWATCH_BACKUP_TEST_PATH; restores only into an in-memory database"]
     fn external_backup_import_in_memory() {
         let path=std::env::var("STOCKWATCH_BACKUP_TEST_PATH").expect("set a backup path for read-only verification");
-        let original=fs::read(&path).unwrap();let manifest=read_backup_manifest(&path).unwrap();
+        let original=fs::read(&path).unwrap();let (manifest, _)=read_backup_manifest(&path, None).unwrap();
         let mut target=StorageDb{connection:Connection::open_in_memory().unwrap()};target.run_migrations().unwrap();target.save_business_state(sample_state()).unwrap();
         target.validate_backup(&manifest).unwrap();target.import_backup(&manifest).unwrap();
         for table in ["stock_cards","stock_lanes","stock_trades","research_tasks","research_runs"] {
@@ -4607,14 +4664,29 @@ mod tests {
         let manifest = db
             .export_backup_manifest(serde_json::json!({"theme": "dark"}))
             .unwrap();
-        let path = std::env::temp_dir().join(format!("stock-watch-backup-test-{}.json", now_iso()));
+        let dir = test_db_path("backup-files").with_extension("d");
+        let path = dir.join("stock-watch-copilot-recovery-90.json");
+        let newer = dir.join("stock-watch-copilot-recovery-100.json");
 
         write_backup_manifest(&path, &manifest).unwrap();
-        let loaded = read_backup_manifest(path.to_str().unwrap()).unwrap();
+        write_backup_manifest(&newer, &manifest).unwrap();
+        fs::write(dir.join("stock-watch-copilot-recovery-1000.json.tmp"), "").unwrap();
+        let latest = latest_recovery_backup(&dir).unwrap();
+        assert_eq!(latest.created_at, 100);
+        assert_eq!(Path::new(&latest.path), newer.as_path());
+        let path_str = path.to_str().unwrap();
+        let (loaded, fingerprint) = read_backup_manifest(path_str, None).unwrap();
+        assert!(read_backup_manifest(path_str, Some(&fingerprint)).is_ok());
+        fs::write(&path, "changed after inspection").unwrap();
+        assert!(matches!(read_backup_manifest(path_str, Some(&fingerprint)),
+            Err(message) if message == "backup file changed after inspection"));
         assert_eq!(loaded.format, BACKUP_FORMAT);
         assert_eq!(loaded.format_version, BACKUP_FORMAT_VERSION);
         assert_eq!(loaded.data.tables["stock_lanes"].len(), 1);
-        let _ = fs::remove_file(path);
+        let live_counts = db.portable_counts().unwrap();
+        let preview_counts = backup_preview(&loaded).counts;
+        assert_eq!(serde_json::to_value(live_counts).unwrap(), serde_json::to_value(preview_counts).unwrap());
+        let _ = fs::remove_dir_all(dir);
     }
 
     fn test_db() -> StorageDb {

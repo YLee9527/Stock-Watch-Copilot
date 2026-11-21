@@ -1,8 +1,6 @@
-import { backupErrorMessage } from "./services/storage/backupError";
 import { Select } from "./components/Select";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { open, save } from "@tauri-apps/plugin-dialog";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { ResearchRuntimeSettings } from "./components/ResearchRuntimeSettings";
 import "./components/researchPlugins.css";
@@ -12,7 +10,7 @@ import { ModelPromptSettings } from "./components/ModelPromptSettings";
 import { LocalAiSettings } from "./components/LocalAiSettings";
 import { ModelManager } from "./components/ModelManager";
 import { HeaderIconButton } from "./components/HeaderIconButton";
-import { ConfirmDialog } from "./components/Popover";
+import { DataStorageSettings } from "./components/DataStorageSettings";
 import { createDefaultAppState } from "./data/defaultState";
 import type { TranslationKey } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
@@ -25,9 +23,7 @@ import { useUiPreferences } from "./services/preferences/useUiPreferences";
 import { verticalOverlayScrollbarOptions } from "./services/scrollbars/overlayScrollbars";
 import {
   StorageService,
-  type AutostartSyncStatus,
-  type BackupPreview,
-  type StorageOverview
+  type AutostartSyncStatus
 } from "./services/storage/StorageService";
 import type {
   AiAnalysisHorizon,
@@ -69,7 +65,7 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
   const [showGuide, setShowGuide] = useState(false);
   const uiPreferences = useUiPreferences(storage);
   const { t } = useI18n(uiPreferences);
-  const [section, setSection] = useState<SettingsSection>("general");
+  const [section, setSection] = useState<SettingsSection>(() => window.location.hash === "#/settings/storage" ? "storage" : "general");
   const [search, setSearch] = useState("");
   const contentScroll = useRef<HTMLElement | null>(null);
   const languageIndex = uiPreferences.language === "en-US" ? 1 : 0;
@@ -84,15 +80,10 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
     if (contentScroll.current) contentScroll.current.scrollTop = 0;
   }
   const [settings, setSettings] = useState<MarketProviderSettings>(() => createDefaultAppState().settings);
-  const [overview, setOverview] = useState<StorageOverview | null>(null);
   const [permission, setPermission] = useState<NotificationPermissionStatus>("unsupported");
   const [autostartStatus, setAutostartStatus] = useState<AutostartSyncStatus | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
-  const [backupPath, setBackupPath] = useState<string | null>(null);
-  const [backupBusy, setBackupBusy] = useState(false);
-  const [backupMessage, setBackupMessage] = useState("");
   const providers = useMemo(() => new ProviderRegistry().list().map(toProviderDescriptor).filter((provider) => provider.id !== "mock"), []);
   const quoteProviders = useMemo(() => providers.filter((provider) => provider.capability.supportsQuote), [providers]);
   const chartProviders = useMemo(() => providers.filter((provider) => provider.capability.supportsKLine), [providers]);
@@ -120,8 +111,7 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
     }
 
     async function loadSupplementalSettings(loadedSettings: MarketProviderSettings) {
-      const [loadedOverview, loadedPermission, loadedAutostartEnabled] = await Promise.allSettled([
-        storage.loadStorageOverview(),
+      const [loadedPermission, loadedAutostartEnabled] = await Promise.allSettled([
         notifications.getPermissionStatus(),
         storage.readLaunchAtLoginRuntimeState()
       ]);
@@ -129,9 +119,6 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
         return;
       }
 
-      if (loadedOverview.status === "fulfilled") {
-        setOverview(loadedOverview.value);
-      }
       if (loadedPermission.status === "fulfilled") {
         setPermission(loadedPermission.value);
       }
@@ -199,76 +186,6 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
       setSaveStatus("refreshRequested");
     } catch {
       setSaveStatus("error");
-    }
-  }
-
-  async function exportBackup() {
-    const path = await save({
-      title: t("settings.exportBackup"),
-      defaultPath: `stock-watch-copilot-backup-${backupTimestamp()}.json`,
-      filters: [{ name: "JSON", extensions: ["json"] }]
-    });
-    if (!path) {
-      return;
-    }
-
-    setBackupBusy(true);
-    setBackupMessage("");
-    try {
-      const result = await storage.exportBackup(path, uiPreferences);
-      setBackupMessage(t("settings.backupExported"));
-      setBackupPreview(result.preview);
-    } catch (error) {
-      setBackupMessage(backupErrorMessage(error, t("settings.backupFailed")));
-    } finally {
-      setBackupBusy(false);
-    }
-  }
-
-  async function selectBackupForImport() {
-    const selected = await open({
-      title: t("settings.importBackup"),
-      multiple: false,
-      directory: false,
-      filters: [{ name: "JSON", extensions: ["json"] }]
-    });
-    if (!selected || Array.isArray(selected)) {
-      return;
-    }
-
-    setBackupBusy(true);
-    setBackupMessage("");
-    try {
-      const preview = await storage.inspectBackup(selected);
-      setBackupPath(selected);
-      setBackupPreview(preview);
-    } catch (error) {
-      setBackupPath(null);
-      setBackupPreview(null);
-      setBackupMessage(backupErrorMessage(error, t("settings.backupFailed")));
-    } finally {
-      setBackupBusy(false);
-    }
-  }
-
-  async function confirmBackupImport() {
-    if (!backupPath || backupBusy) {
-      return;
-    }
-    setBackupBusy(true);
-    setBackupMessage("");
-    try {
-      const result = await storage.importBackup(backupPath, uiPreferences);
-      storage.saveUiPreferences(result.uiPreferences);
-      setBackupPreview(null);
-      setBackupPath(null);
-      setOverview(await storage.loadStorageOverview());
-      setBackupMessage(t("settings.backupImported"));
-      setSettings(await storage.loadAppSettings());
-    } catch (error) {
-      setBackupMessage(backupErrorMessage(error, t("settings.backupFailed")));
-    } finally {
-      setBackupBusy(false);
     }
   }
 
@@ -575,37 +492,8 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
         ) : null}
         {section === "storage" ? (
           <SettingsPanel title={t("settings.storage")} description={t("settings.storageDescription")}>
-            <SettingsGroup title={label("存储概览", "Storage overview")}>
-              <ReadOnlyGrid
-                items={[
-                  [t("settings.businessData"), "SQLite"],
-                  [t("settings.uiPreferences"), "localStorage"],
-                  [t("settings.lanes"), String(overview?.laneCount ?? 0)],
-                  [t("settings.cards"), String(overview?.cardCount ?? 0)],
-                  [t("settings.quoteCache"), String(overview?.quoteCacheCount ?? 0)],
-                  [t("settings.alertStates"), String(overview?.alertStateCount ?? 0)],
-                  [t("settings.alertEvents"), String(overview?.alertEventCount ?? 0)],
-                  [t("settings.floatingWindows"), String(overview?.floatingWindowCount ?? 0)]
-                ]}
-              />
-            </SettingsGroup>
-            <SettingsGroup title={label("备份与恢复", "Backup & restore")}>
-              <ActionRow
-                label={t("settings.exportBackup")}
-                description={t("settings.exportBackupDescription")}
-                buttonText={backupBusy ? t("settings.backupWorking") : t("settings.exportBackup")}
-                disabled={backupBusy}
-                onClick={() => void exportBackup()}
-              />
-              <ActionRow
-                label={t("settings.importBackup")}
-                description={t("settings.importBackupDescription")}
-                buttonText={backupBusy ? t("settings.backupWorking") : t("settings.importBackup")}
-                disabled={backupBusy}
-                onClick={() => void selectBackupForImport()}
-              />
-            </SettingsGroup>
-            {backupMessage ? <p className="settings-backup-message" role="status">{backupMessage}</p> : null}
+            <DataStorageSettings storage={storage} uiPreferences={uiPreferences}
+              onImported={async () => setSettings(await storage.loadAppSettings())} />
           </SettingsPanel>
         ) : null}
         {section === "advanced" ? (
@@ -675,21 +563,6 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
           {content}
         </div>
       </OverlayScrollbarsComponent>
-      <ConfirmDialog
-        open={backupPath !== null && backupPreview !== null}
-        title={t("settings.importBackupConfirmTitle")}
-        message={backupPreview ? backupPreviewDescription(backupPreview, t) : ""}
-        confirmText={backupBusy ? t("settings.backupWorking") : t("settings.importBackupConfirm")}
-        destructive
-        disabled={backupBusy}
-        onCancel={() => {
-          if (!backupBusy) {
-            setBackupPath(null);
-            setBackupPreview(null);
-          }
-        }}
-        onConfirm={() => void confirmBackupImport()}
-      />
     </main>
   );
 }
@@ -700,30 +573,6 @@ function toSeconds(milliseconds: number): number {
 
 function toMillis(seconds: number): number {
   return Math.max(0, Math.round(seconds * 1000));
-}
-
-function backupTimestamp(date = new Date()): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
-}
-
-function backupPreviewDescription(preview: BackupPreview, t: ReturnType<typeof useI18n>["t"]): string {
-  return t("settings.backupPreview", {
-    version: preview.formatVersion,
-    lanes: preview.counts.lanes,
-    cards: preview.counts.cards,
-    alerts: preview.counts.alerts,
-    trades: preview.counts.trades,
-    reviews: preview.counts.reviews,
-    analysis: preview.counts.analysisReports + preview.counts.technicalAnalysisReports,
-    selections: preview.counts.selectionRuns ?? 0,
-    researchTasks: preview.counts.researchTasks ?? 0,
-    researchRuns: preview.counts.researchRuns ?? 0,
-    drafts: preview.counts.conditionDrafts ?? 0,
-    reviewBatches: preview.counts.reviewBatches ?? 0,
-    studies: preview.counts.studies ?? 0,
-    studyInputs: preview.counts.studyInputs ?? 0
-  });
 }
 
 function SettingsPanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
@@ -906,18 +755,5 @@ function FallbackProviderRow({
         {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
       </Select>
     </label>
-  );
-}
-
-function ReadOnlyGrid({ items }: { items: Array<[string, string]> }) {
-  return (
-    <div className="settings-readonly-grid">
-      {items.map(([label, value]) => (
-        <div key={label} className="settings-readonly-row">
-          <span>{label}</span>
-          <b>{value}</b>
-        </div>
-      ))}
-    </div>
   );
 }

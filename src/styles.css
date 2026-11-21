@@ -3815,12 +3815,6 @@ button.information-card:hover .information-title {
   .settings-row { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
 }
 
-.settings-backup-message {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .settings-prompt-editor textarea {
   border-color: var(--border);
   border-radius: 6px;
