@@ -335,8 +335,11 @@ fn local_schedule_prompt(prompt: &str) -> String {
     let examples = r#"以下是输出示例，请根据最后的实际输入生成 JSON：
 - 「每个交易日下午3点总结自选股」→ {"delivery":null,"taskMode":null,"stockQuery":null,"goal":"总结自选股","schedule":{"kind":"trading_days","time":"15:00","date":null,"weekdays":[],"timeZone":"Asia/Shanghai"}}
 - 「每天晚上8点总结该栏目」→ {"delivery":null,"taskMode":null,"stockQuery":null,"goal":"总结该栏目","schedule":{"kind":"daily","time":"20:00","date":null,"weekdays":[],"timeZone":"Asia/Shanghai"}}
+- 「每周日晚上8点分析宁德时代（300750）的下周走势，报告完成后发微信摘要。\n\n正文覆盖下周一至周五，列出支撑和风险。」→ {"delivery":{"success":true,"failure":false,"content":"summary"},"taskMode":"research","stockQuery":"300750","goal":"分析宁德时代的下周走势","schedule":{"kind":"weekly","time":"20:00","date":null,"weekdays":[7],"timeZone":"Asia/Shanghai"}}
 - 「每个交易日总结自选股」→ {"clarification":"请提供具体执行时间。"}
-交易日必须使用 trading_days。没有具体执行时间就返回 clarification，北京时间的当前时间不得用作默认时间。自选股和栏目都不是股票名，stockQuery 填 null。重复任务的 date 填 null。
+执行周期只按用户指定的运行日期推断，报告覆盖的日期、历史日期或假期说明不进入 schedule。weekly 的 weekdays 只填实际执行的星期，周六是 6，周日是 7。重复任务的 date 填 null。交易日必须使用 trading_days。没有具体执行时间就返回 clarification，北京时间的当前时间不得用作默认时间。
+用户明确要求将报告或摘要发到微信时填写 delivery，成功后发摘要使用 success=true、content=summary；只有明确要求失败通知才填 failure=true。用户给了六位股票代码时优先用六位代码，自选股和栏目都不是股票名。
+任务有空行分隔的正文时，goal 写简短的任务主旨；原文的后续段落会由应用保留。单段任务仍保留完整执行要求。以上规则优先于示例。
 "#;
     format!("{examples}\n{prompt}")
 }
@@ -417,6 +420,9 @@ pub async fn research_schedule_draft(
         return Err("本地模型返回的周期与原文不一致，请手动选择交易日。".into());
     }
     if let Some(object)=draft.as_object_mut(){object.remove("card");object.remove("target");}
+    if local {
+        preserve_local_draft_details(&mut draft, &text);
+    }
     storage.with_db(|db| {
         validate(&db.connection, &s)?;
         question(draft["goal"].as_str().ok_or("Missing research goal")?)?;
@@ -430,6 +436,19 @@ pub async fn research_schedule_draft(
     })?;
     draft["processing"] = json!(if local { "local" } else { "cloud" });
     Ok(draft)
+}
+
+fn preserve_local_draft_details(draft: &mut Value, text: &str) {
+    let text = text.trim().replace("\r\n", "\n");
+    if let Some((_, details)) = text.split_once("\n\n") {
+        if let Some(goal) = draft["goal"].as_str() {
+            let details = details.trim();
+            if !details.is_empty() && !goal.contains(details) {
+                let goal = format!("{}\n\n{details}", goal.trim());
+                draft["goal"] = json!(if question(&goal).is_ok() { goal } else { text });
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -477,6 +496,41 @@ mod tests {
         assert_eq!(draft["stockQuery"], Value::Null);
         assert_eq!(draft["goal"], "总结自选股");
         eprintln!("Validated schedule draft in {:.2?}", started.elapsed());
+    }
+
+    #[test]
+    #[ignore = "requires an already installed local model; never downloads"]
+    fn local_model_generates_sunday_wechat_stock_draft() {
+        let root = std::path::PathBuf::from(std::env::var_os("STOCK_LOCAL_AI_TEST_ROOT").unwrap());
+        let text = r#"每周日北京时间 22:00，对沪电股份（SZ 002463）生成下周走势研判。报告生成成功后，将摘要发送到微信。
+
+以执行时已经公开的信息为依据，研判下周一至周五的实际交易日。遇到节假日，注明实际交易日和首个交易日。使用最近一个已完成交易日的收盘数据，标注行情和消息的日期。
+
+1. **下周判断**：开头用一句话给出基准判断（偏强、震荡或偏弱），并说明最主要的依据。
+2. **上周回顾**：列出收盘价、周涨跌和成交量变化，结合近期高低点和日线、周线结构，给出最值得关注的支撑与压力区间及其依据。
+3. **可能的催化与风险**：优先核对深交所和巨潮资讯的公司公告。结合 PCB、AI 服务器产业链，以及上周五美股半导体板块表现，挑出与沪电股份关系最直接的变化。对重要信息附上来源和日期，并区分已确认事实与市场推断。
+4. **三种情景**：分别写明基准、偏强和偏弱情景的触发条件。用收盘价、成交量或已核实事件描述条件，并说明出现什么信号时需要修正基准判断。数据不足时，明确指出缺口。
+
+报告开头集中写出三到四条可独立阅读的要点，方便微信摘录。优先保留下周基准判断、关键价位、触发条件和最大风险。每条尽量用一句话写完整。"#;
+        let db = database();
+        let scope = super::super::task_targets::Target::Stock { card: "other-card".into() };
+        let prompt = draft_prompt(&scope, "其他股票", "2026-11-21 22:00:00", text);
+        let prompt = crate::prompts::apply(&db, crate::prompts::Key::LocalScheduleDraft, "zh-CN", local_schedule_prompt(&prompt)).unwrap();
+        let raw = tauri::async_runtime::block_on(crate::local_ai::draft_with_installation(&root, prompt)).unwrap();
+        let (mut draft, schedule) = parse_draft(&raw).unwrap_or_else(|error| panic!("{error}: {raw}"));
+        validate(&db, &schedule).unwrap_or_else(|error| panic!("{error}: {raw}"));
+        assert_eq!(schedule.kind, "weekly", "{raw}");
+        assert_eq!(schedule.time, "22:00", "{raw}");
+        assert_eq!(schedule.weekdays, [7], "{raw}");
+        assert!(schedule.date.is_none(), "{raw}");
+        assert!(draft["stockQuery"].is_string(), "{raw}");
+        assert_eq!(resolve_card(&db, "other-card", text, draft["stockQuery"].as_str()).unwrap_or_else(|error| panic!("{error}: {raw}")), "card");
+        assert_eq!(draft["delivery"], json!({"success": true, "failure": false, "content": "summary"}), "{raw}");
+        assert_eq!(draft["taskMode"], "research");
+        preserve_local_draft_details(&mut draft, text);
+        let goal = draft["goal"].as_str().unwrap();
+        assert!(goal.ends_with(text.split_once("\n\n").unwrap().1), "{raw}");
+        question(goal).unwrap();
     }
 
     fn database() -> Connection {
