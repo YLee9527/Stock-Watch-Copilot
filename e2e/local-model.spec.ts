@@ -79,3 +79,25 @@ test("shows expandable prompt cards by source and resets a saved prompt", async 
   await expect(local.getByRole("status")).toHaveText("已恢复默认。");
   await expect(local.getByRole("button", { name: "恢复默认" })).toBeDisabled();
 });
+
+test("switches default prompt languages and preserves custom prompts", async ({ page }) => {
+  await page.goto("/e2e/local-model-preview.html?prompts");
+  const toggle = page.getByRole("button", { name: "Toggle app language" });
+  const stock = page.getByRole("region", { name: "股票 AI 分析" });
+  await expect(stock.getByText("分析个股。")).toBeVisible();
+  await stock.getByRole("button", { name: "编辑", exact: true }).click();
+  await stock.getByRole("textbox").fill("优先关注现金流。");
+  await stock.getByRole("button", { name: "保存提示词" }).click();
+  await expect(stock.getByText("优先关注现金流。")).toBeVisible();
+
+  await toggle.click();
+  const englishStock = page.getByRole("region", { name: "Stock analysis" });
+  await expect(englishStock.getByText("优先关注现金流。")).toBeVisible();
+  await page.getByRole("tab", { name: "Local" }).click();
+  await expect(page.getByText("Summarize the research question as a short title.")).toBeVisible();
+  await page.getByRole("tab", { name: "Cloud" }).click();
+  await englishStock.getByRole("button", { name: "Restore default" }).click();
+  await expect(englishStock.getByText("Analyze an individual stock.")).toBeVisible();
+  await toggle.click();
+  await expect(stock.getByText("分析个股。")).toBeVisible();
+});

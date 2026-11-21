@@ -26,14 +26,18 @@ const defaultTitlePrompt = "将研究问题概括为简短标题。";
 window.__TAURI_INTERNALS__ = { async invoke(command, args) {
   if (command === "local_ai_status") return { ...state };
   if (command === "model_prompts") {
+    const en = args.language === "en-US";
     return [
-      { key: "stockAnalysis", local: false, supplemental: false, defaultPrompt: "分析个股。", maxChars: null },
-      { key: "localTitle", local: true, supplemental: false, defaultPrompt: defaultTitlePrompt, maxChars: 1500 },
-      { key: "localScheduleDraft", local: true, supplemental: true, defaultPrompt: "生成计划草稿。", maxChars: 1500 },
+      { key: "stockAnalysis", local: false, supplemental: false, defaultPrompt: en ? "Analyze an individual stock." : "分析个股。", maxChars: null },
+      { key: "localTitle", local: true, supplemental: false, defaultPrompt: en ? "Summarize the research question as a short title." : defaultTitlePrompt, maxChars: 1500 },
+      { key: "localScheduleDraft", local: true, supplemental: true, defaultPrompt: en ? "Create a schedule draft." : "生成计划草稿。", maxChars: 1500 },
     ].map(entry => ({ ...entry, prompt: sessionStorage.getItem("fixture-prompt-" + entry.key) ?? entry.defaultPrompt }));
   }
   if (command === "model_save_prompt") {
-    sessionStorage.setItem("fixture-prompt-" + args.key, args.prompt);
+    const defaults = ["分析个股。", "Analyze an individual stock.", defaultTitlePrompt, "Summarize the research question as a short title."];
+    const key = "fixture-prompt-" + args.key;
+    if (defaults.includes(args.prompt)) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, args.prompt);
     return args.prompt;
   }
   if (command === "local_ai_download") {
@@ -49,6 +53,15 @@ window.__TAURI_INTERNALS__ = { async invoke(command, args) {
   }
   throw new Error("Unexpected command: " + command);
 }};
-createRoot(document.getElementById("root")).render(React.createElement(location.search.includes("prompts") ? ModelPromptSettings : LocalAiSettings, { zh: true }));
+const root = createRoot(document.getElementById("root"));
+if (location.search.includes("prompts")) {
+  const render = zh => root.render(React.createElement(React.Fragment, null,
+    React.createElement("button", { onClick: () => render(!zh) }, "Toggle app language"),
+    React.createElement(ModelPromptSettings, { zh })
+  ));
+  render(true);
+} else {
+  root.render(React.createElement(LocalAiSettings, { zh: true }));
+}
 </script>
 </html>

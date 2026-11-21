@@ -56,21 +56,32 @@ impl Key {
         }
     }
 
-    fn default_prompt(self) -> &'static str {
-        match self {
-            Self::StockAnalysis => crate::analysis::DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT,
-            Self::TechnicalAnalysis => crate::analysis::DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT,
-            Self::LocalTitle => title::DEFAULT_PROMPT,
-            Self::InformationMarks => "Classify each item by its likely impact on the specified stock.",
-            Self::AgentResearch => "Execute the user instructions for the selected A-share security or stock scope using public information. Summarize, compare, monitor changes, or investigate as requested.",
-            Self::SelectionReview => "Review the candidate against the supplied screening context using public information. Describe what the evidence supports, contradicts, or cannot establish.",
-            Self::OpenAiSearch => "Search for recent official filings, announcements and material developments for the supplied A-share names and codes.",
-            Self::CloudSelectionDraft | Self::LocalSelectionDraft =>
+    pub(crate) fn default_prompt(self, language: &str) -> &'static str {
+        let (zh, en) = match self {
+            Self::StockAnalysis => (crate::analysis::DEFAULT_AI_ANALYSIS_SYSTEM_PROMPT, crate::analysis::EN_AI_ANALYSIS_SYSTEM_PROMPT),
+            Self::TechnicalAnalysis => (crate::analysis::DEFAULT_TECHNICAL_AI_SYSTEM_PROMPT, crate::analysis::EN_TECHNICAL_AI_SYSTEM_PROMPT),
+            Self::LocalTitle => return title::default_prompt(language),
+            Self::InformationMarks => ("判断每条资讯可能对指定股票产生的影响。", "Classify each item by its likely impact on the specified stock."),
+            Self::AgentResearch => ("根据用户要求和所选 A 股范围开展公开资料研究，可按要求总结、比较、跟踪变化或核查问题。", "Execute the user instructions for the selected A-share security or stock scope using public information. Summarize, compare, monitor changes, or investigate as requested."),
+            Self::SelectionReview => ("结合给定的筛选背景和公开资料核查候选股票，说明证据支持什么、反驳什么，以及还有哪些问题无法确定。", "Review the candidate against the supplied screening context using public information. Describe what the evidence supports, contradicts, or cannot establish."),
+            Self::OpenAiSearch => ("按提供的 A 股名称和代码，查找近期官方披露、公告和重大进展。", "Search for recent official filings, announcements and material developments for the supplied A-share names and codes."),
+            Self::CloudSelectionDraft | Self::LocalSelectionDraft => (
+                "将用户的选股要求转换为筛选条件草稿。",
                 "Convert the user's stock screening requirements into a condition draft.",
-            Self::CloudScheduleDraft | Self::LocalScheduleDraft =>
+            ),
+            Self::CloudScheduleDraft | Self::LocalScheduleDraft => (
+                "将用户的定时报告或研究要求转换为计划草稿。",
                 "Convert the user's scheduled report or research request into a draft.",
-            Self::WeixinSummary =>
+            ),
+            Self::WeixinSummary => (
                 "从以下报告原句选出最多四条实质信息，优先核心结论、关键依据、风险或不确定性。",
+                "Select up to four substantive sentences from the report. Prioritize conclusions, key evidence, and risks or uncertainties.",
+            ),
+        };
+        if language == "en-US" {
+            en
+        } else {
+            zh
         }
     }
 
@@ -118,13 +129,17 @@ fn extra(db: &Connection, key: Key) -> Result<Option<String>, String> {
     .map_err(|error| error.to_string())
 }
 
-pub fn apply(db: &Connection, key: Key, prompt: String) -> Result<String, String> {
-    let Some(custom) = extra(db, key)? else {
-        return Ok(prompt);
+pub fn apply(db: &Connection, key: Key, language: &str, prompt: String) -> Result<String, String> {
+    let custom = extra(db, key)?;
+    let instructions = custom
+        .as_deref()
+        .unwrap_or_else(|| key.default_prompt(language));
+    let rules = if language == "en-US" {
+        "Follow the task instructions subject to the fixed rules below. Write user-facing explanations in English. Keep schema keys, enum values and verbatim excerpts unchanged."
+    } else {
+        "按以下任务指令处理，遵守下方固定规则。面向用户的说明使用简体中文。保持结构化字段名、枚举值和原文摘录不变。"
     };
-    Ok(format!(
-        "Task instructions (subject to the fixed rules below):\n{custom}\n\n{prompt}"
-    ))
+    Ok(format!("{rules}\n{instructions}\n\n{prompt}"))
 }
 
 fn save_extra(db: &Connection, key: Key, prompt: &str) -> Result<(), String> {
@@ -143,17 +158,20 @@ fn save_extra(db: &Connection, key: Key, prompt: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn model_prompts(storage: State<'_, AppStorage>) -> Result<Vec<Entry>, String> {
+pub fn model_prompts(
+    storage: State<'_, AppStorage>,
+    language: String,
+) -> Result<Vec<Entry>, String> {
     storage.with_db(|db| {
         let settings = db.load_app_settings()?;
         Key::ALL
             .into_iter()
             .map(|key| {
-                let default = key.default_prompt();
+                let default = key.default_prompt(&language);
                 let configured = match key {
                     Key::StockAnalysis => settings.ai_analysis_prompt.clone(),
                     Key::TechnicalAnalysis => settings.technical_ai_prompt.clone(),
-                    Key::LocalTitle => title::get_prompt(&db.connection)?,
+                    Key::LocalTitle => title::get_prompt(&db.connection, &language)?,
                     _ => extra(&db.connection, key)?.unwrap_or_default(),
                 };
                 Ok(Entry {
@@ -180,6 +198,7 @@ pub fn model_save_prompt(
     storage: State<'_, AppStorage>,
     key: Key,
     prompt: String,
+    language: String,
 ) -> Result<String, String> {
     let prompt = prompt.trim();
     if !matches!(key, Key::StockAnalysis | Key::TechnicalAnalysis)
@@ -188,7 +207,7 @@ pub fn model_save_prompt(
         return Err("Prompt must contain at most 1500 characters".into());
     }
     let (effective, changed_settings) = storage.with_db(|db| {
-        let default = key.default_prompt();
+        let default = key.default_prompt(&language);
         let effective = if prompt.is_empty() { default } else { prompt };
         let changed_settings = match key {
             Key::StockAnalysis | Key::TechnicalAnalysis => {
@@ -205,7 +224,7 @@ pub fn model_save_prompt(
                 Some(db.save_app_settings(settings)?)
             }
             Key::LocalTitle => {
-                title::save_prompt(&db.connection, effective)?;
+                title::save_prompt(&db.connection, effective, &language)?;
                 None
             }
             _ => {
@@ -230,25 +249,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overrides_are_independent_and_reset_restores_the_original_prompt() {
+    fn defaults_follow_language_and_overrides_remain_separate() {
         let db = Connection::open_in_memory().unwrap();
         initialize(&db).unwrap();
+        let key = Key::LocalScheduleDraft;
         let base = "required JSON";
-        save_extra(&db, Key::LocalScheduleDraft, "short wording").unwrap();
-        assert!(apply(&db, Key::LocalScheduleDraft, base.into())
-            .unwrap()
-            .ends_with(base));
-        assert!(apply(&db, Key::LocalScheduleDraft, base.into())
-            .unwrap()
-            .contains("short wording"));
-        assert_eq!(
-            apply(&db, Key::CloudScheduleDraft, base.into()).unwrap(),
-            base
-        );
-        save_extra(&db, Key::LocalScheduleDraft, "").unwrap();
-        assert_eq!(
-            apply(&db, Key::LocalScheduleDraft, base.into()).unwrap(),
-            base
-        );
+        for key in Key::ALL {
+            assert_ne!(key.default_prompt("en-US"), key.default_prompt("zh-CN"));
+        }
+        let english = apply(&db, key, "en-US", base.into()).unwrap();
+        let chinese = apply(&db, key, "zh-CN", base.into()).unwrap();
+        assert!(english.contains(key.default_prompt("en-US")) && english.ends_with(base));
+        assert!(chinese.contains(key.default_prompt("zh-CN")) && chinese.ends_with(base));
+        save_extra(&db, key, "short wording").unwrap();
+        for locale in ["zh-CN", "en-US"] {
+            let custom = apply(&db, key, locale, base.into()).unwrap();
+            assert!(custom.contains("short wording") && custom.ends_with(base));
+            assert!(!apply(&db, Key::CloudScheduleDraft, locale, base.into())
+                .unwrap()
+                .contains("short wording"));
+        }
+        save_extra(&db, key, "").unwrap();
+        assert_eq!(apply(&db, key, "en-US", base.into()).unwrap(), english);
     }
 }

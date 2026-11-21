@@ -361,7 +361,7 @@ fn collect_results(db: &Connection, summaries: &mut SummaryPlan) -> Result<(), S
             Ok((r.get(0)?, r.get(1)?))
         })
         .map_err(err)?;
-    let mut s=db.prepare("SELECT r.id,t.id,t.stock_name,r.status,r.report,t.scope,r.delivery_json,r.delivery_decision,r.task_mode FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.status IN ('completed','failed') AND (r.automatic=1 OR r.notify_on_finish=1 OR EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id)) AND (r.delivery_json IS NOT NULL OR (?1=1 AND r.created>=?2 AND EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id))) AND NOT EXISTS(SELECT 1 FROM weixin_outbox o WHERE o.id='result-'||r.id) ORDER BY r.created,r.rowid LIMIT 10").map_err(err)?;
+    let mut s=db.prepare("SELECT r.id,t.id,t.stock_name,r.status,r.report,t.scope,r.delivery_json,r.delivery_decision,r.task_mode,t.language FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.status IN ('completed','failed') AND (r.automatic=1 OR r.notify_on_finish=1 OR EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id)) AND (r.delivery_json IS NOT NULL OR (?1=1 AND r.created>=?2 AND EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id))) AND NOT EXISTS(SELECT 1 FROM weixin_outbox o WHERE o.id='result-'||r.id) ORDER BY r.created,r.rowid LIMIT 10").map_err(err)?;
     let rows = s
         .query_map(params![default_send, since], |r| {
             Ok((
@@ -374,12 +374,13 @@ fn collect_results(db: &Connection, summaries: &mut SummaryPlan) -> Result<(), S
                 r.get::<_, Option<String>>(6)?,
                 r.get::<_, bool>(7)?,
                 r.get::<_, String>(8)?,
+                r.get::<_, String>(9)?,
             ))
         })
         .map_err(err)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(err)?;
-    for (run, task, name, status, report, scope, delivery, decision, task_mode) in rows {
+    for (run, task, name, status, report, scope, delivery, decision, task_mode, language) in rows {
         let scope: crate::research::context::Scope = serde_json::from_str(&scope).map_err(err)?;
         let d = delivery
             .map(|s| {
@@ -407,7 +408,7 @@ fn collect_results(db: &Connection, summaries: &mut SummaryPlan) -> Result<(), S
                 local_summary = content.as_deref();
             } else {
                 if !summaries.busy && summaries.next.is_none() {
-                    summaries.next = Some(summary::Candidate { run, report });
+                    summaries.next = Some(summary::Candidate { run, report, language });
                 }
                 continue;
             }

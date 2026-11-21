@@ -93,7 +93,7 @@ export function TaskManager({ cards, lanes, language, context, notificationsEnab
     if (!prompt.trim()) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const proposal = await invoke<{ card?: string; goal: string; schedule: ResearchSchedule; delivery?: TaskDelivery | null; taskMode?: "snapshot" | "research" | null; processing?: "local" | "cloud" }>("research_schedule_draft", { text: prompt, card, target });
+      const proposal = await invoke<{ card?: string; goal: string; schedule: ResearchSchedule; delivery?: TaskDelivery | null; taskMode?: "snapshot" | "research" | null; processing?: "local" | "cloud" }>("research_schedule_draft", { text: prompt, card, target, language });
       if (proposal.card && editing?.task && proposal.card !== card) throw new Error(l("已有研究不能切换股票，请新建任务。", "Create a new task to research a different stock."));
       if (proposal.card) { setCard(proposal.card); setTarget({ kind: "stock", card: proposal.card }); }
       setGoal(proposal.goal); setSchedule(proposal.schedule);

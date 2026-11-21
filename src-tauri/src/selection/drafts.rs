@@ -270,6 +270,7 @@ pub fn selection_draft_start(
     text: String,
     request_key: String,
     confirmed: bool,
+    language: Option<String>,
 ) -> Result<Job, String> {
     if !confirmed {
         return Err("confirm_model_draft_call".into());
@@ -296,7 +297,7 @@ pub fn selection_draft_start(
         let id = job.id.clone();
         tauri::async_runtime::spawn(async move {
             let outcome =
-                crate::research::execute_condition_draft(app.clone(), id.clone(), text).await;
+                crate::research::execute_condition_draft(app.clone(), id.clone(), text, language.unwrap_or_default()).await;
             let _=app.state::<AppStorage>().with_db(|db| {
                 let job=get(&db.connection,&id)?;
                 match outcome {

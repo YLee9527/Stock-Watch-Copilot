@@ -43,7 +43,7 @@ export function NaturalConditionDraft({ zh, onApply }: { zh: boolean; onApply: (
     locked.current = true; setBusy(true); setError(""); setAcceptedMapping(false);
     const current = generation.current;
     try {
-      const next = await selectionService.draftStart(text.trim(), crypto.randomUUID());
+      const next = await selectionService.draftStart(text.trim(), crypto.randomUUID(), zh ? "zh-CN" : "en-US");
       if (current !== generation.current) return;
       setJob(next); setConfirmedCall(false);
       const items = await selectionService.draftHistory();

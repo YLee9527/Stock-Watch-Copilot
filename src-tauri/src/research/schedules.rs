@@ -328,7 +328,7 @@ fn enqueue_at(db: &Connection, now: i64) -> Result<(), String> {
 }
 
 fn draft_prompt(selected_scope: &super::task_targets::Target, name: &str, now: &str, text: &str) -> String {
-    format!("Convert the user's flexible scheduled report/research request into a draft. The selected scope may be a stock, an entire category lane, or the full watchlist. Preserve the user's arbitrary read-only task instructions; do not substitute a fixed report template. Do not execute or create jobs. Return ONLY a JSON object with keys delivery (object with success/failure booleans and content: summary|full when the user explicitly requests WeChat sending; otherwise null), taskMode (snapshot only when the user explicitly requests a raw quote snapshot with no AI; research only when explicitly requesting AI processing; otherwise null), stockQuery (the exact stock name or six-digit code explicitly present in the user request, or null when no stock is explicitly named), goal (research instructions, no scheduling wording), schedule (kind: once|daily|weekdays|weekly|trading_days, time: HH:MM, date: YYYY-MM-DD or null, weekdays: array of Monday=1 through Sunday=7, timeZone: Asia/Shanghai). If the requested recurrence cannot be represented by these kinds, return clarification instead of substituting a different recurrence. Use the selected stock only when the user does not explicitly name a stock. Never invent stockQuery; it must be a verbatim substring of the user request. Require a specific execution time: if ambiguous, return only {{\"clarification\":\"a concise Chinese question\"}}. Never equate weekdays with exchange trading days. Preserve the requested intent. Never substitute a single stock for a requested lane/watchlist scope; if the request requires a different scope, return clarification asking the user to change the data scope selector. Selected scope={selected_scope:?}, selected name={name:?}, Beijing local now={now}. User request={text:?}")
+    format!("Convert the user's flexible scheduled report/research request into a draft. The selected scope may be a stock, an entire category lane, or the full watchlist. Preserve the user's arbitrary read-only task instructions; do not substitute a fixed report template. Do not execute or create jobs. Return ONLY a JSON object with keys delivery (object with success/failure booleans and content: summary|full when the user explicitly requests WeChat sending; otherwise null), taskMode (snapshot only when the user explicitly requests a raw quote snapshot with no AI; research only when explicitly requesting AI processing; otherwise null), stockQuery (the exact stock name or six-digit code explicitly present in the user request, or null when no stock is explicitly named), goal (research instructions, no scheduling wording), schedule (kind: once|daily|weekdays|weekly|trading_days, time: HH:MM, date: YYYY-MM-DD or null, weekdays: array of Monday=1 through Sunday=7, timeZone: Asia/Shanghai). If the requested recurrence cannot be represented by these kinds, return clarification instead of substituting a different recurrence. Use the selected stock only when the user does not explicitly name a stock. Never invent stockQuery; it must be a verbatim substring of the user request. Require a specific execution time: if ambiguous, return only {{\"clarification\":\"a concise question in the requested language\"}}. Never equate weekdays with exchange trading days. Preserve the requested intent. Never substitute a single stock for a requested lane/watchlist scope; if the request requires a different scope, return clarification asking the user to change the data scope selector. Selected scope={selected_scope:?}, selected name={name:?}, Beijing local now={now}. User request={text:?}")
 }
 
 fn local_schedule_prompt(prompt: &str) -> String {
@@ -363,7 +363,9 @@ pub async fn research_schedule_draft(
     text: String,
     card: String,
     target: Option<super::task_targets::Target>,
+    language: Option<String>,
 ) -> Result<Value, String> {
+    let language = language.as_deref().unwrap_or("zh-CN");
     question(&text)?;
     let selected_scope = target.clone().unwrap_or(super::task_targets::Target::Stock { card: card.clone() });
     let (name, now) = storage.with_db(|db| {
@@ -377,10 +379,10 @@ pub async fn research_schedule_draft(
     let local = crate::local_ai::enabled(&app);
     let raw = if local {
         if !has_explicit_clock(&text) {
-            return Err("请提供具体执行时间，例如 16:00。".into());
+            return Err(if language == "en-US" { "Enter an explicit execution time, such as 16:00." } else { "请提供具体执行时间，例如 16:00。" }.into());
         }
         let prompt = storage.with_db(|db| crate::prompts::apply(
-            &db.connection, crate::prompts::Key::LocalScheduleDraft, local_schedule_prompt(&prompt),
+            &db.connection, crate::prompts::Key::LocalScheduleDraft, language, local_schedule_prompt(&prompt),
         ))?;
         crate::local_ai::draft(&app, prompt).await?
     } else {
@@ -390,7 +392,7 @@ pub async fn research_schedule_draft(
             crate::models::require_route(&db.connection, crate::models::Scope::Agent)
         })?;
         let prompt = storage.with_db(|db| crate::prompts::apply(
-            &db.connection, crate::prompts::Key::CloudScheduleDraft, prompt,
+            &db.connection, crate::prompts::Key::CloudScheduleDraft, language, prompt,
         ))?;
         let work = Work {
             id: String::new(),
@@ -452,7 +454,9 @@ mod tests {
         let started = std::time::Instant::now();
         let request = "沪深主板，成交额至少1亿元，股价不超过30元";
         let infer = |prompt| tauri::async_runtime::block_on(local_ai::draft_with_installation(&root, prompt)).unwrap();
-        let raw = infer(drafts::local_prompt(request));
+        let db = database();
+        let prompt = crate::prompts::apply(&db, crate::prompts::Key::LocalSelectionDraft, "zh-CN", drafts::local_prompt(request)).unwrap();
+        let raw = infer(prompt);
         let normalized = drafts::normalize_local_draft(&raw, request).unwrap_or_else(|err| panic!("{err}: {raw}"));
         let draft = drafts::parse(&normalized, request).unwrap();
         assert_eq!(serde_json::to_value(&draft.boards).unwrap(), json!(["main"]));
@@ -464,7 +468,8 @@ mod tests {
         let started = std::time::Instant::now();
         let request = "每个交易日下午4点总结自选股";
         let prompt = draft_prompt(&super::super::task_targets::Target::Watchlist, "全部自选", "2026-11-21 11:20:00", request);
-        let raw = infer(local_schedule_prompt(&prompt));
+        let prompt = crate::prompts::apply(&db, crate::prompts::Key::LocalScheduleDraft, "zh-CN", local_schedule_prompt(&prompt)).unwrap();
+        let raw = infer(prompt);
         let (draft, schedule) = parse_draft(&raw).unwrap();
         validate(&database(), &schedule).unwrap();
         assert_eq!(schedule.kind, "trading_days");

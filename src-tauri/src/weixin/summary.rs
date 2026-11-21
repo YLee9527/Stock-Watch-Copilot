@@ -9,6 +9,7 @@ const SUMMARY_CHARS: usize = 1200;
 pub(super) struct Candidate {
     pub(super) run: String,
     pub(super) report: String,
+    pub(super) language: String,
 }
 
 #[derive(Default)]
@@ -42,6 +43,7 @@ impl Worker {
                         crate::prompts::apply(
                             &db.connection,
                             crate::prompts::Key::WeixinSummary,
+                            &candidate.language,
                             prompt,
                         )
                     })?;

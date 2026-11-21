@@ -35,6 +35,8 @@ export function ModelPromptSettings({ zh, onCloudAnalysisSaved }: {
   onCloudAnalysisSaved?: (key: "stockAnalysis" | "technicalAnalysis", prompt: string) => void;
 }) {
   const l = (cn: string, en: string) => zh ? cn : en;
+  const language = zh ? "zh-CN" : "en-US";
+  const [loadedLanguage, setLoadedLanguage] = useState<string>();
   const [entries, setEntries] = useState<PromptEntry[]>([]);
   const [tab, setTab] = useState<Tab>("cloud");
   const [error, setError] = useState("");
@@ -44,15 +46,19 @@ export function ModelPromptSettings({ zh, onCloudAnalysisSaved }: {
   useEffect(() => {
     if (!isTauri()) return;
     let active = true;
-    void invoke<PromptEntry[]>("model_prompts").then(items => {
-      if (active) setEntries(items);
+    setError("");
+    void invoke<PromptEntry[]>("model_prompts", { language }).then(items => {
+      if (active) {
+        setEntries(items);
+        setLoadedLanguage(language);
+      }
     }).catch(reason => { if (active) setError(String(reason)); });
     return () => { active = false; };
-  }, []);
+  }, [language]);
 
   async function save(entry: PromptEntry, prompt: string) {
     const { key } = entry;
-    const saved = await invoke<string>("model_save_prompt", { key, prompt });
+    const saved = await invoke<string>("model_save_prompt", { key, prompt, language });
     setEntries(previous => previous.map(item => item.key === key ? { ...item, prompt: saved } : item));
     if (key === "stockAnalysis" || key === "technicalAnalysis") {
       onCloudAnalysisSaved?.(key, saved === entry.defaultPrompt ? "" : saved);
@@ -61,7 +67,7 @@ export function ModelPromptSettings({ zh, onCloudAnalysisSaved }: {
 
   if (!isTauri()) return <p>{l("请在桌面应用中管理提示词。", "Open the desktop app to manage prompts.")}</p>;
   if (error) return <p role="alert">{error}</p>;
-  if (!entries.length) return <p role="status">{l("正在读取提示词…", "Loading prompts…")}</p>;
+  if (loadedLanguage !== language || !entries.length) return <p role="status">{l("正在读取提示词…", "Loading prompts…")}</p>;
 
   return <div className="model-prompt-library">
     <div className="model-prompt-tabs" role="tablist" aria-label={l("模型来源", "Model source")}>

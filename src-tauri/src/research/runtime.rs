@@ -99,7 +99,7 @@ pub(super) fn execute(app: &AppHandle, work: Work) -> Result<String, String> {
             selection.as_deref(),
         )? {
         let instructions = app.state::<crate::storage::AppStorage>().with_db(|db| {
-            crate::prompts::apply(&db.connection, crate::prompts::Key::OpenAiSearch, crate::chatgpt::RESEARCH_SEARCH_INSTRUCTIONS.into())
+            crate::prompts::apply(&db.connection, crate::prompts::Key::OpenAiSearch, &work.language, crate::chatgpt::RESEARCH_SEARCH_INSTRUCTIONS.into())
         })?;
         Some(tauri::async_runtime::block_on(
             crate::chatgpt::search_research(&key, &work.model, &work.web_subjects, instructions),
