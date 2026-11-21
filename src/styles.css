@@ -4204,14 +4204,16 @@ button.information-card:hover .information-title {
 .statusbar-model-kind { color: var(--muted); }
 .statusbar-model[data-running] .statusbar-model-icon {
   animation: statusbar-model-pulse 1.3s ease-in-out infinite;
-  border-radius: 4px;
-  background: color-mix(in oklch, var(--accent) 20%, transparent);
 }
 @keyframes statusbar-model-pulse {
   50% { opacity: .48; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .statusbar-model[data-running] .statusbar-model-icon { animation: none; }
+  .statusbar-model[data-running] .statusbar-model-icon {
+    animation: none;
+    border-radius: 4px;
+    outline: 1px solid var(--accent);
+  }
 }
 .statusbar-model-announcement {
   position: absolute;
