@@ -20,7 +20,7 @@ pub(super) async fn recover(app: &AppHandle, response: &str, language: &str) -> 
     }
 
     tokio::time::timeout(
-        TIMEOUT,
+        crate::local_ai::request_timeout(app, TIMEOUT),
         select_original(response, language, |prompt| async move {
             let prompt = app.state::<crate::storage::AppStorage>().with_db(|db| {
                 crate::prompts::apply(

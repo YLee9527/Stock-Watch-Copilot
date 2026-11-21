@@ -10,8 +10,8 @@ declare global {
 test("requires a separate runtime download and displays progress for both downloads", async ({ page }) => {
   await page.goto("/e2e/local-model-preview.html");
   const engine = page.getByRole("region", { name: "前置工具" });
-  const model = page.getByRole("region", { name: "模型库" });
-  const downloadModel = model.getByRole("button", { name: "下载模型并启用" });
+  const model = page.getByRole("region", { name: "Qwen3.5-2B Q4_K_M", exact: true });
+  const downloadModel = model.getByRole("button", { name: "下载模型", exact: true });
 
   await expect(page.getByText(/请先下载前置工具 llama.cpp/)).toBeVisible();
   await expect(downloadModel).toBeDisabled();
@@ -29,8 +29,36 @@ test("requires a separate runtime download and displays progress for both downlo
   await expect(model.getByRole("progressbar", { name: "模型下载进度" })).toBeVisible();
   await expect(model).toContainText("50%");
   await page.evaluate(() => window.finishDownload());
-  await expect(model.getByText("已启用", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.downloads)).toEqual(["engine", "model"]);
+  await expect(model.getByText("已下载", { exact: true })).toBeVisible();
+  await model.getByRole("button", { name: "启用模型", exact: true }).click();
+  await expect(model.getByText("当前模型", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.downloads)).toEqual(["engine", "qwen3.5-2b"]);
+});
+
+test("recommends a tier and switches models without removing the previous download", async ({ page }) => {
+  await page.goto("/e2e/local-model-preview.html?installed");
+  const previous = page.getByRole("region", { name: "Qwen3.5-2B Q4_K_M", exact: true });
+  const recommended = page.getByRole("region", { name: "Qwen3.5-4B Q4_K_M", exact: true });
+  const larger = page.getByRole("region", { name: "Qwen3.5-9B Q4_K_M", exact: true });
+
+  await expect(previous.getByText("当前模型")).toBeVisible();
+  await expect(recommended.getByText("本机推荐")).toBeVisible();
+  await expect(larger.getByText("低于内存建议")).toBeVisible();
+  expect(await page.evaluate(() => window.downloads)).toEqual([]);
+
+  await recommended.getByRole("button", { name: "下载模型", exact: true }).click();
+  await expect(recommended.getByRole("progressbar", { name: "模型下载进度" })).toBeVisible();
+  await page.evaluate(() => window.finishDownload());
+  await expect(recommended.getByText("已下载", { exact: true })).toBeVisible();
+  await expect(previous.getByText("当前模型")).toBeVisible();
+  await recommended.getByRole("button", { name: "切换到此模型" }).click();
+  await expect(recommended.getByText("当前模型")).toBeVisible();
+  await expect(previous.getByText("已下载", { exact: true })).toBeVisible();
+
+  await previous.getByRole("button", { name: "删除模型…", exact: true }).click();
+  await previous.getByRole("button", { name: "确认删除模型", exact: true }).click();
+  await expect(previous.getByText("未下载", { exact: true })).toBeVisible();
+  await expect(recommended.getByText("当前模型")).toBeVisible();
 });
 
 test("shows expandable prompt cards by source and resets a saved prompt", async ({ page }) => {

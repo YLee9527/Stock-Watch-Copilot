@@ -50,7 +50,7 @@ pub struct Snapshot {
 fn snapshot(app: &AppHandle, state: &Activity) -> Snapshot {
     Snapshot {
         revision: state.revision,
-        local_model: crate::local_ai::enabled(app).then_some(crate::local_ai::MODEL),
+        local_model: crate::local_ai::active_model_name(app),
         running: state
             .requests
             .iter()
@@ -99,8 +99,8 @@ impl Request {
         }
     }
 
-    pub fn local(app: &AppHandle) -> Self {
-        Self::start(app, "local", crate::local_ai::MODEL)
+    pub fn local(app: &AppHandle, model: &str) -> Self {
+        Self::start(app, "local", model)
     }
 
     pub fn cloud(app: &AppHandle, base: &str, model: &str) -> Self {

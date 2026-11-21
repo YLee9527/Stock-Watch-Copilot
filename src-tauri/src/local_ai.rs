@@ -18,14 +18,13 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-pub const MODEL: &str = "Qwen3.5-2B Q4_K_M";
-const WEIGHTS: Asset = Asset {
-    url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/1c466474d208da1a7c4b8cb87ebcdac78f160e34/Qwen3.5-2B-Q4_K_M.gguf",
-    bytes: 1_280_835_840,
-    sha: "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
-};
+mod catalog;
+
+pub use catalog::ModelId;
+use catalog::{Model, MODELS};
+
 const ENGINE_VERSION: &str = "b12569";
-const MODEL_FILE: &str = "Qwen3.5-2B-Q4_K_M.gguf";
+const SELECTION_FILE: &str = "active-model.json";
 const SERVER: &str = if cfg!(windows) {
     "llama-server.exe"
 } else {
@@ -111,18 +110,68 @@ fn lock_installation(root: &Path) -> Result<File, String> {
     Ok(file)
 }
 
-fn model_installed(root: &Path) -> bool {
-    fs::metadata(root.join("pack").join(MODEL_FILE))
-        .is_ok_and(|file| file.is_file() && file.len() == WEIGHTS.bytes)
+fn model_path(root: &Path, model: &Model) -> PathBuf {
+    root.join("pack").join(model.file)
 }
 
-fn installed(root: &Path) -> bool {
-    model_installed(root) && executable(&root.join("pack").join("engine")).is_some()
+fn model_installed(root: &Path, model: &Model) -> bool {
+    fs::metadata(model_path(root, model))
+        .is_ok_and(|file| file.is_file() && file.len() == model.asset.bytes)
+}
+
+fn selected_model(root: &Path) -> Result<Option<ModelId>, String> {
+    match fs::read(root.join(SELECTION_FILE)) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(err),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let legacy = ModelId::Compact;
+            Ok(
+                (!root.join("disabled").exists() && model_installed(root, legacy.model()))
+                    .then_some(legacy),
+            )
+        }
+        Err(error) => Err(err(error)),
+    }
+}
+
+fn save_selection(root: &Path, selection: Option<ModelId>) -> Result<(), String> {
+    let pending = root.join("active-model.tmp");
+    let mut file = File::create(&pending).map_err(err)?;
+    serde_json::to_writer(&mut file, &selection).map_err(err)?;
+    file.sync_all().map_err(err)?;
+    drop(file);
+    fs::rename(pending, root.join(SELECTION_FILE)).map_err(err)
+}
+
+fn ready_model(root: &Path) -> Option<&'static Model> {
+    let model = selected_model(root).ok().flatten()?.model();
+    model_installed(root, model).then_some(model)
+}
+
+pub fn active_model_name(app: &AppHandle) -> Option<&'static str> {
+    engine()?;
+    let root = root(app).ok()?;
+    executable(&root.join("pack").join("engine"))?;
+    ready_model(&root).map(|model| model.name)
 }
 
 pub fn enabled(app: &AppHandle) -> bool {
-    engine().is_some()
-        && root(app).is_ok_and(|path| installed(&path) && !path.join("disabled").exists())
+    active_model_name(app).is_some()
+}
+
+fn extra_model_time(id: ModelId) -> Duration {
+    Duration::from_secs(match id {
+        ModelId::Small | ModelId::Compact => 0,
+        ModelId::Balanced => 12,
+        ModelId::Large if cfg!(windows) => 40,
+        ModelId::Large => 25,
+    })
+}
+
+pub fn request_timeout(app: &AppHandle, base: Duration) -> Duration {
+    root(app)
+        .ok()
+        .and_then(|path| ready_model(&path))
+        .map_or(base, |model| base + extra_model_time(model.id))
 }
 
 fn command(path: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -169,51 +218,81 @@ fn memory_bytes() -> Option<u64> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct ModelStatus {
+    id: ModelId,
+    name: &'static str,
+    bytes: u64,
+    recommended_ram_gib: u8,
+    installed: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
     supported: bool,
-    installed: bool,
-    enabled: bool,
     engine_installed: bool,
     engine_version: &'static str,
     downloading: Option<DownloadTarget>,
+    downloading_model_id: Option<ModelId>,
     cancelling: bool,
     received: u64,
     engine_bytes: u64,
-    model_bytes: u64,
     memory_bytes: Option<u64>,
-    recommended: bool,
+    recommended_model_id: Option<ModelId>,
+    active_model_id: Option<ModelId>,
     architecture: &'static str,
-    model: &'static str,
+    backend: &'static str,
+    models: Vec<ModelStatus>,
 }
 
 #[tauri::command]
 pub async fn local_ai_status(app: AppHandle) -> Result<Status, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let supported = engine().is_some();
+        let asset = engine();
+        let supported = asset.is_some();
         let path = root(&app)?;
-        let installed = supported && model_installed(&path);
         let engine_installed = supported && executable(&path.join("pack").join("engine")).is_some();
-        let downloading = match DOWNLOADING.load(Relaxed) {
-            1 => Some(DownloadTarget::Engine),
-            2 => Some(DownloadTarget::Model),
-            _ => None,
+        let code = DOWNLOADING.load(Relaxed);
+        let downloading_model_id = MODELS
+            .iter()
+            .find(|m| m.id.download_code() == code)
+            .map(|m| m.id);
+        let downloading = if code == 1 {
+            Some(DownloadTarget::Engine)
+        } else {
+            downloading_model_id.map(|_| DownloadTarget::Model)
         };
         let memory_bytes = if supported { memory_bytes() } else { None };
         Ok(Status {
             supported,
-            installed,
-            enabled: installed && engine_installed && !path.join("disabled").exists(),
             engine_installed,
             engine_version: ENGINE_VERSION,
             downloading,
+            downloading_model_id,
             cancelling: downloading.is_some() && CANCEL.load(Relaxed),
             received: RECEIVED.load(Relaxed),
-            engine_bytes: engine().map_or(0, |asset| asset.bytes),
-            model_bytes: WEIGHTS.bytes,
+            engine_bytes: asset.map_or(0, |asset| asset.bytes),
             memory_bytes,
-            recommended: supported && memory_bytes.is_some_and(|n| n >= 8 * 1024_u64.pow(3)),
+            recommended_model_id: catalog::recommend(memory_bytes, cfg!(windows)),
+            active_model_id: engine_installed
+                .then(|| ready_model(&path).map(|m| m.id))
+                .flatten(),
             architecture: std::env::consts::ARCH,
-            model: MODEL,
+            backend: if cfg!(target_os = "macos") {
+                "Metal"
+            } else {
+                "CPU"
+            },
+            models: MODELS
+                .iter()
+                .map(|model| ModelStatus {
+                    id: model.id,
+                    name: model.name,
+                    bytes: model.asset.bytes,
+                    recommended_ram_gib: model.ram_gib(cfg!(windows)),
+                    installed: supported && model_installed(&path, model),
+                })
+                .collect(),
         })
     })
     .await
@@ -272,12 +351,16 @@ impl Drop for Staging {
 #[derive(Clone, Copy, serde::Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DownloadTarget {
-    Engine = 1,
-    Model = 2,
+    Engine,
+    Model,
 }
 
 #[tauri::command]
-pub async fn local_ai_download(app: AppHandle, target: DownloadTarget) -> Result<(), String> {
+pub async fn local_ai_download(
+    app: AppHandle,
+    target: DownloadTarget,
+    model_id: Option<ModelId>,
+) -> Result<(), String> {
     let asset = engine().ok_or("Local AI is unavailable on this architecture")?;
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
     let root = root(&app)?;
@@ -285,12 +368,18 @@ pub async fn local_ai_download(app: AppHandle, target: DownloadTarget) -> Result
     let pack = root.join("pack");
     let engine_dir = pack.join("engine");
     let engine_ready = executable(&engine_dir).is_some();
-    match target {
+    let model = match target {
         DownloadTarget::Engine if engine_ready => return Ok(()),
+        DownloadTarget::Engine => None,
         DownloadTarget::Model if !engine_ready => return Err("Download llama.cpp first".into()),
-        DownloadTarget::Model if model_installed(&root) => return Ok(()),
-        _ => {}
-    }
+        DownloadTarget::Model => {
+            let model = model_id.ok_or("Choose a model to download")?.model();
+            if model_installed(&root, model) {
+                return Ok(());
+            }
+            Some(model)
+        }
+    };
     let staging = Staging(root.join("download"));
     if staging.0.exists() {
         fs::remove_dir_all(&staging.0).map_err(err)?;
@@ -299,7 +388,7 @@ pub async fn local_ai_download(app: AppHandle, target: DownloadTarget) -> Result
     fs::create_dir_all(&pack).map_err(err)?;
     CANCEL.store(false, Relaxed);
     RECEIVED.store(0, Relaxed);
-    DOWNLOADING.store(target as u8, Relaxed);
+    DOWNLOADING.store(model.map_or(1, |model| model.id.download_code()), Relaxed);
     let _download = Download;
     let client = reqwest::Client::builder()
         .https_only(true)
@@ -307,19 +396,14 @@ pub async fn local_ai_download(app: AppHandle, target: DownloadTarget) -> Result
         .read_timeout(Duration::from_secs(45))
         .build()
         .map_err(err)?;
-    if matches!(target, DownloadTarget::Model) {
-        let model = staging.0.join(MODEL_FILE);
-        fetch(&client, &WEIGHTS, &model).await?;
+    if let Some(model) = model {
+        let staged_weights = staging.0.join(model.file);
+        fetch(&client, &model.asset, &staged_weights).await?;
         check_cancel()?;
-        let destination = pack.join(MODEL_FILE);
-        if destination.exists() {
-            fs::remove_file(&destination).map_err(err)?;
-        }
-        let marker = root.join("disabled");
-        if marker.exists() {
-            fs::remove_file(marker).map_err(err)?;
-        }
-        fs::rename(model, destination).map_err(err)?;
+        // Capture the existing selection before publishing any new weights.
+        let previous = ready_model(&root).map(|m| m.id);
+        save_selection(&root, previous)?;
+        fs::rename(staged_weights, model_path(&root, model)).map_err(err)?;
         crate::model_activity::local_configuration_changed(&app);
         return Ok(());
     }
@@ -372,33 +456,39 @@ pub fn local_ai_cancel() {
 }
 
 #[tauri::command]
-pub fn local_ai_configure(app: AppHandle, enable: bool) -> Result<(), String> {
+pub fn local_ai_configure(app: AppHandle, model_id: Option<ModelId>) -> Result<(), String> {
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
     let root = root(&app)?;
     let _disk_lock = lock_installation(&root)?;
-    if !installed(&root) {
-        return Err("Download the local model first".into());
-    }
-    let marker = root.join("disabled");
-    if enable {
-        if marker.exists() {
-            fs::remove_file(marker).map_err(err)?;
+    if let Some(id) = model_id {
+        if engine().is_none() || executable(&root.join("pack").join("engine")).is_none() {
+            return Err("Download llama.cpp first".into());
         }
-    } else {
-        fs::write(marker, []).map_err(err)?;
+        if !model_installed(&root, id.model()) {
+            return Err("Download the selected model first".into());
+        }
     }
+    save_selection(&root, model_id)?;
     crate::model_activity::local_configuration_changed(&app);
     Ok(())
 }
 
 #[tauri::command]
-pub fn local_ai_delete(app: AppHandle) -> Result<(), String> {
+pub fn local_ai_delete(app: AppHandle, model_id: ModelId) -> Result<(), String> {
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
     let root = root(&app)?;
     let _disk_lock = lock_installation(&root)?;
-    let model = root.join("pack").join(MODEL_FILE);
-    if model.exists() {
-        fs::remove_file(model).map_err(err)?;
+    if selected_model(&root)? == Some(model_id) {
+        save_selection(&root, None)?;
+    }
+    let path = model_path(&root, model_id.model());
+    match fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            crate::model_activity::local_configuration_changed(&app);
+            return Err(err(error));
+        }
     }
     crate::model_activity::local_configuration_changed(&app);
     Ok(())
@@ -446,14 +536,15 @@ pub(crate) async fn draft_with_installation(root: &Path, prompt: String) -> Resu
 }
 
 async fn run_draft(root: &Path, prompt: String, app: Option<&AppHandle>) -> Result<String, String> {
+    if engine().is_none() {
+        return Err("Local AI is unavailable on this architecture".into());
+    }
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
     let _disk_lock = lock_installation(root)?;
-    if engine().is_none() || !installed(root) || root.join("disabled").exists() {
-        return Err("Local AI is unavailable".into());
-    }
+    let model = ready_model(root).ok_or("Local AI is unavailable")?;
     let pack = root.join("pack");
     let server = executable(&pack.join("engine")).ok_or("Local inference engine missing")?;
-    let model = pack.join(MODEL_FILE);
+    let weights = model_path(root, model);
     let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
         .map_err(err)?
         .local_addr()
@@ -461,7 +552,7 @@ async fn run_draft(root: &Path, prompt: String, app: Option<&AppHandle>) -> Resu
         .port();
     let key = Uuid::new_v4().to_string();
     let alias = Uuid::new_v4().to_string();
-    let _activity = app.map(crate::model_activity::Request::local);
+    let _activity = app.map(|app| crate::model_activity::Request::local(app, model.name));
     let process = EngineProcess::start(
         command(&server)
             .current_dir(server.parent().ok_or("Invalid inference engine path")?)
@@ -490,7 +581,7 @@ async fn run_draft(root: &Path, prompt: String, app: Option<&AppHandle>) -> Resu
                 },
             ])
             .arg("--model")
-            .arg(model)
+            .arg(weights)
             .stdout(Stdio::null())
             .stderr(Stdio::null()),
     )?;
@@ -507,7 +598,7 @@ async fn run_draft(root: &Path, prompt: String, app: Option<&AppHandle>) -> Resu
         if process.exited()? {
             return Err("Local inference engine exited during startup".into());
         }
-        if start.elapsed() >= Duration::from_secs(25) {
+        if start.elapsed() >= Duration::from_secs(25) + extra_model_time(model.id) {
             return Err("Local inference startup timed out".into());
         }
         if client
@@ -572,4 +663,39 @@ async fn run_draft(root: &Path, prompt: String, app: Option<&AppHandle>) -> Resu
         .filter(|text| !text.trim().is_empty())
         .map(str::to_owned)
         .ok_or_else(|| "Local model returned no draft".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_switches_atomically_and_uninstalled_weights_are_never_active() {
+        let temp = Staging(std::env::temp_dir().join(format!("stock-local-ai-{}", Uuid::new_v4())));
+        fs::create_dir_all(&temp.0).unwrap();
+        assert_eq!(selected_model(&temp.0).unwrap(), None);
+        save_selection(&temp.0, Some(ModelId::Compact)).unwrap();
+        save_selection(&temp.0, Some(ModelId::Large)).unwrap();
+        assert_eq!(selected_model(&temp.0).unwrap(), Some(ModelId::Large));
+        assert!(ready_model(&temp.0).is_none());
+        save_selection(&temp.0, None).unwrap();
+        assert_eq!(selected_model(&temp.0).unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn retains_the_legacy_model_and_a_deliberate_disable() {
+        let temp = Staging(std::env::temp_dir().join(format!("stock-local-ai-{}", Uuid::new_v4())));
+        fs::create_dir_all(temp.0.join("pack")).unwrap();
+        let legacy = ModelId::Compact.model();
+        File::create(model_path(&temp.0, legacy))
+            .unwrap()
+            .set_len(legacy.asset.bytes)
+            .unwrap();
+        assert_eq!(ready_model(&temp.0).map(|m| m.id), Some(ModelId::Compact));
+        fs::write(temp.0.join("disabled"), []).unwrap();
+        assert!(ready_model(&temp.0).is_none());
+        save_selection(&temp.0, Some(ModelId::Compact)).unwrap();
+        assert_eq!(ready_model(&temp.0).map(|m| m.id), Some(ModelId::Compact));
+    }
 }

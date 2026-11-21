@@ -37,7 +37,7 @@ impl Worker {
     pub(super) fn spawn(&mut self, app: AppHandle, candidate: Candidate) {
         let job = tauri::async_runtime::spawn(async move {
             tokio::time::timeout(
-                SUMMARY_TIMEOUT,
+                crate::local_ai::request_timeout(&app, SUMMARY_TIMEOUT),
                 summarize(&candidate.report, |prompt| async move {
                     let prompt = app.state::<crate::storage::AppStorage>().with_db(|db| {
                         crate::prompts::apply(

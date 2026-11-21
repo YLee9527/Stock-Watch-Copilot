@@ -129,7 +129,7 @@ pub async fn research_generate_title(
     };
     let instructions = storage.with_db(|db| get_prompt(&db.connection, &language))?;
     let title = tokio::time::timeout(
-        TITLE_TIMEOUT,
+        crate::local_ai::request_timeout(&app, TITLE_TIMEOUT),
         generate_title(&goal, &language, &instructions, async |prompt| {
             crate::local_ai::draft(&app, prompt).await
         }),

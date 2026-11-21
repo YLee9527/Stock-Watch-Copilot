@@ -3,20 +3,36 @@ import { useEffect, useState } from "react";
 import "./localAiSettings.css";
 
 type DownloadTarget = "engine" | "model";
+const modelProfiles = {
+  "qwen3.5-0.8b": ["入门 · 适合短标题", "Entry · Best for short titles"],
+  "qwen3.5-2b": ["轻量 · 日常标题和短摘要", "Light · Titles and short summaries"],
+  "qwen3.5-4b": ["均衡 · 适合摘要和报告识别", "Balanced · Summaries and report recognition"],
+  "qwen3.5-9b": ["进阶 · 适合更复杂的文本，推理较慢", "Advanced · More complex text, slower inference"],
+} as const;
+
+type ModelId = keyof typeof modelProfiles;
+type Model = {
+  id: ModelId;
+  name: string;
+  bytes: number;
+  recommendedRamGib: number;
+  installed: boolean;
+};
 type Status = {
   supported: boolean;
-  installed: boolean;
-  enabled: boolean;
   engineInstalled: boolean;
   engineVersion: string;
   downloading: DownloadTarget | null;
+  downloadingModelId: ModelId | null;
   cancelling: boolean;
   received: number;
   engineBytes: number;
-  modelBytes: number;
   memoryBytes: number | null;
-  recommended: boolean;
-  model: string;
+  architecture: string;
+  backend: "Metal" | "CPU";
+  recommendedModelId: ModelId | null;
+  activeModelId: ModelId | null;
+  models: Model[];
 };
 
 function size(bytes: number) {
@@ -26,7 +42,7 @@ function size(bytes: number) {
 export function LocalAiSettings({ zh }: { zh: boolean }) {
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<ModelId | null>(null);
   const [error, setError] = useState("");
   const t = (cn: string, en: string) => zh ? cn : en;
   const native = isTauri();
@@ -49,9 +65,9 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
     return () => { active = false; window.clearInterval(timer); };
   }, [native, polling]);
 
-  async function action(name: "download" | "configure" | "delete", args?: { enable: boolean } | { target: DownloadTarget }) {
+  async function action(name: "download" | "configure" | "delete", args: { modelId: ModelId | null } | { target: DownloadTarget; modelId?: ModelId }) {
     setBusy(true);
-    setConfirmDelete(false);
+    setConfirmDelete(null);
     setError("");
     try {
       await invoke("local_ai_" + name, args);
@@ -112,35 +128,60 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
             onClick={() => void action("download", { target: "engine" })}>{t("下载 llama.cpp", "Download llama.cpp")}</button>}
         {progress("engine", status.engineBytes)}
       </section>
-      <section className="local-model-card" aria-label={t("模型库", "Model library")}>
-        <div className="local-model-card-top">
-          <div>
-            <div className="local-model-overline">{t("模型库", "Model library")}</div>
-            <h2>{status.model}</h2>
-            <p>{size(status.modelBytes)} · {t("本机运行", "Runs on this device")}</p>
-          </div>
-          <span className="local-model-badge" data-ready={status.enabled}>
-            {status.enabled ? t("已启用", "Enabled")
-              : needsEngine ? t("等待前置工具", "Requires runtime")
-                : status.installed ? t("已停用", "Disabled") : t("未下载", "Not downloaded")}
-          </span>
+      <section className="local-model-library" aria-labelledby="local-model-library-title">
+        <h2 id="local-model-library-title">{t("模型库", "Model library")}</h2>
+        <p className="local-model-device">
+          {status.backend} · {status.architecture}
+          {status.memoryBytes !== null
+            ? ` · ${(status.memoryBytes / 1024 ** 3).toFixed(0)} GiB ${t("本机内存", "RAM")}`
+            : ` · ${t("无法读取内存", "RAM unavailable")}`}
+          {status.memoryBytes !== null && !status.recommendedModelId && ` · ${t("低于所有模型的内存建议", "Below the suggested RAM for these models")}`}
+        </p>
+        <div className="local-model-models">
+          {status.models.map(model => {
+            const active = status.activeModelId === model.id;
+            const downloading = status.downloadingModelId === model.id;
+            const recommended = status.recommendedModelId === model.id;
+            const lowRam = status.memoryBytes !== null && status.memoryBytes < model.recommendedRamGib * 1024 ** 3;
+            const profile = modelProfiles[model.id];
+            return <section className="local-model-card" aria-label={model.name} key={model.id}>
+              <div className="local-model-card-top">
+                <div>
+                  <h3>{model.name}</h3>
+                  <p>{size(model.bytes)} · {t("建议内存", "Suggested RAM")} {model.recommendedRamGib} GiB</p>
+                </div>
+                <div className="local-model-model-badges">
+                  {recommended && <span className="local-model-badge" data-ready="true">{t("本机推荐", "Recommended for this device")}</span>}
+                  {lowRam && <span className="local-model-badge">{t("低于内存建议", "Below suggested RAM")}</span>}
+                  <span className="local-model-badge" data-ready={active}>
+                    {active ? t("当前模型", "Active") : model.installed ? t("已下载", "Downloaded") : t("未下载", "Not downloaded")}
+                  </span>
+                </div>
+              </div>
+              {profile && <p>{profile[zh ? 0 : 1]}</p>}
+              {!downloading && <div className="model-actions">
+                {model.installed ? <>
+                  <button type="button" disabled={locked || needsEngine}
+                    onClick={() => void action("configure", { modelId: active ? null : model.id })}>
+                    {active ? t("停用", "Disable") : status.activeModelId ? t("切换到此模型", "Switch to this model") : t("启用模型", "Enable model")}
+                  </button>
+                  {confirmDelete === model.id ? <>
+                    <button type="button" disabled={locked} onClick={() => void action("delete", { modelId: model.id })}>
+                      {t("确认删除模型", "Confirm model removal")}
+                    </button>
+                    <button type="button" onClick={() => setConfirmDelete(null)}>{t("取消", "Cancel")}</button>
+                  </> : <button type="button" disabled={locked} onClick={() => setConfirmDelete(model.id)}>
+                    {t("删除模型…", "Delete model…")}
+                  </button>}
+                </> : <button type="button" className="local-model-primary" disabled={locked || needsEngine}
+                    onClick={() => void action("download", { target: "model", modelId: model.id })}>
+                  {t("下载模型", "Download model")}
+                </button>}
+              </div>}
+              {downloading && progress("model", model.bytes)}
+            </section>;
+          })}
         </div>
-        <p>{status.memoryBytes !== null && <>{(status.memoryBytes / 1024 ** 3).toFixed(0)} GiB {t("本机内存", "device RAM")} · </>}
-          {status.recommended ? t("符合 8 GiB 内存建议", "Meets the 8 GiB RAM recommendation") : t("建议至少 8 GiB 内存", "At least 8 GiB RAM recommended")}</p>
-        <div className="model-actions">
-          {status.downloading === "model" ? null : status.installed ? <>
-            <button type="button" disabled={locked || needsEngine} onClick={() => void action("configure", { enable: !status.enabled })}>
-              {status.enabled ? t("停用", "Disable") : t("启用", "Enable")}
-            </button>
-            {!confirmDelete && <button type="button" disabled={locked} onClick={() => setConfirmDelete(true)}>{t("删除模型…", "Delete model…")}</button>}
-          </> : <button type="button" className="local-model-primary" disabled={locked || needsEngine}
-            onClick={() => void action("download", { target: "model" })}>{t("下载模型并启用", "Download and enable model")}</button>}
-          {confirmDelete && <>
-            <button type="button" disabled={locked} onClick={() => void action("delete")}>{t("确认删除模型", "Confirm model removal")}</button>
-            <button type="button" onClick={() => setConfirmDelete(false)}>{t("取消", "Cancel")}</button>
-          </>}
-        </div>
-        {progress("model", status.modelBytes)}
       </section>
     </>}
     {error && <p role="alert" className="local-model-callout">{error}</p>}
