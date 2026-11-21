@@ -2,6 +2,7 @@
 mod api;
 mod commands;
 pub(crate) mod notifications;
+mod summary;
 #[cfg(test)]
 mod tests;
 use crate::storage::AppStorage;
@@ -346,39 +347,122 @@ fn ingest(db: &Connection, v: &Value, c: &Credential, commands: bool) -> Result<
         .map_err(err)?;
     tx.commit().map_err(err)
 }
-fn collect_results(db:&Connection)->Result<(),String>{
-    let (default_send,since):(bool,i64)=db.query_row("SELECT results,results_since FROM weixin_config",[],|r|Ok((r.get(0)?,r.get(1)?))).map_err(err)?;
-    let mut s=db.prepare("SELECT r.id,t.id,t.stock_name,r.status,r.report,t.scope,r.delivery_json,r.delivery_decision FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.status IN ('completed','failed') AND (r.automatic=1 OR r.notify_on_finish=1 OR EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id)) AND (r.delivery_json IS NOT NULL OR (?1=1 AND r.created>=?2 AND EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id))) AND NOT EXISTS(SELECT 1 FROM weixin_outbox o WHERE o.id='result-'||r.id) ORDER BY r.created,r.rowid LIMIT 10").map_err(err)?;
-    let rows=s.query_map(params![default_send,since],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,String>(4)?,r.get::<_,String>(5)?,r.get::<_,Option<String>>(6)?,r.get::<_,bool>(7)?))).map_err(err)?.collect::<Result<Vec<_>,_>>().map_err(err)?;
-    for (run,task,name,status,report,scope,delivery,decision) in rows {
-        let scope:crate::research::context::Scope=serde_json::from_str(&scope).map_err(err)?;
-        let d=delivery.map(|s|serde_json::from_str::<crate::research::task_targets::Delivery>(&s).map_err(err)).transpose()?.unwrap_or(crate::research::task_targets::Delivery{success:default_send,failure:default_send,content:"summary".into()});
+#[derive(Default)]
+struct SummaryPlan {
+    enabled: bool,
+    busy: bool,
+    finished: Option<(String, Option<String>)>,
+    next: Option<summary::Candidate>,
+}
+
+fn collect_results(db: &Connection, summaries: &mut SummaryPlan) -> Result<(), String> {
+    let (default_send, since): (bool, i64) = db
+        .query_row("SELECT results,results_since FROM weixin_config", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .map_err(err)?;
+    let mut s=db.prepare("SELECT r.id,t.id,t.stock_name,r.status,r.report,t.scope,r.delivery_json,r.delivery_decision,r.task_mode FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.status IN ('completed','failed') AND (r.automatic=1 OR r.notify_on_finish=1 OR EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id)) AND (r.delivery_json IS NOT NULL OR (?1=1 AND r.created>=?2 AND EXISTS(SELECT 1 FROM weixin_runs w WHERE w.run=r.id))) AND NOT EXISTS(SELECT 1 FROM weixin_outbox o WHERE o.id='result-'||r.id) ORDER BY r.created,r.rowid LIMIT 10").map_err(err)?;
+    let rows = s
+        .query_map(params![default_send, since], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, Option<String>>(6)?,
+                r.get::<_, bool>(7)?,
+                r.get::<_, String>(8)?,
+            ))
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    for (run, task, name, status, report, scope, delivery, decision, task_mode) in rows {
+        let scope: crate::research::context::Scope = serde_json::from_str(&scope).map_err(err)?;
+        let d = delivery
+            .map(|s| {
+                serde_json::from_str::<crate::research::task_targets::Delivery>(&s).map_err(err)
+            })
+            .transpose()?
+            .unwrap_or(crate::research::task_targets::Delivery {
+                success: default_send,
+                failure: default_send,
+                content: "summary".into(),
+            });
         d.validate()?;
-        let id=format!("result-{run}");
-        let tx=db.unchecked_transaction().map_err(err)?;
-        if scope.private() || (status=="completed" && (!d.success||!decision)) || (status=="failed" && !d.failure) {
+        let id = format!("result-{run}");
+        let suppressed = scope.private()
+            || (status == "completed" && (!d.success || !decision))
+            || (status == "failed" && !d.failure);
+        let mut local_summary = None;
+        if summaries.enabled
+            && !suppressed
+            && status == "completed"
+            && task_mode != "snapshot"
+            && d.content == "summary"
+        {
+            if let Some((_, content)) = summaries.finished.as_ref().filter(|(id, _)| id == &run) {
+                local_summary = content.as_deref();
+            } else {
+                if !summaries.busy && summaries.next.is_none() {
+                    summaries.next = Some(summary::Candidate { run, report });
+                }
+                continue;
+            }
+        }
+        let tx = db.unchecked_transaction().map_err(err)?;
+        if suppressed {
             tx.execute("INSERT OR IGNORE INTO weixin_outbox(id,body,status,created) VALUES(?1,'','suppressed',?2)",params![id,now()]).map_err(err)?;
         } else {
-            let body=if status=="completed" {
-                let limit=if d.content=="full"{32000}else{1400};
-                let content=report.chars().take(limit).collect::<String>();
-                format!("{name} 任务已完成\n任务：{task}\n\n{content}\n\n{}",if report.chars().count()>limit{"内容已截取，完整报告请在 Agent 工作台查看。"}else{"可在 Agent 工作台继续追问。"})
-            } else {format!("{name} 任务未完成\n任务：{task}\n请在应用任务管理中查看失败原因。")};
-            let chars:Vec<_>=body.chars().collect();
-            let parts=chars.chunks(1650).collect::<Vec<_>>();
-            for (index,chunk) in parts.iter().enumerate(){
-                let part_id=if index==0{id.clone()}else{format!("{id}-{}",index+1)};
-                enqueue(&tx,&part_id,&format!("{}{}",if parts.len()>1{format!("[{}/{}]\n",index+1,parts.len())}else{String::new()},chunk.iter().collect::<String>()))?;
+            let body = if let Some(content) = local_summary {
+                format!("{name} 任务已完成\n任务：{task}\n\n{content}\n\n本机摘要，完整报告请在 Agent 工作台查看。")
+            } else if status == "completed" {
+                let limit = if d.content == "full" { 32000 } else { 1400 };
+                let content: String = report.chars().take(limit).collect();
+                let footer = if report.chars().count() > limit {
+                    "内容已截取，完整报告请在 Agent 工作台查看。"
+                } else {
+                    "可在 Agent 工作台继续追问。"
+                };
+                format!("{name} 任务已完成\n任务：{task}\n\n{content}\n\n{footer}")
+            } else {
+                format!("{name} 任务未完成\n任务：{task}\n请在应用任务管理中查看失败原因。")
+            };
+            let chars: Vec<_> = body.chars().collect();
+            let parts = chars.chunks(1650).collect::<Vec<_>>();
+            for (index, chunk) in parts.iter().enumerate() {
+                let part_id = if index == 0 {
+                    id.clone()
+                } else {
+                    format!("{id}-{}", index + 1)
+                };
+                enqueue(
+                    &tx,
+                    &part_id,
+                    &format!(
+                        "{}{}",
+                        if parts.len() > 1 {
+                            format!("[{}/{}]\n", index + 1, parts.len())
+                        } else {
+                            String::new()
+                        },
+                        chunk.iter().collect::<String>()
+                    ),
+                )?;
             }
         }
         tx.commit().map_err(err)?;
-    }Ok(())
+    }
+    Ok(())
 }
 fn prepare_outbound(
     db: &Connection,
     conversation_ready: bool,
+    summaries: &mut SummaryPlan,
 ) -> Result<Option<(String, String)>, String> {
-    collect_results(db)?;
+    collect_results(db, summaries)?;
     if !conversation_ready {
         return Ok(None);
     }
@@ -418,8 +502,9 @@ pub fn start(app: AppHandle) {
             Ok(c) => c,
             Err(_) => return,
         };
+        let mut summaries = summary::Worker::default();
         loop {
-            if let Err(error) = tick(&app, &client).await {
+            if let Err(error) = tick(&app, &client, &mut summaries).await {
                 let _ = storage.with_db(|db| {
                     db.connection
                         .execute("UPDATE weixin_config SET error=?", [error])
@@ -431,7 +516,11 @@ pub fn start(app: AppHandle) {
         }
     });
 }
-async fn tick(app: &AppHandle, client: &reqwest::Client) -> Result<(), String> {
+async fn tick(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    worker: &mut summary::Worker,
+) -> Result<(), String> {
     let state = app.state::<WeixinState>();
     let storage = app.state::<AppStorage>();
     let snapshot = {
@@ -459,13 +548,23 @@ async fn tick(app: &AppHandle, client: &reqwest::Client) -> Result<(), String> {
     if !cfg.0 {
         return Ok(());
     }
+    let finished = worker.finished().await;
+    let mut summaries = SummaryPlan {
+        enabled: crate::local_ai::enabled(app),
+        busy: worker.busy(),
+        finished,
+        next: None,
+    };
     let item = {
         let g = state.session.lock().map_err(err)?;
         if g.epoch != epoch {
             return Ok(());
         }
-        storage.with_db(|db| prepare_outbound(&db.connection, !c.context.is_empty()))?
+        storage.with_db(|db| prepare_outbound(&db.connection, !c.context.is_empty(), &mut summaries))?
     };
+    if let Some(candidate) = summaries.next {
+        worker.spawn(app.clone(), candidate);
+    }
     if let Some((id, body)) = item {
         let result = api::request(
             client,

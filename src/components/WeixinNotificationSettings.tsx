@@ -31,6 +31,7 @@ export function WeixinNotificationForm({ value: c, language, lanes, stocks, busy
     <details open><summary>{l("新任务的默认微信发送偏好", "Default WeChat delivery for new tasks")}</summary>
       {toggle("defaultTaskSuccess", "新任务默认完成后发送结果", "Send completed results by default")}{toggle("defaultTaskFailure", "新任务默认失败时通知", "Notify on failure by default")}
       <label>{l("默认内容", "Default content")}<select value={c.defaultTaskContent} onChange={e => onChange({ ...c, defaultTaskContent: e.target.value as Settings["defaultTaskContent"] })}><option value="summary">{l("摘要", "Summary")}</option><option value="full">{l("完整结果（分条发送）", "Full result (split messages)")}</option></select></label>
+      <p>{l("研究报告选择摘要时，优先使用内置模型提取原文要点，模型不可用时截取前 1,400 字。", "Research summaries use the local model to select key excerpts when available. Otherwise, the first 1,400 characters are sent.")}</p>
       <p>{l("仅作为新任务的初始值；已有任务的配置不会随默认值改变。请在任务管理中逐个调整。", "Initial values for new tasks only. Existing tasks keep their own delivery settings; edit them in Task manager.")}</p>
     </details>
   </fieldset>;
