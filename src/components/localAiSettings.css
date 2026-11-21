@@ -67,3 +67,7 @@
 .local-model-progress progress { width: 100%; height: 9px; accent-color: var(--accent); }
 .local-model-usage { padding: 5px 2px; }
 .local-model-usage ul { margin: 7px 0; padding-inline-start: 20px; line-height: 1.65; }
+
+.local-model-title-prompt > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.local-model-title-prompt > .settings-prompt-editor { padding: 12px 0 0; border: 0; background: transparent; }
+.local-model-title-prompt textarea { min-height: 84px; }

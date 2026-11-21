@@ -144,6 +144,7 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
       </section>
     </>}
     {error && <p role="alert" className="local-model-callout">{error}</p>}
+    {status?.supported && <TitlePromptSettings zh={zh} />}
     <section className="local-model-usage">
       <h2>{t("使用内置模型的功能", "Features that use the local model")}</h2>
       <ul>
@@ -156,4 +157,70 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
       <p>{t("模型不可用或已停用时，草稿使用对应的云端模型，也可以手动填写。", "If the model is unavailable or disabled, drafting uses the configured cloud model. You can also fill out forms manually.")}</p>
     </section>
   </div>;
+}
+
+
+type TitlePromptConfig = { prompt: string; defaultPrompt: string; maxChars: number };
+
+function TitlePromptSettings({ zh }: { zh: boolean }) {
+  const t = (cn: string, en: string) => zh ? cn : en;
+  const [config, setConfig] = useState<TitlePromptConfig>();
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void invoke<TitlePromptConfig>("research_title_prompt_settings").then(value => {
+      if (!active) return;
+      setConfig(value);
+      setDraft(value.prompt);
+    }).catch(reason => { if (active) setError(String(reason)); });
+    return () => { active = false; };
+  }, []);
+
+  const trimmed = draft.trim();
+  const count = Array.from(trimmed).length;
+  const label = t("研究标题提示词", "Research title prompt");
+
+  async function save() {
+    if (!config || saving || !count || count > config.maxChars || trimmed === config.prompt) return;
+    setSaving(true);
+    setError("");
+    setSaved(false);
+    try {
+      const prompt = await invoke<string>("research_save_title_prompt", { prompt: trimmed });
+      setConfig({ ...config, prompt });
+      setDraft(prompt);
+      setSaved(true);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <details className="local-model-card local-model-title-prompt">
+      <summary>{label}</summary>
+      <div className="settings-prompt-editor">
+        <p>{t("用于新建研究。可调整标题风格；应用会自动加入原问题、语言和输出格式要求。", "Used for new research. Edit the title style. The app adds the original question, language and output format.")}</p>
+        {config && <>
+          <textarea aria-label={label} value={draft} disabled={saving} onChange={event => { setDraft(event.target.value); setSaved(false); }} />
+          <p>{count} / {config.maxChars}</p>
+          <div className="model-actions">
+            <button type="button" disabled={saving || draft === config.defaultPrompt} onClick={() => { setDraft(config.defaultPrompt); setSaved(false); }}>
+              {t("恢复默认", "Restore default")}
+            </button>
+            <button type="button" className="local-model-primary" disabled={saving || !count || count > config.maxChars || trimmed === config.prompt}
+              onClick={() => void save()}>{t("保存提示词", "Save prompt")}</button>
+          </div>
+        </>}
+        {!config && !error && <p>{t("正在读取提示词…", "Loading prompt…")}</p>}
+        {saved && <p role="status">{t("已保存，下次新建研究时生效。", "Saved. Applies to new research.")}</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </details>
+  );
 }

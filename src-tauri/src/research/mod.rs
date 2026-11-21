@@ -64,6 +64,7 @@ pub(crate) fn initialize_schema(db: &Connection) -> Result<(), String> {
         }
     }
     schedules::initialize(db)?;
+    title::initialize(db)?;
     // A crashed process may already have sent a paid request. Keep the attempt visible.
     db.execute("UPDATE research_runs SET status='interrupted',error='Previous request outcome unknown' WHERE status='running'", []).map_err(err)?;
     Ok(())

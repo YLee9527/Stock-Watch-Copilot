@@ -21,8 +21,16 @@ let finish;
 window.finishDownload = () => finish();
 window.downloads = [];
 window.isTauri = true;
+const defaultTitlePrompt = "将研究问题概括为简短标题。";
 window.__TAURI_INTERNALS__ = { async invoke(command, args) {
   if (command === "local_ai_status") return { ...state };
+  if (command === "research_title_prompt_settings") {
+    return { prompt: sessionStorage.getItem("fixture-title-prompt") ?? defaultTitlePrompt, defaultPrompt: defaultTitlePrompt, maxChars: 1500 };
+  }
+  if (command === "research_save_title_prompt") {
+    sessionStorage.setItem("fixture-title-prompt", args.prompt);
+    return args.prompt;
+  }
   if (command === "local_ai_download") {
     const { target } = args;
     window.downloads.push(target);

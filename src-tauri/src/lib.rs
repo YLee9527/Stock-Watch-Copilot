@@ -182,6 +182,8 @@ pub fn run() {
             weixin::weixin_test,
             research::research_create,
             research::title::research_generate_title,
+            research::title::research_title_prompt_settings,
+            research::title::research_save_title_prompt,
             research::archive::research_archives,
             research::archive::research_restore_archive,
             research::research_ask,
