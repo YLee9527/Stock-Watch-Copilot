@@ -24,6 +24,65 @@ USER INPUT: {text:?}"#
     )
 }
 
+pub(crate) fn local_prompt(text: &str) -> String {
+    let examples = r#"中文例子：
+输入：沪深主板，成交额至少2亿元，股价不超过50元，利润增长。
+输出：{"conditions":[{"field":"amount","min":200000000,"max":null,"unit":"cny","definition":"成交额至少200000000元（2亿元）"},{"field":"price","min":null,"max":50,"unit":"cny","definition":"股价不超过50元"}],"boards":["main"],"scopeExplanation":"仅沪深主板","segments":[{"text":"沪深主板","state":"supported","supports":[],"explanation":"指定板块"},{"text":"成交额至少2亿元","state":"supported","supports":[0],"explanation":"成交额下限"},{"text":"股价不超过50元","state":"supported","supports":[1],"explanation":"股价上限"},{"text":"利润增长","state":"unsupported","supports":[],"explanation":"缺少利润字段"}]}
+只参考例子的结构，按实际输入生成。只有下限时 max 必须为 null，只有上限时 min 必须为 null。每条数字要求只关联自己对应的条件。
+"#;
+    format!("{examples}\n{}", prompt(text))
+}
+
+pub(crate) fn normalize_local_draft(raw: &str, text: &str) -> Result<String, String> {
+    let mut parsed: ParsedDraft = serde_json::from_str(raw).map_err(err)?;
+    // Match the exact original span when the model only reformatted whitespace.
+    let source: Vec<_> = text
+        .char_indices()
+        .filter(|(_, ch)| !ch.is_whitespace())
+        .collect();
+    for segment in &mut parsed.segments {
+        if !text.contains(&segment.text) {
+            let compact: Vec<_> = segment
+                .text
+                .chars()
+                .filter(|ch| !ch.is_whitespace())
+                .collect();
+            if !compact.is_empty() {
+                let mut spans = source
+                    .windows(compact.len())
+                    .filter(|span| span.iter().map(|(_, ch)| ch).eq(compact.iter()));
+                if let Some(span) = spans.next().filter(|_| spans.next().is_none()) {
+                    let (last, ch) = span[span.len() - 1];
+                    segment.text = text[span[0].0..last + ch.len_utf8()].into();
+                }
+            }
+        }
+        for index in &segment.supports {
+            if let Some(condition) = parsed.conditions.get(*index) {
+                let lower_only = ["至少", "不低于", "不小于"]
+                    .iter()
+                    .any(|word| segment.text.contains(word));
+                let upper_only = ["至多", "不超过", "不高于"]
+                    .iter()
+                    .any(|word| segment.text.contains(word));
+                if (lower_only
+                    && !upper_only
+                    && (condition.min.is_none() || condition.max.is_some()))
+                    || (upper_only
+                        && !lower_only
+                        && (condition.max.is_none() || condition.min.is_some()))
+                {
+                    return Err(
+                        "本地模型返回的条件上下限与原文不一致，请调整描述或手动填写。".into(),
+                    );
+                }
+            }
+        }
+    }
+    validate_parsed(&parsed, text)?;
+    serde_json::to_string(&parsed).map_err(err)
+}
+
 pub fn validate_snapshot(draft: &ConditionDraft) -> Result<(), String> {
     if serde_json::to_vec(draft).map_err(err)?.len() > 160 * 1024 {
         return Err("condition_draft_too_large".into());
@@ -392,6 +451,19 @@ pub(crate) mod tests {
             .unwrap_err()
             .contains("dropped_requirement"));
     }
+    #[test]
+    fn local_draft_restores_verbatim_spacing_and_rejects_invented_upper_bound() {
+        let text = "成交额至少1亿元，利润增长";
+        let mut response = parsed();
+        response.segments[0].text = "成交额至少 1 亿元".into();
+        let normalized =
+            normalize_local_draft(&serde_json::to_string(&response).unwrap(), text).unwrap();
+        let draft = parse(&normalized, text).unwrap();
+        assert_eq!(draft.segments[0].text, "成交额至少1亿元");
+        response.conditions[0].max = response.conditions[0].min;
+        assert!(normalize_local_draft(&serde_json::to_string(&response).unwrap(), text).is_err());
+    }
+
     #[test]
     fn schema_rejects_actions_wrong_units_paraphrases_and_unlinked_conditions() {
         let text = "成交额至少1亿元，利润增长";

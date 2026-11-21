@@ -86,7 +86,8 @@ pub(crate) async fn execute_condition_draft(app:AppHandle,id:String,text:String)
             }
             Ok(())
         })?;
-        return crate::local_ai::draft(&app, crate::selection::drafts::prompt(&text)).await;
+        let raw = crate::local_ai::draft(&app, crate::selection::drafts::local_prompt(&text)).await?;
+        return crate::selection::drafts::normalize_local_draft(&raw, &text);
     }
     let root=crate::research_runtime::root(&app)?;
     let guard=crate::research_runtime::execution_guard(&root)?;

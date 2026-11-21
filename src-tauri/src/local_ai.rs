@@ -431,10 +431,13 @@ pub fn shutdown() {
 }
 
 pub async fn draft(app: &AppHandle, prompt: String) -> Result<String, String> {
+    draft_with_installation(&root(app)?, prompt).await
+}
+
+pub(crate) async fn draft_with_installation(root: &Path, prompt: String) -> Result<String, String> {
     let _lock = OPERATION.try_lock().map_err(|_| "Local AI is busy")?;
-    let root = root(app)?;
-    let _disk_lock = lock_installation(&root)?;
-    if !enabled(app) {
+    let _disk_lock = lock_installation(root)?;
+    if engine().is_none() || !installed(root) || root.join("disabled").exists() {
         return Err("Local AI is unavailable".into());
     }
     let pack = root.join("pack");
