@@ -201,6 +201,8 @@
 }
 
 .notification-field {
+  --notification-field-height: 34px;
+  position: relative;
   display: grid;
   gap: 5px;
 }
@@ -209,13 +211,33 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  height: var(--notification-field-height);
   padding: 5px 8px;
   background: var(--control-bg);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 7px;
   font: inherit;
+}
+
+.notification-field select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 28px;
+}
+
+.notification-field:has(> select)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 12px;
+  bottom: calc((var(--notification-field-height) - 5px) / 2);
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 
 .notification-check {
