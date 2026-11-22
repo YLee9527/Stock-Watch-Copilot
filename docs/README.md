@@ -12,7 +12,7 @@
 | 参考 | [A 股选股策略研究](reference/a-share-stock-selection-strategies.md) | v0.2 三类策略修订、六项新增研究队列及 PIT/AI 评价；旧参数仅作对照，未回测 |
 | 产品 | [V1 产品需求](product/prd-v1.md) | MVP 需求基线、原始里程碑与规划 |
 | 产品 | [V1 UI 原型规格](product/ui-prototype-v1.md) | 看板、卡片、菜单与视觉设计基线 |
-| 产品 | [应用标识](product/app-brand.md) | Logo、系统图标、菜单栏模板与资源生成方式 |
+| 产品 | [应用名称与标识](product/app-brand.md) | 中英文名称与标语、Logo、系统图标、菜单栏模板与资源生成方式 |
 | 架构 | [行情 Provider](architecture/market-data-providers.md) | 数据源隔离、切换、归一化、缓存与 stale；§1.1 优先于旧配置示例 |
 | 架构 | [macOS Widget](architecture/macos-widget.md) | App Group、快照、深链接与原生构建 |
 | 参考 | [新浪接口](reference/sina-http-market-api.md) | 接口调研、解析和市场/资讯扩展参考；历史验证 |

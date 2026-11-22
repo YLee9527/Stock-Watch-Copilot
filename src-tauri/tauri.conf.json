@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Stock Watch Copilot Pro",
+  "productName": "TickerLens",
   "version": "1.0.0",
   "identifier": "com.stockwatch.copilot.pro",
   "build": {
@@ -15,7 +15,7 @@
       {
         "label": "main",
         "backgroundThrottling": "disabled",
-        "title": "Stock Watch Copilot Pro",
+        "title": "TickerLens",
         "titleBarStyle": "Overlay",
         "decorations": true,
         "width": 1176,
@@ -35,6 +35,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "windows": {
+      "wix": {
+        "upgradeCode": "d14564c2-39d7-5eea-9238-d5d0babc9255"
+      }
+    },
     "macOS": {
       "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "11.0"

@@ -10,7 +10,7 @@ const productionSchemes=new Set(main.plugins?.['deep-link']?.desktop?.schemes??[
 if(smoke.plugins['deep-link'].desktop.schemes.some(s=>productionSchemes.has(s))) throw new Error('Selection smoke must not register a production deep link');
 JS
 pnpm tauri build --debug --bundles app --config src-tauri/tauri.selection-smoke.conf.json
-smoke_app_path='src-tauri/target/debug/bundle/macos/Stock Watch Copilot Pro Selection Smoke.app'
+smoke_app_path='src-tauri/target/debug/bundle/macos/TickerLens Selection Smoke.app'
 SELECTION_SMOKE_APP_PATH="$smoke_app_path" node --input-type=module <<'JS_GUARD'
 import {execFileSync} from 'node:child_process';
 const info=process.env.SELECTION_SMOKE_APP_PATH+'/Contents/Info.plist';

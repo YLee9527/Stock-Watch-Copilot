@@ -3,11 +3,12 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
-SOURCE_APP="$PROJECT_ROOT/src-tauri/target/widget-cargo/release/bundle/macos/Stock Watch Copilot Pro.app"
-DESTINATION_APP="/Applications/Stock Watch Copilot Pro.app"
+SOURCE_APP="$PROJECT_ROOT/src-tauri/target/widget-cargo/release/bundle/macos/TickerLens.app"
+DESTINATION_APP="/Applications/TickerLens.app"
+LEGACY_APP="/Applications/Stock Watch Copilot Pro.app"
 DESTINATION_WIDGET="$DESTINATION_APP/Contents/PlugIns/StockWatchWidgetExtension.appex"
 STAGING_DIR=$(mktemp -d /tmp/stockwatch-widget-install.XXXXXX)
-STAGING_APP="$STAGING_DIR/Stock Watch Copilot Pro.app"
+STAGING_APP="$STAGING_DIR/TickerLens.app"
 PREVIOUS_APP="$STAGING_DIR/previous.app"
 
 cleanup() {
@@ -31,24 +32,36 @@ COPYFILE_DISABLE=1 /usr/bin/ditto --noextattr --norsrc "$SOURCE_APP" "$STAGING_A
 QUIT_ATTEMPTS=0
 while /usr/bin/pgrep -x stock-watch-copilot-pro >/dev/null 2>&1; do
   if [ "$QUIT_ATTEMPTS" -ge 10 ]; then
-    echo "Quit Stock Watch Copilot Pro before installing the new build." >&2
+    echo "Quit TickerLens before installing the new build." >&2
     exit 1
   fi
   /bin/sleep 1
   QUIT_ATTEMPTS=$((QUIT_ATTEMPTS + 1))
 done
 
-if [ -d "$DESTINATION_WIDGET" ]; then
-  /usr/bin/pluginkit -r "$DESTINATION_WIDGET" >/dev/null 2>&1 || true
+prior_install="$DESTINATION_APP"
+if [ ! -e "$DESTINATION_APP" ] && [ -d "$LEGACY_APP" ]; then
+  legacy_id=$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$LEGACY_APP/Contents/Info.plist" 2>/dev/null || true)
+  if [ "$legacy_id" = "com.stockwatch.copilot.pro" ]; then
+    prior_install="$LEGACY_APP"
+  fi
 fi
 
-if [ -e "$DESTINATION_APP" ]; then
-  /bin/mv "$DESTINATION_APP" "$PREVIOUS_APP"
+prior_widget="$prior_install/Contents/PlugIns/StockWatchWidgetExtension.appex"
+if [ -d "$prior_widget" ]; then
+  /usr/bin/pluginkit -r "$prior_widget" >/dev/null 2>&1 || true
+fi
+
+if [ -e "$prior_install" ]; then
+  /bin/mv "$prior_install" "$PREVIOUS_APP"
 fi
 
 if ! /bin/mv "$STAGING_APP" "$DESTINATION_APP"; then
   if [ -e "$PREVIOUS_APP" ]; then
-    /bin/mv "$PREVIOUS_APP" "$DESTINATION_APP"
+    /bin/mv "$PREVIOUS_APP" "$prior_install"
+    if [ -d "$prior_widget" ]; then
+      /usr/bin/pluginkit -a "$prior_widget" >/dev/null 2>&1 || true
+    fi
   fi
   exit 1
 fi
@@ -56,7 +69,10 @@ fi
 if ! /usr/bin/codesign --verify --deep --strict --verbose=2 "$DESTINATION_APP"; then
   /bin/rm -rf "$DESTINATION_APP"
   if [ -e "$PREVIOUS_APP" ]; then
-    /bin/mv "$PREVIOUS_APP" "$DESTINATION_APP"
+    /bin/mv "$PREVIOUS_APP" "$prior_install"
+    if [ -d "$prior_widget" ]; then
+      /usr/bin/pluginkit -a "$prior_widget" >/dev/null 2>&1 || true
+    fi
   fi
   exit 1
 fi

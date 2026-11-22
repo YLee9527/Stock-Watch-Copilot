@@ -1,4 +1,8 @@
-# Stock Watch Copilot Pro
+# 观研 · TickerLens
+
+**盯住关键变化，追踪研究线索。**
+
+**Track what moves. Research what matters.**
 
 macOS 股票盯盘与提醒应用，使用 Tauri v2、React、TypeScript、Rust 和 SQLite。按分类管理自选股、查看行情与计划价格状态；不接入券商或下单。
 

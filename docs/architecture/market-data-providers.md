@@ -1,9 +1,9 @@
-# Stock Watch Copilot API Source Integration Spec
+# TickerLens API Source Integration Spec
 
 > 适用状态：行情源架构规范，包含早期设计示例。当前行情/图表源拆分以 §1.1 为准；旧 `activeProviderId`、建议表结构和推荐目录不可直接当作现行契约。核对类型与实现入口见[文档索引](../README.md)。
 
 版本：V1  
-适用项目：Stock Watch Copilot Pro  
+适用项目：观研（TickerLens）\
 文档类型：行情 API 源调用与扩展设计文档  
 当前支持源：Sina / Tencent / Eastmoney / Tonghuashun
 
@@ -13,7 +13,7 @@
 
 ## 1. 背景与目标
 
-Stock Watch Copilot 是一款 macOS 股票盯盘工具。用户会按卡片栏管理不同股票类型，例如新能源、AI / 算力、ETF、港股、美股等。每个股票卡片需要实时展示股票名称、当前价格、涨跌幅、状态徽标等信息。
+TickerLens 是一款 macOS 股票盯盘工具。用户会按卡片栏管理不同股票类型，例如新能源、AI / 算力、ETF、港股、美股等。每个股票卡片需要实时展示股票名称、当前价格、涨跌幅、状态徽标等信息。
 
 本项目不应把新浪或腾讯接口直接写死在 UI 页面中，而应通过统一的行情 Provider 架构接入。这样可以满足以下需求：
 

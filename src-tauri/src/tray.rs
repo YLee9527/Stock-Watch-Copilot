@@ -157,7 +157,7 @@ pub fn setup_tray(app: &App) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ICON_ID)
         .menu(&menu)
         .show_menu_on_left_click(true)
-        .tooltip("Stock Watch Copilot Pro")
+        .tooltip("观研 · TickerLens")
         .icon_as_template(cfg!(target_os = "macos"))
         .on_menu_event(handle_menu_event)
         .on_tray_icon_event(|tray, event| {
@@ -368,7 +368,7 @@ struct TrayLabels {
 fn tray_labels(language: Option<&str>) -> TrayLabels {
     if language == Some("en-US") {
         return TrayLabels {
-            open_main: "Open Stock Watch Copilot",
+            open_main: "Open TickerLens",
             open_settings: "Open Settings",
             refresh: "Refresh Now",
             auto_refresh: "Auto refresh: ",
@@ -386,7 +386,7 @@ fn tray_labels(language: Option<&str>) -> TrayLabels {
     }
 
     TrayLabels {
-        open_main: "打开 Stock Watch Copilot",
+        open_main: "打开观研",
         open_settings: "打开设置",
         refresh: "立即刷新",
         auto_refresh: "自动刷新：",

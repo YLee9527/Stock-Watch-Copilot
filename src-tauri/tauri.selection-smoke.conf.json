@@ -1,10 +1,10 @@
 {
-  "productName": "Stock Watch Copilot Pro Selection Smoke",
+  "productName": "TickerLens Selection Smoke",
   "identifier": "com.stockwatch.copilot.pro.selection-smoke",
   "app": {
     "windows": [{
       "label": "main",
-      "title": "Stock Watch Copilot Pro · Selection Smoke",
+      "title": "TickerLens · Selection Smoke",
       "titleBarStyle": "Overlay",
       "decorations": true,
       "width": 1176,

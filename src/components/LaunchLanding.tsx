@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import type { SupportedLanguage } from "../services/i18n/I18nService";
+import { createTranslator, type SupportedLanguage } from "../services/i18n/I18nService";
 import "./launchLanding.css";
 
 export const LAUNCH_ENTERED_KEY = "stock-watch-launch-entered";
@@ -14,6 +14,7 @@ export function LaunchLanding({ language, onEnter, onStartGuide }: {
   language: SupportedLanguage; onStartGuide: () => void; onEnter: (workspace: "board" | "agent") => void;
 }) {
   const zh = language === "zh-CN";
+  const t = createTranslator(language);
   const [preview, setPreview] = useState(0);
   const features = zh ? [
     { title: "股票看板", note: "行情、持仓与计划，一眼掌握。" },
@@ -26,16 +27,15 @@ export function LaunchLanding({ language, onEnter, onStartGuide }: {
   ];
   return <section className="launch-landing" aria-labelledby="launch-title">
     <div className="launch-copy">
-      <div className="launch-identity"><span className="app-logo launch-logo" aria-hidden="true" /><span>Stock Watch <b>Copilot Pro</b></span></div>
+      <div className="launch-identity"><span className="app-logo launch-logo" aria-hidden="true" /><span><b>{t("app.title")}</b>{zh && <span lang="en">TickerLens</span>}</span></div>
       <p className="launch-eyebrow">{zh ? "你的股票观察与研究工作台" : "YOUR MARKET OBSERVATION DESK"}</p>
-      <h1 id="launch-title">{zh ? <>看清变化，<br /><em>判断更有依据。</em></> : <>Watch the change.<br /><em>Find your perspective.</em></>}</h1>
+      <h1 id="launch-title">{t("app.sloganLead")}<br /><em>{t("app.sloganEnd")}</em></h1>
       <p className="launch-description">{zh ? "把关注的股票、重要的变化和待解的问题，放在一个安静、有序的空间。" : "A calm, organized space for the stocks you follow, the changes that matter and the questions ahead."}</p>
       <div className="launch-actions">
         <button className="solid-btn launch-primary" onClick={() => onEnter("board")}>{zh ? "进入股票看板" : "Open watchlist"}<span aria-hidden="true">↗</span></button>
         <button className="ghost-btn" onClick={() => onEnter("agent")}>{zh ? "开始研究" : "Start research"}<span aria-hidden="true">→</span></button>
       </div>
       <button className="launch-guide-link" type="button" onClick={onStartGuide}>{zh ? "第一次使用？查看基本功能引导" : "New here? Take a quick tour"}</button>
-      <p className="launch-footnote">{zh ? "持续观察 · 独立思考" : "Observe continuously · Think independently"}</p>
     </div>
     <div className="launch-showcase">
       <div className="launch-preview" key={preview} aria-hidden="true">

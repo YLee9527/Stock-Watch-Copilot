@@ -25,7 +25,7 @@ export function FloatingStockWindow() {
   const uiPreferences = useUiPreferences(storage);
   const { language, t } = useI18n(uiPreferences);
   const [snapshots, setSnapshots] = useState<FloatingStockSnapshot[]>([]);
-  const title = snapshots.length > 0 ? `${t("app.title")} · ${snapshots.length}` : "Stock Watch Floating Quotes";
+  const title = snapshots.length > 0 ? `${t("app.title")} · ${snapshots.length}` : t("app.floatingTitle");
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
 

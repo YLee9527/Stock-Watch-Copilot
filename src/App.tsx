@@ -16,6 +16,7 @@ import { portfolioProfit } from "./services/board/portfolioProfit";
 import { ResearchCardContext, type Change } from "./components/research/ResearchCardContext";
 import { invoke,isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ResearchWorkspace, type ResearchTarget, type WorkspaceMode } from "./components/research/ResearchWorkspace";
 import { OnboardingGuide, ONBOARDING_VERSION } from "./components/OnboardingGuide";
 import { LaunchLanding, launchWasEntered, markLaunchEntered } from "./components/LaunchLanding";
@@ -380,6 +381,12 @@ export default function App() {
   }, []);
 
   useEffect(() => applyThemePreference(uiPreferences.theme), [uiPreferences.theme]);
+
+  useEffect(() => {
+    const title = t("app.title");
+    document.title = title;
+    if (isTauri()) void getCurrentWindow().setTitle(title).catch(() => {});
+  }, [t]);
 
   useEffect(() => {
     setCurrentTime(new Date().toLocaleTimeString(language, { hour12: false }));

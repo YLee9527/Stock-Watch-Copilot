@@ -1,8 +1,8 @@
 [package]
 name = "stock-watch-copilot-pro"
 version = "1.0.0"
-description = "Stock Watch Copilot Pro"
-authors = ["Stock Watch Copilot Pro"]
+description = "TickerLens"
+authors = ["TickerLens"]
 edition = "2021"
 
 [lib]
