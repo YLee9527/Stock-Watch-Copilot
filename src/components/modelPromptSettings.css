@@ -1,4 +1,10 @@
-.model-prompt-cards { display: grid; gap: 12px; min-width: 0; }
+.model-prompt-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(260px, 50% - 6px)), 1fr));
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
 
 .model-prompt-card {
   min-width: 0;

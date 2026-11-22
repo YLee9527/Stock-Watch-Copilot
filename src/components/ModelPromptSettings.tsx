@@ -97,7 +97,7 @@ function FeatureCard({ entry, l, zh, onSave, onSource }: {
 }) {
   const name = labels[entry.key][zh ? 0 : 1];
   const id = useId();
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");

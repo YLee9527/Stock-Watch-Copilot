@@ -101,6 +101,7 @@ test("edits prompts in a dialog, cancels safely and restores the default", async
   const dialog = page.getByRole("dialog", { name: "编辑提示词 · 研究标题" });
   const editor = dialog.getByRole("textbox", { name: "研究标题" });
   const original = "将研究问题概括为简短标题。";
+  await expect(title.getByText(original)).toBeHidden();
   await edit.click();
   await expect(dialog).toBeVisible();
   await expect(editor).toBeFocused();
@@ -108,12 +109,13 @@ test("edits prompts in a dialog, cancels safely and restores the default", async
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(edit).toBeFocused();
-  await expect(title.getByText(original)).toBeVisible();
+  await expect(title.getByText(original)).toBeHidden();
 
   await edit.click();
   await editor.fill("用短句突出研究对象。");
   await dialog.getByRole("button", { name: "保存提示词" }).click();
   await expect(dialog).toHaveCount(0);
+  await title.getByRole("button", { name: "研究标题", exact: true }).click();
   await expect(title.getByText("用短句突出研究对象。")).toBeVisible();
   await title.getByRole("button", { name: "恢复默认" }).click();
   await expect(title.getByText(original)).toBeVisible();
@@ -124,6 +126,7 @@ test("switches default prompt languages and preserves custom prompts", async ({ 
   await page.goto("/e2e/local-model-preview.html?prompts");
   const toggle = page.getByRole("button", { name: "Toggle app language" });
   const stock = page.getByRole("region", { name: "股票 AI 分析" });
+  await stock.getByRole("button", { name: "股票 AI 分析", exact: true }).click();
   await expect(stock.getByText("分析个股。")).toBeVisible();
   await stock.getByRole("button", { name: "编辑", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "编辑提示词 · 股票 AI 分析" });
@@ -133,10 +136,34 @@ test("switches default prompt languages and preserves custom prompts", async ({ 
 
   await toggle.click();
   const englishStock = page.getByRole("region", { name: "Stock analysis" });
+  await englishStock.getByRole("button", { name: "Stock analysis", exact: true }).click();
   await expect(englishStock.getByText("优先关注现金流。")).toBeVisible();
+  await page.getByRole("button", { name: "Research title", exact: true }).click();
   await expect(page.getByText("Summarize the research question as a short title.")).toBeVisible();
   await englishStock.getByRole("button", { name: "Restore default" }).click();
   await expect(englishStock.getByText("Analyze an individual stock.")).toBeVisible();
   await toggle.click();
+  await stock.getByRole("button", { name: "股票 AI 分析", exact: true }).click();
   await expect(stock.getByText("分析个股。")).toBeVisible();
+});
+
+test("starts with collapsed cards in two columns and adapts to narrow windows", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 760 });
+  await page.goto("/e2e/local-model-preview.html?prompts");
+  const cards = page.locator(".model-prompt-card");
+  await expect(cards).toHaveCount(6);
+  await expect(cards.locator("button[aria-expanded=false]")).toHaveCount(6);
+  const first = (await cards.nth(0).boundingBox())!;
+  const second = (await cards.nth(1).boundingBox())!;
+  const third = (await cards.nth(2).boundingBox())!;
+  expect(second.y).toBe(first.y);
+  expect(second.x).toBeGreaterThan(first.x);
+  expect(third.x).toBe(first.x);
+  expect(third.y).toBeGreaterThan(first.y);
+
+  await page.setViewportSize({ width: 390, height: 680 });
+  const narrowFirst = (await cards.nth(0).boundingBox())!;
+  const narrowSecond = (await cards.nth(1).boundingBox())!;
+  expect(narrowSecond.x).toBe(narrowFirst.x);
+  expect(narrowSecond.y).toBeGreaterThanOrEqual(narrowFirst.y + narrowFirst.height);
 });
