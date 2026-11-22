@@ -418,7 +418,7 @@ fn collect_results(db: &Connection, summaries: &mut SummaryPlan) -> Result<(), S
             tx.execute("INSERT OR IGNORE INTO weixin_outbox(id,body,status,created) VALUES(?1,'','suppressed',?2)",params![id,now()]).map_err(err)?;
         } else {
             let body = if let Some(content) = local_summary {
-                format!("{name} 任务已完成\n任务：{task}\n\n{content}\n\n本机摘要，完整报告请在 Agent 工作台查看。")
+                format!("{name} 任务已完成\n任务：{task}\n\n{content}\n\n模型摘要，完整报告请在 Agent 工作台查看。")
             } else if status == "completed" {
                 let limit = if d.content == "full" { 32000 } else { 1400 };
                 let content: String = report.chars().take(limit).collect();
@@ -549,9 +549,10 @@ async fn tick(
     if !cfg.0 {
         return Ok(());
     }
+    let source = storage.with_db(|db| crate::prompts::source(&db.connection, crate::prompts::Key::WeixinSummary))?;
     let finished = worker.finished().await;
     let mut summaries = SummaryPlan {
-        enabled: crate::local_ai::enabled(app),
+        enabled: source == crate::prompts::Source::Cloud || crate::local_ai::enabled(app),
         busy: worker.busy(),
         finished,
         next: None,
@@ -564,7 +565,7 @@ async fn tick(
         storage.with_db(|db| prepare_outbound(&db.connection, !c.context.is_empty(), &mut summaries))?
     };
     if let Some(candidate) = summaries.next {
-        worker.spawn(app.clone(), candidate);
+        worker.spawn(app.clone(), candidate, source);
     }
     if let Some((id, body)) = item {
         let result = api::request(

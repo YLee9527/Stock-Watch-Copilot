@@ -61,57 +61,63 @@ test("recommends a tier and switches models without removing the previous downlo
   await expect(recommended.getByText("当前模型")).toBeVisible();
 });
 
-test("shows expandable prompt cards by source and resets a saved prompt", async ({ page }) => {
+test("switches only supported model sources and keeps local differences visible", async ({ page }) => {
   await page.goto("/e2e/local-model-preview.html?prompts");
-  const cloudTab = page.getByRole("tab", { name: "云端" });
-  const localTab = page.getByRole("tab", { name: "内置" });
-  const cloud = page.getByRole("region", { name: "股票 AI 分析" });
-  const local = page.getByRole("region", { name: "研究标题" });
+  const stock = page.getByRole("region", { name: "股票 AI 分析" });
+  const report = page.getByRole("region", { name: "研究报告格式识别" });
+  await expect(stock.getByText("云端模型 · 固定")).toBeVisible();
+  await expect(report.getByText("内置模型 · 固定")).toBeVisible();
+  await expect(stock.getByRole("group", { name: "模型来源" })).toHaveCount(0);
+  await expect(report.getByRole("group", { name: "模型来源" })).toHaveCount(0);
 
-  await expect(cloudTab).toHaveAttribute("aria-selected", "true");
-  const selectionDraft = page.getByRole("region", { name: "筛选条件草稿" });
-  const scheduleDraft = page.getByRole("region", { name: "定时计划草稿" });
-  await expect(selectionDraft).toBeVisible();
-  await expect(scheduleDraft).toBeVisible();
-  const disclosure = cloud.getByRole("button", { name: "股票 AI 分析" });
-  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  await expect(cloud.getByText("分析个股。")).toBeVisible();
-  await disclosure.click();
-  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-  await expect(cloud.getByText("分析个股。")).toBeHidden();
-  await cloud.getByRole("button", { name: "编辑", exact: true }).click();
-  const cloudEditor = cloud.getByRole("textbox", { name: "股票 AI 分析" });
-  await cloudEditor.fill("重点核对现金流。");
-  await cloud.getByRole("button", { name: "保存提示词" }).click();
-  await expect(cloud.getByText("重点核对现金流。")).toBeVisible();
-
-  await cloudTab.focus();
-  await cloudTab.press("ArrowRight");
-  await expect(localTab).toBeFocused();
-  await expect(localTab).toHaveAttribute("aria-selected", "true");
-  await expect(cloud).toBeHidden();
-  await expect(selectionDraft).toBeHidden();
-  await expect(scheduleDraft).toBeHidden();
-  const original = "将研究问题概括为简短标题。";
-  await expect(local.getByText(original)).toBeVisible();
-  await local.getByRole("button", { name: "编辑", exact: true }).click();
-  const localEditor = local.getByRole("textbox", { name: "研究标题" });
-  await localEditor.fill("用关键词开头，突出研究对象。");
-  await local.getByRole("button", { name: "取消", exact: true }).click();
-  await expect(local.getByText(original)).toBeVisible();
-  await local.getByRole("button", { name: "编辑", exact: true }).click();
-  const custom = "用短句突出研究对象。";
-  await localEditor.fill(custom);
-  await local.getByRole("button", { name: "保存提示词" }).click();
-  await expect(local.getByText(custom)).toBeVisible();
+  const title = page.getByRole("region", { name: "研究标题" });
+  const summary = page.getByRole("region", { name: "微信研究摘要" });
+  for (const feature of [title, summary]) {
+    await expect(feature.getByRole("button", { name: "内置模型" })).toHaveAttribute("aria-pressed", "true");
+    await feature.getByRole("button", { name: "云端模型" }).click();
+    await expect(feature.getByRole("button", { name: "云端模型" })).toHaveAttribute("aria-pressed", "true");
+    await expect(feature.getByText(/模型用量/)).toBeVisible();
+    await feature.getByRole("button", { name: "内置模型" }).click();
+    await expect(feature.getByRole("button", { name: "内置模型" })).toHaveAttribute("aria-pressed", "true");
+    await expect(feature.getByText(/内置模型不可用/)).toBeVisible();
+  }
+  const schedule = page.getByRole("region", { name: "定时计划草稿" });
+  const screening = page.getByRole("region", { name: "筛选条件草稿" });
+  for (const feature of [schedule, screening]) {
+    await expect(feature.getByRole("button", { name: "云端模型" })).toHaveAttribute("aria-pressed", "true");
+    await feature.getByRole("button", { name: "内置模型" }).click();
+    await expect(feature.getByRole("button", { name: "内置模型" })).toHaveAttribute("aria-pressed", "true");
+    await expect(feature.getByText(/需要先启用已下载的内置模型/)).toBeVisible();
+  }
   await page.reload();
-  await expect(cloud.getByText("重点核对现金流。")).toBeVisible();
-  await localTab.click();
-  await expect(local.getByText(custom)).toBeVisible();
-  await local.getByRole("button", { name: "恢复默认" }).click();
-  await expect(local.getByText(original)).toBeVisible();
-  await expect(local.getByRole("status")).toHaveText("已恢复默认。");
-  await expect(local.getByRole("button", { name: "恢复默认" })).toBeDisabled();
+  await expect(schedule.getByRole("button", { name: "内置模型" })).toHaveAttribute("aria-pressed", "true");
+  await expect(screening.getByText(/上下限/)).toBeVisible();
+});
+
+test("edits prompts in a dialog, cancels safely and restores the default", async ({ page }) => {
+  await page.goto("/e2e/local-model-preview.html?prompts");
+  const title = page.getByRole("region", { name: "研究标题" });
+  const edit = title.getByRole("button", { name: "编辑", exact: true });
+  const dialog = page.getByRole("dialog", { name: "编辑提示词 · 研究标题" });
+  const editor = dialog.getByRole("textbox", { name: "研究标题" });
+  const original = "将研究问题概括为简短标题。";
+  await edit.click();
+  await expect(dialog).toBeVisible();
+  await expect(editor).toBeFocused();
+  await editor.fill("不要保存这段。");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await expect(title.getByText(original)).toBeVisible();
+
+  await edit.click();
+  await editor.fill("用短句突出研究对象。");
+  await dialog.getByRole("button", { name: "保存提示词" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(title.getByText("用短句突出研究对象。")).toBeVisible();
+  await title.getByRole("button", { name: "恢复默认" }).click();
+  await expect(title.getByText(original)).toBeVisible();
+  await expect(title.getByRole("status")).toHaveText("已恢复默认。");
 });
 
 test("switches default prompt languages and preserves custom prompts", async ({ page }) => {
@@ -120,16 +126,15 @@ test("switches default prompt languages and preserves custom prompts", async ({ 
   const stock = page.getByRole("region", { name: "股票 AI 分析" });
   await expect(stock.getByText("分析个股。")).toBeVisible();
   await stock.getByRole("button", { name: "编辑", exact: true }).click();
-  await stock.getByRole("textbox").fill("优先关注现金流。");
-  await stock.getByRole("button", { name: "保存提示词" }).click();
+  const dialog = page.getByRole("dialog", { name: "编辑提示词 · 股票 AI 分析" });
+  await dialog.getByRole("textbox").fill("优先关注现金流。");
+  await dialog.getByRole("button", { name: "保存提示词" }).click();
   await expect(stock.getByText("优先关注现金流。")).toBeVisible();
 
   await toggle.click();
   const englishStock = page.getByRole("region", { name: "Stock analysis" });
   await expect(englishStock.getByText("优先关注现金流。")).toBeVisible();
-  await page.getByRole("tab", { name: "Local" }).click();
   await expect(page.getByText("Summarize the research question as a short title.")).toBeVisible();
-  await page.getByRole("tab", { name: "Cloud" }).click();
   await englishStock.getByRole("button", { name: "Restore default" }).click();
   await expect(englishStock.getByText("Analyze an individual stock.")).toBeVisible();
   await toggle.click();

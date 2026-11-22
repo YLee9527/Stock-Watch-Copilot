@@ -361,7 +361,7 @@ fn local_summary_waits_off_queue_then_enqueues_once_or_falls_back() {
             .unwrap();
         if expected_local {
             assert!(body.contains("Selected report sentence."));
-            assert!(body.contains("本机摘要"));
+            assert!(body.contains("模型摘要"));
             assert!(!body.contains("研究正文"));
         } else {
             assert!(body.contains(&report.chars().take(1400).collect::<String>()));

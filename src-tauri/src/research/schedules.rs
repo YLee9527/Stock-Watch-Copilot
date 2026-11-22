@@ -341,6 +341,34 @@ Selected scope={selected_scope:?}, selected name={name:?}, Beijing local now={no
     )
 }
 
+fn local_schedule_prompt(prompt: &str) -> String {
+    let examples = r#"以下是输出示例，请根据最后的实际输入生成 JSON：
+- 「每个交易日下午3点总结自选股」→ {"delivery":null,"taskMode":null,"stockQuery":null,"goal":"总结自选股","schedule":{"kind":"trading_days","time":"15:00","date":null,"weekdays":[],"timeZone":"Asia/Shanghai"}}
+- 「每天晚上8点总结该栏目」→ {"delivery":null,"taskMode":null,"stockQuery":null,"goal":"总结该栏目","schedule":{"kind":"daily","time":"20:00","date":null,"weekdays":[],"timeZone":"Asia/Shanghai"}}
+- 「每周日晚上8点分析宁德时代（300750）的下周走势，报告完成后发微信摘要。\n\n正文覆盖下周一至周五，列出支撑和风险。」→ {"delivery":{"success":true,"failure":false,"content":"summary"},"taskMode":"research","stockQuery":"300750","goal":"分析宁德时代的下周走势","schedule":{"kind":"weekly","time":"20:00","date":null,"weekdays":[7],"timeZone":"Asia/Shanghai"}}
+- 「每个交易日总结自选股」→ {"clarification":"请提供具体执行时间。"}
+执行周期只按用户指定的运行日期推断，报告覆盖的日期、历史日期或假期说明不进入 schedule。weekly 的 weekdays 只填实际执行的星期，周六是 6，周日是 7。重复任务的 date 填 null。交易日必须使用 trading_days。没有具体执行时间就返回 clarification，北京时间的当前时间不得用作默认时间。
+用户明确要求将报告或摘要发到微信时填写 delivery，成功后发摘要使用 success=true、content=summary；只有明确要求失败通知才填 failure=true。用户给了六位股票代码时优先用六位代码，自选股和栏目都不是股票名。
+任务有空行分隔的正文时，goal 写简短的任务主旨；原文的后续段落会由应用保留。单段任务仍保留完整执行要求。以上规则优先于示例。
+"#;
+    format!("{examples}\n{prompt}")
+}
+
+fn has_explicit_clock(text: &str) -> bool {
+    let mut previous = ' ';
+    let mut chars = text.chars().filter(|ch| !ch.is_whitespace()).peekable();
+    while let Some(ch) = chars.next() {
+        if matches!(ch, ':' | '：') && previous.is_ascii_digit() && chars.peek().is_some_and(char::is_ascii_digit)
+            || matches!(ch, '点' | '點' | '时' | '時')
+                && (previous.is_ascii_digit() || "零〇一二两三四五六七八九十".contains(previous))
+        {
+            return true;
+        }
+        previous = ch;
+    }
+    text.contains("午夜") || text.contains("正午")
+}
+
 #[tauri::command]
 pub async fn research_schedule_draft(
     app: AppHandle,
@@ -361,32 +389,50 @@ pub async fn research_schedule_draft(
         Ok((name, now))
     })?;
     let prompt = draft_prompt(&selected_scope, &name, &now, &text);
-    let root = crate::research_runtime::root(&app)?;
-    let guard = crate::research_runtime::execution_guard(&root)?;
-    let crate::models::Route { model, base, account } = storage.with_db(|db| {
-        crate::models::require_route(&db.connection, crate::models::Scope::Agent)
-    })?;
-    let prompt = storage.with_db(|db| crate::prompts::apply(
-        &db.connection, crate::prompts::Key::CloudScheduleDraft, language, prompt,
-    ))?;
-    let work = Work {
-        id: String::new(),
-        draft_id: None,
-        review_input: None,
-        prompt,
-        model,
-        base,
-        account: Ok(account),
-        _runtime_guard: guard,
-        private: true,
-        prior: false,
-        web_subjects: vec![],
-        language: String::new(),
+    use crate::prompts::{self, Key, Source};
+    let source = storage.with_db(|db| prompts::source(&db.connection, Key::CloudScheduleDraft))?;
+    let raw = if source == Source::Local {
+        if !crate::local_ai::enabled(&app) {
+            return Err(if language == "en-US" { "Enable a downloaded model in Settings → Local models." } else { "请先在设置 → 内置模型中启用已下载的模型。" }.into());
+        }
+        if !has_explicit_clock(&text) {
+            return Err(if language == "en-US" { "Enter an explicit execution time, such as 16:00." } else { "请提供具体执行时间，例如 16:00。" }.into());
+        }
+        let prompt = storage.with_db(|db| prompts::apply(
+            &db.connection, Key::CloudScheduleDraft, language, local_schedule_prompt(&prompt),
+        ))?;
+        crate::local_ai::draft(&app, prompt).await?
+    } else {
+        let root = crate::research_runtime::root(&app)?;
+        let guard = crate::research_runtime::execution_guard(&root)?;
+        let crate::models::Route { model, base, account } = storage.with_db(|db| {
+            crate::models::require_route(&db.connection, crate::models::Scope::Agent)
+        })?;
+        let prompt = storage.with_db(|db| crate::prompts::apply(
+            &db.connection, crate::prompts::Key::CloudScheduleDraft, language, prompt,
+        ))?;
+        let work = Work {
+            id: String::new(),
+            draft_id: None,
+            review_input: None,
+            prompt,
+            model,
+            base,
+            account: Ok(account),
+            _runtime_guard: guard,
+            private: true,
+            prior: false,
+            web_subjects: vec![],
+            language: String::new(),
+        };
+        tauri::async_runtime::spawn_blocking(move || super::runtime::execute(&app, work))
+            .await
+            .map_err(err)??
     };
-    let raw = tauri::async_runtime::spawn_blocking(move || super::runtime::execute(&app, work))
-        .await
-        .map_err(err)??;
     let (mut draft, s) = parse_draft(&raw)?;
+    if source == Source::Local && text.trim_start().starts_with("每个交易日") && s.kind != "trading_days" {
+        return Err("内置模型返回的周期与原文不一致，请手动选择交易日。".into());
+    }
     if let Some(object)=draft.as_object_mut(){object.remove("card");object.remove("target");}
     preserve_draft_details(&mut draft, &text);
     storage.with_db(|db| {
@@ -400,7 +446,7 @@ pub async fn research_schedule_draft(
         draft["target"] = serde_json::to_value(&target).map_err(err)?;
         Ok(())
     })?;
-    draft["processing"] = json!("cloud");
+    draft["processing"] = serde_json::to_value(source).map_err(err)?;
     Ok(draft)
 }
 
@@ -433,6 +479,40 @@ mod tests {
         let merged = draft.clone();
         preserve_draft_details(&mut draft, text);
         assert_eq!(draft, merged);
+    }
+
+    #[test]
+    #[ignore = "requires an already installed local model; never downloads"]
+    fn local_model_evaluates_selection_and_schedule_drafts() {
+        use crate::{local_ai, selection::drafts};
+        use crate::selection::types::Field;
+        let root = std::path::PathBuf::from(std::env::var_os("STOCK_LOCAL_AI_TEST_ROOT").unwrap());
+        let started = std::time::Instant::now();
+        let request = "沪深主板，成交额至少1亿元，股价不超过30元";
+        let infer = |prompt| tauri::async_runtime::block_on(local_ai::draft_with_installation(&root, prompt)).unwrap();
+        let db = database();
+        let prompt = crate::prompts::apply(&db, crate::prompts::Key::CloudSelectionDraft, "zh-CN", drafts::local_prompt(request)).unwrap();
+        let raw = infer(prompt);
+        let normalized = drafts::normalize_local_draft(&raw, request).unwrap_or_else(|err| panic!("{err}: {raw}"));
+        let draft = drafts::parse(&normalized, request).unwrap();
+        assert_eq!(serde_json::to_value(&draft.boards).unwrap(), json!(["main"]));
+        assert_eq!(draft.conditions.len(), 2);
+        assert!(draft.conditions.iter().any(|item| item.field == Field::Amount && item.min == Some(100_000_000.) && item.max.is_none()));
+        assert!(draft.conditions.iter().any(|item| item.field == Field::Price && item.min.is_none() && item.max == Some(30.)));
+        eprintln!("Validated selection draft in {:.2?}", started.elapsed());
+
+        let started = std::time::Instant::now();
+        let request = "每个交易日下午4点总结自选股";
+        let prompt = draft_prompt(&super::super::task_targets::Target::Watchlist, "全部自选", "2026-11-21 11:20:00", request);
+        let prompt = crate::prompts::apply(&db, crate::prompts::Key::CloudScheduleDraft, "zh-CN", local_schedule_prompt(&prompt)).unwrap();
+        let raw = infer(prompt);
+        let (draft, schedule) = parse_draft(&raw).unwrap();
+        validate(&database(), &schedule).unwrap();
+        assert_eq!(schedule.kind, "trading_days");
+        assert_eq!(schedule.time, "16:00");
+        assert_eq!(draft["stockQuery"], Value::Null);
+        assert_eq!(draft["goal"], "总结自选股");
+        eprintln!("Validated schedule draft in {:.2?}", started.elapsed());
     }
 
     fn database() -> Connection {

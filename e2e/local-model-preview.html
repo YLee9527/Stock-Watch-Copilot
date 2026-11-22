@@ -6,7 +6,7 @@
 <script type="module">
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { ModelPromptSettings } from "/src/components/ModelPromptSettings.tsx";
+import { ModelApplicationSettings } from "/src/components/ModelPromptSettings.tsx";
 import { LocalAiSettings } from "/src/components/LocalAiSettings.tsx";
 import "/src/styles.css";
 
@@ -35,11 +35,17 @@ window.__TAURI_INTERNALS__ = { async invoke(command, args) {
   if (command === "model_prompts") {
     const en = args.language === "en-US";
     return [
-      { key: "stockAnalysis", local: false, supplemental: false, defaultPrompt: en ? "Analyze an individual stock." : "分析个股。", maxChars: null },
-      { key: "localTitle", local: true, supplemental: false, defaultPrompt: en ? "Summarize the research question as a short title." : defaultTitlePrompt, maxChars: 1500 },
-      { key: "cloudSelectionDraft", local: false, supplemental: true, defaultPrompt: en ? "Create a screening draft." : "生成筛选草稿。", maxChars: 1500 },
-      { key: "cloudScheduleDraft", local: false, supplemental: true, defaultPrompt: en ? "Create a schedule draft." : "生成计划草稿。", maxChars: 1500 },
-    ].map(entry => ({ ...entry, prompt: sessionStorage.getItem("fixture-prompt-" + entry.key) ?? entry.defaultPrompt }));
+      { key: "stockAnalysis", source: "cloud", switchable: false, supplemental: false, defaultPrompt: en ? "Analyze an individual stock." : "分析个股。", maxChars: null },
+      { key: "localTitle", source: "local", switchable: true, supplemental: false, defaultPrompt: en ? "Summarize the research question as a short title." : defaultTitlePrompt, maxChars: 1500 },
+      { key: "cloudSelectionDraft", source: "cloud", switchable: true, supplemental: true, defaultPrompt: en ? "Create a screening draft." : "生成筛选草稿。", maxChars: 1500 },
+      { key: "localResearchResponse", source: "local", switchable: false, supplemental: true, defaultPrompt: "识别研究报告。", maxChars: 1500 },
+      { key: "weixinSummary", source: "local", switchable: true, supplemental: true, defaultPrompt: "摘录报告重点。", maxChars: 1500 },
+      { key: "cloudScheduleDraft", source: "cloud", switchable: true, supplemental: true, defaultPrompt: en ? "Create a schedule draft." : "生成计划草稿。", maxChars: 1500 },
+    ].map(entry => ({ ...entry, source: sessionStorage.getItem("fixture-source-" + entry.key) ?? entry.source, prompt: sessionStorage.getItem("fixture-prompt-" + entry.key) ?? entry.defaultPrompt }));
+  }
+  if (command === "model_set_feature_source") {
+    sessionStorage.setItem("fixture-source-" + args.key, args.source);
+    return;
   }
   if (command === "model_save_prompt") {
     const defaults = ["分析个股。", "Analyze an individual stock.", defaultTitlePrompt, "Summarize the research question as a short title."];
@@ -76,7 +82,7 @@ const root = createRoot(document.getElementById("root"));
 if (location.search.includes("prompts")) {
   const render = zh => root.render(React.createElement(React.Fragment, null,
     React.createElement("button", { onClick: () => render(!zh) }, "Toggle app language"),
-    React.createElement(ModelPromptSettings, { zh })
+    React.createElement(ModelApplicationSettings, { zh })
   ));
   render(true);
 } else {

@@ -110,10 +110,6 @@ pub async fn research_generate_title(
     storage: State<'_, AppStorage>,
     task: String,
 ) -> Result<Option<String>, String> {
-    if !crate::local_ai::enabled(&app) {
-        return Ok(None);
-    }
-
     let record = storage.with_db(|db| {
         db.connection
             .query_row(
@@ -127,11 +123,21 @@ pub async fn research_generate_title(
     let Some((goal, language)) = record else {
         return Ok(None);
     };
-    let instructions = storage.with_db(|db| get_prompt(&db.connection, &language))?;
+    let (instructions, source) = storage.with_db(|db| {
+        Ok((get_prompt(&db.connection, &language)?, crate::prompts::source(&db.connection, crate::prompts::Key::LocalTitle)?))
+    })?;
+    if source == crate::prompts::Source::Local && !crate::local_ai::enabled(&app) {
+        return Ok(None);
+    }
+    let timeout = match source {
+        crate::prompts::Source::Local => crate::local_ai::request_timeout(&app, TITLE_TIMEOUT),
+        crate::prompts::Source::Cloud => TITLE_TIMEOUT,
+    };
     let title = tokio::time::timeout(
-        crate::local_ai::request_timeout(&app, TITLE_TIMEOUT),
-        generate_title(&goal, &language, &instructions, async |prompt| {
-            crate::local_ai::draft(&app, prompt).await
+        timeout,
+        generate_title(&goal, &language, &instructions, async |prompt| match source {
+            crate::prompts::Source::Local => crate::local_ai::draft(&app, prompt).await,
+            crate::prompts::Source::Cloud => crate::analysis::generate_agent_feature_json(&app, prompt, timeout).await,
         }),
     )
     .await

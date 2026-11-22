@@ -192,7 +192,7 @@ export function LocalAiSettings({ zh }: { zh: boolean }) {
         <li>{t("Agent 工作台 · 识别格式异常响应中的最终报告", "Agent workspace · Identify the final report in an irregular response")}</li>
         <li>{t("微信发送 · 从任务报告提取摘要", "WeChat delivery · Extract a task report summary")}</li>
       </ul>
-      <p>{t("微信摘要在本机提取，模型不可用时发送报告前 1,400 字。", "WeChat summaries are extracted locally. If the model is unavailable, the first 1,400 characters are sent.")}</p>
+      <p>{t("研究标题、微信研究摘要、筛选条件草稿和定时计划草稿可在「模型应用」中选择使用内置模型。", "Choose the local source for research titles, WeChat summaries, screening drafts and schedule drafts in Model applications.")}</p>
     </section>
   </div>;
 }

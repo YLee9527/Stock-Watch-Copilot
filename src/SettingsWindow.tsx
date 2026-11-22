@@ -6,7 +6,7 @@ import { ResearchRuntimeSettings } from "./components/ResearchRuntimeSettings";
 import "./components/researchPlugins.css";
 import { WeixinNotificationSettings } from "./components/WeixinNotificationSettings";
 import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
-import { ModelPromptSettings } from "./components/ModelPromptSettings";
+import { ModelApplicationSettings } from "./components/ModelPromptSettings";
 import { LocalAiSettings } from "./components/LocalAiSettings";
 import { ModelManager } from "./components/ModelManager";
 import { HeaderIconButton } from "./components/HeaderIconButton";
@@ -445,8 +445,8 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
           </SettingsPanel>
         ) : null}
         {section === "prompts" ? (
-          <SettingsPanel title={t("settings.prompts")} description={label("集中管理各功能的云端和内置模型提示词。", "Manage cloud and on-device prompts by feature.")}>
-            <ModelPromptSettings zh={languageIndex === 0} onCloudAnalysisSaved={(key, prompt) => {
+          <SettingsPanel title={t("settings.prompts")} description={label("按功能选择模型来源、查看和编辑提示词。", "Choose model sources and edit prompts by feature.")}>
+            <ModelApplicationSettings zh={languageIndex === 0} onCloudAnalysisSaved={(key, prompt) => {
               const field = key === "stockAnalysis" ? "aiAnalysisPrompt" : "technicalAiPrompt";
               setSettings(current => ({ ...current, [field]: prompt }));
             }} />

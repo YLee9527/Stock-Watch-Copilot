@@ -1,29 +1,4 @@
-.model-prompt-library,
 .model-prompt-cards { display: grid; gap: 12px; min-width: 0; }
-.model-prompt-cards[hidden] { display: none; }
-
-.model-prompt-tabs {
-  display: inline-flex;
-  justify-self: start;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-}
-.model-prompt-tabs > button {
-  padding: 5px 16px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-}
-.model-prompt-tabs > button[aria-selected="true"] {
-  border-color: var(--border);
-  background: var(--control-bg);
-  color: var(--accent);
-}
 
 .model-prompt-card {
   min-width: 0;
@@ -82,3 +57,21 @@
 .model-prompt-form-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .model-prompt-form-footer .model-prompt-actions { margin-inline-start: auto; }
 .model-prompt-save:not(:disabled) { color: var(--accent); }
+
+.model-prompt-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.model-prompt-source { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft-bg); }
+.model-prompt-source button { padding: 4px 8px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }
+.model-prompt-source button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.model-prompt-source-fixed { color: var(--muted); font-size: 12px; }
+.model-prompt-note { margin: 0 12px 12px; padding: 8px 10px; border-inline-start: 2px solid var(--warn); background: var(--soft-bg); color: var(--fg); font-size: 12px; line-height: 1.55; }
+dialog.model-prompt-editor { position: fixed; inset: 0; margin: auto; width: min(570px, calc(100vw - 36px)); max-height: calc(100vh - 36px); }
+.model-prompt-editor::backdrop { background: rgb(0 0 0 / 45%); }
+.model-prompt-editor h2 { margin: 0 0 6px; font-size: 16px; }
+.model-prompt-editor textarea { min-height: min(220px, 48vh); }

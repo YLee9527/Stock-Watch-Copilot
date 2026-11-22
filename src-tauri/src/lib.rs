@@ -185,6 +185,7 @@ pub fn run() {
             research::title::research_generate_title,
             prompts::model_prompts,
             prompts::model_save_prompt,
+            prompts::model_set_feature_source,
             research::archive::research_archives,
             research::archive::research_restore_archive,
             research::research_ask,

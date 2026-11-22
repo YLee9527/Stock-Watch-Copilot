@@ -623,6 +623,35 @@ async fn request_chat_completion(
     Ok(raw)
 }
 
+pub(crate) async fn generate_agent_feature_json(
+    app: &tauri::AppHandle,
+    prompt: String,
+    timeout: Duration,
+) -> Result<String, String> {
+    use tauri::Manager;
+    let route = app.state::<AppStorage>().with_db(|db| {
+        crate::models::require_route(&db.connection, crate::models::Scope::Agent)
+    })?;
+    let key = crate::models::credential(&route.base, Ok(route.account)).await?;
+    let _activity = crate::model_activity::Request::cloud(app, &route.base, &route.model);
+    let mut body = json!({
+        "model": route.model,
+        "max_tokens": 512,
+        "response_format": { "type": "json_object" },
+        "messages": [{ "role": "user", "content": prompt }]
+    });
+    if route.base == crate::chatgpt::BASE {
+        let content = crate::chatgpt::complete(&key, &body, timeout).await?;
+        return Ok(extract_json_text(&content).to_owned());
+    }
+    if uses_deepseek_thinking_mode(&route.base) {
+        body["thinking"] = json!({ "type": "disabled" });
+    }
+    let raw = request_chat_completion(&route.base, &key, &body, timeout).await?;
+    let response: ChatCompletionResponse = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+    Ok(extract_json_text(&assistant_content(&response, "Agent feature")?).to_owned())
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompanyInformationMarkInput {

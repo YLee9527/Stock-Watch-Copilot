@@ -36,14 +36,15 @@ test("manages custom schedules and reviews a cloud draft before saving", async (
   await expect(page.locator(".managed-task")).toHaveCount(0);
 });
 
-test("shows a cloud Sunday draft and WeChat delivery without saving a schedule", async ({ page }) => {
-  await page.goto("/e2e/task-manager-preview.html");
+for (const source of ["cloud", "local"]) {
+test(`shows a ${source} Sunday draft and WeChat delivery without saving a schedule`, async ({ page }) => {
+  await page.goto(`/e2e/task-manager-preview.html?${source}`);
   const manager = page.getByRole("region", { name: "任务管理" });
   await manager.locator(".managed-task").getByRole("button", { name: "任务操作" }).click();
   await manager.getByRole("menuitem", { name: "编辑", exact: true }).click();
   await manager.getByLabel("用自然语言描述任务").fill("每周日 22:00 研判沪电股份下周走势，完成后发微信摘要。\n\n正文覆盖下周一至周五，列出支撑和风险。");
   await manager.getByRole("button", { name: "生成计划草案" }).click();
-  await expect(manager.getByRole("status")).toContainText("云端已生成草案");
+  await expect(manager.getByRole("status")).toContainText(source === "local" ? "内置模型已生成草案" : "云端已生成草案");
   await expect(manager.getByLabel("执行时间（北京时间）")).toHaveValue("22:00");
   const weekdays = manager.getByRole("group", { name: "执行星期" });
   await expect(weekdays.getByRole("checkbox", { name: "日", exact: true })).toBeChecked();
@@ -53,6 +54,7 @@ test("shows a cloud Sunday draft and WeChat delivery without saving a schedule",
   await expect(manager.getByLabel("任务要求（自由描述）")).toHaveValue(/正文覆盖下周一至周五，列出支撑和风险。/);
   await expect(manager.locator(".managed-task")).toContainText("16:00");
 });
+}
 
 
 test("opens task management in the main content and returns to the Agent workspace", async ({ page }) => {

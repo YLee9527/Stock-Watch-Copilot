@@ -93,21 +93,69 @@ impl Key {
         )
     }
 
-    fn local(self) -> bool {
-        matches!(
-            self,
-            Self::LocalTitle
-                | Self::LocalResearchResponse
-                | Self::WeixinSummary
-        )
+    fn switchable(self) -> bool {
+        matches!(self, Self::LocalTitle | Self::WeixinSummary | Self::CloudSelectionDraft | Self::CloudScheduleDraft)
     }
+
+    fn default_source(self) -> Source {
+        match self {
+            Self::LocalTitle | Self::LocalResearchResponse | Self::WeixinSummary => Source::Local,
+            _ => Source::Cloud,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Source {
+    Cloud,
+    Local,
+}
+
+impl Source {
+    fn storage_value(self) -> &'static str {
+        match self { Self::Cloud => "cloud", Self::Local => "local" }
+    }
+}
+
+pub fn source(db: &Connection, key: Key) -> Result<Source, String> {
+    if !key.switchable() {
+        return Ok(key.default_source());
+    }
+    let value: Option<String> = db.query_row(
+        "SELECT source FROM model_feature_sources WHERE key=?1",
+        [key.storage_key()],
+        |row| row.get(0),
+    ).optional().map_err(|error| error.to_string())?;
+    Ok(match value.as_deref() {
+        Some("local") => Source::Local,
+        Some("cloud") => Source::Cloud,
+        _ => key.default_source(),
+    })
+}
+
+fn save_source(db: &Connection, key: Key, source: Source) -> Result<(), String> {
+    if !key.switchable() {
+        return Err("This feature has a fixed model source".into());
+    }
+    db.execute(
+        "INSERT INTO model_feature_sources(key,source) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET source=excluded.source",
+        params![key.storage_key(), source.storage_value()],
+    ).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn model_set_feature_source(storage: State<'_, AppStorage>, key: Key, source: Source) -> Result<(), String> {
+    storage.with_db(|db| save_source(&db.connection, key, source))
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     key: Key,
-    local: bool,
+    source: Source,
+    switchable: bool,
     supplemental: bool,
     prompt: String,
     default_prompt: &'static str,
@@ -115,7 +163,12 @@ pub struct Entry {
 }
 
 pub fn initialize(db: &Connection) -> Result<(), String> {
-    db.execute_batch("CREATE TABLE IF NOT EXISTS model_prompt_overrides (key TEXT PRIMARY KEY, prompt TEXT NOT NULL)")
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS model_prompt_overrides (key TEXT PRIMARY KEY, prompt TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS model_feature_sources (
+             key TEXT PRIMARY KEY, source TEXT NOT NULL CHECK(source IN ('cloud','local'))
+         );",
+    )
         .map_err(|error| error.to_string())
 }
 
@@ -176,7 +229,8 @@ pub fn model_prompts(
                 };
                 Ok(Entry {
                     key,
-                    local: key.local(),
+                    source: source(&db.connection, key)?,
+                    switchable: key.switchable(),
                     supplemental: key.supplemental(),
                     prompt: if configured.trim().is_empty() {
                         default.into()
@@ -247,6 +301,31 @@ pub fn model_save_prompt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switches_only_supported_features_and_preserves_existing_default_routes() {
+        let db = Connection::open_in_memory().unwrap();
+        initialize(&db).unwrap();
+        for (key, default, switchable) in [
+            (Key::LocalTitle, Source::Local, true),
+            (Key::WeixinSummary, Source::Local, true),
+            (Key::CloudSelectionDraft, Source::Cloud, true),
+            (Key::CloudScheduleDraft, Source::Cloud, true),
+            (Key::LocalResearchResponse, Source::Local, false),
+            (Key::StockAnalysis, Source::Cloud, false),
+            (Key::TechnicalAnalysis, Source::Cloud, false),
+            (Key::InformationMarks, Source::Cloud, false),
+            (Key::AgentResearch, Source::Cloud, false),
+            (Key::SelectionReview, Source::Cloud, false),
+            (Key::OpenAiSearch, Source::Cloud, false),
+        ] {
+            assert_eq!(source(&db, key).unwrap(), default);
+            let next = if default == Source::Local { Source::Cloud } else { Source::Local };
+            let result = save_source(&db, key, next);
+            assert_eq!(result.is_ok(), switchable);
+            assert_eq!(source(&db, key).unwrap(), if switchable { next } else { default });
+        }
+    }
 
     #[test]
     fn defaults_follow_language_and_overrides_remain_separate() {

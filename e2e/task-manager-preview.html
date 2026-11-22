@@ -15,7 +15,7 @@ window.__TAURI_INTERNALS__={invoke:async(command,args)=>{
  if(command==='research_schedule_draft') {
   if(args.text.includes('每月')) throw new Error('请明确支持的执行周期');
   if(args.text.startsWith('每周日')) {
-   return {card:'test-card',goal:'研判沪电股份下周走势\n\n正文覆盖下周一至周五，列出支撑和风险。',schedule:{...schedule,kind:'weekly',time:'22:00',weekdays:[7]},delivery:{success:true,failure:false,content:'summary'},taskMode:'research',processing:'cloud'};
+   return {card:'test-card',goal:'研判沪电股份下周走势\n\n正文覆盖下周一至周五，列出支撑和风险。',schedule:{...schedule,kind:'weekly',time:'22:00',weekdays:[7]},delivery:{success:true,failure:false,content:'summary'},taskMode:'research',processing:new URLSearchParams(location.search).has('local')?'local':'cloud'};
   }
   return {goal:'整理沪电股份当天复盘与风险',schedule:{...schedule,time:'16:30'},processing:'cloud'};
  }
