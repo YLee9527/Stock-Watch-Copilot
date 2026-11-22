@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<title>通知设置</title>
+<div id="root"></div>
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { SettingsWindow } from "/src/SettingsWindow.tsx";
+import "/src/styles.css";
+
+if (!import.meta.env.DEV || import.meta.env.VITE_E2E !== "1") throw new Error("E2E fixture only");
+
+globalThis.isTauri = true;
+localStorage.setItem("stock-watch-copilot-pro-ui-preferences-v1", JSON.stringify({ language: "zh-CN", theme: "light" }));
+const connection = { connected: true, enabled: true, conversationReady: false };
+const context = {
+  settings: {
+    enabled: false, technical: false, allowPlanPrices: false,
+    nearBuy: true, nearSell: true, buyReached: false, sellReached: false,
+    scope: "all", stockIds: [], laneId: null, threshold: 0.01, cooldownMinutes: 30,
+    includeChange: true, includeDistance: true, includeTime: true, includeSource: true,
+    startTime: "00:00", endTime: "23:59", dailyLimit: 30, eventTtlSeconds: 120,
+    defaultTaskSuccess: false, defaultTaskFailure: false, defaultTaskContent: "summary",
+  },
+  lanes: [{ id: "watch", name: "观察" }],
+  stocks: [{ id: "first", name: "沪电股份" }, { id: "second", name: "东方电缆" }],
+  revision: 1, stateRevision: 0, states: [],
+};
+Object.defineProperty(window.Notification, "permission", { value: "granted" });
+window.__TAURI_INTERNALS__ = {
+  invoke: async (command, args) => {
+    switch (command) {
+      case "load_app_settings": return { notificationsEnabled: true };
+      case "plugin:autostart|is_enabled": return false;
+      case "weixin_status": return connection;
+      case "weixin_notification_settings": return structuredClone(context);
+      case "weixin_notification_save":
+        if (context.revision !== args.revision) throw new Error("Wrong settings revision");
+        context.settings = args.settings;
+        context.revision += 1;
+        return;
+      default: throw new Error("Unexpected fixture command: " + command);
+    }
+  },
+};
+createRoot(document.getElementById("root")).render(React.createElement(SettingsWindow, { onBack: () => {} }));
+</script>
+</html>

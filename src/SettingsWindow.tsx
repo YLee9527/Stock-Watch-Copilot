@@ -4,6 +4,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import { ResearchRuntimeSettings } from "./components/ResearchRuntimeSettings";
 import "./components/researchPlugins.css";
+import { NotificationChannels, NotificationIcon } from "./components/NotificationChannels";
 import { WeixinNotificationSettings } from "./components/WeixinNotificationSettings";
 import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
 import { ModelApplicationSettings } from "./components/ModelPromptSettings";
@@ -341,67 +342,83 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
         ) : null}
         {section === "notifications" ? (
           <SettingsPanel title={t("settings.notifications")} description={t("settings.notificationsDescription")}>
-            <SettingsGroup title={label("系统通知", "System notifications")}>
-              <div className="settings-row">
-                <div>
-                  <b>{t("settings.permission")}</b>
-                  <p>
-                    {permission === "granted"
-                      ? t("settings.permissionGranted")
-                      : permission === "unsupported"
-                        ? t("settings.permissionUnsupported")
-                        : t("settings.permissionDenied")}
-                  </p>
-                </div>
-                <button className="settings-btn" type="button" onClick={() => void enableNotifications()}>
-                  {t("settings.requestPermission")}
-                </button>
-              </div>
-              <ToggleRow
-                label={t("settings.systemNotifications")}
-                description={t("settings.systemNotificationsDescription")}
-                checked={settings.notificationsEnabled}
-                onChange={(checked) => {
-                  if (checked) {
-                    void enableNotifications();
-                    return;
-                  }
-                  updateSettings((current) => ({ ...current, notificationsEnabled: false }));
-                }}
-              />
-              <ToggleRow
-                label={t("settings.notifyNearBuy")}
-                checked={settings.notifyNearBuyEnabled}
-                onChange={(checked) => updateSettings((current) => ({ ...current, notifyNearBuyEnabled: checked }))}
-              />
-              <ToggleRow
-                label={t("settings.notifyNearSell")}
-                checked={settings.notifyNearSellEnabled}
-                onChange={(checked) => updateSettings((current) => ({ ...current, notifyNearSellEnabled: checked }))}
-              />
-              <ToggleRow
-                label={t("settings.notifyTaskCompleted")}
-                description={t("settings.notifyTaskCompletedDescription")}
-                checked={settings.notifyTaskCompletedEnabled}
-                onChange={(checked) => updateSettings((current) => ({ ...current, notifyTaskCompletedEnabled: checked }))}
-              />
-              <NumberRow
-                label={t("settings.cooldown")}
-                suffix="s"
-                min={60}
-                value={toSeconds(settings.notificationCooldownMs)}
-                onChange={(value) => updateSettings((current) => ({ ...current, notificationCooldownMs: toMillis(value) }))}
-              />
-              <NumberRow
-                label={t("settings.nearThreshold")}
-                suffix="ratio"
-                min={0.001}
-                step={0.001}
-                value={settings.nearPriceThreshold}
-                onChange={(value) => updateSettings((current) => ({ ...current, nearPriceThreshold: value }))}
-              />
-            </SettingsGroup>
-            <WeixinNotificationSettings />
+            <NotificationChannels
+              label={label("通知渠道", "Notification channels")}
+              systemLabel={label("系统通知", "System notifications")}
+              wechatLabel={label("微信通知", "WeChat notifications")}
+              wechat={<WeixinNotificationSettings onManageConnection={() => openSection("plugins")} />}
+              system={<>
+                <section className="notification-card">
+                  <div className="notification-channel-heading">
+                    <span className="notification-channel-icon"><NotificationIcon channel="system" /></span>
+                    <div className="notification-channel-summary">
+                      <h2>{label("系统通知权限", "System notification permission")}</h2>
+                      <p>{label("通过设备的通知中心接收提醒。", "Receive alerts in your device’s notification center.")}</p>
+                    </div>
+                    <span className="notification-status" data-ready={permission === "granted"}>
+                      {permission === "granted"
+                        ? t("settings.permissionGranted")
+                        : permission === "unsupported"
+                          ? t("settings.permissionUnsupported")
+                          : t("settings.permissionDenied")}
+                    </span>
+                    {permission === "not_granted" &&
+                      <button className="settings-btn" type="button" onClick={() => void enableNotifications()}>
+                        {t("settings.requestPermission")}
+                      </button>}
+                  </div>
+                  <div className="notification-card-body notification-divided">
+                    <ToggleRow
+                      label={t("settings.systemNotifications")}
+                      description={t("settings.systemNotificationsDescription")}
+                      checked={settings.notificationsEnabled}
+                      onChange={(checked) => {
+                        if (checked) {
+                          void enableNotifications();
+                          return;
+                        }
+                        updateSettings((current) => ({ ...current, notificationsEnabled: false }));
+                      }}
+                    />
+                  </div>
+                </section>
+                <SettingsGroup title={label("提醒项目", "Alert types")}>
+                  <ToggleRow
+                    label={t("settings.notifyNearBuy")}
+                    checked={settings.notifyNearBuyEnabled}
+                    onChange={(checked) => updateSettings((current) => ({ ...current, notifyNearBuyEnabled: checked }))}
+                  />
+                  <ToggleRow
+                    label={t("settings.notifyNearSell")}
+                    checked={settings.notifyNearSellEnabled}
+                    onChange={(checked) => updateSettings((current) => ({ ...current, notifyNearSellEnabled: checked }))}
+                  />
+                  <ToggleRow
+                    label={t("settings.notifyTaskCompleted")}
+                    description={t("settings.notifyTaskCompletedDescription")}
+                    checked={settings.notifyTaskCompletedEnabled}
+                    onChange={(checked) => updateSettings((current) => ({ ...current, notifyTaskCompletedEnabled: checked }))}
+                  />
+                </SettingsGroup>
+                <SettingsGroup title={label("价格提醒参数", "Price alert rules")}>
+                  <NumberRow
+                    label={t("settings.cooldown")}
+                    suffix="s"
+                    min={60}
+                    value={toSeconds(settings.notificationCooldownMs)}
+                    onChange={(value) => updateSettings((current) => ({ ...current, notificationCooldownMs: toMillis(value) }))}
+                  />
+                  <NumberRow
+                    label={t("settings.nearThreshold")}
+                    suffix="%"
+                    min={0.1}
+                    step={0.1}
+                    value={Number((settings.nearPriceThreshold * 100).toPrecision(15))}
+                    onChange={(value) => updateSettings((current) => ({ ...current, nearPriceThreshold: value / 100 }))}
+                  />
+                </SettingsGroup>
+              </>}
+            />
           </SettingsPanel>
         ) : null}
         {section === "appearance" ? (
