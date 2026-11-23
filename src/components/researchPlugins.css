@@ -24,3 +24,4 @@
 .research-plugin-card .xueqiu-stocks { max-height: 280px; overflow-y: auto; list-style: none; padding: 0; margin: 0; }
 .xueqiu-stocks li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .xueqiu-stocks span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.xueqiu-settings p[role="alert"] { color: var(--danger, var(--fg)); }

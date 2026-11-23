@@ -129,14 +129,15 @@ export function XueqiuSettings() {
     credential_error: ["无法读取或保存系统凭据，请检查系统凭据存储后重试。", "Could not access system credentials. Check your credential store and try again."],
     not_connected: ["请先连接雪球。", "Connect to Xueqiu first."],
     session_expired: ["雪球会话不可用，请重新扫码。", "Your Xueqiu session is unavailable. Scan again to connect."],
-    qr_unavailable: ["雪球没有返回可用的登录二维码，请稍后重试。", "Xueqiu did not return a sign-in code. Try again later."],
+    qr_rejected: ["雪球拒绝了观研的二维码请求（HTTP 400），当前无法在应用内扫码登录。", "Xueqiu rejected the desktop QR request (HTTP 400). In-app sign-in is unavailable."],
+    qr_unavailable: ["雪球已响应，但返回中没有可用的登录二维码。", "Xueqiu responded without a usable sign-in code."],
     expired: ["二维码已过期，请重新生成。", "The QR code expired. Generate a new one."],
     cancelled: ["已在雪球 App 取消登录。", "Sign-in was cancelled in the Xueqiu app."],
     bind_phone: ["请先在雪球 App 完成手机号绑定，再重新扫码。", "Link your phone number in the Xueqiu app before scanning again."],
   };
   const message = messages[error] ?? ["雪球返回了无法识别的结果，请重试。", "Xueqiu returned an unexpected result. Try again."];
   const connected = groups !== null;
-  return <article className="research-plugin-card">
+  return <article className="research-plugin-card xueqiu-settings">
     <header>
       <h3>{l("雪球", "Xueqiu")}</h3>
       <span className={`research-plugin-state${connected ? " active" : ""}`}>

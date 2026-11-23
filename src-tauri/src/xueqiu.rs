@@ -6,7 +6,7 @@ use std::{
 use cookie_store::CookieStore;
 use reqwest::{
     cookie::CookieStore as HttpCookies,
-    header::{HeaderValue, ORIGIN, REFERER},
+    header::{HeaderValue, ACCEPT, CONTENT_LENGTH, ORIGIN, REFERER},
     Client, StatusCode, Url,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -21,6 +21,8 @@ const NOT_CONNECTED: &str = "not_connected";
 const NETWORK: &str = "network_error";
 const BLOCKED: &str = "access_blocked";
 const RESPONSE: &str = "unexpected_response";
+const REJECTED: &str = "request_rejected";
+const QR_REJECTED: &str = "qr_rejected";
 const QR_UNAVAILABLE: &str = "qr_unavailable";
 const KEYRING: &str = "credential_error";
 const QR_LIFETIME: Duration = Duration::from_secs(120);
@@ -128,7 +130,11 @@ impl Session {
 }
 
 async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T, &'static str> {
-    let response = request.send().await.map_err(|_| NETWORK)?;
+    let response = request
+        .header(ACCEPT, "application/json, text/plain, */*")
+        .send()
+        .await
+        .map_err(|_| NETWORK)?;
     check_http_status(response.status())?;
     let bytes = response.bytes().await.map_err(|_| NETWORK)?;
     serde_json::from_slice(&bytes).map_err(|_| RESPONSE)
@@ -137,7 +143,7 @@ async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T
 fn check_http_status(status: StatusCode) -> Result<(), &'static str> {
     match status.as_u16() {
         200..=299 => Ok(()),
-        400 => Err(RESPONSE),
+        400 => Err(REJECTED),
         401 => Err(EXPIRED),
         403 | 567 => Err(BLOCKED),
         _ => Err(NETWORK),
@@ -153,6 +159,7 @@ enum Code {
 
 #[derive(Deserialize)]
 struct Envelope<T> {
+    success: Option<bool>,
     data: Option<T>,
     #[serde(alias = "result_code")]
     error_code: Option<Code>,
@@ -166,7 +173,7 @@ impl<T> Envelope<T> {
             None => 0,
         };
         match code {
-            0 => self.data.ok_or(RESPONSE),
+            0 if self.success != Some(false) => self.data.ok_or(RESPONSE),
             400013 | 400016 => Err(EXPIRED),
             _ => Err(RESPONSE),
         }
@@ -241,20 +248,20 @@ pub(crate) async fn xueqiu_start(
         session
             .client
             .post(format!("{SITE}/snb/provider/generate-qr-code"))
+            .header(CONTENT_LENGTH, "0")
             .header(ORIGIN, SITE)
             .header(REFERER, format!("{SITE}/")),
     )
     .await
-    .map_err(|error| {
-        if error == RESPONSE {
-            QR_UNAVAILABLE
-        } else {
-            error
-        }
+    .map_err(|error| match error {
+        REJECTED => QR_REJECTED,
+        RESPONSE => QR_UNAVAILABLE,
+        _ => error,
     })?;
     let payload = qr.data().map_err(|_| QR_UNAVAILABLE)?.qr_code;
+    let code = qr_code(&payload).map_err(|_| QR_UNAVAILABLE)?;
     *pending = Some(Pending {
-        code: qr_code(&payload)?,
+        code,
         session,
         started: Instant::now(),
     });
@@ -388,6 +395,21 @@ mod tests {
             Err(RESPONSE)
         );
         assert_eq!(qr_code("xueqiu://login?code="), Err(RESPONSE));
+    }
+
+    #[test]
+    fn accepts_the_live_qr_response_shape_and_rejects_failed_payloads() {
+        let valid = r#"{"success":true,"result_code":0,"message":"","data":{"qr_code":"https://xueqiu.com/scan?src=web&code=fixture"}}"#;
+        let response: Envelope<Qr> = serde_json::from_str(valid).unwrap();
+        assert_eq!(
+            qr_code(&response.data().unwrap().qr_code),
+            Ok("fixture".into())
+        );
+
+        let failure = valid.replace("true", "false");
+        let response: Envelope<Qr> = serde_json::from_str(&failure).unwrap();
+        assert_eq!(response.data().err(), Some(RESPONSE));
+        assert_eq!(check_http_status(StatusCode::BAD_REQUEST), Err(REJECTED));
     }
 
     #[test]
