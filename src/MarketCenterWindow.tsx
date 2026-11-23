@@ -1,3 +1,6 @@
+import { XueqiuLink } from "./components/XueqiuLink";
+import { openValidatedExternalUrl } from "./services/information/externalUrl";
+import { xueqiuHotStocksUrl } from "./services/information/xueqiuLinks";
 import { Select } from "./components/Select";
 import { SelectionWorkspace } from "./components/selection/SelectionWorkspace";
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
@@ -252,6 +255,8 @@ export function MarketCenterWindow({ embedded = false }: { embedded?: boolean })
           <p>{zh ? "发现机会，筛选并加入自选" : "Explore, screen and build your watchlist"}</p>
         </div>
         <div className="market-center-actions">
+          {section === "market" && <XueqiuLink href={xueqiuHotStocksUrl} label={zh ? "雪球热股" : "Xueqiu trending stocks"}
+            onOpenUrl={url => { void openValidatedExternalUrl(url).catch(error => setMessage(errorMessage(error))); }} />}
           <Select value={nodeId} onChange={(event) => void changeNode(event.target.value)} aria-label={zh ? "股票池" : "Universe node"}>
             {(selectableNodes.length ? selectableNodes : fallbackNodes()).map((node) => (
               <option key={node.nodeId} value={node.nodeId}>{node.name}</option>

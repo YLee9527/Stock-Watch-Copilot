@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../services/i18n/useI18n";
 import { hasRunningInformationMarks, informationItemKey, informationMarksRevision, loadInformationMarks, markCompanyInformation, readInformationMarks, subscribeToInformationMarks, type InformationMark } from "../services/information/CompanyInformationMarks";
+import { xueqiuDiscussionUrl } from "../services/information/xueqiuLinks";
+import { XueqiuLink } from "./XueqiuLink";
 import { companyInformationProviders } from "../services/information/CompanyInformationService";
 import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
 import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, NormalizedQuote, StockCard } from "../types/domain";
@@ -45,6 +47,7 @@ export function CompanyInformationPage({
   const [markError, setMarkError] = useState<string | null>(null);
   useSyncExternalStore(subscribeToInformationMarks, informationMarksRevision, informationMarksRevision);
   const stock = { market, symbol };
+  const discussionUrl = xueqiuDiscussionUrl(stock);
   const marks = readInformationMarks(stock);
   const marking = hasRunningInformationMarks(stock);
   const items = kinds.flatMap(kind => visibleInformationItems(snapshot?.sources[kind]));
@@ -92,6 +95,7 @@ export function CompanyInformationPage({
   return (
     <StockPage card={card} quote={quote} title={t("detail.information")} className="company-information-page" onBack={onBack} actions={
       <div className="company-information-actions">
+        {discussionUrl && <XueqiuLink href={discussionUrl} label={language === "zh-CN" ? "雪球讨论" : "Xueqiu discussions"} onOpenUrl={onOpenUrl} />}
         <HeaderIconButton icon="ai" label={t(marking ? "detail.informationMarking" : "detail.informationMark")}
           onClick={() => void markItems()} disabled={marking || !hasUnmarkedItems}
           title={snapshot && !hasUnmarkedItems && !marking ? t("detail.informationNothingToMark") : undefined} />

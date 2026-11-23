@@ -19,7 +19,10 @@ export function normalizeExternalUrl(value: string | null | undefined, baseUrl: 
   if (!value?.trim()) return null;
   try {
     const normalized = new URL(value.trim().replace(/&amp;/gi, "&"), baseUrl);
-    if (normalized.protocol !== "https:" || !ALLOWED_EXTERNAL_HOSTS.has(normalized.hostname)) {
+    const xueqiuPage = normalized.origin === "https://www.xueqiu.com"
+      && !normalized.search && !normalized.hash
+      && (normalized.pathname === "/" || normalized.pathname === "/hot/stock" || /^\/S\/(SH|SZ|BJ)\d{6}\/hots$/.test(normalized.pathname));
+    if (normalized.protocol !== "https:" || (!ALLOWED_EXTERNAL_HOSTS.has(normalized.hostname) && !xueqiuPage)) {
       return null;
     }
     normalized.username = "";

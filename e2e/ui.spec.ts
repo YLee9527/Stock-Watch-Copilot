@@ -155,6 +155,41 @@ test("separates remote preview from the stable market scanner", async ({ page })
   await expect(page.getByText(/仅在桌面应用中可用|available in the desktop app/)).toBeVisible();
 });
 
+test("opens Xueqiu discussions, hot stocks and sign-in in the browser", async ({ page, context }) => {
+  const discussionUrl = "https://www.xueqiu.com/S/SZ300750/hots";
+  const hotStocksUrl = "https://www.xueqiu.com/hot/stock";
+  await context.route("https://www.xueqiu.com/**", route => route.fulfill({ body: "Xueqiu test page" }));
+  await page.goto("/");
+  await page.locator(".stock-card").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
+  const discussion = page.getByRole("link", { name: "雪球讨论" });
+  await expect(discussion).toHaveAttribute("href", discussionUrl);
+  const discussionPage = context.waitForEvent("page");
+  await discussion.click();
+  const openedDiscussion = await discussionPage;
+  await expect(openedDiscussion).toHaveURL(discussionUrl);
+  await openedDiscussion.close();
+
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto("/#/market");
+  await page.reload();
+  const hotStocks = page.getByRole("link", { name: "雪球热股" });
+  await expect(hotStocks).toHaveAttribute("href", hotStocksUrl);
+  const hotStocksPage = context.waitForEvent("page");
+  await hotStocks.click();
+  const openedHotStocks = await hotStocksPage;
+  await expect(openedHotStocks).toHaveURL(hotStocksUrl);
+  await openedHotStocks.close();
+
+  await page.goto("/#/settings");
+  await page.reload();
+  await page.getByRole("navigation", { name: "设置分类" }).getByRole("button", { name: "插件", exact: true }).click();
+  const signIn = page.getByRole("link", { name: "前往雪球登录" });
+  const signInPage = context.waitForEvent("page");
+  await signIn.click();
+  await expect(await signInPage).toHaveURL("https://www.xueqiu.com/");
+});
+
 test("runs the stable market scanner and watchlist flow with fixed fixtures", async ({ page }) => {
   await installMarketCenterFixture(page);
   await page.goto("/#/market");
