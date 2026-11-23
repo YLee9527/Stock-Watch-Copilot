@@ -77,7 +77,7 @@ Playwright 发布门禁执行功能检查；现有 `visual baseline` 截图对�
 
 发布标题及桌面安装包使用 Guanyan Desk。Windows MSI 保留旧版 WiX 升级代码。手动升级 macOS 时，用 `Guanyan Desk.app` 替换旧应用包；已有数据继续从原目录读取。
 
-构建产物先存为 Actions Artifact，保留 7 天；三组构建均成功才进入发布任务。重跑可替换未公开草稿附件；已公开的同名 Release 会被拒绝覆盖。失败时可在 Actions 查看相应阶段并重跑；如已公开需发布新版本，不移动旧 Tag。
+构建产物先存为 Actions Artifact，保留 7 天；三组构建均成功才进入发布任务。重跑可替换未公开草稿附件；已公开的同名 Release 会被拒绝覆盖。临时故障可直接重跑原工作流。若修复需要新增代码提交，先将修复合入 `main`，再用新版本 Tag 发布；重跑旧 Tag 仍会检查原提交。
 
 ## 签名与范围
 

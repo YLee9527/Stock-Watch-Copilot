@@ -124,7 +124,10 @@ pub async fn research_generate_title(
         return Ok(None);
     };
     let (instructions, source) = storage.with_db(|db| {
-        Ok((get_prompt(&db.connection, &language)?, crate::prompts::source(&db.connection, crate::prompts::Key::LocalTitle)?))
+        Ok((
+            get_prompt(&db.connection, &language)?,
+            crate::prompts::source(&db.connection, crate::prompts::Key::LocalTitle)?,
+        ))
     })?;
     if source == crate::prompts::Source::Local && !crate::local_ai::enabled(&app) {
         return Ok(None);
@@ -135,10 +138,17 @@ pub async fn research_generate_title(
     };
     let title = tokio::time::timeout(
         timeout,
-        generate_title(&goal, &language, &instructions, async |prompt| match source {
-            crate::prompts::Source::Local => crate::local_ai::draft(&app, prompt).await,
-            crate::prompts::Source::Cloud => crate::analysis::generate_agent_feature_json(&app, prompt, timeout).await,
-        }),
+        generate_title(
+            &goal,
+            &language,
+            &instructions,
+            async |prompt| match source {
+                crate::prompts::Source::Local => crate::local_ai::draft(&app, prompt).await,
+                crate::prompts::Source::Cloud => {
+                    crate::analysis::generate_agent_feature_json(&app, prompt, timeout).await
+                }
+            },
+        ),
     )
     .await
     .ok()
@@ -248,7 +258,10 @@ mod tests {
                 .unwrap()
             });
             let normalized = title.to_lowercase();
-            assert!(keywords.iter().all(|word| normalized.contains(word)), "{title}");
+            assert!(
+                keywords.iter().all(|word| normalized.contains(word)),
+                "{title}"
+            );
             eprintln!("Local model title ({language}): {title}");
         }
     }

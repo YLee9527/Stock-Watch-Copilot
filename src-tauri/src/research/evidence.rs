@@ -57,7 +57,9 @@ async fn check(client: &reqwest::Client, c: &Citation) -> bool {
         .unwrap_or("")
         .to_owned();
     if !document_text::supported_type(&content_type)
-        || response.content_length().is_some_and(|size| size > 2_000_000)
+        || response
+            .content_length()
+            .is_some_and(|size| size > 2_000_000)
     {
         return false;
     }
@@ -85,7 +87,10 @@ pub(super) fn answer_json(text: &str) -> Result<&str, String> {
     if is_object(text) {
         return Ok(text);
     }
-    if let Some(wrapped) = text.strip_prefix("```").and_then(|body| body.strip_suffix("```")) {
+    if let Some(wrapped) = text
+        .strip_prefix("```")
+        .and_then(|body| body.strip_suffix("```"))
+    {
         let body = wrapped.strip_prefix("json").unwrap_or(wrapped);
         if is_object(body) {
             return Ok(body.trim());
@@ -96,33 +101,58 @@ pub(super) fn answer_json(text: &str) -> Result<&str, String> {
 }
 
 fn titled_report(report: String, language: &str) -> String {
-    let first_line = report.lines().find(|line| !line.trim().is_empty()).unwrap_or("");
+    let first_line = report
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("");
     let heading_level = first_line.bytes().take_while(|byte| *byte == b'#').count();
     let title = &first_line[heading_level..];
     if (1..=6).contains(&heading_level)
         && title.starts_with(char::is_whitespace)
-        && !title.trim_matches(|c: char| c.is_whitespace() || c == '#').is_empty()
+        && !title
+            .trim_matches(|c: char| c.is_whitespace() || c == '#')
+            .is_empty()
     {
         return report;
     }
     for marker in ["**", "__"] {
-        if let Some(title) = first_line.trim().strip_prefix(marker).and_then(|line| line.strip_suffix(marker)) {
+        if let Some(title) = first_line
+            .trim()
+            .strip_prefix(marker)
+            .and_then(|line| line.strip_suffix(marker))
+        {
             let title = title.trim();
             if !title.is_empty() {
                 return report.replacen(first_line, &format!("## {title}"), 1);
             }
         }
     }
-    let title = if language == "zh-CN" { "研究报告" } else { "Research report" };
+    let title = if language == "zh-CN" {
+        "研究报告"
+    } else {
+        "Research report"
+    };
     format!("## {title}\n\n{}", report.trim_start_matches(['\n', '\r']))
 }
 
 #[test]
 fn keeps_or_supplies_a_report_title() {
-    assert_eq!(titled_report("## 持仓盘前观察\n\n正文".into(), "zh-CN"), "## 持仓盘前观察\n\n正文");
-    assert_eq!(titled_report("**盘前观察**\n\n## 一、背景".into(), "zh-CN"), "## 盘前观察\n\n## 一、背景");
-    assert_eq!(titled_report("结论\n\n### 来源".into(), "zh-CN"), "## 研究报告\n\n结论\n\n### 来源");
-    assert_eq!(titled_report("### ###\nAnalysis".into(), "en-US"), "## Research report\n\n### ###\nAnalysis");
+    assert_eq!(
+        titled_report("## 持仓盘前观察\n\n正文".into(), "zh-CN"),
+        "## 持仓盘前观察\n\n正文"
+    );
+    assert_eq!(
+        titled_report("**盘前观察**\n\n## 一、背景".into(), "zh-CN"),
+        "## 盘前观察\n\n## 一、背景"
+    );
+    assert_eq!(
+        titled_report("结论\n\n### 来源".into(), "zh-CN"),
+        "## 研究报告\n\n结论\n\n### 来源"
+    );
+    assert_eq!(
+        titled_report("### ###\nAnalysis".into(), "en-US"),
+        "## Research report\n\n### ###\nAnalysis"
+    );
 }
 
 pub async fn evaluate(
@@ -132,8 +162,8 @@ pub async fn evaluate(
     language: &str,
     review_input: Option<&crate::selection::review::Input>,
 ) -> Result<(String, String, String, String, Option<String>), String> {
-    let parsed: Answer = serde_json::from_str(answer_json(&text)?)
-        .map_err(|_| INVALID_RESPONSE.to_string())?;
+    let parsed: Answer =
+        serde_json::from_str(answer_json(&text)?).map_err(|_| INVALID_RESPONSE.to_string())?;
     if parsed.report.trim().is_empty() {
         return Err("Research report is empty".into());
     }
@@ -162,11 +192,23 @@ pub async fn evaluate(
             parsed.change.as_str(),
             "stronger" | "weaker" | "invalidated"
         );
-    let selection_review=if let Some(input)=review_input {
-        let draft=parsed.selection_review.ok_or("selection_review_missing_structured_output")?;
-        let now=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(super::err)?.as_millis() as i64;
-        Some(serde_json::to_string(&crate::selection::review::evaluate(input,draft,&sources,now)?).map_err(super::err)?)
-    } else {None};
+    let selection_review = if let Some(input) = review_input {
+        let draft = parsed
+            .selection_review
+            .ok_or("selection_review_missing_structured_output")?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(super::err)?
+            .as_millis() as i64;
+        Some(
+            serde_json::to_string(&crate::selection::review::evaluate(
+                input, draft, &sources, now,
+            )?)
+            .map_err(super::err)?,
+        )
+    } else {
+        None
+    };
     Ok((
         titled_report(parsed.report, language),
         if changed {

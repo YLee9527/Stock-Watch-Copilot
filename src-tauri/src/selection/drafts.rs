@@ -249,7 +249,14 @@ pub fn get(db: &Connection, id: &str) -> Result<Job, String> {
         .transpose()?;
     if let Some(draft) = &draft {
         validate_snapshot(draft)?;
-        if draft.draft_id!=id||draft.request_text!=request_text||draft.model!=model||draft.created_at_ms!=created_at_ms||status!="completed" {return Err("condition_draft_metadata_mismatch".into());}
+        if draft.draft_id != id
+            || draft.request_text != request_text
+            || draft.model != model
+            || draft.created_at_ms != created_at_ms
+            || status != "completed"
+        {
+            return Err("condition_draft_metadata_mismatch".into());
+        }
     }
     Ok(Job {
         id,
@@ -296,8 +303,13 @@ pub fn selection_draft_start(
     if fresh {
         let id = job.id.clone();
         tauri::async_runtime::spawn(async move {
-            let outcome =
-                crate::research::execute_condition_draft(app.clone(), id.clone(), text, language.unwrap_or_default()).await;
+            let outcome = crate::research::execute_condition_draft(
+                app.clone(),
+                id.clone(),
+                text,
+                language.unwrap_or_default(),
+            )
+            .await;
             let _=app.state::<AppStorage>().with_db(|db| {
                 let job=get(&db.connection,&id)?;
                 match outcome {
@@ -514,11 +526,19 @@ pub(crate) mod tests {
     }
     #[test]
     fn stored_draft_cannot_silently_change_model_or_original_request() {
-        let db=Connection::open_in_memory().unwrap();initialize(&db).unwrap();let draft=sample_draft();
+        let db = Connection::open_in_memory().unwrap();
+        initialize(&db).unwrap();
+        let draft = sample_draft();
         db.execute("INSERT INTO selection_condition_drafts(id,request_key,created_at_ms,model,request_text,status,payload,attempted) VALUES(?1,'key',?2,?3,?4,'completed',?5,1)",params![draft.draft_id,draft.created_at_ms,draft.model,draft.request_text,serde_json::to_string(&draft).unwrap()]).unwrap();
-        assert!(get(&db,&draft.draft_id).is_ok());
-        db.execute("UPDATE selection_condition_drafts SET model='another-model'",[]).unwrap();
-        assert!(get(&db,&draft.draft_id).unwrap_err().contains("metadata_mismatch"));
+        assert!(get(&db, &draft.draft_id).is_ok());
+        db.execute(
+            "UPDATE selection_condition_drafts SET model='another-model'",
+            [],
+        )
+        .unwrap();
+        assert!(get(&db, &draft.draft_id)
+            .unwrap_err()
+            .contains("metadata_mismatch"));
     }
     #[test]
     fn old_requests_keep_their_original_serialized_shape() {

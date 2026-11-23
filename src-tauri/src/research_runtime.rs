@@ -156,10 +156,14 @@ fn status(root: &Path) -> Result<RuntimeStatus, String> {
         error: p.error.clone(),
     })
 }
-pub(crate) fn require_queue_environment(app:&AppHandle)->Result<(),String> {
-    let current=status(&root(app)?)?;
-    if !current.supported {return Err("研究组件目前仅支持 Apple Silicon Mac".into());}
-    if !current.ready&&!current.installing {return Err("请先在设置 → 研究组件中安装或更新受支持版本".into());}
+pub(crate) fn require_queue_environment(app: &AppHandle) -> Result<(), String> {
+    let current = status(&root(app)?)?;
+    if !current.supported {
+        return Err("研究组件目前仅支持 Apple Silicon Mac".into());
+    }
+    if !current.ready && !current.installing {
+        return Err("请先在设置 → 研究组件中安装或更新受支持版本".into());
+    }
     Ok(())
 }
 #[tauri::command]

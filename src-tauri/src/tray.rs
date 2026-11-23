@@ -217,10 +217,7 @@ pub fn apply_theme_icon(app: AppHandle, theme: String) -> Result<(), String> {
 fn apply_theme_icon_to_windows(app: &AppHandle, icon: Image<'static>) -> Result<(), String> {
     // The tray uses a fixed template image; replacing it here clears macOS template mode.
 
-    for label in [
-        MAIN_WINDOW_LABEL,
-        FLOATING_WINDOW_LABEL,
-    ] {
+    for label in [MAIN_WINDOW_LABEL, FLOATING_WINDOW_LABEL] {
         if let Some(window) = app.get_webview_window(label) {
             window
                 .set_icon(icon.clone())
@@ -444,9 +441,13 @@ pub fn focus_main_window(app: &AppHandle) {
 }
 
 fn open_settings_page(app: &AppHandle) -> Result<(), String> {
-    let window = app.get_webview_window(MAIN_WINDOW_LABEL).ok_or("Main window unavailable")?;
+    let window = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or("Main window unavailable")?;
     window.unminimize().map_err(|error| error.to_string())?;
     window.show().map_err(|error| error.to_string())?;
     window.set_focus().map_err(|error| error.to_string())?;
-    window.emit("open-settings-page", ()).map_err(|error| error.to_string())
+    window
+        .emit("open-settings-page", ())
+        .map_err(|error| error.to_string())
 }

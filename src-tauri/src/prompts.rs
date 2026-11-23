@@ -94,7 +94,13 @@ impl Key {
     }
 
     fn switchable(self) -> bool {
-        matches!(self, Self::LocalTitle | Self::WeixinSummary | Self::CloudSelectionDraft | Self::CloudScheduleDraft)
+        matches!(
+            self,
+            Self::LocalTitle
+                | Self::WeixinSummary
+                | Self::CloudSelectionDraft
+                | Self::CloudScheduleDraft
+        )
     }
 
     fn default_source(self) -> Source {
@@ -114,7 +120,10 @@ pub enum Source {
 
 impl Source {
     fn storage_value(self) -> &'static str {
-        match self { Self::Cloud => "cloud", Self::Local => "local" }
+        match self {
+            Self::Cloud => "cloud",
+            Self::Local => "local",
+        }
     }
 }
 
@@ -122,11 +131,14 @@ pub fn source(db: &Connection, key: Key) -> Result<Source, String> {
     if !key.switchable() {
         return Ok(key.default_source());
     }
-    let value: Option<String> = db.query_row(
-        "SELECT source FROM model_feature_sources WHERE key=?1",
-        [key.storage_key()],
-        |row| row.get(0),
-    ).optional().map_err(|error| error.to_string())?;
+    let value: Option<String> = db
+        .query_row(
+            "SELECT source FROM model_feature_sources WHERE key=?1",
+            [key.storage_key()],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
     Ok(match value.as_deref() {
         Some("local") => Source::Local,
         Some("cloud") => Source::Cloud,
@@ -146,7 +158,11 @@ fn save_source(db: &Connection, key: Key, source: Source) -> Result<(), String> 
 }
 
 #[tauri::command]
-pub fn model_set_feature_source(storage: State<'_, AppStorage>, key: Key, source: Source) -> Result<(), String> {
+pub fn model_set_feature_source(
+    storage: State<'_, AppStorage>,
+    key: Key,
+    source: Source,
+) -> Result<(), String> {
     storage.with_db(|db| save_source(&db.connection, key, source))
 }
 
@@ -320,10 +336,17 @@ mod tests {
             (Key::OpenAiSearch, Source::Cloud, false),
         ] {
             assert_eq!(source(&db, key).unwrap(), default);
-            let next = if default == Source::Local { Source::Cloud } else { Source::Local };
+            let next = if default == Source::Local {
+                Source::Cloud
+            } else {
+                Source::Local
+            };
             let result = save_source(&db, key, next);
             assert_eq!(result.is_ok(), switchable);
-            assert_eq!(source(&db, key).unwrap(), if switchable { next } else { default });
+            assert_eq!(
+                source(&db, key).unwrap(),
+                if switchable { next } else { default }
+            );
         }
     }
 

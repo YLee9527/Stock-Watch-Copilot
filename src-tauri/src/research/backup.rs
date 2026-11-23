@@ -54,23 +54,40 @@ pub fn validate(
     let run_ids = ids(runs)?;
     ids(archives)?;
     for task in tasks {
-        if let Some(mode)=task.get("task_mode"){if !matches!(mode.as_str(),Some("research"|"snapshot")){return Err("Invalid task execution mode".into())}}
+        if let Some(mode) = task.get("task_mode") {
+            if !matches!(mode.as_str(), Some("research" | "snapshot")) {
+                return Err("Invalid task execution mode".into());
+            }
+        }
         let instrument = text(task, "instrument", 30)?;
         let parts: Vec<_> = instrument.split(':').collect();
-        let target: Option<super::task_targets::Target> = task.get("target_json").filter(|v|!v.is_null()).map(|v|serde_json::from_str(v.as_str().ok_or("Invalid task target")?).map_err(|e|e.to_string())).transpose()?;
-        if target.as_ref().is_none_or(|t|matches!(t,super::task_targets::Target::Stock{..})) && (parts.len() != 3
-            || parts[0] != "CN"
-            || !matches!(parts[1], "SH" | "SZ" | "BJ")
-            || parts[2].len() != 6
-            || !parts[2].bytes().all(|b| b.is_ascii_digit()))
+        let target: Option<super::task_targets::Target> = task
+            .get("target_json")
+            .filter(|v| !v.is_null())
+            .map(|v| {
+                serde_json::from_str(v.as_str().ok_or("Invalid task target")?)
+                    .map_err(|e| e.to_string())
+            })
+            .transpose()?;
+        if target
+            .as_ref()
+            .is_none_or(|t| matches!(t, super::task_targets::Target::Stock { .. }))
+            && (parts.len() != 3
+                || parts[0] != "CN"
+                || !matches!(parts[1], "SH" | "SZ" | "BJ")
+                || parts[2].len() != 6
+                || !parts[2].bytes().all(|b| b.is_ascii_digit()))
         {
             return Err("Invalid research security identity".into());
         }
         if text(task, "goal", 4000)?.trim().is_empty() {
             return Err("Missing research goal".into());
         }
-        if let Some(v)=task.get("delivery_json").filter(|v|!v.is_null()) {
-            let d:super::task_targets::Delivery=serde_json::from_str(v.as_str().ok_or("Invalid task delivery")?).map_err(|e|e.to_string())?;d.validate()?;
+        if let Some(v) = task.get("delivery_json").filter(|v| !v.is_null()) {
+            let d: super::task_targets::Delivery =
+                serde_json::from_str(v.as_str().ok_or("Invalid task delivery")?)
+                    .map_err(|e| e.to_string())?;
+            d.validate()?;
         }
         text(task, "stock_name", 1000)?;
         text(task, "card", 200)?;
@@ -80,7 +97,13 @@ pub fn validate(
         let scope: super::context::Scope =
             serde_json::from_value(json(task, "scope", 2000)?).map_err(|e| e.to_string())?;
         scope.validate(db)?;
-        if target.as_ref().is_some_and(|t|!matches!(t,super::task_targets::Target::Stock{..})) && scope.private(){return Err("Group task backup contains private-data scope".into())}
+        if target
+            .as_ref()
+            .is_some_and(|t| !matches!(t, super::task_targets::Target::Stock { .. }))
+            && scope.private()
+        {
+            return Err("Group task backup contains private-data scope".into());
+        }
         if let Some(value) = task.get("capabilities").filter(|v| !v.is_null()) {
             let capabilities: Option<Vec<String>> =
                 serde_json::from_str(value.as_str().ok_or("Invalid capability snapshot")?)
@@ -111,9 +134,22 @@ pub fn validate(
     }
     let mut open_tasks = BTreeSet::new();
     for run in runs {
-        if let Some(mode)=run.get("task_mode"){if !matches!(mode.as_str(),Some("research"|"snapshot")){return Err("Invalid run execution mode".into())}}
-        if let Some(value)=run.get("delivery_json").filter(|v|!v.is_null()){let d:super::task_targets::Delivery=serde_json::from_str(value.as_str().ok_or("Invalid run delivery")?).map_err(|e|e.to_string())?;d.validate()?;}
-        if let Some(value)=run.get("delivery_decision"){if !matches!(value.as_i64(),Some(0|1)){return Err("Invalid run delivery decision".into())}}
+        if let Some(mode) = run.get("task_mode") {
+            if !matches!(mode.as_str(), Some("research" | "snapshot")) {
+                return Err("Invalid run execution mode".into());
+            }
+        }
+        if let Some(value) = run.get("delivery_json").filter(|v| !v.is_null()) {
+            let d: super::task_targets::Delivery =
+                serde_json::from_str(value.as_str().ok_or("Invalid run delivery")?)
+                    .map_err(|e| e.to_string())?;
+            d.validate()?;
+        }
+        if let Some(value) = run.get("delivery_decision") {
+            if !matches!(value.as_i64(), Some(0 | 1)) {
+                return Err("Invalid run delivery decision".into());
+            }
+        }
 
         if !task_ids.contains(text(run, "task_id", 200)?) {
             return Err("Research backup task reference missing".into());

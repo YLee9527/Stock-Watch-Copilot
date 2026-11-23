@@ -167,23 +167,58 @@ fn public_reports_are_deduplicated_and_private_data_never_leaves_app() {
 #[test]
 fn scheduled_result_waits_for_conversation_and_is_not_replayed_after_disconnect() {
     let db = db();
-    apply(&db, incoming("draft", "owner", "研究 002463 核查增长"), true);
-    apply(&db, incoming("confirm", "owner", &format!("确认 {}", draft_id(&db))), true);
-    db.execute_batch("DELETE FROM weixin_runs; DELETE FROM weixin_outbox;
+    apply(
+        &db,
+        incoming("draft", "owner", "研究 002463 核查增长"),
+        true,
+    );
+    apply(
+        &db,
+        incoming("confirm", "owner", &format!("确认 {}", draft_id(&db))),
+        true,
+    );
+    db.execute_batch(
+        "DELETE FROM weixin_runs; DELETE FROM weixin_outbox;
         UPDATE research_runs SET status='completed',automatic=1,report='Public report',
-        delivery_json='{\"success\":true,\"failure\":false,\"content\":\"summary\"}';").unwrap();
+        delivery_json='{\"success\":true,\"failure\":false,\"content\":\"summary\"}';",
+    )
+    .unwrap();
 
-    assert_eq!(prepare_outbound(&db, false, &mut SummaryPlan::default()).unwrap(), None);
-    assert_eq!(prepare_outbound(&db, false, &mut SummaryPlan::default()).unwrap(), None);
+    assert_eq!(
+        prepare_outbound(&db, false, &mut SummaryPlan::default()).unwrap(),
+        None
+    );
+    assert_eq!(
+        prepare_outbound(&db, false, &mut SummaryPlan::default()).unwrap(),
+        None
+    );
     assert_eq!(count(&db, "weixin_outbox"), 1);
-    let (id, body) = prepare_outbound(&db, true, &mut SummaryPlan::default()).unwrap().unwrap();
+    let (id, body) = prepare_outbound(&db, true, &mut SummaryPlan::default())
+        .unwrap()
+        .unwrap();
     assert!(body.contains("Public report"));
-    assert_eq!(prepare_outbound(&db, true, &mut SummaryPlan::default()).unwrap(), None);
-    db.execute("UPDATE weixin_outbox SET status='pending' WHERE id=?", [&id]).unwrap();
+    assert_eq!(
+        prepare_outbound(&db, true, &mut SummaryPlan::default()).unwrap(),
+        None
+    );
+    db.execute(
+        "UPDATE weixin_outbox SET status='pending' WHERE id=?",
+        [&id],
+    )
+    .unwrap();
 
     reset_connection(&db).unwrap();
-    assert_eq!(prepare_outbound(&db, true, &mut SummaryPlan::default()).unwrap(), None);
-    let state: (String, String) = db.query_row("SELECT status,body FROM weixin_outbox WHERE id=?", [&id], |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+    assert_eq!(
+        prepare_outbound(&db, true, &mut SummaryPlan::default()).unwrap(),
+        None
+    );
+    let state: (String, String) = db
+        .query_row(
+            "SELECT status,body FROM weixin_outbox WHERE id=?",
+            [&id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
     assert_eq!(state, ("cancelled".into(), String::new()));
 }
 #[test]

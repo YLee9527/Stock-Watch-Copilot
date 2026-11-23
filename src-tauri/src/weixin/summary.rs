@@ -34,10 +34,17 @@ impl Worker {
         Some((run, job.await.ok().flatten()))
     }
 
-    pub(super) fn spawn(&mut self, app: AppHandle, candidate: Candidate, source: crate::prompts::Source) {
+    pub(super) fn spawn(
+        &mut self,
+        app: AppHandle,
+        candidate: Candidate,
+        source: crate::prompts::Source,
+    ) {
         let job = tauri::async_runtime::spawn(async move {
             let timeout = match source {
-                crate::prompts::Source::Local => crate::local_ai::request_timeout(&app, SUMMARY_TIMEOUT),
+                crate::prompts::Source::Local => {
+                    crate::local_ai::request_timeout(&app, SUMMARY_TIMEOUT)
+                }
                 crate::prompts::Source::Cloud => SUMMARY_TIMEOUT,
             };
             tokio::time::timeout(
@@ -53,7 +60,10 @@ impl Worker {
                     })?;
                     match source {
                         crate::prompts::Source::Local => crate::local_ai::draft(&app, prompt).await,
-                        crate::prompts::Source::Cloud => crate::analysis::generate_agent_feature_json(&app, prompt, timeout).await,
+                        crate::prompts::Source::Cloud => {
+                            crate::analysis::generate_agent_feature_json(&app, prompt, timeout)
+                                .await
+                        }
                     }
                 }),
             )

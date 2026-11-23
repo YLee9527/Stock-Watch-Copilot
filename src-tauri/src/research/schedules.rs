@@ -166,7 +166,12 @@ fn cancel_queued(db: &Connection, task: &str) -> Result<(), String> {
 }
 pub(crate) fn save(db: &Connection, r: SaveSchedule, now: i64) -> Result<String, String> {
     question(&r.goal)?;
-    if r.task_mode.as_deref().is_some_and(|m|!matches!(m,"snapshot"|"research")){return Err("Invalid task execution mode".into())}
+    if r.task_mode
+        .as_deref()
+        .is_some_and(|m| !matches!(m, "snapshot" | "research"))
+    {
+        return Err("Invalid task execution mode".into());
+    }
     validate(db, &r.schedule)?;
     let due = if r.enabled {
         next_due(db, &r.schedule, now)?
@@ -176,16 +181,24 @@ pub(crate) fn save(db: &Connection, r: SaveSchedule, now: i64) -> Result<String,
         None
     };
     let tx = db.unchecked_transaction().map_err(err)?;
-    let target=r.target.clone().unwrap_or(super::task_targets::Target::Stock{card:r.card.clone()});
-    let (instrument,name,target_card)=super::task_targets::identity(&tx,&target)?;
-    if let Some(d)=&r.delivery {d.validate()?;}
+    let target = r
+        .target
+        .clone()
+        .unwrap_or(super::task_targets::Target::Stock {
+            card: r.card.clone(),
+        });
+    let (instrument, name, target_card) = super::task_targets::identity(&tx, &target)?;
+    if let Some(d) = &r.delivery {
+        d.validate()?;
+    }
     let id = if let Some(id) = r.task {
         let card: String = tx
             .query_row("SELECT card FROM research_tasks WHERE id=?", [&id], |v| {
                 v.get(0)
             })
             .map_err(err)?;
-        let previous=super::task_targets::for_task(&tx,&id)?.unwrap_or(super::task_targets::Target::Stock{card:card.clone()});
+        let previous = super::task_targets::for_task(&tx, &id)?
+            .unwrap_or(super::task_targets::Target::Stock { card: card.clone() });
         if previous != target {
             return Err("Task security cannot be changed".into());
         }
@@ -193,10 +206,16 @@ pub(crate) fn save(db: &Connection, r: SaveSchedule, now: i64) -> Result<String,
     } else {
         tx.query_row("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language) VALUES(lower(hex(randomblob(16))),?1,?2,?3,'{}',?4,?5,?6) RETURNING id",params![instrument,name,target_card,r.goal,now,r.language],|v|v.get::<_,String>(0)).map_err(err)?
     };
-    if let Some(delivery)=&r.delivery {
-        let scope:String=tx.query_row("SELECT scope FROM research_tasks WHERE id=?",[&id],|r|r.get(0)).map_err(err)?;
-        let scope:super::context::Scope=serde_json::from_str(&scope).map_err(err)?;
-        if scope.private() && (delivery.success||delivery.failure){return Err("Private research cannot be sent to WeChat".into())}
+    if let Some(delivery) = &r.delivery {
+        let scope: String = tx
+            .query_row("SELECT scope FROM research_tasks WHERE id=?", [&id], |r| {
+                r.get(0)
+            })
+            .map_err(err)?;
+        let scope: super::context::Scope = serde_json::from_str(&scope).map_err(err)?;
+        if scope.private() && (delivery.success || delivery.failure) {
+            return Err("Private research cannot be sent to WeChat".into());
+        }
     }
     tx.execute("UPDATE research_tasks SET target_json=?2,delivery_json=COALESCE(?3,delivery_json),task_mode=COALESCE(?4,task_mode) WHERE id=?1",params![id,serde_json::to_string(&target).map_err(err)?,r.delivery.as_ref().map(serde_json::to_string).transpose().map_err(err)?,r.task_mode]).map_err(err)?;
     let serialized = serde_json::to_string(&r.schedule).map_err(err)?;
@@ -249,7 +268,9 @@ fn change_schedule(db: &Connection, task: &str, action: &str, now: i64) -> Resul
             if !exists {
                 return Err("Stock card removed".into());
             }
-            if let Some(target)=super::task_targets::for_task(&tx,task)? {super::task_targets::validate(&tx,&target)?;}
+            if let Some(target) = super::task_targets::for_task(&tx, task)? {
+                super::task_targets::validate(&tx, &target)?;
+            }
             if action == "run" {
                 queue(&tx, task, &goal, false)?;
                 tx.execute("UPDATE research_runs SET notify_on_finish=1 WHERE task_id=? AND status='queued'", [task]).map_err(err)?;
@@ -327,7 +348,12 @@ fn enqueue_at(db: &Connection, now: i64) -> Result<(), String> {
     Ok(())
 }
 
-fn draft_prompt(selected_scope: &super::task_targets::Target, name: &str, now: &str, text: &str) -> String {
+fn draft_prompt(
+    selected_scope: &super::task_targets::Target,
+    name: &str,
+    now: &str,
+    text: &str,
+) -> String {
     format!(
         r#"Convert the user's read-only research request into a draft. Do not execute or create jobs.
 Return only a JSON object with these fields:
@@ -358,7 +384,9 @@ fn has_explicit_clock(text: &str) -> bool {
     let mut previous = ' ';
     let mut chars = text.chars().filter(|ch| !ch.is_whitespace()).peekable();
     while let Some(ch) = chars.next() {
-        if matches!(ch, ':' | '：') && previous.is_ascii_digit() && chars.peek().is_some_and(char::is_ascii_digit)
+        if matches!(ch, ':' | '：')
+            && previous.is_ascii_digit()
+            && chars.peek().is_some_and(char::is_ascii_digit)
             || matches!(ch, '点' | '點' | '时' | '時')
                 && (previous.is_ascii_digit() || "零〇一二两三四五六七八九十".contains(previous))
         {
@@ -380,10 +408,13 @@ pub async fn research_schedule_draft(
 ) -> Result<Value, String> {
     let language = language.as_deref().unwrap_or("zh-CN");
     question(&text)?;
-    let selected_scope = target.clone().unwrap_or(super::task_targets::Target::Stock { card: card.clone() });
+    let selected_scope = target
+        .clone()
+        .unwrap_or(super::task_targets::Target::Stock { card: card.clone() });
     let (name, now) = storage.with_db(|db| {
         let (_, name, _) = super::task_targets::identity(&db.connection, &selected_scope)?;
-        let now: String = db.connection
+        let now: String = db
+            .connection
             .query_row("SELECT datetime('now','+8 hours')", [], |row| row.get(0))
             .map_err(err)?;
         Ok((name, now))
@@ -393,24 +424,48 @@ pub async fn research_schedule_draft(
     let source = storage.with_db(|db| prompts::source(&db.connection, Key::CloudScheduleDraft))?;
     let raw = if source == Source::Local {
         if !crate::local_ai::enabled(&app) {
-            return Err(if language == "en-US" { "Enable a downloaded model in Settings → Local models." } else { "请先在设置 → 内置模型中启用已下载的模型。" }.into());
+            return Err(if language == "en-US" {
+                "Enable a downloaded model in Settings → Local models."
+            } else {
+                "请先在设置 → 内置模型中启用已下载的模型。"
+            }
+            .into());
         }
         if !has_explicit_clock(&text) {
-            return Err(if language == "en-US" { "Enter an explicit execution time, such as 16:00." } else { "请提供具体执行时间，例如 16:00。" }.into());
+            return Err(if language == "en-US" {
+                "Enter an explicit execution time, such as 16:00."
+            } else {
+                "请提供具体执行时间，例如 16:00。"
+            }
+            .into());
         }
-        let prompt = storage.with_db(|db| prompts::apply(
-            &db.connection, Key::CloudScheduleDraft, language, local_schedule_prompt(&prompt),
-        ))?;
+        let prompt = storage.with_db(|db| {
+            prompts::apply(
+                &db.connection,
+                Key::CloudScheduleDraft,
+                language,
+                local_schedule_prompt(&prompt),
+            )
+        })?;
         crate::local_ai::draft(&app, prompt).await?
     } else {
         let root = crate::research_runtime::root(&app)?;
         let guard = crate::research_runtime::execution_guard(&root)?;
-        let crate::models::Route { model, base, account } = storage.with_db(|db| {
+        let crate::models::Route {
+            model,
+            base,
+            account,
+        } = storage.with_db(|db| {
             crate::models::require_route(&db.connection, crate::models::Scope::Agent)
         })?;
-        let prompt = storage.with_db(|db| crate::prompts::apply(
-            &db.connection, crate::prompts::Key::CloudScheduleDraft, language, prompt,
-        ))?;
+        let prompt = storage.with_db(|db| {
+            crate::prompts::apply(
+                &db.connection,
+                crate::prompts::Key::CloudScheduleDraft,
+                language,
+                prompt,
+            )
+        })?;
         let work = Work {
             id: String::new(),
             draft_id: None,
@@ -430,18 +485,40 @@ pub async fn research_schedule_draft(
             .map_err(err)??
     };
     let (mut draft, s) = parse_draft(&raw)?;
-    if source == Source::Local && text.trim_start().starts_with("每个交易日") && s.kind != "trading_days" {
+    if source == Source::Local
+        && text.trim_start().starts_with("每个交易日")
+        && s.kind != "trading_days"
+    {
         return Err("内置模型返回的周期与原文不一致，请手动选择交易日。".into());
     }
-    if let Some(object)=draft.as_object_mut(){object.remove("card");object.remove("target");}
+    if let Some(object) = draft.as_object_mut() {
+        object.remove("card");
+        object.remove("target");
+    }
     preserve_draft_details(&mut draft, &text);
     storage.with_db(|db| {
         validate(&db.connection, &s)?;
         question(draft["goal"].as_str().ok_or("Missing research goal")?)?;
-        if let Some(value)=draft.get("delivery").filter(|v|!v.is_null()){let d:super::task_targets::Delivery=serde_json::from_value(value.clone()).map_err(err)?;d.validate()?;}
-        if let Some(value)=draft.get("taskMode").filter(|v|!v.is_null()){if !matches!(value.as_str(),Some("research"|"snapshot")){return Err("Invalid draft execution mode".into())}}
-        if target.as_ref().is_none_or(|t| matches!(t,super::task_targets::Target::Stock{..})) {
-            draft["card"] = json!(resolve_card(&db.connection,&card,&text,draft["stockQuery"].as_str())?);
+        if let Some(value) = draft.get("delivery").filter(|v| !v.is_null()) {
+            let d: super::task_targets::Delivery =
+                serde_json::from_value(value.clone()).map_err(err)?;
+            d.validate()?;
+        }
+        if let Some(value) = draft.get("taskMode").filter(|v| !v.is_null()) {
+            if !matches!(value.as_str(), Some("research" | "snapshot")) {
+                return Err("Invalid draft execution mode".into());
+            }
+        }
+        if target
+            .as_ref()
+            .is_none_or(|t| matches!(t, super::task_targets::Target::Stock { .. }))
+        {
+            draft["card"] = json!(resolve_card(
+                &db.connection,
+                &card,
+                &text,
+                draft["stockQuery"].as_str()
+            )?);
         }
         draft["target"] = serde_json::to_value(&target).map_err(err)?;
         Ok(())
@@ -463,6 +540,109 @@ fn preserve_draft_details(draft: &mut Value, text: &str) {
     }
 }
 
+fn parse_draft(raw: &str) -> Result<(Value, Schedule), String> {
+    let start = raw.find('{').ok_or("DSH returned no structured draft")?;
+    let end = raw.rfind('}').ok_or("DSH returned no structured draft")?;
+    let draft: Value = serde_json::from_str(&raw[start..=end]).map_err(err)?;
+    if let Some(q) = draft.get("clarification").and_then(Value::as_str) {
+        return Err(q.to_string());
+    }
+    let schedule = serde_json::from_value(draft["schedule"].clone()).map_err(err)?;
+    question(draft["goal"].as_str().ok_or("Missing research goal")?)?;
+    Ok((draft, schedule))
+}
+
+fn resolve_card(
+    db: &Connection,
+    selected: &str,
+    text: &str,
+    query: Option<&str>,
+) -> Result<String, String> {
+    let Some(query) = query else {
+        return Ok(selected.to_string());
+    };
+    if query.chars().count() < 2 || query.chars().count() > 30 || !text.contains(query) {
+        return Err("请确认研究股票，DSH 返回的股票名称与输入不一致".into());
+    }
+    let mut statement = db.prepare("SELECT id,market,symbol FROM stock_cards WHERE market IN ('SH','SZ','BJ') AND (instr(name,?1)>0 OR symbol=?1) ORDER BY CASE WHEN id=?2 THEN 0 ELSE 1 END,id").map_err(err)?;
+    let rows = statement
+        .query_map(params![query, selected], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(err)?;
+    let first = rows
+        .first()
+        .ok_or("未找到对应的 A 股卡片，请先新增股票或明确股票名称/代码")?;
+    if rows.iter().any(|row| row.1 != first.1 || row.2 != first.2) {
+        return Err("匹配到多只股票，请使用完整名称或六位代码".into());
+    }
+    Ok(first.0.clone())
+}
+
+fn notification_target(db: &Connection, run: &str) -> Result<Option<(String, String)>, String> {
+    db.query_row("SELECT t.stock_name,t.language FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.id=? AND (r.automatic=1 OR r.notify_on_finish=1) AND r.status IN ('completed','failed')", [run], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(err)
+}
+
+/// Deliver only after the run's persisted terminal transition, respecting the global switch.
+pub fn notify_result(app: &AppHandle, storage: &AppStorage, run: &str, status: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let info = storage.with_db(|db| {
+        let settings = db.load_app_settings()?;
+        if !settings.notifications_enabled || !settings.notify_task_completed_enabled {
+            return Ok(None);
+        }
+        notification_target(&db.connection, run)
+    });
+    if !matches!(status, "completed" | "failed") {
+        return;
+    }
+    if let Ok(Some((name, language))) = info {
+        let completed = status == "completed";
+        let (title, body) = if language == "zh-CN" {
+            (
+                if completed {
+                    "定时任务已完成"
+                } else {
+                    "定时任务未完成"
+                },
+                format!(
+                    "{name}：{}",
+                    if completed {
+                        "报告已保存，可在 Agent 工作台查看。"
+                    } else {
+                        "请在任务管理中查看失败原因。"
+                    }
+                ),
+            )
+        } else {
+            (
+                if completed {
+                    "Scheduled research completed"
+                } else {
+                    "Scheduled research failed"
+                },
+                format!(
+                    "{name}: {}",
+                    if completed {
+                        "Report saved. Open Agent workspace to view it."
+                    } else {
+                        "Open Task manager for details."
+                    }
+                ),
+            )
+        };
+        if let Err(error) = app.notification().builder().title(title).body(body).show() {
+            eprintln!("research notification: {error}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,7 +653,10 @@ mod tests {
         let (mut draft, schedule) = parse_draft(raw).unwrap();
         validate(&database(), &schedule).unwrap();
         preserve_draft_details(&mut draft, text);
-        assert_eq!(draft["goal"], "研判沪电股份下周走势\n\n正文覆盖下周一至周五，列出支撑和风险。");
+        assert_eq!(
+            draft["goal"],
+            "研判沪电股份下周走势\n\n正文覆盖下周一至周五，列出支撑和风险。"
+        );
         assert_eq!(draft["delivery"]["content"], "summary");
         assert_eq!(schedule.weekdays, [7]);
         let merged = draft.clone();
@@ -484,27 +667,59 @@ mod tests {
     #[test]
     #[ignore = "requires an already installed local model; never downloads"]
     fn local_model_evaluates_selection_and_schedule_drafts() {
-        use crate::{local_ai, selection::drafts};
         use crate::selection::types::Field;
+        use crate::{local_ai, selection::drafts};
         let root = std::path::PathBuf::from(std::env::var_os("STOCK_LOCAL_AI_TEST_ROOT").unwrap());
         let started = std::time::Instant::now();
         let request = "沪深主板，成交额至少1亿元，股价不超过30元";
-        let infer = |prompt| tauri::async_runtime::block_on(local_ai::draft_with_installation(&root, prompt)).unwrap();
+        let infer = |prompt| {
+            tauri::async_runtime::block_on(local_ai::draft_with_installation(&root, prompt))
+                .unwrap()
+        };
         let db = database();
-        let prompt = crate::prompts::apply(&db, crate::prompts::Key::CloudSelectionDraft, "zh-CN", drafts::local_prompt(request)).unwrap();
+        let prompt = crate::prompts::apply(
+            &db,
+            crate::prompts::Key::CloudSelectionDraft,
+            "zh-CN",
+            drafts::local_prompt(request),
+        )
+        .unwrap();
         let raw = infer(prompt);
-        let normalized = drafts::normalize_local_draft(&raw, request).unwrap_or_else(|err| panic!("{err}: {raw}"));
+        let normalized = drafts::normalize_local_draft(&raw, request)
+            .unwrap_or_else(|err| panic!("{err}: {raw}"));
         let draft = drafts::parse(&normalized, request).unwrap();
-        assert_eq!(serde_json::to_value(&draft.boards).unwrap(), json!(["main"]));
+        assert_eq!(
+            serde_json::to_value(&draft.boards).unwrap(),
+            json!(["main"])
+        );
         assert_eq!(draft.conditions.len(), 2);
-        assert!(draft.conditions.iter().any(|item| item.field == Field::Amount && item.min == Some(100_000_000.) && item.max.is_none()));
-        assert!(draft.conditions.iter().any(|item| item.field == Field::Price && item.min.is_none() && item.max == Some(30.)));
+        assert!(draft
+            .conditions
+            .iter()
+            .any(|item| item.field == Field::Amount
+                && item.min == Some(100_000_000.)
+                && item.max.is_none()));
+        assert!(draft
+            .conditions
+            .iter()
+            .any(|item| item.field == Field::Price && item.min.is_none() && item.max == Some(30.)));
         eprintln!("Validated selection draft in {:.2?}", started.elapsed());
 
         let started = std::time::Instant::now();
         let request = "每个交易日下午4点总结自选股";
-        let prompt = draft_prompt(&super::super::task_targets::Target::Watchlist, "全部自选", "2026-11-21 11:20:00", request);
-        let prompt = crate::prompts::apply(&db, crate::prompts::Key::CloudScheduleDraft, "zh-CN", local_schedule_prompt(&prompt)).unwrap();
+        let prompt = draft_prompt(
+            &super::super::task_targets::Target::Watchlist,
+            "全部自选",
+            "2026-11-21 11:20:00",
+            request,
+        );
+        let prompt = crate::prompts::apply(
+            &db,
+            crate::prompts::Key::CloudScheduleDraft,
+            "zh-CN",
+            local_schedule_prompt(&prompt),
+        )
+        .unwrap();
         let raw = infer(prompt);
         let (draft, schedule) = parse_draft(&raw).unwrap();
         validate(&database(), &schedule).unwrap();
@@ -664,20 +879,32 @@ mod tests {
         let now = stamp(&db, "2026-11-13 15:00:00");
         let task = create(&db, "daily", now);
         change_schedule(&db, &task, "run", now).unwrap();
-        let run: String = db.query_row("SELECT id FROM research_runs", [], |r| r.get(0)).unwrap();
+        let run: String = db
+            .query_row("SELECT id FROM research_runs", [], |r| r.get(0))
+            .unwrap();
         assert!(notification_target(&db, &run).unwrap().is_none());
         for status in ["completed", "failed"] {
-            db.execute("UPDATE research_runs SET status=?", [status]).unwrap();
-            assert_eq!(notification_target(&db, &run).unwrap(), Some(("沪电股份".into(), "zh-CN".into())));
+            db.execute("UPDATE research_runs SET status=?", [status])
+                .unwrap();
+            assert_eq!(
+                notification_target(&db, &run).unwrap(),
+                Some(("沪电股份".into(), "zh-CN".into()))
+            );
         }
         // Removing a schedule while it runs must not remove its completion notification.
         change_schedule(&db, &task, "remove", now).unwrap();
         assert!(notification_target(&db, &run).unwrap().is_some());
-        db.execute("UPDATE research_runs SET status='cancelled'", []).unwrap();
+        db.execute("UPDATE research_runs SET status='cancelled'", [])
+            .unwrap();
         assert!(notification_target(&db, &run).unwrap().is_none());
-        db.execute("UPDATE research_runs SET status='completed',notify_on_finish=0", []).unwrap();
+        db.execute(
+            "UPDATE research_runs SET status='completed',notify_on_finish=0",
+            [],
+        )
+        .unwrap();
         assert!(notification_target(&db, &run).unwrap().is_none());
-        db.execute("UPDATE research_runs SET automatic=1", []).unwrap();
+        db.execute("UPDATE research_runs SET automatic=1", [])
+            .unwrap();
         assert!(notification_target(&db, &run).unwrap().is_some());
     }
 
@@ -831,104 +1058,5 @@ mod tests {
             .unwrap(),
             "修改后的复盘要求"
         );
-    }
-}
-
-fn parse_draft(raw: &str) -> Result<(Value, Schedule), String> {
-    let start = raw.find('{').ok_or("DSH returned no structured draft")?;
-    let end = raw.rfind('}').ok_or("DSH returned no structured draft")?;
-    let draft: Value = serde_json::from_str(&raw[start..=end]).map_err(err)?;
-    if let Some(q) = draft.get("clarification").and_then(Value::as_str) {
-        return Err(q.to_string());
-    }
-    let schedule = serde_json::from_value(draft["schedule"].clone()).map_err(err)?;
-    question(draft["goal"].as_str().ok_or("Missing research goal")?)?;
-    Ok((draft, schedule))
-}
-
-fn resolve_card(
-    db: &Connection,
-    selected: &str,
-    text: &str,
-    query: Option<&str>,
-) -> Result<String, String> {
-    let Some(query) = query else {
-        return Ok(selected.to_string());
-    };
-    if query.chars().count() < 2 || query.chars().count() > 30 || !text.contains(query) {
-        return Err("请确认研究股票，DSH 返回的股票名称与输入不一致".into());
-    }
-    let mut statement = db.prepare("SELECT id,market,symbol FROM stock_cards WHERE market IN ('SH','SZ','BJ') AND (instr(name,?1)>0 OR symbol=?1) ORDER BY CASE WHEN id=?2 THEN 0 ELSE 1 END,id").map_err(err)?;
-    let rows = statement
-        .query_map(params![query, selected], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
-        })
-        .map_err(err)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(err)?;
-    let first = rows
-        .first()
-        .ok_or("未找到对应的 A 股卡片，请先新增股票或明确股票名称/代码")?;
-    if rows.iter().any(|row| row.1 != first.1 || row.2 != first.2) {
-        return Err("匹配到多只股票，请使用完整名称或六位代码".into());
-    }
-    Ok(first.0.clone())
-}
-
-fn notification_target(db: &Connection, run: &str) -> Result<Option<(String, String)>, String> {
-    db.query_row("SELECT t.stock_name,t.language FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE r.id=? AND (r.automatic=1 OR r.notify_on_finish=1) AND r.status IN ('completed','failed')", [run], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(err)
-}
-
-/// Deliver only after the run's persisted terminal transition, respecting the global switch.
-pub fn notify_result(app: &AppHandle, storage: &AppStorage, run: &str, status: &str) {
-    use tauri_plugin_notification::NotificationExt;
-    let info = storage.with_db(|db| {
-        let settings = db.load_app_settings()?;
-        if !settings.notifications_enabled || !settings.notify_task_completed_enabled { return Ok(None); }
-        notification_target(&db.connection, run)
-    });
-    if !matches!(status, "completed" | "failed") { return; }
-    if let Ok(Some((name, language))) = info {
-        let completed = status == "completed";
-        let (title, body) = if language == "zh-CN" {
-            (
-                if completed {
-                    "定时任务已完成"
-                } else {
-                    "定时任务未完成"
-                },
-                format!(
-                    "{name}：{}",
-                    if completed {
-                        "报告已保存，可在 Agent 工作台查看。"
-                    } else {
-                        "请在任务管理中查看失败原因。"
-                    }
-                ),
-            )
-        } else {
-            (
-                if completed {
-                    "Scheduled research completed"
-                } else {
-                    "Scheduled research failed"
-                },
-                format!(
-                    "{name}: {}",
-                    if completed {
-                        "Report saved. Open Agent workspace to view it."
-                    } else {
-                        "Open Task manager for details."
-                    }
-                ),
-            )
-        };
-        if let Err(error) = app.notification().builder().title(title).body(body).show() {
-            eprintln!("research notification: {error}");
-        }
     }
 }

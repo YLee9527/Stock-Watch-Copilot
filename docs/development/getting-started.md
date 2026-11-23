@@ -33,7 +33,7 @@ pnpm tauri dev
 
 ## 验证
 
-按改动选择最小检查；Tag 发布门禁定义见 [release.yml](../../.github/workflows/release.yml)，普通 PR 与推送到 `main` 运行 [ci.yml](../../.github/workflows/ci.yml)，涵盖前端构建、单元测试、选定的浏览器测试和 macOS Rust 测试。发布流程见[桌面自动发布](../operations/desktop-release.md)。以下为现有命令，不表示本轮已执行。
+按改动选择最小检查；Tag 发布门禁定义见 [release.yml](../../.github/workflows/release.yml)，普通 PR 与推送到 `main` 运行 [ci.yml](../../.github/workflows/ci.yml)，涵盖前端构建、单元测试、选定的浏览器测试和 macOS Rust 格式检查、Clippy 及测试。发布流程见[桌面自动发布](../operations/desktop-release.md)。以下为现有命令，不表示本轮已执行。
 
 | 命令 | 范围 |
 | --- | --- |

@@ -160,8 +160,14 @@ pub(crate) fn delete_impact(db: &Connection, run_id: &str) -> Result<DeleteImpac
             |r| r.get(0),
         )
         .map_err(err)?;
-    let review_batches=db.query_row("SELECT count(*) FROM selection_review_batches WHERE run_id=?",[run_id],|r|r.get(0)).map_err(err)?;
-    let study_references=super::studies::references(db,run_id)?;
+    let review_batches = db
+        .query_row(
+            "SELECT count(*) FROM selection_review_batches WHERE run_id=?",
+            [run_id],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    let study_references = super::studies::references(db, run_id)?;
     Ok(DeleteImpact {
         study_references,
         review_batches,
@@ -184,12 +190,15 @@ pub(crate) fn delete(
 ) -> Result<(), String> {
     let tx = db.transaction().map_err(err)?;
     let impact = delete_impact(&tx, id)?;
-    if impact.research_tasks != expected_research_tasks || impact.study_references!=expected_study_references {
+    if impact.research_tasks != expected_research_tasks
+        || impact.study_references != expected_study_references
+    {
         return Err("selection_references_changed".into());
     }
     tx.execute("UPDATE research_runs SET status='cancelled',error='Original selection run deleted; usage may be unknown' WHERE status IN ('queued','running') AND id IN(SELECT i.run_id FROM selection_review_items i JOIN selection_review_batches b ON i.batch_id=b.id WHERE b.run_id=?)",[id]).map_err(err)?;
     tx.execute("DELETE FROM selection_review_items WHERE batch_id IN(SELECT id FROM selection_review_batches WHERE run_id=?)",[id]).map_err(err)?;
-    tx.execute("DELETE FROM selection_review_batches WHERE run_id=?",[id]).map_err(err)?;
+    tx.execute("DELETE FROM selection_review_batches WHERE run_id=?", [id])
+        .map_err(err)?;
     tx.execute(
         "UPDATE research_tasks SET selection_run_id=NULL WHERE selection_run_id=?",
         [id],

@@ -415,6 +415,35 @@ pub(crate) fn compose_selected(
     Ok((patch, token))
 }
 
+pub(crate) fn usage_snapshot(
+    root: &Path,
+    private: bool,
+    selection: Option<&[String]>,
+    web_supported: bool,
+) -> Result<Value, String> {
+    let state = load(root)?;
+    Ok(
+        json!({"runtimeVersion":SUPPORTED_VERSION,"plugins":IDS.iter().map(|id| {
+ let requested=selection.is_none_or(|s| s.iter().any(|v|v==id));
+ let available=state.active(id) && (*id!="mcp" || state.mcp.is_some()) && (*id!="web" || web_supported);
+ let blocked=private && matches!(*id,"web"|"mcp");
+ json!({"id":id,"version":state.installed.get(*id).map(|r|&r.version),"requested":requested,"available":available,"allowed":requested && available && !blocked,"privateBlocked":blocked})
+ }).collect::<Vec<_>>() }),
+    )
+}
+
+pub(crate) fn web_requested(
+    root: &Path,
+    private: bool,
+    draft: bool,
+    selection: Option<&[String]>,
+) -> Result<bool, String> {
+    Ok(!private
+        && !draft
+        && selection.is_none_or(|ids| ids.iter().any(|id| id == "web"))
+        && load(root)?.active("web"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -597,26 +626,4 @@ export async function apply(ctx) {
         );
         fs::remove_dir_all(p).unwrap();
     }
-}
-
-pub(crate) fn usage_snapshot(
-    root: &Path,
-    private: bool,
-    selection: Option<&[String]>,
-    web_supported: bool,
-) -> Result<Value, String> {
-    let state = load(root)?;
-    Ok(
-        json!({"runtimeVersion":SUPPORTED_VERSION,"plugins":IDS.iter().map(|id| {
- let requested=selection.is_none_or(|s| s.iter().any(|v|v==id));
- let available=state.active(id) && (*id!="mcp" || state.mcp.is_some()) && (*id!="web" || web_supported);
- let blocked=private && matches!(*id,"web"|"mcp");
- json!({"id":id,"version":state.installed.get(*id).map(|r|&r.version),"requested":requested,"available":available,"allowed":requested && available && !blocked,"privateBlocked":blocked})
- }).collect::<Vec<_>>() }),
-    )
-}
-
-pub(crate) fn web_requested(root: &Path, private: bool, draft: bool, selection: Option<&[String]>) -> Result<bool, String> {
-    Ok(!private && !draft && selection.is_none_or(|ids| ids.iter().any(|id| id == "web"))
-        && load(root)?.active("web"))
 }

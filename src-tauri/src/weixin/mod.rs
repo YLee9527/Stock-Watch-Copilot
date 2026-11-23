@@ -213,12 +213,26 @@ pub fn weixin_configure(
     if enabled && g.credential.is_none() {
         return Err("Connect WeChat first".into());
     }
-    storage.with_db(|db|{let tx=db.connection.transaction().map_err(err)?;
-        tx.execute("UPDATE weixin_config SET enabled=?1,commands=?2,error=''",params![enabled,commands]).map_err(err)?;
-        if !enabled{tx.execute("UPDATE weixin_outbox SET status='cancelled' WHERE status='pending'",[]).map_err(err)?;}
+    storage.with_db(|db| {
+        let tx = db.connection.transaction().map_err(err)?;
+        tx.execute(
+            "UPDATE weixin_config SET enabled=?1,commands=?2,error=''",
+            params![enabled, commands],
+        )
+        .map_err(err)?;
+        if !enabled {
+            tx.execute(
+                "UPDATE weixin_outbox SET status='cancelled' WHERE status='pending'",
+                [],
+            )
+            .map_err(err)?;
+        }
 
-        if !commands{tx.execute("DELETE FROM weixin_drafts",[]).map_err(err)?;}
-        tx.commit().map_err(err)})?;
+        if !commands {
+            tx.execute("DELETE FROM weixin_drafts", []).map_err(err)?;
+        }
+        tx.commit().map_err(err)
+    })?;
     g.epoch += 1;
     Ok(())
 }
@@ -408,7 +422,11 @@ fn collect_results(db: &Connection, summaries: &mut SummaryPlan) -> Result<(), S
                 local_summary = content.as_deref();
             } else {
                 if !summaries.busy && summaries.next.is_none() {
-                    summaries.next = Some(summary::Candidate { run, report, language });
+                    summaries.next = Some(summary::Candidate {
+                        run,
+                        report,
+                        language,
+                    });
                 }
                 continue;
             }
@@ -471,7 +489,8 @@ fn prepare_outbound(
     db.execute("UPDATE weixin_outbox SET status='expired' WHERE status='pending' AND expires IS NOT NULL AND expires<=unixepoch()",[]).map_err(err)?;
     let item: Option<(String, String)> = db.query_row("SELECT id,body FROM weixin_outbox WHERE status='pending' ORDER BY priority DESC,created,rowid LIMIT 1",[],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(err)?;
     if let Some((id, _)) = &item {
-        db.execute("UPDATE weixin_outbox SET status='sending' WHERE id=?", [id]).map_err(err)?;
+        db.execute("UPDATE weixin_outbox SET status='sending' WHERE id=?", [id])
+            .map_err(err)?;
     }
     Ok(item)
 }
@@ -549,7 +568,8 @@ async fn tick(
     if !cfg.0 {
         return Ok(());
     }
-    let source = storage.with_db(|db| crate::prompts::source(&db.connection, crate::prompts::Key::WeixinSummary))?;
+    let source = storage
+        .with_db(|db| crate::prompts::source(&db.connection, crate::prompts::Key::WeixinSummary))?;
     let finished = worker.finished().await;
     let mut summaries = SummaryPlan {
         enabled: source == crate::prompts::Source::Cloud || crate::local_ai::enabled(app),
@@ -562,7 +582,8 @@ async fn tick(
         if g.epoch != epoch {
             return Ok(());
         }
-        storage.with_db(|db| prepare_outbound(&db.connection, !c.context.is_empty(), &mut summaries))?
+        storage
+            .with_db(|db| prepare_outbound(&db.connection, !c.context.is_empty(), &mut summaries))?
     };
     if let Some(candidate) = summaries.next {
         worker.spawn(app.clone(), candidate, source);
@@ -581,8 +602,28 @@ async fn tick(
         if session.epoch != epoch {
             return Ok(());
         }
-        let rejected = result.as_ref().err().is_some_and(|error| error == api::CONVERSATION_REJECTED);
-        storage.with_db(|db|db.connection.execute("UPDATE weixin_outbox SET status=?2,error=?3 WHERE id=?1 AND status='sending'",params![id,if result.is_ok(){"sent"}else if rejected{"failed"}else{"unknown"},result.as_ref().err().cloned().unwrap_or_default()]).map_err(err))?;
+        let rejected = result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error == api::CONVERSATION_REJECTED);
+        storage.with_db(|db| {
+            db.connection
+                .execute(
+                    "UPDATE weixin_outbox SET status=?2,error=?3 WHERE id=?1 AND status='sending'",
+                    params![
+                        id,
+                        if result.is_ok() {
+                            "sent"
+                        } else if rejected {
+                            "failed"
+                        } else {
+                            "unknown"
+                        },
+                        result.as_ref().err().cloned().unwrap_or_default()
+                    ],
+                )
+                .map_err(err)
+        })?;
         if rejected {
             c.context.clear();
             session.credential = Some(c.clone());
@@ -627,8 +668,7 @@ async fn tick(
                 && m["group_id"].as_str().unwrap_or("").is_empty()
         })
         .filter_map(|m| m["context_token"].as_str())
-        .filter(|s| !s.is_empty() && s.len() < 65536)
-        .last()
+        .rfind(|s| !s.is_empty() && s.len() < 65536)
     {
         c.context = context.into();
         save_credential(&state.account, &c)?;

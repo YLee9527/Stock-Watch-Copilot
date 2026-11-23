@@ -244,12 +244,15 @@ pub fn check_ai_provider_status(
     storage: tauri::State<'_, AppStorage>,
     request: CheckAiProviderStatusRequest,
 ) -> Result<AiProviderStatusPayload, String> {
-    let route = storage.with_db(|db| crate::models::resolve(&db.connection, crate::models::Scope::Analysis))?;
+    let route = storage
+        .with_db(|db| crate::models::resolve(&db.connection, crate::models::Scope::Analysis))?;
     let status = check_openai_compatible_status(
         &request.provider_id,
         route.as_ref().map(|route| route.base.as_str()),
         route.as_ref().map(|route| route.model.as_str()),
-        route.as_ref().is_some_and(|route| crate::models::configured(&route.account)),
+        route
+            .as_ref()
+            .is_some_and(|route| crate::models::configured(&route.account)),
     );
     storage.with_db(|db| db.save_ai_provider_status(status))
 }
@@ -315,29 +318,31 @@ pub async fn run_stock_analysis(
 
     let (settings, account) = storage.with_db(|db| {
         let settings = db.load_app_settings()?;
-        let account = crate::models::require_route(&db.connection, crate::models::Scope::Analysis).map(|route| route.account);
+        let account = crate::models::require_route(&db.connection, crate::models::Scope::Analysis)
+            .map(|route| route.account);
         Ok((settings, account))
     })?;
-    let api_key = match crate::models::credential(&settings.openai_compatible_base_url, account).await {
-        Ok(api_key) => api_key,
-        Err(error) => {
-            let status = check_openai_compatible_status(
-                OPENAI_COMPATIBLE_PROVIDER_ID,
-                Some(&settings.openai_compatible_base_url),
-                Some(&settings.openai_compatible_model),
-                false,
-            );
-            let _ = storage.with_db(|db| db.save_ai_provider_status(status));
-            return save_failed_report(
-                &storage,
-                &request,
-                report_id,
-                started_at,
-                input_snapshot_json,
-                error,
-            );
-        }
-    };
+    let api_key =
+        match crate::models::credential(&settings.openai_compatible_base_url, account).await {
+            Ok(api_key) => api_key,
+            Err(error) => {
+                let status = check_openai_compatible_status(
+                    OPENAI_COMPATIBLE_PROVIDER_ID,
+                    Some(&settings.openai_compatible_base_url),
+                    Some(&settings.openai_compatible_model),
+                    false,
+                );
+                let _ = storage.with_db(|db| db.save_ai_provider_status(status));
+                return save_failed_report(
+                    &storage,
+                    &request,
+                    report_id,
+                    started_at,
+                    input_snapshot_json,
+                    error,
+                );
+            }
+        };
     let provider_status = check_openai_compatible_status(
         OPENAI_COMPATIBLE_PROVIDER_ID,
         Some(&settings.openai_compatible_base_url),
@@ -364,7 +369,9 @@ pub async fn run_stock_analysis(
     let timeout_ms = normalize_ai_analysis_timeout_ms(request.timeout_ms);
     let output = {
         let _activity = crate::model_activity::Request::cloud(
-            &app, &settings.openai_compatible_base_url, &settings.openai_compatible_model,
+            &app,
+            &settings.openai_compatible_base_url,
+            &settings.openai_compatible_model,
         );
         run_openai_compatible_analysis(
             &settings,
@@ -431,27 +438,29 @@ pub async fn run_technical_ai_analysis(
     }
     let (settings, account) = storage.with_db(|db| {
         let settings = db.load_app_settings()?;
-        let account = crate::models::require_route(&db.connection, crate::models::Scope::Analysis).map(|route| route.account);
+        let account = crate::models::require_route(&db.connection, crate::models::Scope::Analysis)
+            .map(|route| route.account);
         Ok((settings, account))
     })?;
     if account.is_ok() && request.model != settings.openai_compatible_model {
         return Err("The analysis model changed; refresh the analysis and try again".into());
     }
     request.model.clone_from(&settings.openai_compatible_model);
-    let api_key = match crate::models::credential(&settings.openai_compatible_base_url, account).await {
-        Ok(value) => value,
-        Err(error) => {
-            return save_failed_technical_report(
-                &storage,
-                &request,
-                report_id,
-                started_at,
-                quote_snapshot_json,
-                input_snapshot_json,
-                error,
-            )
-        }
-    };
+    let api_key =
+        match crate::models::credential(&settings.openai_compatible_base_url, account).await {
+            Ok(value) => value,
+            Err(error) => {
+                return save_failed_technical_report(
+                    &storage,
+                    &request,
+                    report_id,
+                    started_at,
+                    quote_snapshot_json,
+                    input_snapshot_json,
+                    error,
+                )
+            }
+        };
     let provider_status = check_openai_compatible_status(
         OPENAI_COMPATIBLE_PROVIDER_ID,
         Some(&settings.openai_compatible_base_url),
@@ -475,7 +484,9 @@ pub async fn run_technical_ai_analysis(
         Duration::from_millis(normalize_ai_analysis_timeout_ms(request.timeout_ms) as u64);
     let result = {
         let _activity = crate::model_activity::Request::cloud(
-            &app, &settings.openai_compatible_base_url, &settings.openai_compatible_model,
+            &app,
+            &settings.openai_compatible_base_url,
+            &settings.openai_compatible_model,
         );
         run_openai_compatible_technical_analysis(&settings, &api_key, &request, timeout).await
     };
@@ -585,7 +596,13 @@ async fn run_openai_compatible_analysis(
         let text = crate::chatgpt::complete(api_key, &body, timeout).await?;
         return parse_analysis_output_text(&text);
     }
-    let raw = request_chat_completion(&settings.openai_compatible_base_url, api_key, &body, timeout).await?;
+    let raw = request_chat_completion(
+        &settings.openai_compatible_base_url,
+        api_key,
+        &body,
+        timeout,
+    )
+    .await?;
     parse_chat_completion_output(&raw)
 }
 
@@ -629,9 +646,9 @@ pub(crate) async fn generate_agent_feature_json(
     timeout: Duration,
 ) -> Result<String, String> {
     use tauri::Manager;
-    let route = app.state::<AppStorage>().with_db(|db| {
-        crate::models::require_route(&db.connection, crate::models::Scope::Agent)
-    })?;
+    let route = app
+        .state::<AppStorage>()
+        .with_db(|db| crate::models::require_route(&db.connection, crate::models::Scope::Agent))?;
     let key = crate::models::credential(&route.base, Ok(route.account)).await?;
     let _activity = crate::model_activity::Request::cloud(app, &route.base, &route.model);
     let mut body = json!({
@@ -648,7 +665,8 @@ pub(crate) async fn generate_agent_feature_json(
         body["thinking"] = json!({ "type": "disabled" });
     }
     let raw = request_chat_completion(&route.base, &key, &body, timeout).await?;
-    let response: ChatCompletionResponse = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+    let response: ChatCompletionResponse =
+        serde_json::from_str(&raw).map_err(|error| error.to_string())?;
     Ok(extract_json_text(&assistant_content(&response, "Agent feature")?).to_owned())
 }
 
@@ -697,7 +715,10 @@ fn deserialize_information_sentiment<'de, D>(
 where
     D: serde::Deserializer<'de>,
 {
-    match Option::<String>::deserialize(deserializer)?.as_deref().map(str::trim) {
+    match Option::<String>::deserialize(deserializer)?
+        .as_deref()
+        .map(str::trim)
+    {
         None | Some("null") => Ok(None),
         Some("positive") => Ok(Some(InformationSentiment::Positive)),
         Some("negative") => Ok(Some(InformationSentiment::Negative)),
@@ -858,7 +879,10 @@ fn parse_technical_ai_response(
     parse_technical_ai_text(&content, evidence_ids)
 }
 
-fn parse_technical_ai_text(content: &str, evidence_ids: &[String]) -> Result<TechnicalAiOutput, String> {
+fn parse_technical_ai_text(
+    content: &str,
+    evidence_ids: &[String],
+) -> Result<TechnicalAiOutput, String> {
     let output: TechnicalAiOutput = serde_json::from_str(extract_json_text(content))
         .map_err(|error| format!("technical AI output schema validation failed: {error}"))?;
     validate_technical_ai_output(&output, evidence_ids)?;
@@ -1494,7 +1518,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(output[0].id, 1);
-        assert!(matches!(output[0].label, Some(InformationSentiment::Neutral)));
+        assert!(matches!(
+            output[0].label,
+            Some(InformationSentiment::Neutral)
+        ));
         assert_eq!(output[0].reason, "Balanced");
         assert!(output[1].label.is_none());
         assert!(output[2].label.is_none());

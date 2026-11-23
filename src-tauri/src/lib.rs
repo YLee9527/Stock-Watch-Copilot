@@ -6,16 +6,16 @@ use tauri::{Manager, WindowEvent};
 
 mod analysis;
 mod chatgpt;
+mod display_awake;
 mod floating;
 mod floating_edge;
-mod display_awake;
-mod intraday_cache;
 mod information_marks;
+mod intraday_cache;
+mod local_ai;
 mod market_intelligence;
+mod model_activity;
 mod models;
 mod prompts;
-mod model_activity;
-mod local_ai;
 mod research;
 mod research_plugins;
 mod research_runtime;
@@ -24,8 +24,8 @@ mod storage;
 mod technical_alerts;
 mod trading;
 mod tray;
-mod widget;
 mod weixin;
+mod widget;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,7 +92,11 @@ pub fn run() {
     let autostart_name = if context.config().identifier == "com.stockwatch.copilot.pro" {
         "Stock Watch Copilot Pro".to_owned()
     } else {
-        context.config().product_name.clone().unwrap_or_else(|| "Guanyan Desk".into())
+        context
+            .config()
+            .product_name
+            .clone()
+            .unwrap_or_else(|| "Guanyan Desk".into())
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())

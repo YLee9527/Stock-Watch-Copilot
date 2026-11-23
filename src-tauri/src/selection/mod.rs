@@ -8,8 +8,8 @@ pub mod preferences;
 mod providers;
 pub mod repository;
 pub mod review;
-pub mod types;
 pub mod studies;
+pub mod types;
 pub mod watchboard;
 
 use crate::storage::AppStorage;

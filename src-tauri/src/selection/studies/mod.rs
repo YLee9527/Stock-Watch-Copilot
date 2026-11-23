@@ -512,7 +512,7 @@ pub(crate) fn remove(
         return Err("confirm_study_deletion".into());
     }
     let tx = db.transaction().map_err(err)?;
-    get(&tx, &id)?;
+    get(&tx, id)?;
     let count: usize = tx
         .query_row(
             "SELECT count(*) FROM selection_study_inputs WHERE study_id=?",

@@ -179,7 +179,11 @@ impl AutoRefreshMode {
     }
 
     fn from_legacy(enabled: bool) -> Self {
-        if enabled { Self::On } else { Self::Off }
+        if enabled {
+            Self::On
+        } else {
+            Self::Off
+        }
     }
 }
 
@@ -584,8 +588,11 @@ fn backup_rows<'a>(
 ) -> Result<&'a Vec<JsonMap<String, JsonValue>>, String> {
     // Format 1 predates selection. Restoring it deliberately restores an empty selection history.
     static EMPTY: Vec<JsonMap<String, JsonValue>> = Vec::new();
-    if !manifest.data.tables.contains_key(table) && ((manifest.format_version < backup_table_version(table))
-        || (manifest.format_version == 2 && matches!(table,"selection_configs"|"selection_company_leads"))) {
+    if !manifest.data.tables.contains_key(table)
+        && ((manifest.format_version < backup_table_version(table))
+            || (manifest.format_version == 2
+                && matches!(table, "selection_configs" | "selection_company_leads")))
+    {
         return Ok(&EMPTY);
     }
     manifest
@@ -595,13 +602,20 @@ fn backup_rows<'a>(
         .ok_or_else(|| format!("backup is missing table: {table}"))
 }
 
-fn backup_table_version(table:&str)->u32 {
-    if matches!(table,"selection_studies"|"selection_study_inputs") {6}
-    else if matches!(table,"selection_review_batches"|"selection_review_items") {5}
-    else if table=="selection_condition_drafts" {4}
-    else if crate::research::backup::TABLES.contains(&table) {3}
-    else if table.starts_with("selection_") {2}
-    else {1}
+fn backup_table_version(table: &str) -> u32 {
+    if matches!(table, "selection_studies" | "selection_study_inputs") {
+        6
+    } else if matches!(table, "selection_review_batches" | "selection_review_items") {
+        5
+    } else if table == "selection_condition_drafts" {
+        4
+    } else if crate::research::backup::TABLES.contains(&table) {
+        3
+    } else if table.starts_with("selection_") {
+        2
+    } else {
+        1
+    }
 }
 
 fn validate_json_column_value(
@@ -671,19 +685,28 @@ fn json_value_to_sql(value: &JsonValue) -> Result<SqlValue, String> {
 }
 
 // Only known omissions from older formats receive defaults. Unknown fields and explicit nulls stay invalid.
-fn legacy_backup_column_default(version:u32,table:&str,column:&str)->Option<JsonValue>{
+fn legacy_backup_column_default(version: u32, table: &str, column: &str) -> Option<JsonValue> {
     if version < 8 && table == "app_settings" && column == "auto_refresh_mode" {
         return Some(JsonValue::String(String::new()));
     }
-    if table=="stock_cards" && matches!(column,"planned_buy_quantity"|"planned_sell_quantity"){return Some(JsonValue::Null)}
-    if version<5 && table=="research_runs" && column=="selection_review"{return Some(JsonValue::Null)}
-    if version<=6 {
-        return match (table,column) {
-            ("research_tasks","target_json"|"delivery_json") | ("research_runs","delivery_json")=>Some(JsonValue::Null),
-            ("research_tasks"|"research_runs","task_mode")=>Some(JsonValue::String("research".into())),
-            ("research_runs","notify_on_finish")=>Some(JsonValue::from(0)),
-            ("research_runs","delivery_decision") | ("app_settings","notify_task_completed_enabled")=>Some(JsonValue::from(1)),
-            _=>None,
+    if table == "stock_cards" && matches!(column, "planned_buy_quantity" | "planned_sell_quantity")
+    {
+        return Some(JsonValue::Null);
+    }
+    if version < 5 && table == "research_runs" && column == "selection_review" {
+        return Some(JsonValue::Null);
+    }
+    if version <= 6 {
+        return match (table, column) {
+            ("research_tasks", "target_json" | "delivery_json")
+            | ("research_runs", "delivery_json") => Some(JsonValue::Null),
+            ("research_tasks" | "research_runs", "task_mode") => {
+                Some(JsonValue::String("research".into()))
+            }
+            ("research_runs", "notify_on_finish") => Some(JsonValue::from(0)),
+            ("research_runs", "delivery_decision")
+            | ("app_settings", "notify_task_completed_enabled") => Some(JsonValue::from(1)),
+            _ => None,
         };
     }
     None
@@ -708,9 +731,14 @@ fn restore_row_for_import(
                 .get(&column.name)
                 .cloned()
                 .ok_or_else(|| format!("local setting is unavailable: {}", column.name))?
-        } else if table == "app_settings" && column.name == "auto_refresh_mode" && format_version < 8 {
+        } else if table == "app_settings"
+            && column.name == "auto_refresh_mode"
+            && format_version < 8
+        {
             JsonValue::from(legacy_refresh_mode(source).as_str())
-        } else if let Some(value)=legacy_backup_column_default(format_version,table,&column.name) {
+        } else if let Some(value) =
+            legacy_backup_column_default(format_version, table, &column.name)
+        {
             value
         } else if table == "floating_stock_windows" {
             match column.name.as_str() {
@@ -1006,8 +1034,11 @@ fn validate_reference(
 }
 
 fn legacy_refresh_mode(row: &JsonMap<String, JsonValue>) -> AutoRefreshMode {
-    let enabled = row.get("auto_refresh_enabled")
-        .is_some_and(|value| value.as_bool().unwrap_or_else(|| int_to_bool(value.as_i64().unwrap_or_default())));
+    let enabled = row.get("auto_refresh_enabled").is_some_and(|value| {
+        value
+            .as_bool()
+            .unwrap_or_else(|| int_to_bool(value.as_i64().unwrap_or_default()))
+    });
     AutoRefreshMode::from_legacy(enabled)
 }
 
@@ -1038,7 +1069,14 @@ fn backup_preview(manifest: &BackupManifestV1) -> BackupPreview {
         format_version: manifest.format_version,
         exported_at: manifest.exported_at.clone(),
         source_app_version: manifest.source_app_version.clone(),
-        counts: backup_counts(|table| manifest.data.tables.get(table).map(Vec::len).unwrap_or_default()),
+        counts: backup_counts(|table| {
+            manifest
+                .data
+                .tables
+                .get(table)
+                .map(Vec::len)
+                .unwrap_or_default()
+        }),
     }
 }
 
@@ -1082,19 +1120,27 @@ fn recovery_backup_path(backup_dir: &Path) -> PathBuf {
 }
 
 fn latest_recovery_backup(dir: &Path) -> Option<RecoveryBackup> {
-    fs::read_dir(dir).ok()?.filter_map(Result::ok).filter_map(|entry| {
-        if !entry.file_type().ok()?.is_file() {
-            return None;
-        }
-        let name = entry.file_name();
-        let created_at = name.to_str()?
-            .strip_prefix("stock-watch-copilot-recovery-")?
-            .strip_suffix(".json")?
-            .parse().ok()?;
-        Some(RecoveryBackup { path: entry.path().to_string_lossy().into_owned(), created_at })
-    }).max_by_key(|file| file.created_at)
+    fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            if !entry.file_type().ok()?.is_file() {
+                return None;
+            }
+            let name = entry.file_name();
+            let created_at = name
+                .to_str()?
+                .strip_prefix("stock-watch-copilot-recovery-")?
+                .strip_suffix(".json")?
+                .parse()
+                .ok()?;
+            Some(RecoveryBackup {
+                path: entry.path().to_string_lossy().into_owned(),
+                created_at,
+            })
+        })
+        .max_by_key(|file| file.created_at)
 }
-
 
 impl StorageDb {
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -1145,8 +1191,10 @@ impl StorageDb {
         validate_backup_header(manifest)?;
         validate_ui_preferences(&manifest.data.ui_preferences)?;
 
-        let expected_tables = BACKUP_TABLES.iter().copied()
-            .filter(|table| manifest.format_version>=backup_table_version(table))
+        let expected_tables = BACKUP_TABLES
+            .iter()
+            .copied()
+            .filter(|table| manifest.format_version >= backup_table_version(table))
             .collect::<HashSet<_>>();
         let actual_tables = manifest
             .data
@@ -1154,8 +1202,15 @@ impl StorageDb {
             .keys()
             .map(String::as_str)
             .collect::<HashSet<_>>();
-        let optional_v2=["selection_configs","selection_company_leads"].into_iter().filter(|_|manifest.format_version==2).collect::<HashSet<_>>();
-        if !actual_tables.is_subset(&expected_tables) || !expected_tables.difference(&actual_tables).all(|t|optional_v2.contains(t)) {
+        let optional_v2 = ["selection_configs", "selection_company_leads"]
+            .into_iter()
+            .filter(|_| manifest.format_version == 2)
+            .collect::<HashSet<_>>();
+        if !actual_tables.is_subset(&expected_tables)
+            || !expected_tables
+                .difference(&actual_tables)
+                .all(|t| optional_v2.contains(t))
+        {
             return Err("backup does not contain the complete supported data set".to_string());
         }
 
@@ -1168,9 +1223,15 @@ impl StorageDb {
                 crate::selection::preferences::validate_backup(rows)?;
             }
             if *table == "selection_company_leads" {
-                crate::selection::company_leads::validate_backup(&self.connection,rows,backup_rows(manifest,"selection_runs")?)?;
+                crate::selection::company_leads::validate_backup(
+                    &self.connection,
+                    rows,
+                    backup_rows(manifest, "selection_runs")?,
+                )?;
             }
-            if *table == "selection_condition_drafts" {crate::selection::drafts::validate_backup(rows)?;}
+            if *table == "selection_condition_drafts" {
+                crate::selection::drafts::validate_backup(rows)?;
+            }
             let columns = self.backup_manifest_columns(table)?;
             let expected_columns = columns
                 .iter()
@@ -1178,8 +1239,10 @@ impl StorageDb {
                 .collect::<HashSet<_>>();
             for (row_index, row) in rows.iter().enumerate() {
                 let actual_columns = row.keys().map(String::as_str).collect::<HashSet<_>>();
-                let missing_have_legacy_defaults = expected_columns.difference(&actual_columns)
-                    .all(|name|legacy_backup_column_default(manifest.format_version,table,name).is_some());
+                let missing_have_legacy_defaults =
+                    expected_columns.difference(&actual_columns).all(|name| {
+                        legacy_backup_column_default(manifest.format_version, table, name).is_some()
+                    });
                 if !actual_columns.is_subset(&expected_columns) || !missing_have_legacy_defaults {
                     return Err(format!(
                         "backup {table} row {} has unsupported fields",
@@ -1187,14 +1250,18 @@ impl StorageDb {
                     ));
                 }
                 for column in &columns {
-                    let legacy_default=legacy_backup_column_default(manifest.format_version,table,&column.name);
-                    let value=row.get(&column.name).or(legacy_default.as_ref()).unwrap_or(&JsonValue::Null);
-                    validate_json_column_value(table,row_index,column,value)?;
+                    let legacy_default =
+                        legacy_backup_column_default(manifest.format_version, table, &column.name);
+                    let value = row
+                        .get(&column.name)
+                        .or(legacy_default.as_ref())
+                        .unwrap_or(&JsonValue::Null);
+                    validate_json_column_value(table, row_index, column, value)?;
                 }
             }
         }
 
-        crate::research::backup::validate(&self.connection,&manifest.data.tables)?;
+        crate::research::backup::validate(&self.connection, &manifest.data.tables)?;
         crate::selection::batches::validate_backup(&manifest.data.tables)?;
         crate::selection::studies::validate_backup(&manifest.data.tables)?;
         validate_backup_ids_and_references(manifest)?;
@@ -1233,7 +1300,13 @@ impl StorageDb {
                 .get(*table)
                 .expect("all target columns loaded");
             for source_row in backup_rows(manifest, table)? {
-                let row = restore_row_for_import(table, source_row, columns, &local_settings,manifest.format_version)?;
+                let row = restore_row_for_import(
+                    table,
+                    source_row,
+                    columns,
+                    &local_settings,
+                    manifest.format_version,
+                )?;
                 insert_json_row(&tx, table, columns, &row)?;
             }
         }
@@ -1656,10 +1729,12 @@ impl StorageDb {
 
     pub fn toggle_auto_refresh_enabled(&mut self) -> Result<AppSettingsPayload, String> {
         let mut settings = self.load_settings()?;
-        let mode = settings.auto_refresh_mode
+        let mode = settings
+            .auto_refresh_mode
             .unwrap_or_else(|| AutoRefreshMode::from_legacy(settings.auto_refresh_enabled));
         settings.auto_refresh_enabled = mode == AutoRefreshMode::Off;
-        settings.auto_refresh_mode = Some(AutoRefreshMode::from_legacy(settings.auto_refresh_enabled));
+        settings.auto_refresh_mode =
+            Some(AutoRefreshMode::from_legacy(settings.auto_refresh_enabled));
         self.save_app_settings(settings)
     }
 
@@ -2378,9 +2453,10 @@ impl StorageDb {
     }
 
     fn portable_counts(&self) -> Result<BackupCounts, String> {
-        let counts = BACKUP_TABLES.iter().map(|&table| {
-            self.table_count(table).map(|count| (table, count as usize))
-        }).collect::<Result<BTreeMap<_, _>, _>>()?;
+        let counts = BACKUP_TABLES
+            .iter()
+            .map(|&table| self.table_count(table).map(|count| (table, count as usize)))
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
         Ok(backup_counts(|table| counts[table]))
     }
 
@@ -2440,7 +2516,9 @@ impl StorageDb {
             self.record_migration(TASK_NOTIFICATION_SCHEMA_VERSION)?;
         }
         if !self.migration_applied(AUTO_REFRESH_MODE_SCHEMA_VERSION)? {
-            if self.table_exists("app_settings")? && !self.column_exists("app_settings", "auto_refresh_mode")? {
+            if self.table_exists("app_settings")?
+                && !self.column_exists("app_settings", "auto_refresh_mode")?
+            {
                 self.connection.execute(
                     "ALTER TABLE app_settings ADD COLUMN auto_refresh_mode TEXT NOT NULL DEFAULT ''
                      CHECK (auto_refresh_mode IN ('', 'off', 'on', 'smart'))", [],
@@ -3387,8 +3465,8 @@ pub fn import_backup(
     fingerprint: String,
 ) -> Result<BackupImportResult, String> {
     // Lock the shared runtime before taking the business DB lock, matching research claim order.
-    let runtime_root=crate::research_runtime::root(&app)?;
-    let _runtime_guard=crate::research_runtime::execution_guard(&runtime_root)?;
+    let runtime_root = crate::research_runtime::root(&app)?;
+    let _runtime_guard = crate::research_runtime::execution_guard(&runtime_root)?;
     let (manifest, _) = read_backup_manifest(&path, Some(&fingerprint))?;
     let backup_dir = storage.backup_dir.clone();
     let result = storage.with_db(|db| {
@@ -3520,7 +3598,9 @@ pub fn load_storage_overview(
             alert_state_count: db.table_count("alert_states")?,
             alert_event_count: db.table_count("alert_events")?,
             floating_window_count: counts.floating_windows,
-            database_bytes: db.connection.path()
+            database_bytes: db
+                .connection
+                .path()
                 .and_then(|path| fs::metadata(path).ok())
                 .map(|info| info.len()),
             quote_cache_count: db.table_count("quote_cache")?,
@@ -3821,7 +3901,14 @@ mod tests {
                 assert_eq!(db.table_count(&table).unwrap(), 0, "{table}");
             }
         }
-        let channel_enabled: bool = db.connection.query_row("SELECT enabled OR results OR commands FROM weixin_config", [], |r| r.get(0)).unwrap();
+        let channel_enabled: bool = db
+            .connection
+            .query_row(
+                "SELECT enabled OR results OR commands FROM weixin_config",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
         assert!(!channel_enabled);
         let state = db.load_business_state(None).unwrap().state.unwrap();
         assert_eq!(state.cards.len(), 1);
@@ -3936,30 +4023,69 @@ mod tests {
 
     #[test]
     fn native_initial_settings_create_an_empty_persisted_board_without_seeding_demo_cards() {
-        let mut db=test_db();let settings=sample_state().settings;
-        let first=db.load_business_state_with_defaults(None,Some(settings.clone())).unwrap();let state=first.state.unwrap();
-        assert!(state.lanes.is_empty());assert!(state.cards.is_empty());assert!(!first.legacy_imported);
-        assert_eq!(state.settings.quote_provider_id,settings.quote_provider_id);assert_eq!(db.table_count("app_settings").unwrap(),1);
-        let lane=sample_state().lanes[0].clone();db.save_stock_lanes(vec![lane.clone()]).unwrap();
-        let mut another=settings;another.quote_provider_id="sina".into();
-        let reloaded=db.load_business_state_with_defaults(None,Some(another)).unwrap().state.unwrap();
-        assert_eq!(reloaded.lanes[0].id,lane.id);assert_eq!(reloaded.settings.quote_provider_id,"tencent");assert!(reloaded.cards.is_empty());
-        assert!(crate::models::active_account(&db.connection).unwrap().is_none());
+        let mut db = test_db();
+        let settings = sample_state().settings;
+        let first = db
+            .load_business_state_with_defaults(None, Some(settings.clone()))
+            .unwrap();
+        let state = first.state.unwrap();
+        assert!(state.lanes.is_empty());
+        assert!(state.cards.is_empty());
+        assert!(!first.legacy_imported);
+        assert_eq!(state.settings.quote_provider_id, settings.quote_provider_id);
+        assert_eq!(db.table_count("app_settings").unwrap(), 1);
+        let lane = sample_state().lanes[0].clone();
+        db.save_stock_lanes(vec![lane.clone()]).unwrap();
+        let mut another = settings;
+        another.quote_provider_id = "sina".into();
+        let reloaded = db
+            .load_business_state_with_defaults(None, Some(another))
+            .unwrap()
+            .state
+            .unwrap();
+        assert_eq!(reloaded.lanes[0].id, lane.id);
+        assert_eq!(reloaded.settings.quote_provider_id, "tencent");
+        assert!(reloaded.cards.is_empty());
+        assert!(crate::models::active_account(&db.connection)
+            .unwrap()
+            .is_none());
     }
     #[test]
     fn initial_defaults_never_prevent_legacy_import_or_overwrite_existing_settings() {
-        let mut db=test_db();let legacy=sample_state();let mut defaults=legacy.settings.clone();defaults.quote_provider_id="sina".into();
-        let imported=db.load_business_state_with_defaults(Some(legacy.clone()),Some(defaults.clone())).unwrap();
-        assert!(imported.legacy_imported);let state=imported.state.unwrap();assert_eq!(state.cards[0].id,legacy.cards[0].id);assert_eq!(state.settings.quote_provider_id,"tencent");
-        let again=db.load_business_state_with_defaults(Some(sample_state_with_lane("must-not-reseed")),Some(defaults)).unwrap().state.unwrap();
-        assert_eq!(again.lanes[0].id,legacy.lanes[0].id);assert_eq!(again.settings.quote_provider_id,"tencent");
+        let mut db = test_db();
+        let legacy = sample_state();
+        let mut defaults = legacy.settings.clone();
+        defaults.quote_provider_id = "sina".into();
+        let imported = db
+            .load_business_state_with_defaults(Some(legacy.clone()), Some(defaults.clone()))
+            .unwrap();
+        assert!(imported.legacy_imported);
+        let state = imported.state.unwrap();
+        assert_eq!(state.cards[0].id, legacy.cards[0].id);
+        assert_eq!(state.settings.quote_provider_id, "tencent");
+        let again = db
+            .load_business_state_with_defaults(
+                Some(sample_state_with_lane("must-not-reseed")),
+                Some(defaults),
+            )
+            .unwrap()
+            .state
+            .unwrap();
+        assert_eq!(again.lanes[0].id, legacy.lanes[0].id);
+        assert_eq!(again.settings.quote_provider_id, "tencent");
     }
     #[test]
     fn native_defaults_preserve_a_deliberately_empty_board_after_restart() {
-        let mut db=test_db();let initial=sample_state().settings;
-        db.load_business_state_with_defaults(None,Some(initial.clone())).unwrap();
-        let response=db.load_business_state_with_defaults(Some(sample_state()),Some(initial)).unwrap();
-        assert!(!response.legacy_imported);let state=response.state.unwrap();assert!(state.lanes.is_empty()&&state.cards.is_empty());
+        let mut db = test_db();
+        let initial = sample_state().settings;
+        db.load_business_state_with_defaults(None, Some(initial.clone()))
+            .unwrap();
+        let response = db
+            .load_business_state_with_defaults(Some(sample_state()), Some(initial))
+            .unwrap();
+        assert!(!response.legacy_imported);
+        let state = response.state.unwrap();
+        assert!(state.lanes.is_empty() && state.cards.is_empty());
     }
     #[test]
     fn saves_and_loads_business_state() {
@@ -3994,8 +4120,18 @@ mod tests {
     fn task_notification_setting_migrates_and_saves_independently() {
         let mut db = test_db();
         db.save_business_state(sample_state()).unwrap();
-        db.connection.execute("ALTER TABLE app_settings DROP COLUMN notify_task_completed_enabled", []).unwrap();
-        db.connection.execute("DELETE FROM schema_migrations WHERE version=?", [TASK_NOTIFICATION_SCHEMA_VERSION]).unwrap();
+        db.connection
+            .execute(
+                "ALTER TABLE app_settings DROP COLUMN notify_task_completed_enabled",
+                [],
+            )
+            .unwrap();
+        db.connection
+            .execute(
+                "DELETE FROM schema_migrations WHERE version=?",
+                [TASK_NOTIFICATION_SCHEMA_VERSION],
+            )
+            .unwrap();
         db.run_migrations().unwrap();
         let mut settings = db.load_app_settings().unwrap();
         assert!(settings.notify_task_completed_enabled);
@@ -4006,7 +4142,10 @@ mod tests {
         assert!(!loaded.notify_task_completed_enabled);
         assert_eq!(loaded.notifications_enabled, original_global);
         let mut legacy = serde_json::to_value(&loaded).unwrap();
-        legacy.as_object_mut().unwrap().remove("notifyTaskCompletedEnabled");
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("notifyTaskCompletedEnabled");
         let restored: AppSettingsPayload = serde_json::from_value(legacy).unwrap();
         assert!(restored.notify_task_completed_enabled);
     }
@@ -4441,70 +4580,215 @@ mod tests {
 
     #[test]
     fn flexible_task_backup_preserves_scope_and_mode_without_replaying_wechat_results() {
-        let mut source=test_db();source.save_business_state(sample_state_with_lane("task-lane")).unwrap();
-        let task=crate::research::schedules::save(&source.connection,crate::research::schedules::SaveSchedule{
-            task:None,card:String::new(),goal:"按自由要求处理栏目".into(),language:"zh-CN".into(),
-            schedule:crate::research::schedules::Schedule{kind:"daily".into(),time:"18:00".into(),date:None,weekdays:vec![],time_zone:"Asia/Shanghai".into()},enabled:false,
-            target:Some(crate::research::task_targets::Target::Lane{lane:"task-lane".into()}),
-            delivery:Some(crate::research::task_targets::Delivery{success:true,failure:false,content:"full".into()}),task_mode:Some("snapshot".into())
-        },1_790_000_000).unwrap();
-        crate::research::queue(&source.connection,&task,"自由标题",false).unwrap();crate::research::task_targets::run_snapshots(&source.connection).unwrap();
-        let manifest=source.export_backup_manifest(serde_json::json!({})).unwrap();
-        assert!(!manifest.data.tables.contains_key("weixin_notification_settings"));
-        let mut target=test_db();target.save_business_state(sample_state_with_lane("before-restore")).unwrap();target.import_backup(&manifest).unwrap();
-        let (scope,mode):(String,String)=target.connection.query_row("SELECT target_json,task_mode FROM research_tasks WHERE id=?",[&task],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
-        assert!(scope.contains("task-lane"));assert_eq!(mode,"snapshot");
-        let suppressed:i64=target.connection.query_row("SELECT count(*) FROM weixin_outbox WHERE id LIKE 'result-%' AND status='suppressed'",[],|r|r.get(0)).unwrap();assert_eq!(suppressed,1);
-        let enabled:bool=target.connection.query_row("SELECT enabled FROM weixin_config",[],|r|r.get(0)).unwrap();assert!(!enabled);
-        let mut invalid=manifest.clone();invalid.data.tables.get_mut("research_tasks").unwrap()[0].insert("task_mode".into(),JsonValue::String("shell".into()));assert!(target.validate_backup(&invalid).is_err());
+        let mut source = test_db();
+        source
+            .save_business_state(sample_state_with_lane("task-lane"))
+            .unwrap();
+        let task = crate::research::schedules::save(
+            &source.connection,
+            crate::research::schedules::SaveSchedule {
+                task: None,
+                card: String::new(),
+                goal: "按自由要求处理栏目".into(),
+                language: "zh-CN".into(),
+                schedule: crate::research::schedules::Schedule {
+                    kind: "daily".into(),
+                    time: "18:00".into(),
+                    date: None,
+                    weekdays: vec![],
+                    time_zone: "Asia/Shanghai".into(),
+                },
+                enabled: false,
+                target: Some(crate::research::task_targets::Target::Lane {
+                    lane: "task-lane".into(),
+                }),
+                delivery: Some(crate::research::task_targets::Delivery {
+                    success: true,
+                    failure: false,
+                    content: "full".into(),
+                }),
+                task_mode: Some("snapshot".into()),
+            },
+            1_790_000_000,
+        )
+        .unwrap();
+        crate::research::queue(&source.connection, &task, "自由标题", false).unwrap();
+        crate::research::task_targets::run_snapshots(&source.connection).unwrap();
+        let manifest = source
+            .export_backup_manifest(serde_json::json!({}))
+            .unwrap();
+        assert!(!manifest
+            .data
+            .tables
+            .contains_key("weixin_notification_settings"));
+        let mut target = test_db();
+        target
+            .save_business_state(sample_state_with_lane("before-restore"))
+            .unwrap();
+        target.import_backup(&manifest).unwrap();
+        let (scope, mode): (String, String) = target
+            .connection
+            .query_row(
+                "SELECT target_json,task_mode FROM research_tasks WHERE id=?",
+                [&task],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert!(scope.contains("task-lane"));
+        assert_eq!(mode, "snapshot");
+        let suppressed:i64=target.connection.query_row("SELECT count(*) FROM weixin_outbox WHERE id LIKE 'result-%' AND status='suppressed'",[],|r|r.get(0)).unwrap();
+        assert_eq!(suppressed, 1);
+        let enabled: bool = target
+            .connection
+            .query_row("SELECT enabled FROM weixin_config", [], |r| r.get(0))
+            .unwrap();
+        assert!(!enabled);
+        let mut invalid = manifest.clone();
+        invalid.data.tables.get_mut("research_tasks").unwrap()[0]
+            .insert("task_mode".into(), JsonValue::String("shell".into()));
+        assert!(target.validate_backup(&invalid).is_err());
     }
 
     fn legacy_v6_task_backup() -> BackupManifestV1 {
-        let mut source=test_db();source.save_business_state(sample_state()).unwrap();
-        let card=source.load_cards().unwrap().remove(0);
+        let mut source = test_db();
+        source.save_business_state(sample_state()).unwrap();
+        let card = source.load_cards().unwrap().remove(0);
         source.connection.execute("INSERT INTO research_tasks(id,instrument,stock_name,card,scope,goal,created,language,schedule_json,schedule_enabled,next_due) VALUES('legacy-task',?1,?2,?3,'{}','Legacy research',1,'zh-CN',?4,1,1)",params![format!("CN:{}:{}",card.market,card.symbol),card.name,card.id,r#"{"kind":"daily","time":"18:00","date":null,"weekdays":[],"timeZone":"Asia/Shanghai"}"#]).unwrap();
         source.connection.execute("INSERT INTO research_runs(id,task_id,question,created,status,report) VALUES('legacy-completed','legacy-task','Saved research',1,'completed','saved report'),('legacy-running','legacy-task','Pending research',2,'running','')",[]).unwrap();
-        let mut manifest=source.export_backup_manifest(serde_json::json!({})).unwrap();manifest.format_version=6;
-        for (table,fields) in [("app_settings",vec!["notify_task_completed_enabled"]),("research_tasks",vec!["target_json","delivery_json","task_mode"]),("research_runs",vec!["delivery_json","task_mode","delivery_decision","notify_on_finish"])]{
-            for row in manifest.data.tables.get_mut(table).unwrap(){for field in &fields{row.remove(*field);}}
+        let mut manifest = source
+            .export_backup_manifest(serde_json::json!({}))
+            .unwrap();
+        manifest.format_version = 6;
+        for (table, fields) in [
+            ("app_settings", vec!["notify_task_completed_enabled"]),
+            (
+                "research_tasks",
+                vec!["target_json", "delivery_json", "task_mode"],
+            ),
+            (
+                "research_runs",
+                vec![
+                    "delivery_json",
+                    "task_mode",
+                    "delivery_decision",
+                    "notify_on_finish",
+                ],
+            ),
+        ] {
+            for row in manifest.data.tables.get_mut(table).unwrap() {
+                for field in &fields {
+                    row.remove(*field);
+                }
+            }
         }
         manifest
     }
 
     #[test]
     fn legacy_v6_task_fields_receive_safe_defaults_and_restore_preserves_reports() {
-        let manifest=legacy_v6_task_backup();let mut target=test_db();target.save_business_state(sample_state()).unwrap();
-        target.connection.execute("UPDATE weixin_config SET enabled=1,results=1,commands=1",[]).unwrap();
-        target.validate_backup(&manifest).unwrap();target.import_backup(&manifest).unwrap();
+        let manifest = legacy_v6_task_backup();
+        let mut target = test_db();
+        target.save_business_state(sample_state()).unwrap();
+        target
+            .connection
+            .execute(
+                "UPDATE weixin_config SET enabled=1,results=1,commands=1",
+                [],
+            )
+            .unwrap();
+        target.validate_backup(&manifest).unwrap();
+        target.import_backup(&manifest).unwrap();
         let (mode,scope,delivery,enabled):(String,Option<String>,Option<String>,bool)=target.connection.query_row("SELECT task_mode,target_json,delivery_json,schedule_enabled FROM research_tasks",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
-        assert_eq!(mode,"research");assert_eq!(scope,None);assert_eq!(delivery,None);assert!(!enabled);
+        assert_eq!(mode, "research");
+        assert_eq!(scope, None);
+        assert_eq!(delivery, None);
+        assert!(!enabled);
         let (report,mode,decision,notify):(String,String,i64,i64)=target.connection.query_row("SELECT report,task_mode,delivery_decision,notify_on_finish FROM research_runs WHERE id='legacy-completed'",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))).unwrap();
-        assert_eq!(report,"saved report");assert_eq!(mode,"research");assert_eq!(decision,1);assert_eq!(notify,0);
-        assert_eq!(target.connection.query_row("SELECT status FROM research_runs WHERE id='legacy-running'",[],|r|r.get::<_,String>(0)).unwrap(),"interrupted");
-        assert!(target.load_settings().unwrap().notify_task_completed_enabled);
-        assert!(!target.connection.query_row("SELECT enabled FROM weixin_config",[],|r|r.get::<_,bool>(0)).unwrap());
+        assert_eq!(report, "saved report");
+        assert_eq!(mode, "research");
+        assert_eq!(decision, 1);
+        assert_eq!(notify, 0);
+        assert_eq!(
+            target
+                .connection
+                .query_row(
+                    "SELECT status FROM research_runs WHERE id='legacy-running'",
+                    [],
+                    |r| r.get::<_, String>(0)
+                )
+                .unwrap(),
+            "interrupted"
+        );
+        assert!(
+            target
+                .load_settings()
+                .unwrap()
+                .notify_task_completed_enabled
+        );
+        assert!(!target
+            .connection
+            .query_row("SELECT enabled FROM weixin_config", [], |r| r
+                .get::<_, bool>(0))
+            .unwrap());
     }
 
     #[test]
     fn legacy_defaults_do_not_hide_invalid_values_required_fields_or_current_format_damage() {
-        let target=test_db();let manifest=legacy_v6_task_backup();
-        let mut null_mode=manifest.clone();null_mode.data.tables.get_mut("research_tasks").unwrap()[0].insert("task_mode".into(),JsonValue::Null);assert!(target.validate_backup(&null_mode).unwrap_err().contains("empty required"));
-        let mut missing_goal=manifest.clone();missing_goal.data.tables.get_mut("research_tasks").unwrap()[0].remove("goal");assert!(target.validate_backup(&missing_goal).is_err());
-        let mut unknown=manifest.clone();unknown.data.tables.get_mut("research_tasks").unwrap()[0].insert("unknown_field".into(),JsonValue::String("not supported".into()));assert!(target.validate_backup(&unknown).is_err());
-        let mut current=manifest.clone();current.format_version=BACKUP_FORMAT_VERSION;assert!(target.validate_backup(&current).is_err());
+        let target = test_db();
+        let manifest = legacy_v6_task_backup();
+        let mut null_mode = manifest.clone();
+        null_mode.data.tables.get_mut("research_tasks").unwrap()[0]
+            .insert("task_mode".into(), JsonValue::Null);
+        assert!(target
+            .validate_backup(&null_mode)
+            .unwrap_err()
+            .contains("empty required"));
+        let mut missing_goal = manifest.clone();
+        missing_goal.data.tables.get_mut("research_tasks").unwrap()[0].remove("goal");
+        assert!(target.validate_backup(&missing_goal).is_err());
+        let mut unknown = manifest.clone();
+        unknown.data.tables.get_mut("research_tasks").unwrap()[0].insert(
+            "unknown_field".into(),
+            JsonValue::String("not supported".into()),
+        );
+        assert!(target.validate_backup(&unknown).is_err());
+        let mut current = manifest.clone();
+        current.format_version = BACKUP_FORMAT_VERSION;
+        assert!(target.validate_backup(&current).is_err());
     }
 
     #[test]
     #[ignore = "requires STOCKWATCH_BACKUP_TEST_PATH; restores only into an in-memory database"]
     fn external_backup_import_in_memory() {
-        let path=std::env::var("STOCKWATCH_BACKUP_TEST_PATH").expect("set a backup path for read-only verification");
-        let original=fs::read(&path).unwrap();let (manifest, _)=read_backup_manifest(&path, None).unwrap();
-        let mut target=StorageDb{connection:Connection::open_in_memory().unwrap()};target.run_migrations().unwrap();target.save_business_state(sample_state()).unwrap();
-        target.validate_backup(&manifest).unwrap();target.import_backup(&manifest).unwrap();
-        for table in ["stock_cards","stock_lanes","stock_trades","research_tasks","research_runs"] {
-            assert_eq!(target.table_count(table).unwrap(),backup_rows(&manifest,table).unwrap().len() as i64,"{table}");
+        let path = std::env::var("STOCKWATCH_BACKUP_TEST_PATH")
+            .expect("set a backup path for read-only verification");
+        let original = fs::read(&path).unwrap();
+        let (manifest, _) = read_backup_manifest(&path, None).unwrap();
+        let mut target = StorageDb {
+            connection: Connection::open_in_memory().unwrap(),
+        };
+        target.run_migrations().unwrap();
+        target.save_business_state(sample_state()).unwrap();
+        target.validate_backup(&manifest).unwrap();
+        target.import_backup(&manifest).unwrap();
+        for table in [
+            "stock_cards",
+            "stock_lanes",
+            "stock_trades",
+            "research_tasks",
+            "research_runs",
+        ] {
+            assert_eq!(
+                target.table_count(table).unwrap(),
+                backup_rows(&manifest, table).unwrap().len() as i64,
+                "{table}"
+            );
         }
-        assert_eq!(fs::read(&path).unwrap(),original,"source backup must stay unchanged");
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            original,
+            "source backup must stay unchanged"
+        );
     }
 
     #[test]
@@ -4524,29 +4808,67 @@ mod tests {
             .append_alert_events(vec![sample_alert_event("source-event")])
             .unwrap();
         source.save_quote_cache(vec![sample_quote(123.45)]).unwrap();
-        crate::research::archive::preserve(&source.connection,&source.load_cards().unwrap()[0].id).unwrap();
+        crate::research::archive::preserve(&source.connection, &source.load_cards().unwrap()[0].id)
+            .unwrap();
         let (selection_input, mut selection_request) = crate::selection::engine::tests::fixture();
-        let condition_draft=crate::selection::drafts::tests::sample_draft();
-        selection_request.draft=Some(condition_draft.clone());
+        let condition_draft = crate::selection::drafts::tests::sample_draft();
+        selection_request.draft = Some(condition_draft.clone());
         source.connection.execute("INSERT INTO selection_condition_drafts(id,request_key,created_at_ms,request_text,model,status,payload,attempted) VALUES(?1,'draft-backup-key',?2,?3,?4,'completed',?5,1)",params![condition_draft.draft_id,condition_draft.created_at_ms,condition_draft.request_text,condition_draft.model,serde_json::to_string(&condition_draft).unwrap()]).unwrap();
         source.connection.execute("INSERT INTO selection_condition_drafts(id,request_key,created_at_ms,request_text,model,status,attempted) VALUES('draft-in-flight','draft-live-key',1000,'股价30元','fixture-model','running',1)",[]).unwrap();
-        let selection_run = crate::selection::repository::save(&mut source.connection,"backup-selection",selection_input,selection_request).unwrap();
-        let lead_bundle=crate::selection::company_leads::save(&mut source.connection,&selection_run.id,"CN:SH:600000",crate::selection::company_leads::tests::sample_snapshot()).unwrap();
-        let research_task=crate::selection::handoff::create(&mut source.connection,crate::selection::handoff::Request{
-            run_id:selection_run.id.clone(),instrument_id:"CN:SH:600000".into(),goal:"备份研究上下文".into(),language:"zh-CN".into(),capabilities:vec![]
-        }).unwrap();
-        let queued_task=crate::selection::handoff::create(&mut source.connection,crate::selection::handoff::Request{
-            run_id:selection_run.id.clone(),instrument_id:"CN:SH:600000".into(),goal:"另一个研究任务".into(),language:"zh-CN".into(),capabilities:vec![]
-        }).unwrap();
-        for status in ["queued","running","completed"] {
-            let task=if status=="queued" {&queued_task.task} else {&research_task.task};
+        let selection_run = crate::selection::repository::save(
+            &mut source.connection,
+            "backup-selection",
+            selection_input,
+            selection_request,
+        )
+        .unwrap();
+        let lead_bundle = crate::selection::company_leads::save(
+            &mut source.connection,
+            &selection_run.id,
+            "CN:SH:600000",
+            crate::selection::company_leads::tests::sample_snapshot(),
+        )
+        .unwrap();
+        let research_task = crate::selection::handoff::create(
+            &mut source.connection,
+            crate::selection::handoff::Request {
+                run_id: selection_run.id.clone(),
+                instrument_id: "CN:SH:600000".into(),
+                goal: "备份研究上下文".into(),
+                language: "zh-CN".into(),
+                capabilities: vec![],
+            },
+        )
+        .unwrap();
+        let queued_task = crate::selection::handoff::create(
+            &mut source.connection,
+            crate::selection::handoff::Request {
+                run_id: selection_run.id.clone(),
+                instrument_id: "CN:SH:600000".into(),
+                goal: "另一个研究任务".into(),
+                language: "zh-CN".into(),
+                capabilities: vec![],
+            },
+        )
+        .unwrap();
+        for status in ["queued", "running", "completed"] {
+            let task = if status == "queued" {
+                &queued_task.task
+            } else {
+                &research_task.task
+            };
             source.connection.execute("INSERT INTO research_runs(id,task_id,question,created,status,report) VALUES(?1,?2,'test',1,?3,'saved report')",params![format!("backup-{status}"),task,status]).unwrap();
         }
         source.connection.execute("INSERT INTO research_tool_events(run_id,call_id,tool,status,created) VALUES('backup-running','call-1','web_search','running',1)",[]).unwrap();
         source.connection.execute("UPDATE research_tasks SET schedule_json=?1,schedule_enabled=1,next_due=1 WHERE id=?2",params![r#"{"kind":"daily","time":"09:00","date":null,"weekdays":[],"timeZone":"Asia/Shanghai"}"#,&research_task.task]).unwrap();
-        crate::selection::preferences::save(&source.connection,crate::selection::preferences::Defaults{
-            provider_id:"sina".into(),request:selection_run.request.clone()
-        }).unwrap();
+        crate::selection::preferences::save(
+            &source.connection,
+            crate::selection::preferences::Defaults {
+                provider_id: "sina".into(),
+                request: selection_run.request.clone(),
+            },
+        )
+        .unwrap();
         source.connection.execute(
             "UPDATE app_settings SET launch_at_login_enabled = 0, codex_cli_path = 'source-local-path' WHERE id = ?1",
             params![SETTINGS_ID],
@@ -4560,11 +4882,19 @@ mod tests {
             .unwrap();
 
         let mut corrupt_selection = manifest.clone();
-        let row = &mut corrupt_selection.data.tables.get_mut("selection_runs").unwrap()[0];
-        let mut payload: JsonValue = serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
+        let row = &mut corrupt_selection
+            .data
+            .tables
+            .get_mut("selection_runs")
+            .unwrap()[0];
+        let mut payload: JsonValue =
+            serde_json::from_str(row["payload"].as_str().unwrap()).unwrap();
         payload["result"]["coverage"]["matching"] = JsonValue::from(99);
-        row.insert("payload".into(),JsonValue::String(payload.to_string()));
-        assert!(source.validate_backup(&corrupt_selection).unwrap_err().contains("integrity"));
+        row.insert("payload".into(), JsonValue::String(payload.to_string()));
+        assert!(source
+            .validate_backup(&corrupt_selection)
+            .unwrap_err()
+            .contains("integrity"));
 
         assert!(!manifest.data.tables.contains_key("quote_cache"));
         assert!(manifest.data.tables["app_settings"][0]
@@ -4588,43 +4918,134 @@ mod tests {
             params![SETTINGS_ID],
         ).unwrap();
         target.import_backup(&manifest).unwrap();
-        let restored_selection = crate::selection::repository::get(&target.connection,&selection_run.id).unwrap();
-        assert_eq!(restored_selection.fingerprint,selection_run.fingerprint);
-        assert_eq!(crate::selection::drafts::get(&target.connection,"draft-backup").unwrap().draft.unwrap().version,crate::selection::drafts::VERSION);
-        assert_eq!(crate::selection::drafts::get(&target.connection,"draft-in-flight").unwrap().status,"interrupted");
-        let mut version_four=manifest.clone();version_four.format_version=4;
-        version_four.data.tables.retain(|t,_|backup_table_version(t)<=4);
-        for row in version_four.data.tables.get_mut("research_runs").unwrap(){row.remove("selection_review");}
+        let restored_selection =
+            crate::selection::repository::get(&target.connection, &selection_run.id).unwrap();
+        assert_eq!(restored_selection.fingerprint, selection_run.fingerprint);
+        assert_eq!(
+            crate::selection::drafts::get(&target.connection, "draft-backup")
+                .unwrap()
+                .draft
+                .unwrap()
+                .version,
+            crate::selection::drafts::VERSION
+        );
+        assert_eq!(
+            crate::selection::drafts::get(&target.connection, "draft-in-flight")
+                .unwrap()
+                .status,
+            "interrupted"
+        );
+        let mut version_four = manifest.clone();
+        version_four.format_version = 4;
+        version_four
+            .data
+            .tables
+            .retain(|t, _| backup_table_version(t) <= 4);
+        for row in version_four.data.tables.get_mut("research_runs").unwrap() {
+            row.remove("selection_review");
+        }
         target.import_backup(&version_four).unwrap();
-        let mut version_three=manifest.clone();version_three.format_version=3;version_three.data.tables.retain(|t,_|backup_table_version(t)<=3);version_three.data.tables.remove("selection_condition_drafts");
+        let mut version_three = manifest.clone();
+        version_three.format_version = 3;
+        version_three
+            .data
+            .tables
+            .retain(|t, _| backup_table_version(t) <= 3);
+        version_three
+            .data
+            .tables
+            .remove("selection_condition_drafts");
         target.import_backup(&version_three).unwrap();
-        assert_eq!(target.table_count("selection_condition_drafts").unwrap(),0);
-        assert!(crate::selection::repository::get(&target.connection,&selection_run.id).unwrap().request.draft.is_some());
-        assert_eq!(crate::selection::company_leads::latest(&target.connection,&selection_run.id,"CN:SH:600000").unwrap().unwrap().id,lead_bundle.id);
-        assert!(!crate::selection::preferences::load(&target.connection).unwrap().unwrap().request.confirmed);
-        assert_eq!(backup_preview(&manifest).counts.selection_runs,1);
-        assert_eq!(backup_preview(&manifest).counts.research_runs,3);
-        assert_eq!(target.table_count("removed_card_archives").unwrap(),1);
-        let restored_task=crate::research::list_tasks(&target.connection).unwrap();
-        assert_eq!(restored_task[0]["publicOnly"],true);
-        assert_eq!(restored_task[0]["selectionReferenceAvailable"],true);
-        assert_eq!(restored_task[0]["scheduleEnabled"],false);
-        assert_eq!(target.connection.query_row("SELECT count(*) FROM research_runs WHERE status='interrupted'",[],|r|r.get::<_,i64>(0)).unwrap(),2);
-        assert_eq!(target.connection.query_row("SELECT report FROM research_runs WHERE id='backup-completed'",[],|r|r.get::<_,String>(0)).unwrap(),"saved report");
-        let mut missing_task=manifest.clone();missing_task.data.tables.get_mut("research_runs").unwrap()[0].insert("task_id".into(),JsonValue::String("missing-task".into()));
-        assert!(target.validate_backup(&missing_task).unwrap_err().contains("reference"));
-        let mut invalid_scope=manifest.clone();invalid_scope.data.tables.get_mut("research_tasks").unwrap()[0].insert("scope".into(),JsonValue::String(r#"{"plans":true}"#.into()));
-        assert!(target.validate_backup(&invalid_scope).unwrap_err().contains("scope"));
-        let mut version_two=manifest.clone();version_two.format_version=2;version_two.data.tables.retain(|t,_|backup_table_version(t)<=2);
-        version_two.data.tables.retain(|table,_|!crate::research::backup::TABLES.contains(&table.as_str()));
+        assert_eq!(target.table_count("selection_condition_drafts").unwrap(), 0);
+        assert!(
+            crate::selection::repository::get(&target.connection, &selection_run.id)
+                .unwrap()
+                .request
+                .draft
+                .is_some()
+        );
+        assert_eq!(
+            crate::selection::company_leads::latest(
+                &target.connection,
+                &selection_run.id,
+                "CN:SH:600000"
+            )
+            .unwrap()
+            .unwrap()
+            .id,
+            lead_bundle.id
+        );
+        assert!(
+            !crate::selection::preferences::load(&target.connection)
+                .unwrap()
+                .unwrap()
+                .request
+                .confirmed
+        );
+        assert_eq!(backup_preview(&manifest).counts.selection_runs, 1);
+        assert_eq!(backup_preview(&manifest).counts.research_runs, 3);
+        assert_eq!(target.table_count("removed_card_archives").unwrap(), 1);
+        let restored_task = crate::research::list_tasks(&target.connection).unwrap();
+        assert_eq!(restored_task[0]["publicOnly"], true);
+        assert_eq!(restored_task[0]["selectionReferenceAvailable"], true);
+        assert_eq!(restored_task[0]["scheduleEnabled"], false);
+        assert_eq!(
+            target
+                .connection
+                .query_row(
+                    "SELECT count(*) FROM research_runs WHERE status='interrupted'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            target
+                .connection
+                .query_row(
+                    "SELECT report FROM research_runs WHERE id='backup-completed'",
+                    [],
+                    |r| r.get::<_, String>(0)
+                )
+                .unwrap(),
+            "saved report"
+        );
+        let mut missing_task = manifest.clone();
+        missing_task.data.tables.get_mut("research_runs").unwrap()[0]
+            .insert("task_id".into(), JsonValue::String("missing-task".into()));
+        assert!(target
+            .validate_backup(&missing_task)
+            .unwrap_err()
+            .contains("reference"));
+        let mut invalid_scope = manifest.clone();
+        invalid_scope.data.tables.get_mut("research_tasks").unwrap()[0].insert(
+            "scope".into(),
+            JsonValue::String(r#"{"plans":true}"#.into()),
+        );
+        assert!(target
+            .validate_backup(&invalid_scope)
+            .unwrap_err()
+            .contains("scope"));
+        let mut version_two = manifest.clone();
+        version_two.format_version = 2;
+        version_two
+            .data
+            .tables
+            .retain(|t, _| backup_table_version(t) <= 2);
+        version_two
+            .data
+            .tables
+            .retain(|table, _| !crate::research::backup::TABLES.contains(&table.as_str()));
         version_two.data.tables.remove("selection_condition_drafts");
         target.import_backup(&version_two).unwrap();
-        assert_eq!(target.table_count("research_tasks").unwrap(),0);
-        assert!(crate::selection::repository::get(&target.connection,&selection_run.id).is_ok());
-        version_two.data.tables.remove("selection_configs");version_two.data.tables.remove("selection_company_leads");
+        assert_eq!(target.table_count("research_tasks").unwrap(), 0);
+        assert!(crate::selection::repository::get(&target.connection, &selection_run.id).is_ok());
+        version_two.data.tables.remove("selection_configs");
+        version_two.data.tables.remove("selection_company_leads");
         target.import_backup(&version_two).unwrap();
-        assert_eq!(target.table_count("selection_company_leads").unwrap(),0);
-        assert_eq!(target.table_count("selection_runs").unwrap(),1);
+        assert_eq!(target.table_count("selection_company_leads").unwrap(), 0);
+        assert_eq!(target.table_count("selection_runs").unwrap(), 1);
 
         let state = target.load_business_state(None).unwrap().state.unwrap();
         assert_eq!(state.lanes[0].id, "source-lane");
@@ -4641,11 +5062,18 @@ mod tests {
         target.import_backup(&legacy).unwrap();
         let mut version_one = legacy.clone();
         version_one.format_version = 1;
-        version_one.data.tables.retain(|table,_|!table.starts_with("selection_")&&!crate::research::backup::TABLES.contains(&table.as_str()));
+        version_one.data.tables.retain(|table, _| {
+            !table.starts_with("selection_")
+                && !crate::research::backup::TABLES.contains(&table.as_str())
+        });
         target.import_backup(&version_one).unwrap();
-        assert!(crate::selection::repository::history(&target.connection).unwrap().is_empty());
-        assert!(crate::selection::preferences::load(&target.connection).unwrap().is_none());
-        assert_eq!(target.table_count("selection_company_leads").unwrap(),0);
+        assert!(crate::selection::repository::history(&target.connection)
+            .unwrap()
+            .is_empty());
+        assert!(crate::selection::preferences::load(&target.connection)
+            .unwrap()
+            .is_none());
+        assert_eq!(target.table_count("selection_company_leads").unwrap(), 0);
         assert!(target.load_cards().unwrap()[0]
             .planned_buy_quantity
             .is_none());
@@ -4754,10 +5182,19 @@ mod tests {
         row.remove("auto_refresh_mode");
         row.insert("auto_refresh_enabled".into(), JsonValue::from(1));
         db.import_backup(&legacy).unwrap();
-        assert_eq!(db.load_settings().unwrap().auto_refresh_mode, Some(AutoRefreshMode::On));
+        assert_eq!(
+            db.load_settings().unwrap().auto_refresh_mode,
+            Some(AutoRefreshMode::On)
+        );
         db.import_backup(&backup).unwrap();
-        assert_eq!(db.load_settings().unwrap().auto_refresh_mode, Some(AutoRefreshMode::Smart));
-        assert_eq!(db.toggle_auto_refresh_enabled().unwrap().auto_refresh_mode, Some(AutoRefreshMode::Off));
+        assert_eq!(
+            db.load_settings().unwrap().auto_refresh_mode,
+            Some(AutoRefreshMode::Smart)
+        );
+        assert_eq!(
+            db.toggle_auto_refresh_enabled().unwrap().auto_refresh_mode,
+            Some(AutoRefreshMode::Off)
+        );
     }
 
     #[test]
@@ -4788,7 +5225,10 @@ mod tests {
         assert_eq!(loaded.data.tables["stock_lanes"].len(), 1);
         let live_counts = db.portable_counts().unwrap();
         let preview_counts = backup_preview(&loaded).counts;
-        assert_eq!(serde_json::to_value(live_counts).unwrap(), serde_json::to_value(preview_counts).unwrap());
+        assert_eq!(
+            serde_json::to_value(live_counts).unwrap(),
+            serde_json::to_value(preview_counts).unwrap()
+        );
         let _ = fs::remove_dir_all(dir);
     }
 

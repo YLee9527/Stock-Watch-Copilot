@@ -52,7 +52,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
     const listeners = new Map<string, number[]>();
     const added = new Set<string>();
     let nextCallbackId = 1;
-    let cancelled = false;
+    let refreshAttempt = 0;
     let quoteGenerationId = "quote-generation-001";
     let membershipGenerationId = "membership-generation-001";
     const selectionCoverage = { universe:3,identityEligible:0,computable:0,riskChecked:0,matching:0,previewMatching:1,primaryExclusions:{board_unknown:3},missingByIndustry:{unknown:3},missingByMarket:{SH:1,SZ:1,BJ:1},missingBySize:{unknown:1,"100bnPlus":2} };
@@ -210,7 +210,10 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return null;
       }
       if (command.startsWith("plugin:window|")) return null;
-      if (command === "load_business_state") return { state: null, legacyImported: false };
+      if (command === "load_business_state") return {
+        state: { lanes: [{ id: "fixture-lane", name: "测试自选", sortOrder: 0, createdAt: fetchedAt, updatedAt: fetchedAt }], cards: [] },
+        legacyImported: false
+      };
       if (command === "load_market_nodes") return [
         { providerId: "sina", nodeId: "hs_a", parentId: null, name: "沪深京 A 股", kind: "market", path: [], fetchedAt },
         { providerId: "sina", nodeId: "bj_a", parentId: null, name: "北交所", kind: "market", path: [], fetchedAt }
@@ -249,10 +252,10 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return { rows: filtered, total: filtered.length, page: 1, pageSize: 50, quoteGenerationId, membershipGenerationId, nodeId: "hs_a" };
       }
       if (command === "refresh_market_snapshot") {
-        cancelled = false;
-        window.setTimeout(() => { if (!cancelled) emitEvent("market-sync-progress", syncStatus("running", 1)); }, 150);
+        const attempt = ++refreshAttempt;
+        window.setTimeout(() => { if (attempt === refreshAttempt) emitEvent("market-sync-progress", syncStatus("running", 1)); }, 150);
         window.setTimeout(() => {
-          if (cancelled) return;
+          if (attempt !== refreshAttempt) return;
           selectionTime+=1000;
           quoteGenerationId = "quote-generation-002";
           membershipGenerationId = "membership-generation-002";
@@ -262,7 +265,7 @@ export async function installMarketCenterFixture(page: Page, withSelection = fal
         return syncStatus("running", 0);
       }
       if (command === "cancel_market_snapshot_refresh") {
-        cancelled = true;
+        refreshAttempt += 1;
         return syncStatus("failed", 0, { code: "Cancelled", message: "fixture sync cancelled", providerId: "sina", operation: "refresh", retryable: false });
       }
       if (command === "add_market_stock_to_lane") {

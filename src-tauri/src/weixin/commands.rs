@@ -2,7 +2,15 @@ use super::{err, now};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
-fn default_delivery(db:&Connection)->Result<String,String>{let c=super::notifications::load(db)?.0;serde_json::to_string(&crate::research::task_targets::Delivery{success:c.default_task_success,failure:c.default_task_failure,content:c.default_task_content}).map_err(err)}
+fn default_delivery(db: &Connection) -> Result<String, String> {
+    let c = super::notifications::load(db)?.0;
+    serde_json::to_string(&crate::research::task_targets::Delivery {
+        success: c.default_task_success,
+        failure: c.default_task_failure,
+        content: c.default_task_content,
+    })
+    .map_err(err)
+}
 
 pub const HELP: &str = "股票研究助手（仅绑定账号可用）\n研究 002463 近期基本面如何？\n追问 <完整任务ID> 进一步核查订单\n定时 002463 每天 16:00 收盘复盘\n定时支持：每天、工作日、交易日\n任务 — 查看最近任务\n报告 <完整任务ID> — 查看公开报告\n确认 <草案编号> — 确认执行或保存计划（10分钟有效）\n研究与追问会使用模型额度；仅支持已加入看板的 A 股。";
 fn card(db: &Connection, query: &str) -> Result<(String, String, String, String), String> {

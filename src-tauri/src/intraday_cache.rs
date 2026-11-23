@@ -66,7 +66,10 @@ fn validate_key(db: &Connection, market: &str, symbol: &str, date: &str) -> Resu
 fn validate(db: &Connection, series: &Series) -> Result<(), String> {
     validate_key(db, &series.market, &series.symbol, &series.trading_date)?;
     if series.kind != "intraday"
-        || !matches!(series.chart_provider_id.as_str(), "sina" | "tencent" | "eastmoney" | "tonghuashun")
+        || !matches!(
+            series.chart_provider_id.as_str(),
+            "sina" | "tencent" | "eastmoney" | "tonghuashun"
+        )
         || series.provider_symbol.len() > 64
         || series.points.is_empty()
         || series.points.len() > 1500
@@ -243,7 +246,9 @@ mod tests {
             save(&mut db, series).unwrap();
         }
         for provider in ["eastmoney", "tonghuashun"] {
-            let loaded = read(&db, "SZ", "000960", date, &[provider.into()]).unwrap().unwrap();
+            let loaded = read(&db, "SZ", "000960", date, &[provider.into()])
+                .unwrap()
+                .unwrap();
             assert_eq!(loaded.chart_provider_id, provider);
         }
     }

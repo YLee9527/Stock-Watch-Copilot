@@ -148,9 +148,10 @@ test("opens the P&L calendar between add stock and refresh", async ({ page }) =>
 
 test("separates remote preview from the stable market scanner", async ({ page }) => {
   await page.goto("/#/market");
-  await expect(page.getByRole("heading", { name: /A 股市场中心|A-Share Market Center/ })).toBeVisible();
-  await expect(page.getByText(/跨页不保证一致|pages are best-effort/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /稳定筛选|Stable scanner/ })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: /市场概览|Market overview/ })).toBeVisible();
+  await page.getByText(/行情浏览 · 数据说明|Data notes/).click();
+  await expect(page.getByText(/跨页可能出现重复或遗漏|pages may repeat or omit rows/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /快照筛选|^Screen$/ })).toBeDisabled();
   await expect(page.getByText(/仅在桌面应用中可用|available in the desktop app/)).toBeVisible();
 });
 
@@ -159,9 +160,11 @@ test("runs the stable market scanner and watchlist flow with fixed fixtures", as
   await page.goto("/#/market");
 
   await expect(page.getByText("贵州茅台")).toBeVisible();
-  await expect(page.getByText(/1 \/ 1 \/ 0/)).toBeVisible();
+  await expect(page.locator(".market-breadth-movement")).toHaveText(/1\s*\/\s*1\s*\/\s*0/);
   await expect(page.getByText(/2 \/ 1 \/ 0/)).toBeVisible();
-  await page.getByRole("button", { name: /稳定筛选|Stable scanner/ }).click();
+  await page.getByRole("button", { name: /快照筛选|^Screen$/ }).click();
+  const filters = page.getByRole("button", { name: /筛选条件|^Filters$/ });
+  await filters.click();
   await expect(page.locator(".market-range")).toHaveCount(8);
 
   const priceRange = page.locator(".market-range").filter({ hasText: /价格|Price/ });
@@ -169,10 +172,12 @@ test("runs the stable market scanner and watchlist flow with fixed fixtures", as
   await page.getByRole("button", { name: /应用筛选|Apply/ }).click();
   await expect(page.getByText("贵州茅台")).toBeVisible();
   await expect(page.getByText("平安银行")).toHaveCount(0);
+  await filters.click();
 
-  await page.getByRole("row", { name: /贵州茅台/ }).getByRole("button", { name: "＋" }).click();
+  const addToWatchlist = page.getByRole("button", { name: /将贵州茅台加入自选|Add 贵州茅台 to watchlist/ });
+  await addToWatchlist.click();
   await expect(page.getByText(/贵州茅台 已加入自选|was added to the watchlist/)).toBeVisible();
-  await page.getByRole("row", { name: /贵州茅台/ }).getByRole("button", { name: "＋" }).click();
+  await addToWatchlist.click();
   await expect(page.getByText("duplicate_instrument_in_lane")).toBeVisible();
 });
 
@@ -180,14 +185,14 @@ test("cancels safely and announces a newly promoted market snapshot", async ({ p
   await installMarketCenterFixture(page);
   await page.goto("/#/market");
 
-  await page.getByRole("button", { name: /生成完整快照|Build snapshot/ }).click();
+  await page.getByRole("button", { name: /更新市场数据|Update market data/ }).click();
   await page.getByRole("button", { name: /取消同步|Cancel sync/ }).click();
   await expect(page.getByText(/Cancelled: fixture sync cancelled/)).toBeVisible();
 
-  await page.getByRole("button", { name: /生成完整快照|Build snapshot/ }).click();
+  await page.getByRole("button", { name: /更新市场数据|Update market data/ }).click();
   await expect(page.getByText(/已有新完整快照|A new complete snapshot is ready/)).toBeVisible();
   await page.getByRole("button", { name: /刷新并回到第一页|Use new snapshot/ }).click();
-  await expect(page.getByRole("button", { name: /稳定筛选|Stable scanner/ })).toHaveClass(/active/);
+  await expect(page.getByRole("button", { name: /快照筛选|^Screen$/ })).toHaveClass(/active/);
 });
 
 test("chooses an automatic refresh mode with a segmented control", async ({ page }) => {

@@ -5,9 +5,9 @@ mod evidence;
 mod response_recovery;
 mod runtime;
 pub(crate) mod schedules;
+pub(crate) mod task_targets;
 pub(crate) mod title;
 mod usage;
-pub(crate) mod task_targets;
 use crate::storage::AppStorage;
 use context::Scope;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -44,10 +44,26 @@ pub(crate) fn initialize_schema(db: &Connection) -> Result<(), String> {
         ("research_tasks", "target_json", "TEXT"),
         ("research_tasks", "delivery_json", "TEXT"),
         ("research_runs", "delivery_json", "TEXT"),
-        ("research_tasks", "task_mode", "TEXT NOT NULL DEFAULT 'research'"),
-        ("research_runs", "task_mode", "TEXT NOT NULL DEFAULT 'research'"),
-        ("research_runs", "delivery_decision", "INTEGER NOT NULL DEFAULT 1"),
-        ("research_runs", "notify_on_finish", "INTEGER NOT NULL DEFAULT 0"),
+        (
+            "research_tasks",
+            "task_mode",
+            "TEXT NOT NULL DEFAULT 'research'",
+        ),
+        (
+            "research_runs",
+            "task_mode",
+            "TEXT NOT NULL DEFAULT 'research'",
+        ),
+        (
+            "research_runs",
+            "delivery_decision",
+            "INTEGER NOT NULL DEFAULT 1",
+        ),
+        (
+            "research_runs",
+            "notify_on_finish",
+            "INTEGER NOT NULL DEFAULT 0",
+        ),
     ] {
         let mut statement = db
             .prepare(&format!("PRAGMA table_info({table})"))
@@ -74,15 +90,43 @@ pub(crate) fn initialize_schema(db: &Connection) -> Result<(), String> {
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-pub(crate) fn validate_capabilities(ids:Option<&[String]>)->Result<(),String>{ usage::validate_selection(ids) }
-pub(crate) fn selection_usage(db:&Connection,run:&str)->Result<Value,String>{usage::history(db,run).map_err(err)}
-pub(crate) fn selection_mark_attempt(db:&Connection,run:&str,batch:&str,instrument:&str,attempt:u8)->Result<(),String>{usage::mark_attempt(db,run,batch,instrument,attempt)}
-pub(crate) fn selection_attempt_usage(db:&Connection,task:&str,batch:&str,instrument:&str,current:&str)->Result<Vec<Value>,String>{usage::attempts(db,task,batch,instrument,current)}
-pub(crate) async fn execute_condition_draft(app:AppHandle,id:String,text:String,language:String)->Result<String,String> {
+pub(crate) fn validate_capabilities(ids: Option<&[String]>) -> Result<(), String> {
+    usage::validate_selection(ids)
+}
+pub(crate) fn selection_usage(db: &Connection, run: &str) -> Result<Value, String> {
+    usage::history(db, run).map_err(err)
+}
+pub(crate) fn selection_mark_attempt(
+    db: &Connection,
+    run: &str,
+    batch: &str,
+    instrument: &str,
+    attempt: u8,
+) -> Result<(), String> {
+    usage::mark_attempt(db, run, batch, instrument, attempt)
+}
+pub(crate) fn selection_attempt_usage(
+    db: &Connection,
+    task: &str,
+    batch: &str,
+    instrument: &str,
+    current: &str,
+) -> Result<Vec<Value>, String> {
+    usage::attempts(db, task, batch, instrument, current)
+}
+pub(crate) async fn execute_condition_draft(
+    app: AppHandle,
+    id: String,
+    text: String,
+    language: String,
+) -> Result<String, String> {
     use crate::prompts::{self, Key, Source};
     let storage = app.state::<AppStorage>();
-    if storage.with_db(|db| prompts::source(&db.connection, Key::CloudSelectionDraft))? == Source::Local {
-        let model = crate::local_ai::active_model_name(&app).ok_or("Local AI is unavailable; enable a downloaded model in Settings")?;
+    if storage.with_db(|db| prompts::source(&db.connection, Key::CloudSelectionDraft))?
+        == Source::Local
+    {
+        let model = crate::local_ai::active_model_name(&app)
+            .ok_or("Local AI is unavailable; enable a downloaded model in Settings")?;
         let prompt = storage.with_db(|db| {
             let updated = db.connection.execute(
                 "UPDATE selection_condition_drafts SET status='running',model=?1,attempted=1 WHERE id=?2 AND status='queued'",
@@ -96,18 +140,38 @@ pub(crate) async fn execute_condition_draft(app:AppHandle,id:String,text:String,
         let raw = crate::local_ai::draft(&app, prompt).await?;
         return crate::selection::drafts::normalize_local_draft(&raw, &text);
     }
-    let root=crate::research_runtime::root(&app)?;
-    let guard=crate::research_runtime::execution_guard(&root)?;
+    let root = crate::research_runtime::root(&app)?;
+    let guard = crate::research_runtime::execution_guard(&root)?;
     let (model,base,account)=app.state::<AppStorage>().with_db(|db| {
         let crate::models::Route { model, base, account }=crate::models::require_route(&db.connection, crate::models::Scope::Selection)?;
         if db.connection.execute("UPDATE selection_condition_drafts SET status='running',model=?1,attempted=1 WHERE id=?2 AND status='queued'",params![model,id]).map_err(err)?!=1 {return Err("Condition draft cancelled or unavailable".into());}
         Ok((model,base,account))
     })?;
-    let prompt = app.state::<AppStorage>().with_db(|db| crate::prompts::apply(
-        &db.connection, crate::prompts::Key::CloudSelectionDraft, &language, crate::selection::drafts::prompt(&text),
-    ))?;
-    let work=Work{id:String::new(),draft_id:Some(id),review_input:None,prompt,model,base,account:Ok(account),_runtime_guard:guard,private:true,prior:false,web_subjects:vec![],language:String::new()};
-    tauri::async_runtime::spawn_blocking(move||runtime::execute(&app,work)).await.map_err(err)?
+    let prompt = app.state::<AppStorage>().with_db(|db| {
+        crate::prompts::apply(
+            &db.connection,
+            crate::prompts::Key::CloudSelectionDraft,
+            &language,
+            crate::selection::drafts::prompt(&text),
+        )
+    })?;
+    let work = Work {
+        id: String::new(),
+        draft_id: Some(id),
+        review_input: None,
+        prompt,
+        model,
+        base,
+        account: Ok(account),
+        _runtime_guard: guard,
+        private: true,
+        prior: false,
+        web_subjects: vec![],
+        language: String::new(),
+    };
+    tauri::async_runtime::spawn_blocking(move || runtime::execute(&app, work))
+        .await
+        .map_err(err)?
 }
 fn question(text: &str) -> Result<&str, String> {
     let text = text.trim();
@@ -116,7 +180,12 @@ fn question(text: &str) -> Result<&str, String> {
     }
     Ok(text)
 }
-pub(crate) fn queue(db: &Connection, task: &str, text: &str, automatic: bool) -> Result<(), String> {
+pub(crate) fn queue(
+    db: &Connection,
+    task: &str,
+    text: &str,
+    automatic: bool,
+) -> Result<(), String> {
     db.execute("INSERT INTO research_runs(id,task_id,question,created,status,automatic,delivery_json,task_mode) SELECT lower(hex(randomblob(16))),id,?2,unixepoch(),'queued',?3,delivery_json,task_mode FROM research_tasks WHERE id=?1",params![task,question(text)?,automatic]).map_err(err).and_then(|n| if n==1 {Ok(())} else {Err("Task not found".into())})
 }
 
@@ -156,7 +225,9 @@ pub fn research_create(
 ) -> Result<String, String> {
     let request = match request {
         CreateResearch::Stock(request) => request,
-        CreateResearch::Lane(request) => return storage.with_db(|db| create_lane_research(&db.connection, request)),
+        CreateResearch::Lane(request) => {
+            return storage.with_db(|db| create_lane_research(&db.connection, request))
+        }
     };
     let CreateStockResearch {
         market,
@@ -227,18 +298,26 @@ pub fn research_delete_task(storage: State<'_, AppStorage>, task: String) -> Res
 }
 
 fn delete_task(db: &mut Connection, task: &str) -> Result<(), String> {
-    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(err)?;
-    let running: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM research_runs WHERE task_id=?1 AND status='running')",
-        [task], |row| row.get(0),
-    ).map_err(err)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(err)?;
+    let running: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM research_runs WHERE task_id=?1 AND status='running')",
+            [task],
+            |row| row.get(0),
+        )
+        .map_err(err)?;
     if running {
         return Err("research_delete_running".into());
     }
-    let linked: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM selection_review_items WHERE task_id=?1)",
-        [task], |row| row.get(0),
-    ).map_err(err)?;
+    let linked: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM selection_review_items WHERE task_id=?1)",
+            [task],
+            |row| row.get(0),
+        )
+        .map_err(err)?;
     if linked {
         return Err("research_delete_batch_linked".into());
     }
@@ -249,13 +328,16 @@ fn delete_task(db: &mut Connection, task: &str) -> Result<(), String> {
          )",
         [task],
     ).map_err(err)?;
-    tx.execute("DELETE FROM weixin_runs WHERE task=?1", [task]).map_err(err)?;
+    tx.execute("DELETE FROM weixin_runs WHERE task=?1", [task])
+        .map_err(err)?;
     tx.execute(
         "DELETE FROM research_tool_events WHERE run_id IN (SELECT id FROM research_runs WHERE task_id=?1)",
         [task],
     ).map_err(err)?;
-    tx.execute("DELETE FROM research_runs WHERE task_id=?1", [task]).map_err(err)?;
-    tx.execute("DELETE FROM research_tasks WHERE id=?1", [task]).map_err(err)?;
+    tx.execute("DELETE FROM research_runs WHERE task_id=?1", [task])
+        .map_err(err)?;
+    tx.execute("DELETE FROM research_tasks WHERE id=?1", [task])
+        .map_err(err)?;
     tx.commit().map_err(err)
 }
 
@@ -263,11 +345,10 @@ fn delete_task(db: &mut Connection, task: &str) -> Result<(), String> {
 pub fn research_list(storage: State<'_, AppStorage>) -> Result<Vec<Value>, String> {
     storage.with_db(|db| list_tasks(&db.connection))
 }
-pub(crate) fn list_tasks(db: &Connection) -> Result<Vec<Value>,String> {
-
-        let mut s=db.prepare("SELECT id,instrument,stock_name,goal,created,next_due,cadence_hours,scope,schedule_json IS NOT NULL,schedule_enabled,capabilities,selection_context IS NOT NULL,selection_run_id IS NOT NULL AND EXISTS(SELECT 1 FROM selection_runs s WHERE s.id=research_tasks.selection_run_id AND s.fingerprint=json_extract(research_tasks.selection_context,'$.selectionFingerprint')),task_mode,target_json FROM research_tasks ORDER BY created DESC,rowid DESC").map_err(err)?;
-        let rows=s.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"instrument":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"goal":r.get::<_,String>(3)?,"created":r.get::<_,i64>(4)?,"nextDue":r.get::<_,Option<i64>>(5)?,"hours":r.get::<_,i64>(6)?,"scope":r.get::<_,String>(7)?,"scheduled":r.get::<_,bool>(8)?,"scheduleEnabled":r.get::<_,bool>(9)?,"capabilities":r.get::<_,Option<String>>(10)?,"publicOnly":r.get::<_,bool>(11)?,"selectionReferenceAvailable":r.get::<_,bool>(12)?,"taskMode":r.get::<_,String>(13)?,"target":r.get::<_,Option<String>>(14)?.and_then(|raw|serde_json::from_str::<task_targets::Target>(&raw).ok())}))).map_err(err)?;
-        rows.collect::<Result<Vec<_>,_>>().map_err(err)
+pub(crate) fn list_tasks(db: &Connection) -> Result<Vec<Value>, String> {
+    let mut s=db.prepare("SELECT id,instrument,stock_name,goal,created,next_due,cadence_hours,scope,schedule_json IS NOT NULL,schedule_enabled,capabilities,selection_context IS NOT NULL,selection_run_id IS NOT NULL AND EXISTS(SELECT 1 FROM selection_runs s WHERE s.id=research_tasks.selection_run_id AND s.fingerprint=json_extract(research_tasks.selection_context,'$.selectionFingerprint')),task_mode,target_json FROM research_tasks ORDER BY created DESC,rowid DESC").map_err(err)?;
+    let rows=s.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"instrument":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?,"goal":r.get::<_,String>(3)?,"created":r.get::<_,i64>(4)?,"nextDue":r.get::<_,Option<i64>>(5)?,"hours":r.get::<_,i64>(6)?,"scope":r.get::<_,String>(7)?,"scheduled":r.get::<_,bool>(8)?,"scheduleEnabled":r.get::<_,bool>(9)?,"capabilities":r.get::<_,Option<String>>(10)?,"publicOnly":r.get::<_,bool>(11)?,"selectionReferenceAvailable":r.get::<_,bool>(12)?,"taskMode":r.get::<_,String>(13)?,"target":r.get::<_,Option<String>>(14)?.and_then(|raw|serde_json::from_str::<task_targets::Target>(&raw).ok())}))).map_err(err)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(err)
 }
 #[tauri::command]
 pub fn research_history(
@@ -300,12 +381,22 @@ struct Work {
     web_subjects: Vec<(String, String)>,
     language: String,
 }
-fn web_subjects(instrument: &str, name: &str, data: &Value, private: bool) -> Vec<(String, String)> {
-    if private { return Vec::new(); }
+fn web_subjects(
+    instrument: &str,
+    name: &str,
+    data: &Value,
+    private: bool,
+) -> Vec<(String, String)> {
+    if private {
+        return Vec::new();
+    }
     let mut subjects = Vec::new();
     let mut insert = |symbol: &str, name: &str| {
-        if symbol.len() == 6 && symbol.bytes().all(|byte| byte.is_ascii_digit())
-            && !subjects.iter().any(|(code, _)| code == symbol) && subjects.len() < 12 {
+        if symbol.len() == 6
+            && symbol.bytes().all(|byte| byte.is_ascii_digit())
+            && !subjects.iter().any(|(code, _)| code == symbol)
+            && subjects.len() < 12
+        {
             subjects.push((symbol.to_owned(), name.chars().take(80).collect()));
         }
     };
@@ -315,7 +406,10 @@ fn web_subjects(instrument: &str, name: &str, data: &Value, private: bool) -> Ve
                 insert(symbol, member["name"].as_str().unwrap_or(""));
             }
         }
-    } else if let Some((_, symbol)) = instrument.strip_prefix("CN:").and_then(|rest| rest.split_once(':')) {
+    } else if let Some((_, symbol)) = instrument
+        .strip_prefix("CN:")
+        .and_then(|rest| rest.split_once(':'))
+    {
         insert(symbol, name);
     }
     subjects
@@ -379,23 +473,38 @@ pub fn start(app: AppHandle) {
                     .await
                     .map_err(err)
                     .and_then(|v| v);
-                    let delivery_decision = result.as_ref().map(|raw| task_targets::should_deliver(raw)).unwrap_or(true);
+                    let delivery_decision = result
+                        .as_ref()
+                        .map(|raw| task_targets::should_deliver(raw))
+                        .unwrap_or(true);
                     let outcome = match result {
-                        Ok(raw) => evidence::evaluate(raw, prior, private, &language, review_input.as_ref()).await,
+                        Ok(raw) => {
+                            evidence::evaluate(
+                                raw,
+                                prior,
+                                private,
+                                &language,
+                                review_input.as_ref(),
+                            )
+                            .await
+                        }
                         Err(e) => Err(e),
                     };
-                    let (status, report, change, reason, sources, error, selection_review) = match outcome {
-                        Ok((r, c, why, src, review)) => ("completed", r, c, why, src, String::new(),review),
-                        Err(e) => (
-                            "failed",
-                            String::new(),
-                            String::new(),
-                            String::new(),
-                            "[]".into(),
-                            e,
-                            None,
-                        ),
-                    };
+                    let (status, report, change, reason, sources, error, selection_review) =
+                        match outcome {
+                            Ok((r, c, why, src, review)) => {
+                                ("completed", r, c, why, src, String::new(), review)
+                            }
+                            Err(e) => (
+                                "failed",
+                                String::new(),
+                                String::new(),
+                                String::new(),
+                                "[]".into(),
+                                e,
+                                None,
+                            ),
+                        };
                     match storage.with_db(|db|db.connection.execute("UPDATE research_runs SET status=?,report=?,judgment=?,reason=?,sources=?,error=?,selection_review=?,delivery_decision=? WHERE id=? AND status='running'",params![status,report,change,reason,sources,error,selection_review,delivery_decision,id]).map_err(err)) {
                         Ok(1) => schedules::notify_result(&app, &storage, &id, status),
                         Err(error) => eprintln!("research persistence: {error}"),
@@ -456,14 +565,22 @@ mod tests {
         let subjects = web_subjects("TASK:LANE", "私有栏目名称", &data, false);
         assert_eq!(subjects.len(), 12);
         assert_eq!(subjects[0], ("000000".into(), "公开名称".into()));
-        assert!(!serde_json::to_string(&subjects).unwrap().contains("private"));
+        assert!(!serde_json::to_string(&subjects)
+            .unwrap()
+            .contains("private"));
     }
-    static RUNTIME_TEST_LOCK:std::sync::Mutex<()>=std::sync::Mutex::new(());
+    static RUNTIME_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     #[test]
     fn selection_claim_keeps_frozen_public_input_instead_of_latest_quote_cache() {
-        let _serial=RUNTIME_TEST_LOCK.lock().unwrap();
-        let root=std::env::temp_dir().join(format!("selection-claim-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        let storage=AppStorage::new(&root.join("db.sqlite")).unwrap();
+        let _serial = RUNTIME_TEST_LOCK.lock().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "selection-claim-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let storage = AppStorage::new(&root.join("db.sqlite")).unwrap();
         storage.with_db(|db| {
             db.connection.execute("INSERT INTO app_settings(id,active_provider_id,fallback_provider_ids,refresh_interval_ms,auto_refresh_enabled,request_timeout_ms,near_price_threshold,updated_at) VALUES('default','sina','[]',15000,1,5000,0.03,'test')",[]).map_err(err)?;
             let (input,request)=crate::selection::engine::tests::fixture();
@@ -471,19 +588,31 @@ mod tests {
             let task=crate::selection::handoff::create(&mut db.connection,crate::selection::handoff::Request{run_id:run.id,instrument_id:"CN:SH:600000".into(),goal:"核查风险".into(),language:"zh-CN".into(),capabilities:vec![]})?;
             queue(&db.connection,&task.task,"核查风险",false)
         }).unwrap();
-        let work=claim(&storage,&root).unwrap().unwrap();
+        let work = claim(&storage, &root).unwrap().unwrap();
         assert!(!work.private);
-        let context:Value=serde_json::from_str(work.prompt.split("Task context: ").nth(1).unwrap()).unwrap();
-        assert_eq!(context["inputSnapshot"]["frozenSecurity"]["quote"]["price"],10.);
+        let context: Value =
+            serde_json::from_str(work.prompt.split("Task context: ").nth(1).unwrap()).unwrap();
+        assert_eq!(
+            context["inputSnapshot"]["frozenSecurity"]["quote"]["price"],
+            10.
+        );
         assert!(context["inputSnapshot"].get("plans").is_none());
         assert!(context["inputSnapshot"].get("position").is_none());
-        drop(work);drop(storage);let _=std::fs::remove_dir_all(root);
+        drop(work);
+        drop(storage);
+        let _ = std::fs::remove_dir_all(root);
     }
     #[test]
     fn batch_queue_interleaves_batches_prioritizes_manual_and_sends_no_raw_condition_draft() {
-        let _serial=RUNTIME_TEST_LOCK.lock().unwrap();
-        let root=std::env::temp_dir().join(format!("selection-fair-{}",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        let storage=AppStorage::new(&root.join("db.sqlite")).unwrap();
+        let _serial = RUNTIME_TEST_LOCK.lock().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "selection-fair-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let storage = AppStorage::new(&root.join("db.sqlite")).unwrap();
         let (first,second,manual)=storage.with_db(|db| {
             db.connection.execute("INSERT INTO app_settings(id,active_provider_id,fallback_provider_ids,refresh_interval_ms,auto_refresh_enabled,request_timeout_ms,near_price_threshold,updated_at) VALUES('default','sina','[]',15000,1,5000,0.03,'test')",[]).map_err(err)?;
             db.connection.execute_batch("INSERT INTO model_profiles VALUES
@@ -500,19 +629,31 @@ mod tests {
             let manual_run=db.connection.query_row("SELECT id FROM research_runs WHERE task_id=?",[manual.task],|r|r.get::<_,String>(0)).map_err(err)?;
             Ok((first,second,manual_run))
         }).unwrap();
-        let work=claim(&storage,&root).unwrap().unwrap();assert_eq!(work.id,manual);assert_eq!(work.model,"agent-model");drop(work);
-        let work=claim(&storage,&root).unwrap().unwrap();assert_eq!(work.id,first.items[0].run_id);
-        assert!(work.review_input.is_some());assert!(!work.private);
-        assert_eq!(work.model,"selection-model");
-        let context:Value=serde_json::from_str(work.prompt.split("Task context: ").nth(1).unwrap()).unwrap();
-        assert!(context["inputSnapshot"]["strategyRequest"].get("draft").is_none());
-        assert!(context["previousReport"].is_null());drop(work);
-        let work=claim(&storage,&root).unwrap().unwrap();assert_eq!(work.id,second.items[0].run_id);drop(work);
-        drop(storage);let _=std::fs::remove_dir_all(root);
+        let work = claim(&storage, &root).unwrap().unwrap();
+        assert_eq!(work.id, manual);
+        assert_eq!(work.model, "agent-model");
+        drop(work);
+        let work = claim(&storage, &root).unwrap().unwrap();
+        assert_eq!(work.id, first.items[0].run_id);
+        assert!(work.review_input.is_some());
+        assert!(!work.private);
+        assert_eq!(work.model, "selection-model");
+        let context: Value =
+            serde_json::from_str(work.prompt.split("Task context: ").nth(1).unwrap()).unwrap();
+        assert!(context["inputSnapshot"]["strategyRequest"]
+            .get("draft")
+            .is_none());
+        assert!(context["previousReport"].is_null());
+        drop(work);
+        let work = claim(&storage, &root).unwrap().unwrap();
+        assert_eq!(work.id, second.items[0].run_id);
+        drop(work);
+        drop(storage);
+        let _ = std::fs::remove_dir_all(root);
     }
     #[test]
     fn queued_scheduled_research_waits_for_runtime_and_uses_the_agent_model() {
-        let _serial=RUNTIME_TEST_LOCK.lock().unwrap();
+        let _serial = RUNTIME_TEST_LOCK.lock().unwrap();
         let root = std::env::temp_dir().join(format!(
             "stock-watch-runtime-queue-test-{}-{}",
             std::process::id(),
@@ -564,7 +705,10 @@ mod tests {
     #[test]
     fn deletes_a_task_and_only_its_dependent_records() {
         let mut db = database();
-        db.execute_batch("PRAGMA foreign_keys=ON; CREATE TABLE selection_runs(id TEXT PRIMARY KEY);").unwrap();
+        db.execute_batch(
+            "PRAGMA foreign_keys=ON; CREATE TABLE selection_runs(id TEXT PRIMARY KEY);",
+        )
+        .unwrap();
         crate::selection::batches::initialize(&db).unwrap();
         crate::weixin::initialize(&db).unwrap();
         db.execute_batch(
@@ -579,28 +723,55 @@ mod tests {
                 VALUES('result-completed','body',1),('result-completed-2','body',1),('result-other-run','other',1);"
         ).unwrap();
 
-        db.execute("UPDATE research_runs SET status='running' WHERE id='queued'", []).unwrap();
-        assert_eq!(delete_task(&mut db, "task").unwrap_err(), "research_delete_running");
-        db.execute("UPDATE research_runs SET status='queued' WHERE id='queued'", []).unwrap();
+        db.execute(
+            "UPDATE research_runs SET status='running' WHERE id='queued'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            delete_task(&mut db, "task").unwrap_err(),
+            "research_delete_running"
+        );
+        db.execute(
+            "UPDATE research_runs SET status='queued' WHERE id='queued'",
+            [],
+        )
+        .unwrap();
 
         db.execute_batch(
             "INSERT INTO selection_runs VALUES('selection');
              INSERT INTO selection_review_batches VALUES('batch','request','selection',1,'{}','active');
              INSERT INTO selection_review_items VALUES('batch','instrument','name','task','completed',1);"
         ).unwrap();
-        assert_eq!(delete_task(&mut db, "task").unwrap_err(), "research_delete_batch_linked");
-        db.execute("DELETE FROM selection_review_items", []).unwrap();
+        assert_eq!(
+            delete_task(&mut db, "task").unwrap_err(),
+            "research_delete_batch_linked"
+        );
+        db.execute("DELETE FROM selection_review_items", [])
+            .unwrap();
 
         delete_task(&mut db, "task").unwrap();
         delete_task(&mut db, "task").unwrap();
         for (table, expected) in [
-            ("research_tasks", 1), ("research_runs", 1), ("research_tool_events", 0),
-            ("weixin_runs", 0), ("weixin_outbox", 1),
+            ("research_tasks", 1),
+            ("research_runs", 1),
+            ("research_tool_events", 0),
+            ("weixin_runs", 0),
+            ("weixin_outbox", 1),
         ] {
-            let count: i64 = db.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
+            let count: i64 = db
+                .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
             assert_eq!(count, expected, "{table}");
         }
-        assert_eq!(db.query_row("SELECT id FROM weixin_outbox", [], |row| row.get::<_, String>(0)).unwrap(), "result-other-run");
+        assert_eq!(
+            db.query_row("SELECT id FROM weixin_outbox", [], |row| row
+                .get::<_, String>(0))
+                .unwrap(),
+            "result-other-run"
+        );
     }
 
     #[test]

@@ -105,8 +105,10 @@ pub(crate) fn plan(db: &Connection, run_id: &str, policy: &Policy) -> Result<Pla
     })
 }
 fn prepared_plan(db: &Connection, run_id: &str, policy: &Policy) -> Result<Plan, String> {
-    let result=plan(db,run_id,policy)?;
-    if !result.candidates.is_empty() && crate::models::resolve(db, crate::models::Scope::Selection)?.is_none() {
+    let result = plan(db, run_id, policy)?;
+    if !result.candidates.is_empty()
+        && crate::models::resolve(db, crate::models::Scope::Selection)?.is_none()
+    {
         return Err("Select a model in Settings → Models".into());
     }
     Ok(result)
@@ -226,7 +228,13 @@ pub(crate) fn get(db: &Connection, id: &str) -> Result<Batch, String> {
                     .map(|raw| serde_json::from_str(&raw).map_err(err))
                     .transpose()?;
                 let usage = crate::research::selection_usage(db, &run_id)?;
-                let attempt_usage = crate::research::selection_attempt_usage(db, &task_id, id, &instrument_id, &run_id)?;
+                let attempt_usage = crate::research::selection_attempt_usage(
+                    db,
+                    &task_id,
+                    id,
+                    &instrument_id,
+                    &run_id,
+                )?;
                 Ok(Item {
                     instrument_id,
                     name,
@@ -361,8 +369,10 @@ pub fn selection_review_plan(
     run_id: String,
     policy: Policy,
 ) -> Result<Plan, String> {
-    let result=storage.with_db(|db| prepared_plan(&db.connection, &run_id, &policy))?;
-    if !result.candidates.is_empty() { crate::research_runtime::require_queue_environment(&app)?; }
+    let result = storage.with_db(|db| prepared_plan(&db.connection, &run_id, &policy))?;
+    if !result.candidates.is_empty() {
+        crate::research_runtime::require_queue_environment(&app)?;
+    }
     Ok(result)
 }
 #[tauri::command]
@@ -488,7 +498,8 @@ pub(crate) fn validate_backup(
     }
     let mut seen = std::collections::BTreeSet::new();
     let mut runs = std::collections::BTreeSet::new();
-    let mut attempts_by_task = std::collections::BTreeMap::<&str, Vec<&serde_json::Map<String, Value>>>::new();
+    let mut attempts_by_task =
+        std::collections::BTreeMap::<&str, Vec<&serde_json::Map<String, Value>>>::new();
     for run in rows("research_runs") {
         if let Some(task) = run.get("task_id").and_then(Value::as_str) {
             attempts_by_task.entry(task).or_default().push(run);
@@ -536,13 +547,23 @@ pub(crate) fn validate_backup(
         }
         let mut attempt_numbers = std::collections::BTreeSet::new();
         for attempt in attempts_by_task.get(task_id.as_str()).into_iter().flatten() {
-            let meta: Value = serde_json::from_str(attempt.get("plugin_usage").and_then(Value::as_str).unwrap_or("{}")).map_err(err)?;
+            let meta: Value = serde_json::from_str(
+                attempt
+                    .get("plugin_usage")
+                    .and_then(Value::as_str)
+                    .unwrap_or("{}"),
+            )
+            .map_err(err)?;
             if let Some(marker) = meta.get("selectionAttempt") {
-                let number = marker["attempt"].as_i64().ok_or("selection_review_backup_attempt")?;
-                if marker["batchId"] != batch || marker["instrumentId"] != instrument
+                let number = marker["attempt"]
+                    .as_i64()
+                    .ok_or("selection_review_backup_attempt")?;
+                if marker["batchId"] != batch
+                    || marker["instrumentId"] != instrument
                     || number > item["attempts"].as_i64().unwrap_or(0)
                     || !attempt_numbers.insert(number)
-                    || (attempt["id"] == item["run_id"] && marker["attempt"] != item["attempts"]) {
+                    || (attempt["id"] == item["run_id"] && marker["attempt"] != item["attempts"])
+                {
                     return Err("selection_review_backup_attempt".into());
                 }
             }
@@ -595,11 +616,23 @@ mod tests {
             language: "zh-CN".into(),
             goal: "核查原始披露和反证".into(),
         };
-        assert_eq!(prepared_plan(db,&run.id,&policy).unwrap_err(),"Select a model in Settings → Models");
-        assert_eq!(db.query_row("SELECT count(*) FROM research_tasks",[],|r|r.get::<_,i64>(0)).unwrap(),0);
+        assert_eq!(
+            prepared_plan(db, &run.id, &policy).unwrap_err(),
+            "Select a model in Settings → Models"
+        );
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM research_tasks", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
         db.execute("INSERT INTO model_profiles VALUES('fixture','fixture','deepseek','fixture-model','fixture-no-key',1)",[]).unwrap();
-        assert!(!prepared_plan(db,&run.id,&policy).unwrap().candidates.is_empty());
-        db.execute("DELETE FROM model_profiles WHERE id='fixture'",[]).unwrap();
+        assert!(!prepared_plan(db, &run.id, &policy)
+            .unwrap()
+            .candidates
+            .is_empty());
+        db.execute("DELETE FROM model_profiles WHERE id='fixture'", [])
+            .unwrap();
         let make = |confirmed| Request {
             run_id: run.id.clone(),
             request_key: "batch-key".into(),
@@ -641,7 +674,10 @@ mod tests {
         let retried = retry(db, &batch.id, &batch.items[0].instrument_id, true).unwrap();
         assert_eq!(retried.items[0].attempts, 2);
         assert_eq!(retried.items[0].attempt_usage.len(), 2);
-        assert_eq!(retried.items[0].attempt_usage[0]["runId"],batch.items[0].run_id);
+        assert_eq!(
+            retried.items[0].attempt_usage[0]["runId"],
+            batch.items[0].run_id
+        );
         cancel(db, &batch.id).unwrap();
         assert!(retry(db, &batch.id, &batch.items[0].instrument_id, true).is_err());
         assert_eq!(
@@ -650,7 +686,7 @@ mod tests {
         );
         let impact = handoff::delete_impact(db, &run.id).unwrap();
         assert_eq!(impact.review_batches, 1);
-        assert!(latest(db,&run.id,"wrong-fingerprint").is_err());
+        assert!(latest(db, &run.id, "wrong-fingerprint").is_err());
         assert_eq!(
             latest(db, &run.id, &run.fingerprint).unwrap()[0].status,
             "cancelled"
@@ -658,24 +694,44 @@ mod tests {
         let accounting = serde_json::json!({"version":"root-tokens-1","sessionId":"fixture-session","finalized":true,"completed":true,"invalid":false,"truncated":false,
             "steps":{"1:1":{"ended":true,"sample":{"inputTokens":10,"outputTokens":5,"totalTokens":15,"cacheReadTokens":null,"cacheWriteTokens":null,"reasoningTokens":null}}}});
         db.execute("UPDATE research_runs SET plugin_usage=json_set(plugin_usage,'$.tokenAccounting',json(?1)) WHERE id=?2",params![accounting.to_string(),batch.items[0].run_id]).unwrap();
-        let retry_manifest = storage.export_backup_manifest(serde_json::json!({})).unwrap();
+        let retry_manifest = storage
+            .export_backup_manifest(serde_json::json!({}))
+            .unwrap();
         storage.validate_backup(&retry_manifest).unwrap();
         let mut bad_marker = retry_manifest.clone();
-        let row = bad_marker.data.tables.get_mut("research_runs").unwrap().iter_mut().find(|r|r["id"]==batch.items[0].run_id).unwrap();
-        let mut meta: serde_json::Value = serde_json::from_str(row["plugin_usage"].as_str().unwrap()).unwrap();
+        let row = bad_marker
+            .data
+            .tables
+            .get_mut("research_runs")
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["id"] == batch.items[0].run_id)
+            .unwrap();
+        let mut meta: serde_json::Value =
+            serde_json::from_str(row["plugin_usage"].as_str().unwrap()).unwrap();
         meta["selectionAttempt"]["instrumentId"] = serde_json::json!("CN:SH:600001");
-        row.insert("plugin_usage".into(),serde_json::json!(meta.to_string()));
+        row.insert("plugin_usage".into(), serde_json::json!(meta.to_string()));
         assert!(storage.validate_backup(&bad_marker).is_err());
         meta["selectionAttempt"]["instrumentId"] = serde_json::json!(batch.items[0].instrument_id);
         meta["tokenAccounting"]["steps"]["1:1"]["sample"]["totalTokens"] = serde_json::json!(1);
-        let row = bad_marker.data.tables.get_mut("research_runs").unwrap().iter_mut().find(|r|r["id"]==batch.items[0].run_id).unwrap();
-        row.insert("plugin_usage".into(),serde_json::json!(meta.to_string()));
+        let row = bad_marker
+            .data
+            .tables
+            .get_mut("research_runs")
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["id"] == batch.items[0].run_id)
+            .unwrap();
+        row.insert("plugin_usage".into(), serde_json::json!(meta.to_string()));
         assert!(storage.validate_backup(&bad_marker).is_err());
         storage.import_backup(&retry_manifest).unwrap();
         let db = &mut storage.connection;
-        let recovered = get(db,&batch.id).unwrap();
-        assert_eq!(recovered.items[0].attempt_usage.len(),2);
-        assert_eq!(recovered.items[0].attempt_usage[0]["usage"]["tokens"]["reportedTotalTokens"],15);
+        let recovered = get(db, &batch.id).unwrap();
+        assert_eq!(recovered.items[0].attempt_usage.len(), 2);
+        assert_eq!(
+            recovered.items[0].attempt_usage[0]["usage"]["tokens"]["reportedTotalTokens"],
+            15
+        );
         let item = &batch.items[0];
         let checked = serde_json::json!({"version":review::VERSION,"instrumentId":item.instrument_id,"evidenceState":"insufficient","checkedAtMs":300});
         db.execute("UPDATE research_runs SET status='completed',report='fixture opinion',selection_review=?1 WHERE id=(SELECT run_id FROM selection_review_items WHERE batch_id=?2 AND instrument_id=?3)",params![checked.to_string(),batch.id,item.instrument_id]).unwrap();

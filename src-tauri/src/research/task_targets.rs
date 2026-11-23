@@ -216,6 +216,27 @@ pub fn should_deliver(raw: &str) -> bool {
         .unwrap_or(true)
 }
 
+pub fn start_snapshots(app: tauri::AppHandle) {
+    use tauri::Manager;
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let storage = app.state::<crate::storage::AppStorage>();
+            match storage.with_db(|db| {
+                super::schedules::enqueue_due(&db.connection)?;
+                run_snapshots(&db.connection)
+            }) {
+                Ok(runs) => {
+                    for (id, status) in runs {
+                        super::schedules::notify_result(&app, &storage, &id, &status)
+                    }
+                }
+                Err(e) => eprintln!("scheduled snapshot: {e}"),
+            };
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,9 +288,17 @@ mod tests {
         let (status, automatic, mode, scope): (String, bool, String, String) = db
             .query_row("SELECT r.status,r.automatic,r.task_mode,t.scope FROM research_runs r JOIN research_tasks t ON t.id=r.task_id WHERE t.id=?", [&task], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
             .unwrap();
-        assert_eq!((status.as_str(), automatic, mode.as_str(), scope.as_str()), ("queued", false, "research", "{}"));
+        assert_eq!(
+            (status.as_str(), automatic, mode.as_str(), scope.as_str()),
+            ("queued", false, "research", "{}")
+        );
         let target = for_task(&db, &task).unwrap().unwrap();
-        assert_eq!(target, Target::Lane { lane: "lane".into() });
+        assert_eq!(
+            target,
+            Target::Lane {
+                lane: "lane".into()
+            }
+        );
         db.execute_batch("UPDATE stock_cards SET lane_id='other' WHERE id='a'; UPDATE stock_cards SET lane_id='lane' WHERE id='b';").unwrap();
         let data = snapshot(&db, &target).unwrap();
         let members = data["members"].as_array().unwrap();
@@ -347,25 +376,4 @@ mod tests {
         assert!(should_deliver("{\"report\":\"saved\"}"));
         assert!(should_deliver("invalid result"));
     }
-}
-
-pub fn start_snapshots(app: tauri::AppHandle) {
-    use tauri::Manager;
-    tauri::async_runtime::spawn(async move {
-        loop {
-            let storage = app.state::<crate::storage::AppStorage>();
-            match storage.with_db(|db| {
-                super::schedules::enqueue_due(&db.connection)?;
-                run_snapshots(&db.connection)
-            }) {
-                Ok(runs) => {
-                    for (id, status) in runs {
-                        super::schedules::notify_result(&app, &storage, &id, &status)
-                    }
-                }
-                Err(e) => eprintln!("scheduled snapshot: {e}"),
-            };
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-        }
-    });
 }
