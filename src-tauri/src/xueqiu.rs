@@ -162,6 +162,14 @@ fn check_http_status(status: StatusCode) -> Result<(), &'static str> {
     }
 }
 
+fn rejected_at(error: &'static str, stage: &'static str) -> &'static str {
+    if error == REJECTED {
+        stage
+    } else {
+        error
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Code {
@@ -383,9 +391,13 @@ pub(crate) async fn xueqiu_send_sms(
         .send()
         .await
         .map_err(|_| NETWORK)?;
-    check_http_status(home.status())?;
-    let device = open_device_session(&session).await?;
-    let token = check_challenge(&session, phone, "uc_login_web_vcode_action").await?;
+    check_http_status(home.status()).map_err(|error| rejected_at(error, "home_rejected"))?;
+    let device = open_device_session(&session)
+        .await
+        .map_err(|error| rejected_at(error, "device_rejected"))?;
+    let token = check_challenge(&session, phone, "uc_login_web_vcode_action")
+        .await
+        .map_err(|error| rejected_at(error, "challenge_rejected"))?;
     login.last_send = Some(Instant::now());
     let result: SmsResult = json(
         session
@@ -400,7 +412,8 @@ pub(crate) async fn xueqiu_send_sms(
                 ("xq_geetest", token.as_str()),
             ]),
     )
-    .await?;
+    .await
+    .map_err(|error| rejected_at(error, "sms_send_rejected"))?;
     if !result.success {
         return Err("sms_not_sent");
     }
@@ -433,7 +446,9 @@ pub(crate) async fn xueqiu_login_sms(
         return Err("sms_expired");
     };
     if !pending.verified {
-        let token = check_challenge(&pending.session, &pending.phone, "tel_auto_login").await?;
+        let token = check_challenge(&pending.session, &pending.phone, "tel_auto_login")
+            .await
+            .map_err(|error| rejected_at(error, "challenge_rejected"))?;
         let encrypted = encrypt_login(&pending.phone, code, &token, &pending.device)?;
         let response: Envelope<String> = json(
             pending
@@ -444,7 +459,8 @@ pub(crate) async fn xueqiu_login_sms(
                 .header(REFERER, format!("{SITE}/"))
                 .form(&[("encryptData", encrypted)]),
         )
-        .await?;
+        .await
+        .map_err(|error| rejected_at(error, "sms_submit_rejected"))?;
         match response.result_code()? {
             0 => {}
             20091 | 20092 | 20094 => return Err(VERIFICATION),
@@ -461,7 +477,11 @@ pub(crate) async fn xueqiu_login_sms(
         }
         pending.verified = true;
     }
-    pending.session.user().await?;
+    pending
+        .session
+        .user()
+        .await
+        .map_err(|error| rejected_at(error, "session_check_rejected"))?;
     pending.session.save()?;
     login.pending = None;
     Ok(())
@@ -539,6 +559,22 @@ pub(crate) async fn xueqiu_stocks(group_id: i64) -> Result<Vec<Stock>, &'static 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_the_rejected_step_without_relabeling_other_errors() {
+        assert_eq!(
+            rejected_at(
+                check_http_status(StatusCode::BAD_REQUEST).unwrap_err(),
+                "challenge_rejected"
+            ),
+            "challenge_rejected",
+        );
+        assert_eq!(
+            rejected_at(VERIFICATION, "challenge_rejected"),
+            VERIFICATION
+        );
+        assert_eq!(rejected_at(NETWORK, "sms_submit_rejected"), NETWORK);
+    }
 
     #[test]
     fn refuses_to_proceed_when_a_human_challenge_is_required() {

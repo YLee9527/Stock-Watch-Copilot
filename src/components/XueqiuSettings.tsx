@@ -152,7 +152,18 @@ export function XueqiuSettings() {
     verification_required: ["雪球要求额外的安全验证。当前版本无法在观研内完成该验证。", "Xueqiu requires an additional security check that this version cannot complete."],
     registration_required: ["该手机号需要先在雪球完成注册。", "Register this mobile number with Xueqiu first."],
   };
-  const message = messages[error] ?? ["雪球返回了无法识别的结果，请重试。", "Xueqiu returned an unexpected result. Try again."];
+  const rejectedSteps: Record<string, string> = {
+    home_rejected: l("连接雪球", "connecting to Xueqiu"),
+    device_rejected: l("初始化登录会话", "initializing the sign-in session"),
+    challenge_rejected: l("获取安全验证要求", "checking security verification"),
+    sms_send_rejected: l("发送短信验证码", "sending the SMS code"),
+    sms_submit_rejected: l("提交验证码登录", "submitting the SMS code"),
+    session_check_rejected: l("确认登录会话", "confirming the signed-in session"),
+  };
+  const rejectedStep = rejectedSteps[error];
+  const message = rejectedStep
+    ? l(`雪球拒绝了「${rejectedStep}」请求（HTTP 400）。`, `Xueqiu rejected the request while ${rejectedStep} (HTTP 400).`)
+    : l(...(messages[error] ?? ["雪球返回了无法识别的结果，请重试。", "Xueqiu returned an unexpected result. Try again."]));
   const connected = groups !== null;
   const canSend = agreed && !busy && !checking && secondsLeft === 0 && /^1[0-9]{10}$/.test(phone);
   const canSignIn = agreed && !busy && !checking && sent && /^[0-9]{4,8}$/.test(code);
@@ -220,7 +231,7 @@ export function XueqiuSettings() {
       </ul>}
     </>}
     {connected && groups.length === 0 && <p>{l("暂无自选分组。", "No watchlist groups.")}</p>}
-    {error && <p role="alert" className="model-error">{l(...message)}</p>}
+    {error && <p role="alert" className="model-error">{message}</p>}
     {desktop && saved && <div className="settings-actions-row">
       <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => {
         setError("");
