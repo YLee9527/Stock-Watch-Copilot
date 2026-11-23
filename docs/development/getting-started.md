@@ -31,6 +31,16 @@ pnpm tauri dev
 
 若旧构建提示「官方清单中没有匹配的 macOS Apple Silicon ZIP 包」，可能是清单中的长地址使用 YAML 换行写法（如 `url: >-`），旧解析器未识别。当前解析器已兼容单行内容的换行字段及无缩进文件列表，仍严格校验官方地址、包版本、架构与 SHA-512；重新启动更新后的应用再下载。此修复由清单解析回归测试验证，真实下载与安装仍待联网验收。
 
+## 提交前检查
+
+每个新克隆在仓库根目录启用一次版本化的 Git 钩子：
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+提交时先检查暂存差异。前端改动运行类型检查和单元测试，原生改动运行 Rust 格式检查和 Clippy，脚本改动运行 Shell 与 JavaScript 语法检查及发布脚本测试。代码检查使用暂存内容，工作区中未暂存的修复不会掩盖错误。前端检查复用本机已安装的依赖，Rust 检查复用本机的构建缓存。任一检查失败时，修复并重新暂存后再提交。
+
 ## 验证
 
 按改动选择最小检查；Tag 发布门禁定义见 [release.yml](../../.github/workflows/release.yml)，普通 PR 与推送到 `main` 运行 [ci.yml](../../.github/workflows/ci.yml)，涵盖前端构建、单元测试、选定的浏览器测试和 macOS Rust 格式检查、Clippy 及测试。发布流程见[桌面自动发布](../operations/desktop-release.md)。以下为现有命令，不表示本轮已执行。

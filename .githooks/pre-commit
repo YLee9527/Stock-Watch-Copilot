@@ -1,0 +1,67 @@
+#!/bin/sh
+set -eu
+
+has_staged_changes() {
+  git diff --cached --name-only -- "$@" | grep -q .
+}
+
+git diff --cached --check
+
+frontend=false
+rust=false
+scripts=false
+if has_staged_changes src e2e prototypes public index.html ':(glob)tsconfig*.json' vite.config.ts playwright.config.ts package.json pnpm-lock.yaml pnpm-workspace.yaml; then
+  frontend=true
+fi
+if has_staged_changes src-tauri; then
+  rust=true
+fi
+if has_staged_changes scripts .githooks package.json; then
+  scripts=true
+fi
+if ! "$frontend" && ! "$rust" && ! "$scripts"; then
+  exit 0
+fi
+
+# Check what Git will commit, even when the working tree has unstaged edits.
+root=$(git rev-parse --show-toplevel)
+snapshot=$(mktemp -d)
+trap 'rm -f "$snapshot/node_modules" && rm -rf "$snapshot"' EXIT
+trap 'exit 1' HUP INT TERM
+git checkout-index --all --prefix="$snapshot/"
+
+# In particular, Git commands in tests need to use their own fixture indexes.
+for name in $(git rev-parse --local-env-vars); do
+  unset "$name"
+done
+cd "$snapshot"
+
+if "$rust"; then
+  cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+fi
+
+if "$frontend"; then
+  if [ ! -d "$root/node_modules" ]; then
+    printf '%s\n' '前端依赖尚未安装，请先运行 pnpm install --frozen-lockfile。' >&2
+    exit 1
+  fi
+  node -e 'const fs = require("node:fs"); fs.symlinkSync(process.argv[1], "node_modules", process.platform === "win32" ? "junction" : "dir");' "$root/node_modules"
+  pnpm typecheck
+  pnpm test
+fi
+
+if "$scripts"; then
+  sh -n .githooks/pre-commit
+  for script in scripts/*.sh; do
+    sh -n "$script"
+  done
+  for script in scripts/*.js scripts/*.mjs scripts/release/*.mjs; do
+    node --check "$script"
+  done
+  node --test scripts/release/*.test.mjs
+fi
+
+if "$rust"; then
+  CARGO_TARGET_DIR="$root/src-tauri/target" \
+    cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+fi

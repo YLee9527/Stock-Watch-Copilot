@@ -163,6 +163,7 @@ Do not persist secrets unless explicitly needed. If API keys are introduced late
 
 ## Implementation Rules
 - 每个开发节点完成后，同步受影响的文档，验证通过后单独提交该节点的改动。提交信息说明完成的内容；仅在本地提交，不自动推送。
+- 每次提交前运行仓库的 [pre-commit 检查](docs/development/getting-started.md#提交前检查)。检查失败时先修复，再提交。
 - Keep domain types explicit.
 - Keep provider code isolated.
 - Keep UI components dumb where possible.
