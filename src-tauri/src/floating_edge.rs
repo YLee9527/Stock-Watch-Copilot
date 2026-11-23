@@ -1,4 +1,4 @@
-use crate::display_awake;
+use crate::{display_awake, storage::AppStorage};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
@@ -101,6 +101,23 @@ pub fn start(app: AppHandle) {
                 250
             }));
             if !ENABLED.load(Ordering::Acquire) {
+                trigger = Trigger::default();
+                hide_at = None;
+                continue;
+            }
+            // An earlier open/restore can finish after the last unpin. The DB
+            // owns eligibility; never reveal a stale snapshot based on ENABLED alone.
+            let has_pins = app
+                .try_state::<AppStorage>()
+                .and_then(|storage| {
+                    storage.with_db(|db| db.pinned_floating_stock_window_count()).ok()
+                })
+                .is_some_and(|count| count > 0);
+            if !has_pins {
+                disable(&app);
+                if let Some(window) = app.get_webview_window(LABEL) {
+                    let _ = window.hide();
+                }
                 trigger = Trigger::default();
                 hide_at = None;
                 continue;

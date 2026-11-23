@@ -137,6 +137,8 @@ pub async fn restore_floating_stock_windows(
 
     if let Some(state) = state {
         open_or_focus_shared_window(&app, &state)?;
+    } else {
+        hide_shared_window(&app);
     }
 
     Ok(windows)
