@@ -14,7 +14,7 @@ const HEADER_HEIGHT: f64 = 34.0;
 const ROW_HEIGHT: f64 = 94.0;
 
 #[tauri::command]
-pub fn open_floating_stock_window(
+pub async fn open_floating_stock_window(
     app: AppHandle,
     storage: tauri::State<'_, AppStorage>,
     stock_card_id: String,
@@ -40,7 +40,7 @@ pub fn open_floating_stock_window(
 }
 
 #[tauri::command]
-pub fn close_floating_stock_window(
+pub async fn close_floating_stock_window(
     app: AppHandle,
     storage: tauri::State<'_, AppStorage>,
     stock_card_id: String,
@@ -72,7 +72,7 @@ pub fn hide_floating_stock_window(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn show_floating_stock_window(
+pub async fn show_floating_stock_window(
     app: AppHandle,
 ) -> Result<Vec<FloatingStockWindowPayload>, String> {
     show_shared_floating_window(&app)
@@ -112,7 +112,7 @@ pub fn show_shared_floating_window(
 }
 
 #[tauri::command]
-pub fn restore_floating_stock_windows(
+pub async fn restore_floating_stock_windows(
     app: AppHandle,
     storage: tauri::State<'_, AppStorage>,
 ) -> Result<Vec<FloatingStockWindowPayload>, String> {

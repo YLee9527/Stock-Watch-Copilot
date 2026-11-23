@@ -19,15 +19,16 @@
     "deploy:dry-run": "node scripts/deploy.js --dry-run",
     "test:release": "node --test scripts/release/*.test.mjs",
     "tauri:build:appstore": "pnpm tauri:build:widget && sh scripts/install-macos-widget.sh",
-    "tauri:build:widget": "sh scripts/build-macos-widget.sh"
+    "tauri:build:widget": "sh scripts/build-macos-widget.sh",
+    "tauri:build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-install-windows.ps1"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.9.0",
-    "@tauri-apps/plugin-autostart": "^2.5.1",
-    "@tauri-apps/plugin-deep-link": "^2.4.3",
-    "@tauri-apps/plugin-dialog": "^2.7.2",
-    "@tauri-apps/plugin-notification": "^2.3.3",
-    "@tauri-apps/plugin-opener": "^2.5.4",
+    "@tauri-apps/api": "2.11.0",
+    "@tauri-apps/plugin-autostart": "2.5.1",
+    "@tauri-apps/plugin-deep-link": "2.4.3",
+    "@tauri-apps/plugin-dialog": "2.7.2",
+    "@tauri-apps/plugin-notification": "2.3.3",
+    "@tauri-apps/plugin-opener": "2.5.4",
     "overlayscrollbars": "^2.16.0",
     "overlayscrollbars-react": "^0.5.6",
     "qrcode": "^1.5.4",

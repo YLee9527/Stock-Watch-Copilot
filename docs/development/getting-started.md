@@ -2,7 +2,7 @@
 
 ## 环境与启动
 
-在仓库根目录执行。使用 macOS；Tag 发布流程使用 Node.js 24 与 Rust stable，包管理器版本以 [package.json](../../package.json) 的 `packageManager` 为准（当前为 pnpm 12.20.0）。桌面构建需 Rust/Cargo 与 Xcode 工具链；Widget 另需完整 Xcode，详见 [Widget 架构](../architecture/macos-widget.md)。
+在仓库根目录执行。主要开发平台为 macOS；Windows 本机构建与安装见下文。Tag 发布流程使用 Node.js 24 与 Rust stable，包管理器版本以 [package.json](../../package.json) 的 `packageManager` 为准（当前为 pnpm 12.20.0）。macOS 桌面构建需 Rust/Cargo 与 Xcode 工具链；Widget 另需完整 Xcode，详见 [Widget 架构](../architecture/macos-widget.md)。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -62,6 +62,24 @@ pnpm tauri dev
 主应用构建目标与产品支持承诺的差异见[差异记录](documentation-maintenance.md)。本指南不声明 macOS 11–13 已通过实机验收。
 
 GitHub Releases 自动构建仅由包含于 `main` 历史的版本 Tag 推送触发，先检查后打包，详情见[桌面自动发布](../operations/desktop-release.md)。
+
+## Windows 本机构建与安装
+
+Windows release 主程序使用 GUI 子系统，打开已安装应用不会附带控制台窗口。开发模式保留控制台日志。旧安装若出现随应用打开的终端窗口，需重新构建并安装包含此入口配置的版本。
+
+Tauri 前端 API 与插件依赖固定版本，并与 `src-tauri/Cargo.lock` 保持相同主/次版本。若构建报告 `Found version mismatched Tauri packages`，先执行 `pnpm install --frozen-lockfile` 恢复锁定依赖；升级 Tauri 时同时核对前后端版本，不跳过 CLI 的兼容检查。
+
+先安装 Node.js 24、项目指定的 pnpm、Rust stable（MSVC 工具链）、Visual Studio Build Tools 的“使用 C++ 的桌面开发”（含 Windows SDK）和 WebView2 Runtime。在仓库根目录执行 `pnpm install`，然后运行：
+
+```powershell
+pnpm tauri:build:windows
+```
+
+[脚本](../../scripts/build-install-windows.ps1)构建 release 版 NSIS 安装程序，成功后打开安装向导并等待完成；升级前从系统托盘退出观研。构建或安装失败会返回非零退出码，构建失败不会启动旧安装包。安装向导由用户选择安装位置与完成升级；脚本不会删除应用数据。
+
+安装包位于 `src-tauri/target/windows-install/release/bundle/nsis/*-setup.exe`，可复制到其他 Windows 电脑安装。首次打包可能需要联网下载 NSIS 与 WebView2 引导程序。仅生成安装包、不打开向导时运行 `pnpm tauri:build:windows -SkipInstall`。脚本临时使用独立 Cargo 输出目录，结束后恢复原 `CARGO_TARGET_DIR`。
+
+此命令不构建 macOS Widget；研究运行时目前仅支持 Apple Silicon Mac。Windows 原生功能仍需实机验收，生成安装包不代表全部功能已通过验证。
 
 ## 备份兼容回归
 
