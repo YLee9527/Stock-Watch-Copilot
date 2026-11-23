@@ -1,16 +1,23 @@
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use cookie_store::CookieStore;
+use elliptic_curve::{ecdh::diffie_hellman, sec1::ToEncodedPoint};
+use rand_core::OsRng;
 use reqwest::{
     cookie::CookieStore as HttpCookies,
-    header::{HeaderValue, ACCEPT, CONTENT_LENGTH, ORIGIN, REFERER},
+    header::{HeaderValue, ACCEPT, ORIGIN, REFERER},
     Client, StatusCode, Url,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
+use sm3::{Digest, Sm3};
+use sm4::{
+    cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyInit},
+    Sm4,
+};
 use tokio::sync::Mutex as AsyncMutex;
 
 const SITE: &str = "https://www.xueqiu.com";
@@ -22,10 +29,15 @@ const NETWORK: &str = "network_error";
 const BLOCKED: &str = "access_blocked";
 const RESPONSE: &str = "unexpected_response";
 const REJECTED: &str = "request_rejected";
-const QR_REJECTED: &str = "qr_rejected";
-const QR_UNAVAILABLE: &str = "qr_unavailable";
 const KEYRING: &str = "credential_error";
-const QR_LIFETIME: Duration = Duration::from_secs(120);
+const VERIFICATION: &str = "verification_required";
+const AREA_CODE: &str = "86";
+const SEND_COOLDOWN: Duration = Duration::from_secs(60);
+const SMS_LIFETIME: Duration = Duration::from_secs(600);
+// The public web client's protocol key for the login envelope. The response uses the negotiated key.
+const WEB_LOGIN_KEY: [u8; 16] = [
+    0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10,
+];
 
 #[derive(Default)]
 struct Cookies(Mutex<CookieStore>);
@@ -166,13 +178,17 @@ struct Envelope<T> {
 }
 
 impl<T> Envelope<T> {
+    fn result_code(&self) -> Result<i64, &'static str> {
+        match &self.error_code {
+            Some(Code::Number(value)) => Ok(*value),
+            Some(Code::Text(value)) => value.parse().map_err(|_| RESPONSE),
+            None if self.success == Some(true) => Ok(0),
+            None => Err(RESPONSE),
+        }
+    }
+
     fn data(self) -> Result<T, &'static str> {
-        let code = match self.error_code {
-            Some(Code::Number(value)) => value,
-            Some(Code::Text(value)) => value.parse().map_err(|_| RESPONSE)?,
-            None => 0,
-        };
-        match code {
+        match self.result_code()? {
             0 if self.success != Some(false) => self.data.ok_or(RESPONSE),
             400013 | 400016 => Err(EXPIRED),
             _ => Err(RESPONSE),
@@ -186,56 +202,180 @@ fn entry() -> Result<keyring::Entry, &'static str> {
 
 struct Pending {
     session: Session,
-    code: String,
-    started: Instant,
+    device: DeviceSession,
+    phone: String,
+    sent: Instant,
+    verified: bool,
 }
 
 #[derive(Default)]
-pub(crate) struct XueqiuState(AsyncMutex<Option<Pending>>);
+struct LoginState {
+    pending: Option<Pending>,
+    last_send: Option<Instant>,
+}
 
-#[derive(Deserialize)]
-struct Qr {
-    qr_code: String,
+#[derive(Default)]
+pub(crate) struct XueqiuState(AsyncMutex<LoginState>);
+
+struct DeviceSession {
+    id: String,
+    key: [u8; 16],
 }
 
 #[derive(Deserialize)]
-struct QrStatus {
-    status: u8,
-    is_bind_tel: Option<bool>,
+struct DeviceHandshake {
+    client_id: String,
+    public_key: String,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum LoginStatus {
-    Waiting,
-    Scanned,
-    Connected,
-    Cancelled,
-    Expired,
-    BindPhone,
+#[derive(Deserialize)]
+struct Challenge {
+    available: bool,
+    #[serde(default)]
+    xq_geetest: Option<String>,
 }
 
-fn qr_code(payload: &str) -> Result<String, &'static str> {
-    let qr = Url::parse(payload).map_err(|_| RESPONSE)?;
-    let supported = qr.scheme() == "xueqiu"
-        || (qr.scheme() == "https"
-            && qr
-                .host_str()
-                .is_some_and(|host| host == "xueqiu.com" || host.ends_with(".xueqiu.com")));
-    if !supported {
+#[derive(Deserialize)]
+struct SmsResult {
+    success: bool,
+}
+
+#[derive(Deserialize)]
+struct SignedIn {
+    #[serde(default)]
+    has_security_risk: bool,
+    #[serde(default)]
+    phone_bound_third_party: bool,
+}
+
+fn valid_phone(phone: &str) -> bool {
+    phone.len() == 11 && phone.starts_with('1') && phone.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn valid_code(code: &str) -> bool {
+    (4..=8).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn challenge_token(challenge: Challenge) -> Result<String, &'static str> {
+    if challenge.available {
+        return Err(VERIFICATION);
+    }
+    Ok(challenge.xq_geetest.unwrap_or_default())
+}
+
+async fn check_challenge(
+    session: &Session,
+    phone: &str,
+    purpose: &str,
+) -> Result<String, &'static str> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| NETWORK)?
+        .as_millis()
+        .to_string();
+    let challenge = json(
+        session
+            .client
+            .get(format!("{SITE}/snb/provider/gee_test/get"))
+            .header(REFERER, format!("{SITE}/"))
+            .query(&[
+                ("t", now.as_str()),
+                ("type", purpose),
+                ("telephone", phone),
+                ("areacode", AREA_CODE),
+                ("email", ""),
+            ]),
+    )
+    .await?;
+    challenge_token(challenge)
+}
+
+fn derive_key(private: &sm2::SecretKey, peer: &sm2::PublicKey) -> [u8; 16] {
+    let shared = diffie_hellman(private.to_nonzero_scalar(), peer.as_affine());
+    let x = shared.raw_secret_bytes();
+    // The web protocol hashes the uppercase hex of the shared point's x coordinate.
+    let first = x.iter().position(|byte| *byte != 0).unwrap_or(x.len() - 1);
+    // The web implementation uses a signed big-integer encoding and keeps at most 32 bytes.
+    let first = if first > 0 && x[first] & 0x80 != 0 {
+        first - 1
+    } else {
+        first
+    };
+    let hash = Sm3::digest(hex::encode_upper(&x[first..]));
+    let mut key = [0; 16];
+    key.copy_from_slice(&hash[..16]);
+    key
+}
+
+async fn open_device_session(session: &Session) -> Result<DeviceSession, &'static str> {
+    let private = sm2::SecretKey::random(&mut OsRng);
+    let public = hex::encode(private.public_key().to_encoded_point(false).as_bytes());
+    let response: Envelope<DeviceHandshake> = json(
+        session
+            .client
+            .get(format!("{SITE}/snb/provider/public_key"))
+            .header(REFERER, format!("{SITE}/"))
+            .query(&[("publicKey", public.as_str()), ("ee2e_did", "")]),
+    )
+    .await?;
+    let device = response.data()?;
+    let point = hex::decode(device.public_key).map_err(|_| RESPONSE)?;
+    let peer = sm2::PublicKey::from_sec1_bytes(&point).map_err(|_| RESPONSE)?;
+    if device.client_id.is_empty() {
         return Err(RESPONSE);
     }
-    qr.query_pairs()
-        .find_map(|(key, value)| (key == "code" && !value.is_empty()).then(|| value.into_owned()))
-        .ok_or(RESPONSE)
+    Ok(DeviceSession {
+        id: device.client_id,
+        key: derive_key(&private, &peer),
+    })
+}
+
+fn encrypt_login(
+    phone: &str,
+    code: &str,
+    challenge: &str,
+    device: &DeviceSession,
+) -> Result<String, &'static str> {
+    let payload = serde_json::to_vec(&serde_json::json!({
+        "areacode": AREA_CODE,
+        "telephone": phone,
+        "code": code,
+        "remember_me": true,
+        "xq_geetest": challenge,
+        "secret": hex::encode(device.key),
+        "ee2eDid": device.id,
+    }))
+    .map_err(|_| RESPONSE)?;
+    let bytes =
+        ecb::Encryptor::<Sm4>::new(&WEB_LOGIN_KEY.into()).encrypt_padded_vec_mut::<Pkcs7>(&payload);
+    Ok(hex::encode(bytes))
+}
+
+fn decrypt_login(ciphertext: &str, key: &[u8; 16]) -> Result<SignedIn, &'static str> {
+    let bytes = hex::decode(ciphertext).map_err(|_| RESPONSE)?;
+    let plaintext = ecb::Decryptor::<Sm4>::new(&(*key).into())
+        .decrypt_padded_vec_mut::<Pkcs7>(&bytes)
+        .map_err(|_| RESPONSE)?;
+    serde_json::from_slice(&plaintext).map_err(|_| RESPONSE)
 }
 
 #[tauri::command]
-pub(crate) async fn xueqiu_start(
+pub(crate) async fn xueqiu_send_sms(
     state: tauri::State<'_, XueqiuState>,
-) -> Result<String, &'static str> {
-    let mut pending = state.0.lock().await;
-    *pending = None;
+    phone: String,
+) -> Result<(), &'static str> {
+    let phone = phone.trim();
+    if !valid_phone(phone) {
+        return Err("invalid_phone");
+    }
+    let mut login = state.0.lock().await;
+    if login
+        .last_send
+        .is_some_and(|last| last.elapsed() < SEND_COOLDOWN)
+    {
+        return Err("sms_cooldown");
+    }
+    login.pending = None;
     let session = Session::new(CookieStore::default())?;
     let home = session
         .client
@@ -244,74 +384,94 @@ pub(crate) async fn xueqiu_start(
         .await
         .map_err(|_| NETWORK)?;
     check_http_status(home.status())?;
-    let qr: Envelope<Qr> = json(
+    let device = open_device_session(&session).await?;
+    let token = check_challenge(&session, phone, "uc_login_web_vcode_action").await?;
+    login.last_send = Some(Instant::now());
+    let result: SmsResult = json(
         session
             .client
-            .post(format!("{SITE}/snb/provider/generate-qr-code"))
-            .header(CONTENT_LENGTH, "0")
+            .post(format!("{SITE}/account/sms/send_verification_code.json"))
             .header(ORIGIN, SITE)
-            .header(REFERER, format!("{SITE}/")),
+            .header(REFERER, format!("{SITE}/"))
+            .form(&[
+                ("areacode", AREA_CODE),
+                ("telephone", phone),
+                ("source", "0"),
+                ("xq_geetest", token.as_str()),
+            ]),
     )
-    .await
-    .map_err(|error| match error {
-        REJECTED => QR_REJECTED,
-        RESPONSE => QR_UNAVAILABLE,
-        _ => error,
-    })?;
-    let payload = qr.data().map_err(|_| QR_UNAVAILABLE)?.qr_code;
-    let code = qr_code(&payload).map_err(|_| QR_UNAVAILABLE)?;
-    *pending = Some(Pending {
-        code,
+    .await?;
+    if !result.success {
+        return Err("sms_not_sent");
+    }
+    login.pending = Some(Pending {
         session,
-        started: Instant::now(),
+        device,
+        phone: phone.into(),
+        sent: Instant::now(),
+        verified: false,
     });
-    Ok(payload)
+    Ok(())
 }
 
 #[tauri::command]
-pub(crate) async fn xueqiu_poll(
+pub(crate) async fn xueqiu_login_sms(
     state: tauri::State<'_, XueqiuState>,
-) -> Result<LoginStatus, &'static str> {
-    let mut guard = state.0.lock().await;
-    let Some(pending) = guard
-        .as_ref()
-        .filter(|pending| pending.started.elapsed() < QR_LIFETIME)
+    code: String,
+) -> Result<(), &'static str> {
+    let code = code.trim();
+    if !valid_code(code) {
+        return Err("invalid_code");
+    }
+    let mut login = state.0.lock().await;
+    let Some(pending) = login
+        .pending
+        .as_mut()
+        .filter(|p| p.sent.elapsed() < SMS_LIFETIME)
     else {
-        *guard = None;
-        return Ok(LoginStatus::Expired);
+        login.pending = None;
+        return Err("sms_expired");
     };
-    let response: Envelope<QrStatus> = json(
-        pending
-            .session
-            .client
-            .get(format!("{SITE}/snb/provider/query-qr-code-state"))
-            .header(REFERER, format!("{SITE}/"))
-            .query(&[("code", &pending.code)]),
-    )
-    .await?;
-    let status = response.data()?;
-    let result = match status.status {
-        0 => return Ok(LoginStatus::Waiting),
-        1 | 5 => return Ok(LoginStatus::Scanned),
-        2 if status.is_bind_tel == Some(false) => LoginStatus::BindPhone,
-        2 => {
-            pending.session.user().await?;
-            pending.session.save()?;
-            LoginStatus::Connected
+    if !pending.verified {
+        let token = check_challenge(&pending.session, &pending.phone, "tel_auto_login").await?;
+        let encrypted = encrypt_login(&pending.phone, code, &token, &pending.device)?;
+        let response: Envelope<String> = json(
+            pending
+                .session
+                .client
+                .post(format!("{SITE}/snb/provider/login"))
+                .header(ORIGIN, SITE)
+                .header(REFERER, format!("{SITE}/"))
+                .form(&[("encryptData", encrypted)]),
+        )
+        .await?;
+        match response.result_code()? {
+            0 => {}
+            20091 | 20092 | 20094 => return Err(VERIFICATION),
+            20099 => return Err("registration_required"),
+            900001 | 900002 => {
+                login.pending = None;
+                return Err("sms_expired");
+            }
+            _ => return Err("sms_login_rejected"),
         }
-        3 => LoginStatus::Cancelled,
-        4 => LoginStatus::Expired,
-        _ => return Err(RESPONSE),
-    };
-    *guard = None;
-    Ok(result)
+        let result = decrypt_login(&response.data()?, &pending.device.key)?;
+        if result.has_security_risk || result.phone_bound_third_party {
+            return Err(VERIFICATION);
+        }
+        pending.verified = true;
+    }
+    pending.session.user().await?;
+    pending.session.save()?;
+    login.pending = None;
+    Ok(())
 }
 
 #[tauri::command]
 pub(crate) async fn xueqiu_cancel(
     state: tauri::State<'_, XueqiuState>,
 ) -> Result<(), &'static str> {
-    *state.0.lock().await = None;
+    state.0.lock().await.pending = None;
     Ok(())
 }
 
@@ -319,8 +479,8 @@ pub(crate) async fn xueqiu_cancel(
 pub(crate) async fn xueqiu_disconnect(
     state: tauri::State<'_, XueqiuState>,
 ) -> Result<(), &'static str> {
-    let mut pending = state.0.lock().await;
-    *pending = None;
+    let mut login = state.0.lock().await;
+    login.pending = None;
     match entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err(KEYRING),
@@ -381,35 +541,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_uses_login_codes_from_xueqiu_payloads() {
-        assert_eq!(
-            qr_code("xueqiu://login?code=mock%2Bcode"),
-            Ok("mock+code".into())
-        );
-        assert_eq!(
-            qr_code("https://www.xueqiu.com/scan?code=mock&other=value"),
-            Ok("mock".into())
-        );
-        assert_eq!(
-            qr_code("https://xueqiu.com.example/scan?code=mock"),
-            Err(RESPONSE)
-        );
-        assert_eq!(qr_code("xueqiu://login?code="), Err(RESPONSE));
+    fn refuses_to_proceed_when_a_human_challenge_is_required() {
+        let challenge = Challenge {
+            available: true,
+            xq_geetest: Some("fixture".into()),
+        };
+        assert_eq!(challenge_token(challenge), Err(VERIFICATION));
+        let result: Challenge =
+            serde_json::from_str(r#"{"available":false,"xq_geetest":"fixture"}"#).unwrap();
+        assert_eq!(challenge_token(result), Ok("fixture".into()));
+        assert!(serde_json::from_str::<Challenge>("{}").is_err());
     }
 
     #[test]
-    fn accepts_the_live_qr_response_shape_and_rejects_failed_payloads() {
-        let valid = r#"{"success":true,"result_code":0,"message":"","data":{"qr_code":"https://xueqiu.com/scan?src=web&code=fixture"}}"#;
-        let response: Envelope<Qr> = serde_json::from_str(valid).unwrap();
-        assert_eq!(
-            qr_code(&response.data().unwrap().qr_code),
-            Ok("fixture".into())
-        );
+    fn login_envelope_encrypts_and_decrypts_provider_payloads() {
+        let private = sm2::SecretKey::from_slice(&[1; 32]).unwrap();
+        let peer = sm2::SecretKey::from_slice(&[2; 32]).unwrap();
+        let key = derive_key(&private, &peer.public_key());
+        assert_eq!(key, derive_key(&peer, &private.public_key()));
+        let device = DeviceSession {
+            id: "fixture".into(),
+            key,
+        };
+        let cipher = encrypt_login("10000000000", "123456", "challenge", &device).unwrap();
+        let bytes = hex::decode(cipher).unwrap();
+        let plaintext = ecb::Decryptor::<Sm4>::new(&WEB_LOGIN_KEY.into())
+            .decrypt_padded_vec_mut::<Pkcs7>(&bytes)
+            .unwrap();
+        let form: Value = serde_json::from_slice(&plaintext).unwrap();
+        assert_eq!(form["code"], "123456");
+        assert_eq!(form["xq_geetest"], "challenge");
+        assert_eq!(form["ee2eDid"], "fixture");
 
-        let failure = valid.replace("true", "false");
-        let response: Envelope<Qr> = serde_json::from_str(&failure).unwrap();
-        assert_eq!(response.data().err(), Some(RESPONSE));
-        assert_eq!(check_http_status(StatusCode::BAD_REQUEST), Err(REJECTED));
+        let result = ecb::Encryptor::<Sm4>::new(&key.into())
+            .encrypt_padded_vec_mut::<Pkcs7>(br#"{"has_security_risk":true}"#);
+        assert!(
+            decrypt_login(&hex::encode(result), &key)
+                .unwrap()
+                .has_security_risk
+        );
     }
 
     #[test]

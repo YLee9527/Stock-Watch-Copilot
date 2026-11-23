@@ -138,8 +138,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            xueqiu::xueqiu_start,
-            xueqiu::xueqiu_poll,
+            xueqiu::xueqiu_send_sms,
+            xueqiu::xueqiu_login_sms,
             xueqiu::xueqiu_cancel,
             xueqiu::xueqiu_disconnect,
             xueqiu::xueqiu_groups,

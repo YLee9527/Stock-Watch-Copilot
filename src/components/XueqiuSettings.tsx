@@ -1,12 +1,12 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import QRCode from "qrcode";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import { useI18n } from "../services/i18n/useI18n";
 import { Select } from "./Select";
+import { XueqiuLink } from "./XueqiuLink";
 
 interface Group { id: number; name: string }
 interface Stock { symbol: string; name: string | null }
-type LoginStatus = "waiting" | "scanned" | "connected" | "cancelled" | "expired" | "bind_phone";
 
 export function XueqiuSettings() {
   const { language } = useI18n();
@@ -16,8 +16,12 @@ export function XueqiuSettings() {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [groupId, setGroupId] = useState<number | null>(null);
   const [stocks, setStocks] = useState<Stock[] | null>(null);
-  const [qr, setQr] = useState("");
-  const [scanned, setScanned] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [resendAt, setResendAt] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(desktop);
   const [error, setError] = useState("");
@@ -63,40 +67,48 @@ export function XueqiuSettings() {
   }, [desktop, groupId, refresh]);
 
   useEffect(() => {
-    if (!qr) return;
-    let current = true;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const status = await invoke<LoginStatus>("xueqiu_poll");
-        if (!current) return;
-        if (status === "waiting" || status === "scanned") {
-          if (status === "scanned") setScanned(true);
-          timer = setTimeout(() => { void poll(); }, 2000);
-          return;
-        }
-        setQr("");
-        if (status === "connected") setRefresh(value => value + 1);
-        else setError(status);
-      } catch (reason) {
-        if (current) {
-          setQr("");
-          setError(String(reason));
-        }
-      }
-    }
-    timer = setTimeout(() => { void poll(); }, 2000);
-    return () => { current = false; clearTimeout(timer); };
-  }, [qr]);
+    if (!resendAt) return;
+    const update = () => {
+      const left = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left === 0) setResendAt(0);
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [resendAt]);
 
-  async function start() {
+  async function send() {
     setBusy(true);
     setError("");
-    setScanned(false);
+    setSent(false);
+    setCode("");
     try {
-      const payload = await invoke<string>("xueqiu_start");
-      setQr(await QRCode.toDataURL(payload, { width: 188, margin: 2, errorCorrectionLevel: "M" }));
+      await invoke("xueqiu_send_sms", { phone });
+      setSent(true);
+      setResendAt(Date.now() + 60_000);
     } catch (reason) {
+      if (reason === "sms_cooldown") setResendAt(Date.now() + 60_000);
+      setError(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signIn() {
+    setBusy(true);
+    setError("");
+    try {
+      await invoke("xueqiu_login_sms", { code });
+      setSaved(true);
+      setPhone("");
+      setCode("");
+      setSent(false);
+      setAgreed(false);
+      setRefresh(value => value + 1);
+    } catch (reason) {
+      setCode("");
+      if (reason === "sms_expired") setSent(false);
       setError(String(reason));
     } finally {
       setBusy(false);
@@ -106,7 +118,8 @@ export function XueqiuSettings() {
   async function clear(command: "xueqiu_cancel" | "xueqiu_disconnect") {
     setBusy(true);
     setError("");
-    setQr("");
+    setSent(false);
+    setCode("");
     try {
       await invoke(command);
       if (command === "xueqiu_disconnect") {
@@ -128,15 +141,24 @@ export function XueqiuSettings() {
     access_blocked: ["雪球限制了当前网络的桌面请求。", "Xueqiu restricted desktop requests from this network."],
     credential_error: ["无法读取或保存系统凭据，请检查系统凭据存储后重试。", "Could not access system credentials. Check your credential store and try again."],
     not_connected: ["请先连接雪球。", "Connect to Xueqiu first."],
-    session_expired: ["雪球会话不可用，请重新扫码。", "Your Xueqiu session is unavailable. Scan again to connect."],
-    qr_rejected: ["雪球拒绝了观研的二维码请求（HTTP 400），当前无法在应用内扫码登录。", "Xueqiu rejected the desktop QR request (HTTP 400). In-app sign-in is unavailable."],
-    qr_unavailable: ["雪球已响应，但返回中没有可用的登录二维码。", "Xueqiu responded without a usable sign-in code."],
-    expired: ["二维码已过期，请重新生成。", "The QR code expired. Generate a new one."],
-    cancelled: ["已在雪球 App 取消登录。", "Sign-in was cancelled in the Xueqiu app."],
-    bind_phone: ["请先在雪球 App 完成手机号绑定，再重新扫码。", "Link your phone number in the Xueqiu app before scanning again."],
+    session_expired: ["雪球会话不可用，请重新登录。", "Your Xueqiu session is unavailable. Sign in again."],
+    request_rejected: ["雪球拒绝了当前请求（HTTP 400）。", "Xueqiu rejected the request (HTTP 400)."],
+    invalid_phone: ["请输入有效的中国大陆手机号。", "Enter a valid mainland China mobile number."],
+    invalid_code: ["请输入短信里的数字验证码。", "Enter the numeric code from your text message."],
+    sms_cooldown: ["请等待倒计时结束后再发送。", "Wait for the countdown before requesting another code."],
+    sms_not_sent: ["雪球未确认发送验证码，请稍后重试。", "Xueqiu did not confirm sending a code. Try again later."],
+    sms_expired: ["验证码会话已过期，请重新获取验证码。", "The sign-in session expired. Request a new code."],
+    sms_login_rejected: ["雪球未接受这次登录，请检查验证码或重新获取。", "Xueqiu declined sign-in. Check your code or request a new one."],
+    verification_required: ["雪球要求额外的安全验证。当前版本无法在观研内完成该验证。", "Xueqiu requires an additional security check that this version cannot complete."],
+    registration_required: ["该手机号需要先在雪球完成注册。", "Register this mobile number with Xueqiu first."],
   };
   const message = messages[error] ?? ["雪球返回了无法识别的结果，请重试。", "Xueqiu returned an unexpected result. Try again."];
   const connected = groups !== null;
+  const canSend = agreed && !busy && !checking && secondsLeft === 0 && /^1[0-9]{10}$/.test(phone);
+  const canSignIn = agreed && !busy && !checking && sent && /^[0-9]{4,8}$/.test(code);
+  const openAgreement = (url: string) => {
+    void openUrl(url).catch(() => setError("network_error"));
+  };
   return <article className="research-plugin-card xueqiu-settings">
     <header>
       <h3>{l("雪球", "Xueqiu")}</h3>
@@ -144,12 +166,40 @@ export function XueqiuSettings() {
         {checking ? l("检查中", "Checking") : connected ? l("已连接", "Connected") : saved ? l("会话待验证", "Session unverified") : l("未连接", "Disconnected")}
       </span>
     </header>
-    <p>{l("用雪球 App 扫码连接，在观研查看自选分组和股票。会话保存在系统凭据存储中。", "Scan with the Xueqiu app to view your watchlist in Guanyan Desk. The session is saved in your system credential store.")}</p>
+    <p>{l("使用手机短信验证码登录雪球，在观研查看自选分组和股票。", "Sign in to Xueqiu by text message to view your watchlist in Guanyan Desk.")}</p>
     {!desktop && <p>{l("请在桌面应用中连接雪球。", "Connect to Xueqiu from the desktop app.")}</p>}
-    {qr && <div className="xueqiu-qr">
-      <img src={qr} width={188} height={188} alt={l("雪球登录二维码", "Xueqiu sign-in QR code")} />
-      <p role="status">{scanned ? l("已扫码，请在雪球 App 确认。", "Code scanned. Confirm in the Xueqiu app.") : l("使用雪球 App 扫描二维码。", "Scan this code with the Xueqiu app.")}</p>
-    </div>}
+    {desktop && !connected && <form className="xueqiu-sms" onSubmit={event => {
+      event.preventDefault();
+      if (canSignIn) void signIn();
+    }}>
+      <div className="xueqiu-sms-fields">
+        <label>{l("手机号（+86）", "Mobile phone (+86)")}
+          <input type="tel" autoComplete="tel-national" inputMode="numeric" maxLength={11}
+            value={phone} disabled={busy || sent} onChange={event => setPhone(event.target.value.replace(/[^0-9]/g, ""))} />
+        </label>
+        <label>{l("短信验证码", "SMS code")}
+          <input type="text" autoComplete="one-time-code" inputMode="numeric" maxLength={8}
+            value={code} disabled={busy || !sent} onChange={event => setCode(event.target.value.replace(/[^0-9]/g, ""))} />
+        </label>
+      </div>
+      <div className="xueqiu-agreement">
+        <label><input type="checkbox" checked={agreed} disabled={busy} onChange={event => setAgreed(event.target.checked)} />
+          {l("已阅读并同意", "I have read and agree to")}
+        </label>
+        <XueqiuLink href="https://www.xueqiu.com/about/terms" label={l("雪球服务协议", "Xueqiu Terms")} onOpenUrl={openAgreement} />
+        <XueqiuLink href="https://www.xueqiu.com/law/privacy" label={l("隐私政策", "Privacy Policy")} onOpenUrl={openAgreement} />
+      </div>
+      <div className="settings-actions-row">
+        <button type="button" className="settings-btn" disabled={!canSend} onClick={() => void send()}>
+          {secondsLeft > 0 ? l(`重发 ${secondsLeft} 秒`, `Resend in ${secondsLeft}s`) : l("发送验证码", "Send code")}
+        </button>
+        <button type="submit" className="settings-btn" disabled={!canSignIn}>{l("登录", "Sign in")}</button>
+        {sent && <button type="button" className="settings-btn" disabled={busy} onClick={() => void clear("xueqiu_cancel")}>
+          {l("更换手机号", "Change number")}
+        </button>}
+      </div>
+      {sent && <p role="status">{l("验证码已发送，请查收短信。", "Code sent. Check your text messages.")}</p>}
+    </form>}
     {connected && groups.length > 0 && <>
       <label className="xueqiu-group">
         {l("自选分组", "Watchlist group")}
@@ -171,19 +221,14 @@ export function XueqiuSettings() {
     </>}
     {connected && groups.length === 0 && <p>{l("暂无自选分组。", "No watchlist groups.")}</p>}
     {error && <p role="alert" className="model-error">{l(...message)}</p>}
-    {desktop && <div className="settings-actions-row">
-      {qr ? <button type="button" className="settings-btn" onClick={() => void clear("xueqiu_cancel")} disabled={busy}>{l("取消登录", "Cancel sign-in")}</button> : <>
-        {!connected && <button type="button" className="settings-btn" onClick={() => void start()} disabled={checking || busy}>
-          {busy ? l("正在准备…", "Preparing…") : l("生成登录二维码", "Generate sign-in code")}
-        </button>}
-        {saved && <>
-          <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => {
-            setError("");
-            setRefresh(value => value + 1);
-          }}>{l("刷新自选", "Refresh watchlist")}</button>
-          <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void clear("xueqiu_disconnect")}>{l("断开本机连接", "Disconnect this device")}</button>
-        </>}
-      </>}
+    {desktop && saved && <div className="settings-actions-row">
+      <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => {
+        setError("");
+        setRefresh(value => value + 1);
+      }}>{l("刷新自选", "Refresh watchlist")}</button>
+      <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void clear("xueqiu_disconnect")}>
+        {l("断开本机连接", "Disconnect this device")}
+      </button>
     </div>}
   </article>;
 }
