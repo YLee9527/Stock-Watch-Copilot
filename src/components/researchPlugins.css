@@ -18,3 +18,9 @@
 .research-mcp-form .research-plugin-check { display: flex; align-items: center; gap: 8px; }
 .research-mcp-form .research-plugin-check input { width: auto; }
 .research-plugin-source { justify-self: start; border: 0; padding: 0; color: var(--accent); background: none; cursor: pointer; font: inherit; }
+.xueqiu-qr { display: grid; justify-items: center; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; }
+.xueqiu-qr img { display: block; border-radius: 6px; }
+.xueqiu-group { display: grid; gap: 6px; }
+.research-plugin-card .xueqiu-stocks { max-height: 280px; overflow-y: auto; list-style: none; padding: 0; margin: 0; }
+.xueqiu-stocks li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.xueqiu-stocks span { color: var(--muted); font-variant-numeric: tabular-nums; }

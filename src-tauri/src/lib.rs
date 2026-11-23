@@ -26,6 +26,7 @@ mod trading;
 mod tray;
 mod weixin;
 mod widget;
+mod xueqiu;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,6 +115,7 @@ pub fn run() {
             let db_path = app_data_dir.join("stock-watch-copilot-pro.sqlite3");
             let storage = storage::AppStorage::new(&db_path).map_err(std::io::Error::other)?;
             app.manage(storage);
+            app.manage(xueqiu::XueqiuState::default());
             app.manage(trading::TradingWindowState::default());
             app.manage(market_intelligence::MarketSyncCoordinator::default());
             tray::setup_tray(app)?;
@@ -136,6 +138,12 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            xueqiu::xueqiu_start,
+            xueqiu::xueqiu_poll,
+            xueqiu::xueqiu_cancel,
+            xueqiu::xueqiu_disconnect,
+            xueqiu::xueqiu_groups,
+            xueqiu::xueqiu_stocks,
             model_activity::model_activity_snapshot,
             local_ai::local_ai_status,
             local_ai::local_ai_download,
