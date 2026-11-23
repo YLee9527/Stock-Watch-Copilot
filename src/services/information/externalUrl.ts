@@ -1,4 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { normalizeXueqiuPostUrl } from "./xueqiuLinks";
 import { canUseTauriTransport } from "../market/marketTransport";
 
 const ALLOWED_EXTERNAL_HOSTS = new Set([
@@ -34,7 +35,7 @@ export function normalizeExternalUrl(value: string | null | undefined, baseUrl: 
 }
 
 export async function openValidatedExternalUrl(value: string): Promise<boolean> {
-  const normalized = normalizeExternalUrl(value, "https://finance.sina.com.cn/");
+  const normalized = normalizeXueqiuPostUrl(value) ?? normalizeExternalUrl(value, "https://finance.sina.com.cn/");
   if (!normalized) return false;
   if (canUseTauriTransport()) {
     await openUrl(normalized);

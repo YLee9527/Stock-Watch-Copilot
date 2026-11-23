@@ -1772,12 +1772,13 @@ export default function App() {
         active={!settingsOpen}
         onBack={closeStockPage}
         onOpenUrl={url => { void openInformationUrl(url); }}
+        onOpenReview={() => setStockPage({ cardId: stockPageCard.id, kind: "review" })}
       />}
       {!taskManager && stockPage?.kind === "review" && stockPageCard && <StockPage key={stockPageCard.id} card={stockPageCard} quote={stockPageQuote}
         title={t("detail.review")} className="stock-review-page" onBack={closeStockPage}>
         <div className="stock-page-scroll">
           <div className="stock-page-content">
-            <StockReviewTimeline stockCardId={stockPageCard.id} language={language} />
+            <StockReviewTimeline stockCardId={stockPageCard.id} language={language} onOpenUrl={url => { void openInformationUrl(url); }} />
           </div>
         </div>
       </StockPage>}

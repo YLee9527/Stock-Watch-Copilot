@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
 import type { StockReviewNote, StockTimelineItem, StockTimelinePage, StockTimelineSourceType } from "../types/domain";
 import type { SupportedLanguage } from "../services/i18n/I18nService";
+import { normalizeXueqiuPostUrl, xueqiuNoteTag } from "../services/information/xueqiuLinks";
+import { XueqiuLink } from "./XueqiuLink";
 import { StorageService } from "../services/storage/StorageService";
 
 const storage = new StorageService();
 const filters: Array<"all" | StockTimelineSourceType> = ["all", "trade", "plan_price_change", "technical_alert", "price_alert", "technical_ai_report", "ai_report", "review_note"];
 
-export function StockReviewTimeline({ stockCardId, language }: { stockCardId: string; language: SupportedLanguage }) {
+export function StockReviewTimeline({ stockCardId, language, onOpenUrl }: {
+  stockCardId: string;
+  language: SupportedLanguage;
+  onOpenUrl: (url: string) => void;
+}) {
   const labels = language === "zh-CN" ? zhLabels : enLabels;
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
   const [page, setPage] = useState<StockTimelinePage>({ items: [], nextCursor: null });
@@ -74,13 +80,25 @@ export function StockReviewTimeline({ stockCardId, language }: { stockCardId: st
       </div>
       <div className="timeline-list">
         {error ? <div className="timeline-error"><span>{error}</span><button type="button" onClick={() => void load(false)}>{labels.retry}</button></div> : null}
-        {page.items.map((item) => (
-          <article className="timeline-item" key={`${item.sourceType}:${item.sourceId}`}>
-            <time>{new Date(item.occurredAt).toLocaleString(language)}</time>
-            <div><b>{timelineTitle(item, language)}</b><p>{timelineDetail(item, language)}</p>{item.tags.length ? <div className="timeline-tags">{item.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}</div>
-            {item.sourceType === "review_note" ? <div><button type="button" onClick={() => edit(item)}>{labels.edit}</button><button className="danger-link" type="button" onClick={() => void remove(item)}>{labels.remove}</button></div> : null}
-          </article>
-        ))}
+        {page.items.map((item) => {
+          const detail = timelineDetail(item, language);
+          const [firstLine, ...remaining] = detail.split("\n");
+          const sourceUrl = item.sourceType === "review_note" && item.tags.includes(xueqiuNoteTag)
+            ? normalizeXueqiuPostUrl(firstLine) : null;
+          const description = sourceUrl ? remaining.join("\n") : detail;
+          return (
+            <article className="timeline-item" key={`${item.sourceType}:${item.sourceId}`}>
+              <time>{new Date(item.occurredAt).toLocaleString(language)}</time>
+              <div>
+                <b>{timelineTitle(item, language)}</b>
+                {description && <p>{description}</p>}
+                {sourceUrl && <XueqiuLink href={sourceUrl} label={language === "zh-CN" ? "打开雪球原帖" : "Open Xueqiu post"} onOpenUrl={onOpenUrl} />}
+                {item.tags.length ? <div className="timeline-tags">{item.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
+              </div>
+              {item.sourceType === "review_note" ? <div><button type="button" onClick={() => edit(item)}>{labels.edit}</button><button className="danger-link" type="button" onClick={() => void remove(item)}>{labels.remove}</button></div> : null}
+            </article>
+          );
+        })}
         {!loading && page.items.length === 0 ? <p className="empty-copy">{labels.empty}</p> : null}
         {loading ? <p className="empty-copy">{labels.loading}</p> : null}
         {page.nextCursor && !loading ? <button className="timeline-load-more" type="button" onClick={() => void load(true)}>{labels.more}</button> : null}

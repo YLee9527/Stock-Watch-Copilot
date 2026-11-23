@@ -710,6 +710,60 @@ test("opens the stock review page and note editor from the card menu", async ({ 
   await expect(page.locator(".stock-review-page")).toHaveCount(0);
 });
 
+test("saves a Xueqiu post and personal note to the stock review", async ({ page }) => {
+  await page.addInitScript(() => {
+    const timestamp = "2026-11-23T10:00:00Z";
+    const lane = { id: "watchlist", name: "自选", sortOrder: 0, createdAt: timestamp, updatedAt: timestamp };
+    const card = { id: "stock", laneId: lane.id, market: "SZ", symbol: "002463", name: "沪电股份",
+      sortOrder: 0, createdAt: timestamp, updatedAt: timestamp, plannedBuyPrice: null, plannedSellPrice: null };
+    let callbackId = 0;
+    let rejectFirstSave = true;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++callbackId,
+        invoke: async (command: string, args?: { note?: { id: string; stockCardId: string; content: string; tags: string[]; occurredAt: string }; url?: string }) => {
+          if (command === "load_business_state") return { state: { lanes: [lane], cards: [card], settings: {} }, legacyImported: false };
+          if (command === "load_quote_cache") return [];
+          if (command === "sync_company_information_marks") return {};
+          if (command === "save_stock_review_note") {
+            if (rejectFirstSave) { rejectFirstSave = false; throw new Error("First write failed"); }
+            sessionStorage.setItem("xueqiu-review-note", JSON.stringify(args?.note));
+            return args?.note;
+          }
+          if (command === "load_stock_timeline") {
+            const note = JSON.parse(sessionStorage.getItem("xueqiu-review-note") ?? "null");
+            return { items: note ? [{ ...note, sourceId: note.id, sourceType: "review_note", detailParams: { content: note.content } }] : [], nextCursor: null };
+          }
+          if (command === "plugin:opener|open_url") sessionStorage.setItem("xueqiu-opened-post", args?.url ?? "");
+          return [];
+        },
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    });
+  });
+  await page.goto("/");
+  await page.locator(".stock-card").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
+  await page.getByRole("button", { name: "保存雪球线索" }).click();
+  const dialog = page.getByRole("dialog", { name: "保存雪球线索" });
+  const post = dialog.getByLabel("雪球帖子链接");
+  const save = dialog.getByRole("button", { name: "保存到复盘" });
+  await post.fill("https://xueqiu.com.example.org/123/456");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toHaveText("请输入雪球帖子的完整链接。");
+  await post.fill("https://xueqiu.com/123/456?from=share");
+  await dialog.getByLabel("个人备注（可选）").fill("核对下一次财报");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toHaveText("保存失败，请重试。");
+  await expect(dialog.getByLabel("个人备注（可选）")).toHaveValue("核对下一次财报");
+  await save.click();
+  await expect(page.locator(".stock-review-page").getByText("核对下一次财报")).toBeVisible();
+  await page.getByRole("link", { name: "打开雪球原帖" }).click();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("xueqiu-opened-post"))).toBe("https://www.xueqiu.com/123/456");
+});
+
 test("opens chart analysis inside stock details and pins and releases its chart overlay", async ({ page }) => {
   await page.goto("/");
   await page.locator(".stock-card").first().click({ button: "right" });
