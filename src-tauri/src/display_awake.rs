@@ -35,7 +35,7 @@ mod platform {
                 );
                 let name = CFStringCreateWithCString(
                     std::ptr::null(),
-                    c"TickerLens hanging quotes".as_ptr(),
+                    c"Guanyan Desk hanging quotes".as_ptr(),
                     0x08000100,
                 );
                 let mut id = 0;

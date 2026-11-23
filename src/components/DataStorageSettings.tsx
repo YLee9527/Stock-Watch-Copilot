@@ -100,7 +100,7 @@ export function DataStorageSettings({ storage, uiPreferences, onImported }: Prop
     try {
       const path = await save({
         title: t("settings.exportBackup"),
-        defaultPath: `tickerlens-backup-${backupTimestamp()}.json`,
+        defaultPath: `guanyan-desk-backup-${backupTimestamp()}.json`,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!path) return;

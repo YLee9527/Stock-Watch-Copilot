@@ -9,7 +9,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` 启动 Vite 前端预览。需要原生 IPC、SQLite 或系统能力时，使用：
+`pnpm dev` 启动 Vite 前端预览。在终端显示的地址后加 `/prototypes/ui/index.html` 可体验离线股票看板演示，使用固定样本和仅在页面内保存的操作状态。需要原生 IPC、SQLite 或系统能力时，使用：
 
 ```sh
 pnpm tauri dev
@@ -33,7 +33,7 @@ pnpm tauri dev
 
 ## 验证
 
-按改动选择最小检查；Tag 发布门禁定义见 [release.yml](../../.github/workflows/release.yml)，普通推送与 PR 不再自动检查。发布流程见[桌面自动发布](../operations/desktop-release.md)。以下为现有命令，不表示本轮已执行。
+按改动选择最小检查；Tag 发布门禁定义见 [release.yml](../../.github/workflows/release.yml)，普通 PR 与推送到 `main` 运行 [ci.yml](../../.github/workflows/ci.yml)，涵盖前端构建、单元测试、选定的浏览器测试和 macOS Rust 测试。发布流程见[桌面自动发布](../operations/desktop-release.md)。以下为现有命令，不表示本轮已执行。
 
 | 命令 | 范围 |
 | --- | --- |

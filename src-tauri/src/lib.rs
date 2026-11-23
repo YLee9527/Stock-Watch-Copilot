@@ -92,7 +92,7 @@ pub fn run() {
     let autostart_name = if context.config().identifier == "com.stockwatch.copilot.pro" {
         "Stock Watch Copilot Pro".to_owned()
     } else {
-        context.config().product_name.clone().unwrap_or_else(|| "TickerLens".into())
+        context.config().product_name.clone().unwrap_or_else(|| "Guanyan Desk".into())
     };
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())

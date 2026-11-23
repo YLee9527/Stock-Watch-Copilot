@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TickerLens - macOS Kanban Prototype</title>
+  <title>Guanyan Desk · 股票看板演示</title>
   <style>
     :root {
       color-scheme: dark;
@@ -554,7 +554,7 @@
 
     .popover {
       position: absolute;
-      z-index: 10;
+      z-index: 30;
       top: 104px;
       left: 330px;
       width: 244px;
@@ -663,7 +663,7 @@
   </style>
 </head>
 <body>
-  <main class="app-window" aria-label="TickerLens macOS main window">
+  <main class="app-window" aria-label="Guanyan Desk macOS main window">
     <header class="titlebar">
       <div class="titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
       <div class="titlebar-content">
@@ -674,10 +674,10 @@
         </div>
         <div class="app-title">
           <span class="app-mark">⌁</span>
-          <span>TickerLens</span>
+          <span>Guanyan Desk · 离线演示</span>
         </div>
         <div class="status-cluster">
-          <span class="pill"><span class="live-dot"></span>数据源 Sina / Tencent</span>
+          <span class="pill"><span class="live-dot"></span>示例数据 · 非实时</span>
           <span class="pill">自动刷新 开启</span>
           <span class="pill" id="titleTime">09:42:18</span>
         </div>
@@ -830,7 +830,7 @@
 
     <footer class="statusbar">
       <div class="status-left">
-        <span>数据源：Sina / Tencent</span>
+        <span>数据源：演示样本</span>
         <span>自动刷新：<b class="status-ok">开启</b></span>
         <span>刷新频率：3 秒</span>
         <span>上次更新：<b id="bottomTime">09:42:18</b></span>
@@ -838,7 +838,7 @@
       <div class="status-right">
         <span>成功：<b class="status-ok">18 / 18</b></span>
         <span>失败：0</span>
-        <span>市场状态：<b class="status-market">盘中</b></span>
+        <span>市场状态：<b class="status-market">演示</b></span>
       </div>
     </footer>
   </main>
@@ -926,7 +926,8 @@
       card.className = "stock-card";
       card.dataset.tags = "focus";
       card.dataset.name = `${market} ${code}`;
-      card.innerHTML = `<div class="stock-top"><span class="stock-name">自动获取中</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">--</span><span class="change">--</span></div><div class="stock-meta"><span class="symbol">${market} ${code}</span><span class="badge">等待报价</span></div>`;
+      card.innerHTML = `<div class="stock-top"><span class="stock-name">示例股票</span><span class="watch-dot"></span></div><div class="stock-value"><span class="price">--</span><span class="change">--</span></div><div class="stock-meta"><span class="symbol"></span><span class="badge">演示数据</span></div>`;
+      card.querySelector(".symbol").textContent = card.dataset.name;
       body.insertBefore(card, addButton);
       lane.querySelector(".count").textContent = String(body.querySelectorAll(".stock-card").length);
       stockCode.value = "";
@@ -938,7 +939,11 @@
       const name = laneNameInput.value.trim() || "半导体";
       const lane = document.createElement("article");
       lane.className = "lane";
-      lane.innerHTML = `<div class="lane-header"><div class="lane-title"><span class="lane-name">${name}</span><span class="count">0</span></div><button class="lane-action" type="button" aria-label="编辑${name}">✎</button><button class="lane-action add" type="button" data-lane="${name}" aria-label="新增${name}股票">+</button></div><div class="lane-body"><button class="add-card" type="button" data-lane="${name}">+ 新增股票</button></div>`;
+      lane.innerHTML = '<div class="lane-header"><div class="lane-title"><span class="lane-name"></span><span class="count">0</span></div><button class="lane-action" type="button">✎</button><button class="lane-action add" type="button" data-lane>+</button></div><div class="lane-body"><button class="add-card" type="button" data-lane>+ 新增股票</button></div>';
+      lane.querySelector(".lane-name").textContent = name;
+      lane.querySelector(".lane-action").setAttribute("aria-label", `编辑${name}`);
+      lane.querySelector(".lane-action.add").setAttribute("aria-label", `新增${name}股票`);
+      for (const button of lane.querySelectorAll("[data-lane]")) button.dataset.lane = name;
       board.appendChild(lane);
       lane.querySelectorAll("[data-lane]").forEach((button) => button.addEventListener("click", () => openStockPopover(button)));
       laneNameInput.value = "";

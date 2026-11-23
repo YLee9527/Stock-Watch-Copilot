@@ -335,7 +335,7 @@ fn callback(
             );
             continue;
         };
-        let body = "Return to TickerLens to finish connecting.";
+        let body = "Return to Guanyan Desk to finish connecting.";
         let _ = write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len());
         return result;
     }
@@ -448,7 +448,7 @@ pub async fn chatgpt_connect() -> Result<(), String> {
         {
             params.append_pair("id_token_hint", hint);
         } else if prior.is_none() {
-            params.append_pair("agent_name_hint", "TickerLens");
+            params.append_pair("agent_name_hint", "Guanyan Desk");
         }
     }
     let (sender, manual) = mpsc::sync_channel(1);

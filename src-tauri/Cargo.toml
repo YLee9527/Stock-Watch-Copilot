@@ -1,8 +1,8 @@
 [package]
 name = "stock-watch-copilot-pro"
 version = "1.0.0"
-description = "TickerLens"
-authors = ["TickerLens"]
+description = "Guanyan Desk"
+authors = ["Guanyan Desk"]
 edition = "2021"
 
 [lib]

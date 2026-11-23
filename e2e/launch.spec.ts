@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 test("shows launch previews and enters the watchlist without showing it again on reload", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("观研");
-  await expect(page.locator(".launch-identity")).toContainText("TickerLens");
+  await expect(page.locator(".launch-identity")).toContainText("Guanyan Desk");
   await expect(page.getByRole("heading", { name: /盯住关键变化，\s*追踪研究线索。/ })).toBeVisible();
   await expect(page.locator(".launch-mini-board")).toBeVisible();
   await page.getByRole("button", { name: /02.*Agent/ }).click();
@@ -31,7 +31,7 @@ test("enters Agent workspace and respects reduced motion", async ({ page }) => {
     "stock-watch-copilot-pro-ui-preferences-v1", JSON.stringify({ onboardingVersion: 1, language: "en-US" }),
   ));
   await page.reload();
-  await expect(page).toHaveTitle("TickerLens");
+  await expect(page).toHaveTitle("Guanyan Desk");
   await expect(page.getByRole("heading", { name: "Track what moves. Research what matters." })).toBeVisible();
   const launch = page.locator(".launch-copy");
   await expect(launch).toBeVisible();

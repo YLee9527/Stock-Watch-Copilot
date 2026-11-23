@@ -3,12 +3,11 @@ set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
-SOURCE_APP="$PROJECT_ROOT/src-tauri/target/widget-cargo/release/bundle/macos/TickerLens.app"
-DESTINATION_APP="/Applications/TickerLens.app"
-LEGACY_APP="/Applications/Stock Watch Copilot Pro.app"
+SOURCE_APP="$PROJECT_ROOT/src-tauri/target/widget-cargo/release/bundle/macos/Guanyan Desk.app"
+DESTINATION_APP="/Applications/Guanyan Desk.app"
 DESTINATION_WIDGET="$DESTINATION_APP/Contents/PlugIns/StockWatchWidgetExtension.appex"
 STAGING_DIR=$(mktemp -d /tmp/stockwatch-widget-install.XXXXXX)
-STAGING_APP="$STAGING_DIR/TickerLens.app"
+STAGING_APP="$STAGING_DIR/Guanyan Desk.app"
 PREVIOUS_APP="$STAGING_DIR/previous.app"
 
 cleanup() {
@@ -32,7 +31,7 @@ COPYFILE_DISABLE=1 /usr/bin/ditto --noextattr --norsrc "$SOURCE_APP" "$STAGING_A
 QUIT_ATTEMPTS=0
 while /usr/bin/pgrep -x stock-watch-copilot-pro >/dev/null 2>&1; do
   if [ "$QUIT_ATTEMPTS" -ge 10 ]; then
-    echo "Quit TickerLens before installing the new build." >&2
+    echo "Quit Guanyan Desk before installing the new build." >&2
     exit 1
   fi
   /bin/sleep 1
@@ -40,11 +39,14 @@ while /usr/bin/pgrep -x stock-watch-copilot-pro >/dev/null 2>&1; do
 done
 
 prior_install="$DESTINATION_APP"
-if [ ! -e "$DESTINATION_APP" ] && [ -d "$LEGACY_APP" ]; then
-  legacy_id=$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$LEGACY_APP/Contents/Info.plist" 2>/dev/null || true)
-  if [ "$legacy_id" = "com.stockwatch.copilot.pro" ]; then
-    prior_install="$LEGACY_APP"
-  fi
+if [ ! -e "$DESTINATION_APP" ]; then
+  for legacy_app in "/Applications/TickerLens.app" "/Applications/Stock Watch Copilot Pro.app"; do
+    legacy_id=$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$legacy_app/Contents/Info.plist" 2>/dev/null || true)
+    if [ "$legacy_id" = "com.stockwatch.copilot.pro" ]; then
+      prior_install="$legacy_app"
+      break
+    fi
+  done
 fi
 
 prior_widget="$prior_install/Contents/PlugIns/StockWatchWidgetExtension.appex"

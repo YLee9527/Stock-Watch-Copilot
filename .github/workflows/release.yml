@@ -127,8 +127,8 @@ jobs:
           mkdir -p release
           cp src-tauri/target/"$TARGET"/release/bundle/dmg/*.dmg release/
           ditto -c -k --sequesterRsrc --keepParent \
-            "src-tauri/target/$TARGET/release/bundle/macos/TickerLens.app" \
-            "release/TickerLens_${VERSION}_${PLATFORM}.app.zip"
+            "src-tauri/target/$TARGET/release/bundle/macos/Guanyan Desk.app" \
+            "release/Guanyan-Desk_${VERSION}_${PLATFORM}.app.zip"
       - name: Package Windows installers
         if: runner.os == 'Windows'
         env:
@@ -187,7 +187,7 @@ jobs:
             test "$(cat /tmp/release-is-draft)" = 'true' || { echo 'This release is already published.'; exit 1; }
           else
             gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes \
-              --title "TickerLens $RELEASE_TAG"
+              --title "Guanyan Desk $RELEASE_TAG"
           fi
           gh release upload "$RELEASE_TAG" release/* --clobber
           if [ "$PRERELEASE" = 'true' ]; then

@@ -12,7 +12,7 @@ Playwright 覆盖 React/UI，不作为原生能力验收。构建结束也不代
 
 ```sh
 pnpm smoke:selection
-open "src-tauri/target/debug/bundle/macos/TickerLens Selection Smoke.app"
+open "src-tauri/target/debug/bundle/macos/Guanyan Desk Selection Smoke.app"
 ```
 
 配置：[tauri.selection-smoke.conf.json](../../src-tauri/tauri.selection-smoke.conf.json)，脚本：[selection-native-smoke.sh](../../scripts/selection-native-smoke.sh)。标识为 `com.stockwatch.copilot.pro.selection-smoke`，数据位于 `~/Library/Application Support/com.stockwatch.copilot.pro.selection-smoke`，链接协议为 `stockwatch-selection-smoke`。开机启动插件名称取当前产品名，避免测试产物复用正式名称。不要用正式应用数据目录替代此隔离目录。

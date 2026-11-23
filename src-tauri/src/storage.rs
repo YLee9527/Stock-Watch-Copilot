@@ -564,7 +564,7 @@ fn validate_ui_preferences(value: &JsonValue) -> Result<(), String> {
 
 fn validate_backup_header(manifest: &BackupManifestV1) -> Result<(), String> {
     if manifest.format != BACKUP_FORMAT {
-        return Err("this file is not a TickerLens backup".to_string());
+        return Err("this file is not a Guanyan Desk backup".to_string());
     }
     if manifest.format_version > BACKUP_FORMAT_VERSION {
         return Err("this backup was created by a newer app version".to_string());

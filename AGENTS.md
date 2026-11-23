@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Role
-You are working on **观研 (TickerLens)**, a macOS stock watchlist app.
+You are working on **观研 (Guanyan Desk)**, a macOS stock watchlist app.
 
 This repository already contains product, UI, and API documentation under `docs/` (index: `docs/README.md`). Do **not** restate those documents in plans or answers. Read only the minimal parts needed for the current task.
 

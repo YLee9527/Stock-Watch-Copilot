@@ -1,6 +1,6 @@
 # 桌面应用自动构建与发布
 
-工作流：[release.yml](../../.github/workflows/release.yml)。普通分支推送和 PR 不再运行原独立 CI；只有 Tag 推送触发发布资格检查，没有手动或定时触发入口。
+工作流：[release.yml](../../.github/workflows/release.yml)。PR 与 `main` 推送运行独立的 [ci.yml](../../.github/workflows/ci.yml)。只有 Tag 推送触发发布资格检查，没有手动或定时发布入口。
 
 ## 触发与版本
 
@@ -70,12 +70,12 @@ Playwright 发布门禁执行功能检查；现有 `visual baseline` 截图对�
 
 | 平台 | 架构 | 下载文件 |
 | --- | --- | --- |
-| macOS | Apple Silicon / arm64 | DMG、保留应用包结构的 `TickerLens_*.app.zip` |
-| macOS | Intel / x64 | DMG、保留应用包结构的 `TickerLens_*.app.zip` |
+| macOS | Apple Silicon / arm64 | DMG、保留应用包结构的 `Guanyan-Desk_*.app.zip` |
+| macOS | Intel / x64 | DMG、保留应用包结构的 `Guanyan-Desk_*.app.zip` |
 | Windows | x64 | NSIS `.exe`、WiX `.msi` |
 | 全部 | — | `SHA256SUMS.txt` |
 
-发布标题及桌面安装包使用 TickerLens。Windows MSI 保留旧版 WiX 升级代码。手动升级 macOS 时，用 `TickerLens.app` 替换旧应用包；已有数据继续从原目录读取。
+发布标题及桌面安装包使用 Guanyan Desk。Windows MSI 保留旧版 WiX 升级代码。手动升级 macOS 时，用 `Guanyan Desk.app` 替换旧应用包；已有数据继续从原目录读取。
 
 构建产物先存为 Actions Artifact，保留 7 天；三组构建均成功才进入发布任务。重跑可替换未公开草稿附件；已公开的同名 Release 会被拒绝覆盖。失败时可在 Actions 查看相应阶段并重跑；如已公开需发布新版本，不移动旧 Tag。
 

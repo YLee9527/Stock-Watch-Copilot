@@ -1,10 +1,10 @@
 {
-  "productName": "TickerLens Selection Smoke",
+  "productName": "Guanyan Desk Selection Smoke",
   "identifier": "com.stockwatch.copilot.pro.selection-smoke",
   "app": {
     "windows": [{
       "label": "main",
-      "title": "TickerLens · Selection Smoke",
+      "title": "Guanyan Desk · Selection Smoke",
       "titleBarStyle": "Overlay",
       "decorations": true,
       "width": 1176,

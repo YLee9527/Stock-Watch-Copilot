@@ -27,7 +27,7 @@ export function LaunchLanding({ language, onEnter, onStartGuide }: {
   ];
   return <section className="launch-landing" aria-labelledby="launch-title">
     <div className="launch-copy">
-      <div className="launch-identity"><span className="app-logo launch-logo" aria-hidden="true" /><span><b>{t("app.title")}</b>{zh && <span lang="en">TickerLens</span>}</span></div>
+      <div className="launch-identity"><span className="app-logo launch-logo" aria-hidden="true" /><span><b>{t("app.title")}</b>{zh && <span lang="en">Guanyan Desk</span>}</span></div>
       <p className="launch-eyebrow">{zh ? "你的股票观察与研究工作台" : "YOUR MARKET OBSERVATION DESK"}</p>
       <h1 id="launch-title">{t("app.sloganLead")}<br /><em>{t("app.sloganEnd")}</em></h1>
       <p className="launch-description">{zh ? "把关注的股票、重要的变化和待解的问题，放在一个安静、有序的空间。" : "A calm, organized space for the stocks you follow, the changes that matter and the questions ahead."}</p>
