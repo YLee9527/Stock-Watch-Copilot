@@ -26,7 +26,7 @@ function fixture(t) {
   put('src-tauri/macos/project.yml', 'settings:\n  MARKETING_VERSION: 1.2.3\n  CURRENT_PROJECT_VERSION: 4\n');
   git('add', '.'); git('commit', '-m', 'initial');
   git('remote', 'add', 'origin', remote); git('push', 'origin', 'main');
-  return { cwd, remote, git, put, read, run: dryRun => deploy({ cwd, dryRun, log: () => {} }) };
+  return { cwd, remote, git, put, read, run: (dryRun, checkFormatting = () => {}) => deploy({ cwd, dryRun, log: () => {}, checkFormatting }) };
 }
 test('strict version parser rejects malformed, duplicate and injectable input', () => {
   for (const value of ['01.2.3','1.2.3-01','1.2.3+meta','1.2.3;echo bad','1.2.3-','1.2']) assert.throws(() => parseVersion(`VERSION=${value}`));
@@ -49,10 +49,22 @@ test('invalid target detected before any write', t => {
 test('dry run leaves files, HEAD, index, refs and remote unchanged', t => {
   const f = fixture(t); f.put('version.properties', 'VERSION=2.0.0');
   const before = [f.git('rev-parse', 'HEAD'), f.git('status', '--porcelain'), f.git('show-ref')];
-  f.run(true);
+  f.run(true, () => assert.fail('dry run must skip Rust formatting'));
   assert.deepEqual([f.git('rev-parse', 'HEAD'), f.git('status', '--porcelain'), f.git('show-ref')], before);
   assert.equal(JSON.parse(f.read('package.json')).version, '1.2.3');
   assert.equal(f.git('ls-remote', '--tags', 'origin'), '');
+});
+test('formatting failure leaves version files, HEAD and tags unchanged', t => {
+  const f = fixture(t); f.put('version.properties', 'VERSION=2.0.0');
+  const head = f.git('rev-parse', 'HEAD');
+  assert.throws(() => f.run(false, cwd => {
+    assert.equal(cwd, f.cwd);
+    throw new Error('formatting failed');
+  }), /formatting failed/);
+  assert.equal(JSON.parse(f.read('package.json')).version, '1.2.3');
+  assert.equal(f.git('rev-parse', 'HEAD'), head);
+  assert.equal(f.git('tag', '--list'), '');
+  assert.equal(f.git('ls-remote', 'origin', 'refs/heads/main', 'refs/tags/*'), `${head}\trefs/heads/main`);
 });
 test('rejects non-main and detached HEAD before changes', t => {
   const f = fixture(t); f.git('switch', '-c', 'feature'); assert.throws(() => f.run(), /main 分支/);

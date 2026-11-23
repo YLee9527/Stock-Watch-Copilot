@@ -29,8 +29,8 @@ pnpm deploy
 | `pnpm sync-version` | 从唯一 VERSION 同步配置和根包锁版本，不提交或联网 |
 | `pnpm sync-version --check` | 只检查所有目标是否一致，不写入 |
 | `pnpm sync-version --dry-run` | 展示待同步文件，不写入 |
-| `pnpm deploy:dry-run` | 校验发布前置条件，只读查询远程，展示计划；不 fetch、不改文件、不提交、不打 Tag、不推送 |
-| `pnpm deploy` | 校验、同步、提交版本文件、创建附注 Tag、原子推送 main 和指定 Tag |
+| `pnpm deploy:dry-run` | 只读校验 Git 与版本、查询远程并展示计划，跳过 Rust 格式检查 |
+| `pnpm deploy` | 校验 Git 与版本，检查 Rust 格式，再同步并提交版本文件、创建附注 Tag、原子推送 |
 | `pnpm test:release` | 在临时本地仓库执行脚本测试，不连接 GitHub |
 
 同步目标：`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 中应用根包、`src-tauri/macos/project.yml`。依赖包版本不改，无需等待 Cargo 或联网生成锁文件。原生 macOS `MARKETING_VERSION` 使用不含预发布后缀的三段版本；可选正整数 `BUILD_NUMBER` 同步 `CURRENT_PROJECT_VERSION`，留空保留现值，不自动递增。App Store 分发仍须自行保证构建号满足对应要求。
@@ -43,6 +43,7 @@ pnpm deploy
 - origin 有唯一且相同的 fetch/push 地址，远程 main 存在，本地 HEAD 包含远程 main。普通发布会 fetch 最新 main 后验证；预演若缺少远程提交对象，需先手动 `git fetch origin`。
 - 工作区/暂存区只能有上述版本文件和 `version.properties` 的改动；无关文件须先单独提交或整理，版本文件须已跟踪。脚本不会 `git add .`。
 - 本地与远程均不存在 `vVERSION` 或 `VERSION` 两种形式的同版本 Tag。
+- 本地已安装 Cargo 和 rustfmt。若格式检查失败，运行 `cargo fmt --manifest-path src-tauri/Cargo.toml` 并提交修复后再发布。
 - 具有提交身份、远程推送权限；分支保护要求 PR 的仓库仍须遵守保护规则，脚本不会绕过。
 
 同步先完成全部文件读取和格式校验，再开始写入；它不是跨文件事务，磁盘写入失败时需检查差异并重跑同步。发布只提交版本文件；已经同步并提交时直接给当前 HEAD 打 Tag，不创建空提交。main 与指定 Tag 使用 Git `--atomic` 推送，不强推、不推其他本地 Tag；服务端不支持原子推送或任一引用被拒绝时整体失败，不自动降级为分次推送。原子语义参见 [Git push 文档](https://git-scm.com/docs/git-push)。

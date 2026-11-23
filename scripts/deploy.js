@@ -5,7 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { versionFiles, versionPlan, writeVersionPlan } from './release/version-files.mjs';
 
-export function deploy({ cwd, dryRun = false, log = console.log }) {
+function checkRustFormatting(cwd) {
+  const result = spawnSync('cargo', ['fmt', '--manifest-path', 'src-tauri/Cargo.toml', '--', '--check'], { cwd, stdio: 'inherit' });
+  if (result.error) throw new Error(`无法运行 Rust 格式检查：${result.error.message}`);
+  if (result.status !== 0) {
+    throw new Error('Rust 格式检查未通过。请运行 cargo fmt --manifest-path src-tauri/Cargo.toml 并提交修复后再发布。');
+  }
+}
+
+export function deploy({ cwd, dryRun = false, log = console.log, checkFormatting = checkRustFormatting }) {
   const gitRaw = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const git = (...args) => gitRaw(...args).trim();
   const head = git('rev-parse', 'HEAD');
@@ -38,7 +46,13 @@ export function deploy({ cwd, dryRun = false, log = console.log }) {
   log(`发布计划：${tag}，main → origin/main，附注 Tag 与分支原子推送。`);
   for (const file of plan.files.filter(file => file.before !== file.after)) log(`同步：${file.path}`);
   if (dryRun) { log('预演完成：未同步、提交、创建 Tag 或推送；已只读查询远程。'); return; }
-  writeVersionPlan(cwd, plan);
+  checkFormatting(cwd);
+  checkChanges();
+  const checkedPlan = versionPlan(cwd);
+  if (git('rev-parse', 'HEAD') !== head || git('branch', '--show-current') !== 'main' || checkedPlan.version !== plan.version) {
+    throw new Error('检查期间分支、HEAD 或发布版本变化，请重新运行。');
+  }
+  writeVersionPlan(cwd, checkedPlan);
   checkChanges();
   if (git('rev-parse', 'HEAD') !== head) throw new Error('检查期间 HEAD 变化，请重新运行。');
   if (git('diff', '--name-only', 'HEAD', '--', ...versionFiles)) {

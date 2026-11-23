@@ -110,7 +110,9 @@ pub fn start(app: AppHandle) {
             let has_pins = app
                 .try_state::<AppStorage>()
                 .and_then(|storage| {
-                    storage.with_db(|db| db.pinned_floating_stock_window_count()).ok()
+                    storage
+                        .with_db(|db| db.pinned_floating_stock_window_count())
+                        .ok()
                 })
                 .is_some_and(|count| count > 0);
             if !has_pins {
