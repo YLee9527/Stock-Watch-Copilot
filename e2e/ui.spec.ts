@@ -238,6 +238,8 @@ test("automatically checks Xueqiu sign-in when plugin settings are shown and foc
   await expect(settings.getByText("已连接", { exact: true })).toBeVisible();
   await expect(pageState).toHaveAttribute("data-xueqiu-checks", "4");
   await expect(settings.getByRole("combobox")).toHaveCount(0);
+  await expect(settings.getByText("右键点击股票卡片", { exact: false })).toBeVisible();
+  await expect(settings.getByText("断开连接会清除本机登录会话", { exact: false })).toBeVisible();
   await expect(settings.getByRole("button")).toHaveText(["断开本机连接"]);
   await expect(pageState).not.toHaveAttribute("data-xueqiu-watchlist-requested", "true");
   await settings.getByRole("button", { name: "断开本机连接" }).click();

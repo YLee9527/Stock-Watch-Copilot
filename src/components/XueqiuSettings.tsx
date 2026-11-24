@@ -139,7 +139,10 @@ export function XueqiuSettings() {
         {checking ? l("检查中", "Checking") : connected ? l("已连接", "Connected") : saved ? l("会话待验证", "Session unverified") : l("未连接", "Disconnected")}
       </span>
     </header>
-    {!connected && <p>{l("通过雪球官方页面登录，在观研查看雪球社区和热股。", "Sign in on the official Xueqiu website to view discussions and trending stocks in Guanyan Desk.")}</p>}
+    {connected ? <>
+      <p>{l("右键点击股票卡片，选择「雪球社区」查看个股讨论。也可在「A 股市场中心」查看雪球热股。", "Right-click a stock card and choose Xueqiu community to read discussions. Find trending stocks in the A-share Market Center.")}</p>
+      <small>{l("断开连接会清除本机登录会话，再次使用时需重新登录。", "Disconnecting clears this device’s session. Sign in again to restore access.")}</small>
+    </> : <p>{l("通过雪球官方页面登录，在观研查看雪球社区和热股。", "Sign in on the official Xueqiu website to view discussions and trending stocks in Guanyan Desk.")}</p>}
     {!desktop && <p>{l("请在桌面应用中连接雪球。", "Connect to Xueqiu from the desktop app.")}</p>}
     {desktop && !connected && <>
       {loginOpened && <p role="status">
