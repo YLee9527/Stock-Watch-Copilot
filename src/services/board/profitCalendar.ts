@@ -5,7 +5,8 @@ import { identityKey } from "../market/MarketDataService";
 import { TradingSessionCalendarRegistry } from "../market/TradingSessionCalendar";
 import { profitCents, type ProfitTotal } from "./portfolioProfit";
 
-export const calendarBarLimit = 240;
+// A calendar year plus the prior close, including markets with more than 240 sessions.
+export const calendarBarLimit = 270;
 
 export type CalendarStock = {
   key: string;
@@ -141,15 +142,61 @@ export function earliestCalendarMonth(
   return first;
 }
 
-export function buildCalendar(
-  month: string,
+type CalendarInputs = [
   stocks: CalendarStock[],
   charts: ReadonlyMap<string, ReadonlyMap<string, Price>>,
   quotes: ReadonlyMap<string, NormalizedQuote>,
   trades: ReadonlyMap<string, StockTrade[] | null>,
   now: Date
+];
+
+export function buildCalendar(month: string, ...inputs: CalendarInputs): CalendarDay[] {
+  return buildCalendarDays(monthDays(month), ...inputs);
+}
+
+export type CalendarMonthSummary = {
+  month: string;
+  totals: ProfitTotal[];
+  rows: { stock: CalendarStock; profit: ProfitTotal }[];
+  mock: boolean;
+};
+
+function addCents<K>(amounts: Map<K, bigint | null>, key: K, cents: bigint | null) {
+  const current = amounts.get(key);
+  amounts.set(key, cents === null || current === null ? null : (current ?? 0n) + cents);
+}
+
+export function buildCalendarYear(year: string, ...inputs: CalendarInputs): CalendarMonthSummary[] {
+  const months = Array.from({ length: 12 }, (_, index) => calendarMonth(`${year}-01`, index));
+  const dates = months.map(monthDays);
+  const days = buildCalendarDays(dates.flat(), ...inputs);
+  let offset = 0;
+  return months.map((month, index) => {
+    const slice = days.slice(offset, offset + dates[index].length);
+    offset += slice.length;
+    const totals = new Map<ProfitTotal["currency"], bigint | null>();
+    const amounts = new Map<CalendarStock, bigint | null>();
+    let mock = false;
+    for (const day of slice) {
+      for (const total of day.totals) addCents(totals, total.currency, total.cents);
+      for (const row of day.rows) {
+        addCents(amounts, row.stock, row.profit.cents);
+        mock ||= row.mock;
+      }
+    }
+    return {
+      month, mock,
+      totals: [...totals].map(([currency, cents]) => ({ currency, cents })),
+      rows: [...amounts].map(([stock, cents]) => ({ stock, profit: { currency: stock.currency, cents } }))
+    };
+  });
+}
+
+function buildCalendarDays(
+  dates: string[],
+  ...[stocks, charts, quotes, trades, now]: CalendarInputs
 ): CalendarDay[] {
-  const days = monthDays(month).map(date => ({
+  const days = dates.map(date => ({
     date, rows: [] as CalendarRow[], totals: new Map<ProfitTotal["currency"], bigint | null>(), closed: stocks.length > 0
   }));
   for (const stock of stocks) {
@@ -197,8 +244,7 @@ export function buildCalendar(
       const endValue = closing === 0n ? 0 : price && !price.mock ? Number(closing) / 1e28 * price.close : null;
       const value = ledgerUnavailable || startValue === null || endValue === null ? null : endValue - startValue + cash;
       const cents = value !== null && Number.isFinite(value) ? profitCents(value) : null;
-      const current = day.totals.get(stock.currency);
-      day.totals.set(stock.currency, cents === null || current === null ? null : (current ?? 0n) + cents);
+      addCents(day.totals, stock.currency, cents);
       if (hadExposure) {
         const change = price && price.previousClose !== null && price.previousClose > 0
           ? (price.close / price.previousClose - 1) * 100 : null;

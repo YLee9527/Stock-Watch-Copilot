@@ -107,7 +107,7 @@ export class SinaProvider implements MarketDataProvider {
     }
 
     const providerSymbol = toProviderSymbol(input, this.id);
-    const limit = Math.max(1, Math.min(240, Math.round(request.limit)));
+    const limit = Math.max(1, Math.min(request.interval === "1d" ? 270 : 240, Math.round(request.limit)));
     const url = `https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol=${providerSymbol}&scale=${toSinaScale(request.interval)}&ma=no&datalen=${limit}`;
 
     try {

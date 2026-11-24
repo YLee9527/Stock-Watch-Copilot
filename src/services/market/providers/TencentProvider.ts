@@ -110,7 +110,7 @@ export class TencentProvider implements MarketDataProvider {
     }
     const period = { "1d": "day", "1w": "week", "1mo": "month" }[interval];
     const key = toProviderSymbol(input, this.id);
-    const limit = Math.min(240, Math.max(1, Math.floor(request.limit)));
+    const limit = Math.min(interval === "1d" ? 270 : 240, Math.max(1, Math.floor(request.limit)));
     const params = new URLSearchParams({ param: `${key},${period},,,${limit}` });
     try {
       const raw = await fetchChinaWeb(

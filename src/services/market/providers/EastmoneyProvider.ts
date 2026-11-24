@@ -99,7 +99,7 @@ export class EastmoneyProvider implements MarketDataProvider {
           series = intradaySeries(input, id, key, date, positive(data.preClose), points);
         }
       } else {
-        const limit = Math.min(240, Math.max(1, Math.floor(request.limit)));
+        const limit = Math.min(request.interval === "1d" ? 270 : 240, Math.max(1, Math.floor(request.limit)));
         const data = await this.request(chartOrigin, "stock/kline/get", {
           secid: key, klt: String(intervals[request.interval]), fqt: "0", lmt: String(limit),
           end: "20500101", fields1: "f1,f2,f3,f4,f5,f6", fields2: "f51,f52,f53,f54,f55,f56,f57"

@@ -67,3 +67,54 @@
 .profit-stock-values { max-width: 80px; text-align: right; overflow-wrap: anywhere; }
 .profit-calendar .up { color: var(--semantic-up); }
 .profit-calendar .down { color: var(--semantic-down); }
+.profit-calendar-views {
+  display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border);
+  border-radius: 7px; background: var(--soft-bg);
+}
+.profit-calendar-views button {
+  min-height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 5px;
+  color: var(--muted); background: transparent; font: inherit; font-size: 12px; cursor: pointer;
+}
+.profit-calendar-views button:hover { color: var(--fg); background: var(--hover-bg); }
+.profit-calendar-views button[aria-pressed="true"] {
+  color: var(--accent); background: var(--card-bg); border-color: var(--border);
+}
+.profit-year {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start; gap: 14px;
+}
+.profit-year-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.profit-month {
+  display: grid; align-content: start; gap: 5px; min-width: 0; min-height: 78px;
+  padding: 10px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--card-bg); color: var(--fg); text-align: start; cursor: pointer;
+  font: inherit; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.profit-month:hover:not(:disabled) { background: var(--hover-bg); }
+.profit-month[aria-pressed="true"] { border-color: var(--accent); background: var(--soft-bg); }
+.profit-month time { font-weight: 650; font-size: 13px; }
+.profit-month[aria-current="date"] time { color: var(--accent); }
+.profit-month strong { font-size: 14px; }
+.profit-month small, .profit-month-details p { color: var(--muted); font-size: 11px; }
+.profit-month:disabled { cursor: default; }
+.profit-month:disabled time { color: var(--muted); }
+.profit-month-details {
+  display: grid; gap: 10px; min-width: 0; padding: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg);
+}
+.profit-month-details header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.profit-month-details h2 { margin: 0; font-size: 13px; }
+.profit-month-details p { margin: 0; }
+.profit-month-stocks { list-style: none; display: grid; margin: 0; padding: 0; }
+.profit-month-stocks li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;
+  padding: 6px 1px; border-bottom: 1px solid var(--border); font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.profit-month-stocks li:last-child { border-bottom: 0; }
+@media (max-width: 880px) {
+  .profit-year { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .profit-year-months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

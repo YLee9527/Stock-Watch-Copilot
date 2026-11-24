@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { KLineSeries, NormalizedQuote, StockCard, StockTrade } from "../../types/domain";
-import { buildCalendar, calendarStocks, indexCalendarCharts, monthDays } from "./profitCalendar";
+import { buildCalendar, buildCalendarYear, calendarStocks, indexCalendarCharts, monthDays } from "./profitCalendar";
 
 const card = (id: string, market: StockCard["market"] = "SH", symbol = "600519"): StockCard => ({
   id, market, symbol, name: symbol, laneId: "lane", sortOrder: 0, plannedBuyPrice: null, plannedSellPrice: null,
@@ -22,6 +22,28 @@ function trade(id: string, side: StockTrade["side"], day: string, quantity: numb
 }
 
 describe("P&L calendar", () => {
+  it("summarizes 12 months by stock and currency, carrying positions across month boundaries", () => {
+    const a = card("a"), h = card("h", "HK", "00700");
+    const stocks = calendarStocks([a, h]);
+    const charts = indexCalendarCharts(stocks, new Map([[stocks[0].key, bars(a, [
+      ["2026-10-30T07:00:00Z", 10], ["2026-11-02T07:00:00Z", 12]
+    ])]]), now.getTime());
+    const months = buildCalendarYear("2026", stocks, charts, new Map(), new Map([
+      ["a", [trade("a", "buy", "2026-10-30T01:30:00Z", 10, 90), trade("a", "sell", "2026-11-02T05:00:00Z", 10, 120)]],
+      ["h", [trade("h", "buy", "2026-11-02T01:30:00Z", 1, 50)]]
+    ]), now);
+    expect(months).toHaveLength(12);
+    expect(months[9]).toMatchObject({ month: "2026-10", totals: [{ currency: "CNY", cents: 1000n }] });
+    expect(months[10]).toMatchObject({
+      month: "2026-11", totals: [{ currency: "CNY", cents: 2000n }, { currency: "HKD", cents: null }],
+      rows: [
+        { stock: { key: stocks[0].key }, profit: { currency: "CNY", cents: 2000n } },
+        { stock: { key: stocks[1].key }, profit: { currency: "HKD", cents: null } }
+      ]
+    });
+    expect(months[11]).toMatchObject({ month: "2026-12", rows: [], totals: [] });
+  });
+
   it("groups duplicate cards and accounts for cash flows and positions before the displayed month", () => {
     const a = card("a"), b = card("b");
     const watched = card("watch-only", "SZ", "000001");
