@@ -4481,7 +4481,7 @@ button.information-card:hover .information-title {
 }
 
 
-.company-information-save-link { margin-inline-end: auto; }
+.xueqiu-save-note { margin-inline-end: auto; }
 .xueqiu-note-dialog {
   box-sizing: border-box;
   width: min(420px, calc(100vw - 32px));
@@ -4518,7 +4518,7 @@ button.information-card:hover .information-title {
 .xueqiu-content-body article .research-markdown { margin-top: 8px; }
 .xueqiu-content-body small, .xueqiu-content-body td span { color: var(--muted); }
 .xueqiu-community-scroll { min-height: 0; overflow: auto; padding: 16px var(--stock-page-inset); }
-.xueqiu-community-feed { max-width: 920px; margin: 0 auto; }
+.xueqiu-community-feed { display: grid; gap: 12px; max-width: 920px; margin: 0 auto; }
 .xueqiu-community-feed .xueqiu-content-body { display: grid; gap: 12px; overflow: visible; }
 .xueqiu-community-feed .xueqiu-content-body article {
   padding: 16px 20px;

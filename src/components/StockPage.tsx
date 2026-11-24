@@ -3,14 +3,13 @@ import { useI18n } from "../services/i18n/useI18n";
 import type { NormalizedQuote, StockCard } from "../types/domain";
 import { HeaderIconButton } from "./HeaderIconButton";
 
-export function StockPage({ card, quote, title, actions, className, onBack, backLabel, children }: {
+export function StockPage({ card, quote, title, actions, className, onBack, children }: {
   card: StockCard;
   quote?: NormalizedQuote;
   title: string;
   actions?: ReactNode;
   className: string;
   onBack: () => void;
-  backLabel?: string;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -20,7 +19,7 @@ export function StockPage({ card, quote, title, actions, className, onBack, back
   return (
     <section className={`stock-page ${className}`} aria-labelledby={headingId}>
       <header className="stock-page-header">
-        <HeaderIconButton icon="back" label={backLabel ?? t("calendar.back")} onClick={onBack} autoFocus />
+        <HeaderIconButton icon="back" label={t("calendar.back")} onClick={onBack} autoFocus />
         <div className="stock-page-heading">
           <h1 id={headingId}>{name || code}</h1>
           <span>{name && name !== code ? `${code} · ${title}` : title}</span>

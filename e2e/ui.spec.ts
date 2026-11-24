@@ -413,7 +413,7 @@ test("offers all four market providers in quote and chart settings", async ({ pa
   await expect(chartFallback).toHaveText("未选择");
 });
 
-test("opens stock community posts in the main window and returns to the source page", async ({ page }) => {
+test("opens stock community posts in the main window and refreshes the first page", async ({ page }) => {
   await page.addInitScript(() => {
     const createdAt = "2026-11-01T00:00:00Z";
     const lane = { id: "watchlist", name: "自选", sortOrder: 0, createdAt, updatedAt: createdAt };
@@ -426,14 +426,14 @@ test("opens stock community posts in the main window and returns to the source p
         metadata: { currentWindow: { label: "main" } },
         transformCallback: () => ++callbackId,
         invoke: async (command: string, args?: { symbol?: string; page?: number }) => {
-          if (command === "load_business_state") return { state: { lanes: [lane], cards: [card], settings: {} }, legacyImported: false };
+          if (command === "load_business_state") return { state: { lanes: [lane], cards: [card], settings: { autoRefreshEnabled: false } }, legacyImported: false };
           if (command === "xueqiu_discussions" && args?.symbol === "SZ002463") {
             const state = document.documentElement.dataset;
             state.xueqiuLastPage = String(args.page);
             if (state.xueqiuFixtureConnected !== "true") throw { code: "not_connected" };
             const shared = { id: "2", title: "行业讨论", author: "另一位用户", createdAt: null, text: "观察行业供需。" };
             if (args.page === 1) return { hasMore: true, posts: [
-              { id: "1", title: "财报讨论", author: "社区用户", createdAt: 1795046400000,
+              { id: "1", title: state.xueqiuFixtureUpdated === "true" ? "最新财报讨论" : "财报讨论", author: "社区用户", createdAt: 1795046400000,
                 text: "## 业绩摘要\n\n- 关注 **订单变化**\n- 观察毛利率\n\n" + "补充说明。\n".repeat(36) },
               shared
             ] };
@@ -477,19 +477,57 @@ test("opens stock community posts in the main window and returns to the source p
   await expect(community.locator("blockquote")).toHaveText("新一页的观点");
   await expect(community.locator(".xueqiu-list-end")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-xueqiu-last-page", "2");
+  await page.evaluate(() => { document.documentElement.dataset.xueqiuFixtureUpdated = "true"; });
+  await community.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(community.getByRole("heading", { name: "最新财报讨论", exact: true })).toBeVisible();
+  await expect(community.getByRole("heading", { name: "第二页讨论" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-xueqiu-last-page", "1");
   await community.getByRole("button", { name: "返回股票看板" }).click();
   await expect(card).toBeVisible();
 
   await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
-  await page.getByRole("button", { name: "雪球社区", exact: true }).click();
-  await expect(community.getByRole("heading", { name: "业绩摘要" })).toBeVisible();
-  await community.getByRole("button", { name: "返回信息汇总" }).click();
-  await expect(page.locator(".company-information-page")).toBeVisible();
-  await page.getByRole("button", { name: "雪球社区", exact: true }).click();
-  await expect(community).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".company-information-page")).toBeVisible();
+  const information = page.locator(".company-information-page");
+  await expect(information).toBeVisible();
+  await expect(information.getByRole("button", { name: "雪球社区", exact: true })).toHaveCount(0);
+  await expect(information.getByRole("button", { name: "保存雪球线索", exact: true })).toHaveCount(0);
+});
+
+test("refreshes Xueqiu community on the information refresh interval", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const timestamp = "2026-11-23T10:00:00Z";
+    const lane = { id: "watchlist", name: "自选", sortOrder: 0, createdAt: timestamp, updatedAt: timestamp };
+    const card = { id: "stock", laneId: lane.id, market: "SZ", symbol: "002463", name: "沪电股份",
+      sortOrder: 0, createdAt: timestamp, updatedAt: timestamp, plannedBuyPrice: null, plannedSellPrice: null };
+    let callbackId = 0;
+    let loads = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++callbackId,
+        invoke: async (command: string) => {
+          if (command === "load_business_state") return {
+            state: { lanes: [lane], cards: [card], settings: { autoRefreshEnabled: true, refreshIntervalMs: 15000 } }, legacyImported: false
+          };
+          if (command === "xueqiu_discussions") return {
+            hasMore: false, posts: [{ id: "1", title: `讨论版本 ${++loads}`, text: "", author: "", createdAt: null }]
+          };
+          return [];
+        }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+    });
+  });
+  await page.goto("/");
+  await page.locator(".stock-card").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "雪球社区", exact: true }).click();
+  const community = page.locator(".xueqiu-community-page");
+  await expect(community.getByRole("heading", { name: "讨论版本 1" })).toBeVisible();
+  await expect(community.getByRole("button", { name: "刷新", exact: true })).toHaveCount(0);
+  await page.clock.fastForward(15000);
+  await expect(community.getByRole("heading", { name: "讨论版本 2" })).toBeVisible();
 });
 
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
@@ -878,7 +916,8 @@ test("saves a Xueqiu post and personal note to the stock review", async ({ page 
             const note = JSON.parse(sessionStorage.getItem("xueqiu-review-note") ?? "null");
             return { items: note ? [{ ...note, sourceId: note.id, sourceType: "review_note", detailParams: { content: note.content } }] : [], nextCursor: null };
           }
-          if (command === "plugin:opener|open_url") sessionStorage.setItem("xueqiu-opened-post", args?.url ?? "");
+          if (command === "xueqiu_discussions") return { posts: [], hasMore: false };
+          if (command === "xueqiu_post") return { id: "456", title: "雪球原帖示例", text: "原帖正文", author: "", createdAt: null };
           return [];
         },
       },
@@ -887,7 +926,7 @@ test("saves a Xueqiu post and personal note to the stock review", async ({ page 
   });
   await page.goto("/");
   await page.locator(".stock-card").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
+  await page.getByRole("menuitem", { name: "雪球社区", exact: true }).click();
   await page.getByRole("button", { name: "保存雪球线索" }).click();
   const dialog = page.getByRole("dialog", { name: "保存雪球线索" });
   const post = dialog.getByLabel("雪球帖子链接");
@@ -902,8 +941,8 @@ test("saves a Xueqiu post and personal note to the stock review", async ({ page 
   await expect(dialog.getByLabel("个人备注（可选）")).toHaveValue("核对下一次财报");
   await save.click();
   await expect(page.locator(".stock-review-page").getByText("核对下一次财报")).toBeVisible();
-  await page.getByRole("link", { name: "打开雪球原帖" }).click();
-  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("xueqiu-opened-post"))).toBe("https://www.xueqiu.com/123/456");
+  await page.getByRole("button", { name: "查看雪球原帖" }).click();
+  await expect(page.getByRole("dialog", { name: "查看雪球原帖" }).getByText("原帖正文")).toBeVisible();
 });
 
 test("opens chart analysis inside stock details and pins and releases its chart overlay", async ({ page }) => {

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../services/i18n/useI18n";
 import { hasRunningInformationMarks, informationItemKey, informationMarksRevision, loadInformationMarks, markCompanyInformation, readInformationMarks, subscribeToInformationMarks, type InformationMark } from "../services/information/CompanyInformationMarks";
-import { canUseTauriTransport } from "../services/market/marketTransport";
-import { XueqiuNoteDialog } from "./XueqiuNoteDialog";
-import { xueqiuDiscussionUrl } from "../services/information/xueqiuLinks";
+import { useInformationAutoRefresh } from "../services/information/useInformationAutoRefresh";
 import { companyInformationProviders } from "../services/information/CompanyInformationService";
 import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
 import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, NormalizedQuote, StockCard } from "../types/domain";
@@ -34,12 +32,10 @@ type PageProps = {
   active: boolean;
   onBack: () => void;
   onOpenUrl: (url: string) => void;
-  onOpenReview: () => void;
-  onOpenCommunity: () => void;
 };
 
 export function CompanyInformationPage({
-  card, quote, provider, onProviderChange, onBack, autoRefresh, refreshIntervalMs, active, onOpenUrl, onOpenReview, onOpenCommunity
+  card, quote, provider, onProviderChange, onBack, autoRefresh, refreshIntervalMs, active, onOpenUrl
 }: PageProps) {
   const { language, t } = useI18n();
   const { market, symbol } = card;
@@ -50,9 +46,6 @@ export function CompanyInformationPage({
   const [markError, setMarkError] = useState<string | null>(null);
   useSyncExternalStore(subscribeToInformationMarks, informationMarksRevision, informationMarksRevision);
   const stock = { market, symbol };
-  const hasXueqiuDiscussion = xueqiuDiscussionUrl(stock) !== null;
-  const canSaveXueqiuNote = hasXueqiuDiscussion && canUseTauriTransport();
-  const [savingXueqiuNote, setSavingXueqiuNote] = useState(false);
   const marks = readInformationMarks(stock);
   const marking = hasRunningInformationMarks(stock);
   const items = kinds.flatMap(kind => visibleInformationItems(snapshot?.sources[kind]));
@@ -80,13 +73,7 @@ export function CompanyInformationPage({
     return () => { mountedRef.current = false; };
   }, [refresh]);
 
-  useEffect(() => {
-    if (!autoRefresh || !active) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) refresh();
-    }, refreshIntervalMs);
-    return () => window.clearInterval(timer);
-  }, [active, autoRefresh, refreshIntervalMs, refresh]);
+  useInformationAutoRefresh(refresh, autoRefresh, active, refreshIntervalMs);
 
   async function markItems() {
     setMarkError(null);
@@ -100,9 +87,6 @@ export function CompanyInformationPage({
   return (
     <StockPage card={card} quote={quote} title={t("detail.information")} className="company-information-page" onBack={onBack} actions={
       <div className="company-information-actions">
-        {hasXueqiuDiscussion && <button className="ghost-btn xueqiu-link" type="button" onClick={onOpenCommunity}>
-          {t("detail.xueqiuCommunity")}
-        </button>}
         <HeaderIconButton icon="ai" label={t(marking ? "detail.informationMarking" : "detail.informationMark")}
           onClick={() => void markItems()} disabled={marking || !hasUnmarkedItems}
           title={snapshot && !hasUnmarkedItems && !marking ? t("detail.informationNothingToMark") : undefined} />
@@ -117,11 +101,8 @@ export function CompanyInformationPage({
         </Select>
       </div>
     }>
-      {savingXueqiuNote && <XueqiuNoteDialog stockCardId={card.id} onClose={() => setSavingXueqiuNote(false)} onSaved={onOpenReview} />}
       <div className="company-information-content">
-        {(!autoRefresh || markError !== null || canSaveXueqiuNote) && <div className="company-information-toolbar">
-          {canSaveXueqiuNote && <button type="button" className="ghost-btn company-information-save-link"
-            onClick={() => setSavingXueqiuNote(true)}>{language === "zh-CN" ? "保存雪球线索" : "Save Xueqiu link"}</button>}
+        {(!autoRefresh || markError !== null) && <div className="company-information-toolbar">
           {markError !== null && <span className="information-mark-error" role="alert" title={markError}>
             {t("detail.informationMarkFailed")}
           </span>}

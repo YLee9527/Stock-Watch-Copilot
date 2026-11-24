@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "../services/i18n/useI18n";
+import { useInformationAutoRefresh } from "../services/information/useInformationAutoRefresh";
 import { canUseTauriTransport } from "../services/market/marketTransport";
 import type { NormalizedQuote, StockCard } from "../types/domain";
 import { ResearchMarkdown } from "./research/ResearchMarkdown";
 import { StockPage } from "./StockPage";
+import { XueqiuNoteDialog } from "./XueqiuNoteDialog";
 
 type Request = { kind: "hot" } | { kind: "discussions"; symbol: string } | { kind: "post"; id: string };
 
@@ -13,7 +15,11 @@ interface Post { id: string; title: string; text: string; author: string; create
 interface PostPage { posts: Post[]; hasMore: boolean }
 type Content = { kind: "hot"; stocks: HotStock[] } | ({ kind: "posts"; page: number } & PostPage);
 
-function appendPosts(previous: Content | null, next: Content): Content {
+function updatePosts(previous: Content | null, next: Content): Content {
+  if (next.kind === "posts" && previous?.kind === "posts" && next.page === 1 && previous.page > 1 && next.hasMore) {
+    const latest = new Map(next.posts.map(post => [post.id, post]));
+    return { ...previous, posts: [...latest.values(), ...previous.posts.filter(post => !latest.has(post.id))] };
+  }
   if (next.kind !== "posts") return next;
   const previousPosts = next.page > 1 && previous?.kind === "posts" ? previous.posts : [];
   const seen = new Set(previousPosts.map(post => post.id));
@@ -66,70 +72,95 @@ function XueqiuContentDialog({ label, request, onClose }: { label: string; reque
   </dialog>;
 }
 
-export function XueqiuCommunityPage({ card, quote, onBack, backLabel }: {
+type CommunityControls = {
+  autoRefresh: boolean;
+  refreshIntervalMs: number;
+  active: boolean;
+  onSaveNote?: () => void;
+};
+
+export function XueqiuCommunityPage({ card, quote, onBack, onOpenReview, autoRefresh, refreshIntervalMs, active }: {
   card: StockCard;
   quote?: NormalizedQuote;
   onBack: () => void;
-  backLabel?: string;
-}) {
+  onOpenReview: () => void;
+} & Omit<CommunityControls, "onSaveNote">) {
   const { t } = useI18n();
+  const [savingNote, setSavingNote] = useState(false);
   const symbol = card.market + card.symbol;
   const request = useMemo<Request>(() => ({ kind: "discussions", symbol }), [symbol]);
   return <StockPage card={card} quote={quote} title={t("detail.xueqiuCommunity")}
-    className="xueqiu-community-page" onBack={onBack} backLabel={backLabel}>
+    className="xueqiu-community-page" onBack={onBack}>
+    {savingNote && <XueqiuNoteDialog stockCardId={card.id} onClose={() => setSavingNote(false)} onSaved={onOpenReview} />}
     <div className="xueqiu-community-scroll">
       <div className="stock-page-content xueqiu-community-feed">
-        <XueqiuContent key={symbol} request={request} />
+        <XueqiuContent key={symbol} request={request} controls={{
+          autoRefresh, refreshIntervalMs, active,
+          onSaveNote: canUseTauriTransport() ? () => setSavingNote(true) : undefined
+        }} />
       </div>
     </div>
   </StockPage>;
 }
 
-function XueqiuContent({ request }: { request: Request }) {
-  const { language } = useI18n();
+function XueqiuContent({ request, controls }: { request: Request; controls?: CommunityControls }) {
+  const { language, t } = useI18n();
   const zh = language === "zh-CN";
   const [content, setContent] = useState<Content | null>(null);
   const [failure, setFailure] = useState<{ code: string; status?: number } | null>(null);
-  const [revision, setRevision] = useState(0);
-  const [page, setPage] = useState(1);
+  const [job, setJob] = useState({ page: 1 });
+  const [finished, setFinished] = useState<typeof job | null>(null);
+  const lastCompleted = useRef<typeof job | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
-  const pending = useRef<{ request: Request; revision: number; page: number; response: Promise<Content> } | null>(null);
+  const pending = useRef<{ request: Request; job: typeof job; response: Promise<Content> } | null>(null);
   const paginated = request.kind === "discussions";
-  const readyToLoad = paginated && !failure && content?.kind === "posts" && content.page === page && content.hasMore;
+  const loading = job !== finished;
+  const nextPage = !loading && !failure && paginated && content?.kind === "posts" && content.hasMore
+    ? content.page + 1 : null;
+
+  const refresh = useCallback(() => {
+    setJob(previous => previous === lastCompleted.current ? { page: 1 } : previous);
+  }, []);
+  useInformationAutoRefresh(refresh, controls?.autoRefresh ?? false, controls?.active ?? false,
+    controls?.refreshIntervalMs ?? 0);
 
   useEffect(() => {
     if (!canUseTauriTransport()) {
       setFailure({ code: "desktop_required" });
+      lastCompleted.current = job;
+      setFinished(job);
       return;
     }
     let current = true;
     setFailure(null);
-    if (page === 1) setContent(null);
     const active = pending.current;
-    const response = active?.request === request && active.page === page && active.revision === revision
-      ? active.response : loadContent(request, page);
-    pending.current = { request, page, revision, response };
+    const response = active?.request === request && active.job === job ? active.response : loadContent(request, job.page);
+    pending.current = { request, job, response };
     void response.then(result => {
-      if (current) setContent(previous => appendPosts(previous, result));
+      if (current) setContent(previous => updatePosts(previous, result));
     }).catch((reason: unknown) => {
       if (!current) return;
       const error = reason as { code?: string; httpStatus?: number } | null;
       setFailure({ code: typeof error?.code === "string" ? error.code : "unknown", status: error?.httpStatus });
+    }).finally(() => {
+      if (!current) return;
+      lastCompleted.current = job;
+      setFinished(job);
     });
     return () => { current = false; };
-  }, [request, page, revision]);
+  }, [request, job]);
 
   useEffect(() => {
     const marker = sentinel.current;
-    if (!marker || !readyToLoad) return;
+    if (!marker || nextPage === null) return;
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       observer.disconnect();
-      setPage(page + 1);
+      setJob(previous => previous === finished ? { page: nextPage } : previous);
     });
     observer.observe(marker);
     return () => observer.disconnect();
-  }, [page, readyToLoad]);
+  }, [nextPage, finished]);
 
   function errorMessage(code: string) {
     if (code === "desktop_required") return zh ? "请在桌面应用中查看雪球数据。" : "Open the desktop app to view Xueqiu data.";
@@ -140,31 +171,41 @@ function XueqiuContent({ request }: { request: Request }) {
     return zh ? "暂时无法读取雪球数据。" : "Could not load Xueqiu data.";
   }
 
-  return <div className="xueqiu-content-body">
-    {!failure && !content && <p role="status">{zh ? "正在读取雪球…" : "Loading Xueqiu…"}</p>}
-    {content?.kind === "hot" && (content.stocks.length ? <table>
-      <thead><tr><th>{zh ? "排名" : "Rank"}</th><th>{zh ? "股票" : "Stock"}</th><th>{zh ? "涨跌幅" : "Change"}</th></tr></thead>
-      <tbody>{content.stocks.map((stock, index) => <tr key={stock.symbol}>
-        <td>{index + 1}</td><td>{stock.name} <span>{stock.symbol}</span></td>
-        <td>{stock.percent === null ? "—" : `${stock.percent > 0 ? "+" : ""}${stock.percent.toFixed(2)}%`}</td>
-      </tr>)}</tbody>
-    </table> : <p>{zh ? "暂无雪球热股。" : "No trending stocks returned."}</p>)}
-    {content?.kind === "posts" && (content.posts.length ? content.posts.map(post => <article key={post.id}>
-      {post.title && <h3>{post.title}</h3>}
-      {(post.author || post.createdAt) && <small>
-        {[post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""].filter(Boolean).join(" · ")}
-      </small>}
-      {post.text && <ResearchMarkdown text={post.text} />}
-    </article>) : <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>)}
-    {failure && <div>
-      <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
-      {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setRevision(value => value + 1)}>
-        {zh ? "重试" : "Retry"}
+  return <>
+    {controls && (controls.onSaveNote || !controls.autoRefresh) && <div className="company-information-toolbar">
+      {controls.onSaveNote && <button type="button" className="ghost-btn xueqiu-save-note" onClick={controls.onSaveNote}>
+        {zh ? "保存雪球线索" : "Save Xueqiu link"}
+      </button>}
+      {!controls.autoRefresh && <button type="button" className="ghost-btn" onClick={refresh} disabled={loading}>
+        {t(loading && job.page === 1 ? "detail.informationRefreshing" : "detail.informationRefresh")}
       </button>}
     </div>}
-    {paginated && !failure && content?.kind === "posts" && content.page < page && (
-      <p role="status">{zh ? "正在加载更多讨论…" : "Loading more discussions…"}</p>
-    )}
-    {readyToLoad && <div ref={sentinel} className="xueqiu-list-end" aria-hidden="true" />}
-  </div>;
+    <div className="xueqiu-content-body">
+      {!failure && !content && <p role="status">{zh ? "正在读取雪球…" : "Loading Xueqiu…"}</p>}
+      {content?.kind === "hot" && (content.stocks.length ? <table>
+        <thead><tr><th>{zh ? "排名" : "Rank"}</th><th>{zh ? "股票" : "Stock"}</th><th>{zh ? "涨跌幅" : "Change"}</th></tr></thead>
+        <tbody>{content.stocks.map((stock, index) => <tr key={stock.symbol}>
+          <td>{index + 1}</td><td>{stock.name} <span>{stock.symbol}</span></td>
+          <td>{stock.percent === null ? "—" : `${stock.percent > 0 ? "+" : ""}${stock.percent.toFixed(2)}%`}</td>
+        </tr>)}</tbody>
+      </table> : <p>{zh ? "暂无雪球热股。" : "No trending stocks returned."}</p>)}
+      {content?.kind === "posts" && (content.posts.length ? content.posts.map(post => <article key={post.id}>
+        {post.title && <h3>{post.title}</h3>}
+        {(post.author || post.createdAt) && <small>
+          {[post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""].filter(Boolean).join(" · ")}
+        </small>}
+        {post.text && <ResearchMarkdown text={post.text} />}
+      </article>) : <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>)}
+      {failure && <div>
+        <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
+        {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setJob({ page: job.page })}>
+          {zh ? "重试" : "Retry"}
+        </button>}
+      </div>}
+      {paginated && !failure && content?.kind === "posts" && loading && job.page > 1 && (
+        <p role="status">{zh ? "正在加载更多讨论…" : "Loading more discussions…"}</p>
+      )}
+      {nextPage !== null && <div ref={sentinel} className="xueqiu-list-end" aria-hidden="true" />}
+    </div>
+  </>;
 }
