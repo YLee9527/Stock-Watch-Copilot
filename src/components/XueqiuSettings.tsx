@@ -146,7 +146,7 @@ export function XueqiuSettings() {
     {!desktop && <p>{l("请在桌面应用中连接雪球。", "Connect to Xueqiu from the desktop app.")}</p>}
     {desktop && !connected && <>
       {loginOpened && <p role="status">
-        {l("在雪球窗口点击「登录」并完成验证。回到此页后，观研会自动确认登录。", "Sign in and complete verification in the Xueqiu window. Guanyan Desk checks your session when you return.")}
+        {l("在雪球窗口点击「登录」并完成验证。观研确认连接后会自动关闭登录窗口。", "Sign in and complete verification in the Xueqiu window. Guanyan Desk closes it after confirming the connection.")}
       </p>}
       <div className="settings-actions-row">
         <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void openLogin()}>

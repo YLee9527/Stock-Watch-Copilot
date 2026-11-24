@@ -29,6 +29,7 @@ const RESPONSE: &str = "unexpected_response";
 const REJECTED: &str = "request_rejected";
 const KEYRING: &str = "credential_error";
 const LOGIN_WINDOW: &str = "xueqiu-login";
+const LOGIN_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 const LOGIN_WINDOW_ERROR: &str = "login_window_error";
 const LOGIN_WINDOW_CLOSED: &str = "login_window_closed";
 const LOGIN_INCOMPLETE: &str = "login_incomplete";
@@ -237,7 +238,7 @@ fn entry() -> Result<keyring::Entry, &'static str> {
 }
 
 #[derive(Default)]
-pub(crate) struct XueqiuState(AsyncMutex<()>);
+pub(crate) struct XueqiuState(AsyncMutex<u64>);
 
 fn require_main(window: &WebviewWindow) -> Result<(), &'static str> {
     if window.label() == "main" {
@@ -310,16 +311,22 @@ pub(crate) async fn xueqiu_start_login(
     state: tauri::State<'_, XueqiuState>,
 ) -> Result<(), &'static str> {
     require_main(&window)?;
-    let _guard = state.0.lock().await;
-    if let Some(window) = app.get_webview_window(LOGIN_WINDOW) {
-        window.show().map_err(|_| LOGIN_WINDOW_ERROR)?;
-        window.set_focus().map_err(|_| LOGIN_WINDOW_ERROR)?;
-        return Ok(());
+    let mut attempt = state.0.lock().await;
+    if let Some(login) = app.get_webview_window(LOGIN_WINDOW) {
+        login.show().map_err(|_| LOGIN_WINDOW_ERROR)?;
+        login.set_focus().map_err(|_| LOGIN_WINDOW_ERROR)?;
+    } else {
+        open_login_window(&app, &window)?;
     }
+    *attempt = attempt.wrapping_add(1);
+    tauri::async_runtime::spawn(watch_login(app, window, *attempt));
+    Ok(())
+}
 
+fn open_login_window(app: &AppHandle, main: &WebviewWindow) -> Result<(), &'static str> {
     let opener = app.clone();
     let login = WebviewWindowBuilder::new(
-        &app,
+        app,
         LOGIN_WINDOW,
         WebviewUrl::External(Url::parse(SITE).expect("valid Xueqiu site URL")),
     )
@@ -340,15 +347,46 @@ pub(crate) async fn xueqiu_start_login(
     .build()
     .map_err(|_| LOGIN_WINDOW_ERROR)?;
     let login_window = login.clone();
+    let main = main.clone();
     login.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
             // Keep the temporary session until the settings page can verify it.
             api.prevent_close();
             let _ = login_window.hide();
-            let _ = window.set_focus();
+            let _ = main.set_focus();
         }
     });
     Ok(())
+}
+
+async fn watch_login(app: AppHandle, main: WebviewWindow, attempt: u64) {
+    loop {
+        tokio::time::sleep(LOGIN_CHECK_INTERVAL).await;
+        let state = app.state::<XueqiuState>();
+        let current_attempt = state.0.lock().await;
+        if *current_attempt != attempt {
+            return;
+        }
+        let Some(login) = app.get_webview_window(LOGIN_WINDOW) else {
+            return;
+        };
+        let Ok(store) = read_login_cookies(&login) else {
+            continue;
+        };
+        if !has_login_marker(&store) {
+            continue;
+        }
+
+        let _ = login.set_title("雪球官网登录 · 正在确认连接");
+        if finish_login(&app, &login, store).await.is_ok() {
+            let _ = main.set_focus();
+        } else {
+            let _ = login.set_title("雪球官网登录 · 返回观研查看连接状态");
+        }
+        // Background polling only observes a sign-in; failures can be checked
+        // from the settings page without repeatedly calling Xueqiu.
+        return;
+    }
 }
 
 #[derive(Serialize)]
@@ -367,7 +405,11 @@ pub(crate) async fn xueqiu_check_login(
     require_main(&window)?;
     let _guard = state.0.lock().await;
     if let Some(login) = app.get_webview_window(LOGIN_WINDOW) {
-        match finish_login(&app, &login).await {
+        let result = match read_login_cookies(&login) {
+            Ok(store) => finish_login(&app, &login, store).await,
+            Err(error) => Err(error),
+        };
+        match result {
             Ok(()) => return Ok(LoginStatus::Connected),
             Err(error) if error.code == LOGIN_WINDOW_CLOSED => {}
             Err(error) => {
@@ -383,13 +425,27 @@ pub(crate) async fn xueqiu_check_login(
     Ok(LoginStatus::Connected)
 }
 
-async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<(), LoginFailure> {
+fn read_login_cookies(login: &WebviewWindow) -> Result<CookieStore, LoginFailure> {
     if !official_site(&login.url().map_err(|_| LOGIN_WINDOW_ERROR)?) {
         return Err(LOGIN_INCOMPLETE.into());
     }
     // On macOS the runtime's per-URL getter omits domain-wide cookies.
     let cookies = login.cookies().map_err(|_| LOGIN_WINDOW_ERROR)?;
-    let store = session_cookies(cookies);
+    Ok(session_cookies(cookies))
+}
+
+fn has_login_marker(store: &CookieStore) -> bool {
+    let user_url = Url::parse(&format!("{SITE}{USER_PATH}")).expect("valid Xueqiu user URL");
+    store
+        .get_request_values(&user_url)
+        .any(|(name, value)| name == "xq_is_login" && !matches!(value, "" | "0" | "false"))
+}
+
+async fn finish_login(
+    app: &AppHandle,
+    login: &WebviewWindow,
+    store: CookieStore,
+) -> Result<(), LoginFailure> {
     let user_url = Url::parse(&format!("{SITE}{USER_PATH}")).expect("valid Xueqiu user URL");
     if !store
         .get_request_values(&user_url)
@@ -398,9 +454,7 @@ async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<(), Logi
         return Err(LOGIN_INCOMPLETE.into());
     }
 
-    let login_marker = store
-        .get_request_values(&user_url)
-        .any(|(name, value)| name == "xq_is_login" && !value.is_empty());
+    let login_marker = has_login_marker(&store);
     let session = Session::new(store)?;
     session.user().await.map_err(|error| {
         if error.code == EXPIRED || (error.code == REJECTED && !login_marker) {
@@ -419,7 +473,9 @@ async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<(), Logi
     session
         .save()
         .map_err(|error| LoginFailure::from(error).at("session_save"))?;
-    let _ = close_login_window(app);
+    if close_login_window(app).is_err() {
+        let _ = login.hide();
+    }
     Ok(())
 }
 
@@ -781,6 +837,23 @@ mod tests {
             store.get_request_values(&stock).collect::<Vec<_>>(),
             [("xq_a_token", "fixture")]
         );
+    }
+
+    #[test]
+    fn automatic_completion_waits_for_a_signed_in_session_marker() {
+        let anonymous = Cookie::parse("xq_a_token=anonymous; Domain=xueqiu.com; Path=/").unwrap();
+        let marker = |value| {
+            Cookie::parse(format!("xq_is_login={value}; Domain=xueqiu.com; Path=/")).unwrap()
+        };
+        assert!(!has_login_marker(&session_cookies(vec![anonymous.clone()])));
+        assert!(!has_login_marker(&session_cookies(vec![
+            anonymous.clone(),
+            marker("0")
+        ])));
+        assert!(has_login_marker(&session_cookies(vec![
+            anonymous,
+            marker("1")
+        ])));
     }
 
     #[test]

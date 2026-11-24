@@ -216,6 +216,7 @@ test("automatically checks Xueqiu sign-in when plugin settings are shown and foc
   await expect(settings.getByRole("link", { name: /系统浏览器打开雪球|Open Xueqiu in your browser/ })).toHaveCount(0);
   await settings.getByRole("button", { name: "打开雪球登录窗口" }).click();
   await expect(settings.getByRole("button", { name: "返回雪球登录窗口" })).toBeVisible();
+  await expect(settings.getByRole("status")).toContainText("自动关闭登录窗口");
   await expect(settings.getByRole("button", { name: "已登录，连接自选" })).toHaveCount(0);
 
   await page.evaluate(() => {
