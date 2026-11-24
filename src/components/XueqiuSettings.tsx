@@ -2,12 +2,9 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../services/i18n/useI18n";
-import { Select } from "./Select";
 
-interface Group { id: number; name: string }
-interface Stock { symbol: string; name: string | null }
 interface LoginFailure { code: string; stage?: string | null; httpStatus?: number | null }
-type LoginStatus = { status: "connected"; groups: Group[] } | { status: "pending"; failure?: LoginFailure | null };
+type LoginStatus = { status: "connected" } | { status: "pending"; failure?: LoginFailure | null };
 
 function loginFailure(reason: unknown): LoginFailure {
   if (typeof reason === "object" && reason !== null && "code" in reason && typeof reason.code === "string") {
@@ -21,15 +18,11 @@ export function XueqiuSettings() {
   const l = (zh: string, en: string) => language === "zh-CN" ? zh : en;
   const desktop = isTauri();
   const [saved, setSaved] = useState(false);
-  const [groups, setGroups] = useState<Group[] | null>(null);
-  const [groupId, setGroupId] = useState<number | null>(null);
-  const [stocks, setStocks] = useState<Stock[] | null>(null);
-  const [stockRevision, setStockRevision] = useState(0);
+  const [connected, setConnected] = useState(false);
   const [loginOpened, setLoginOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(desktop);
   const [error, setError] = useState<string | LoginFailure>("");
-  const [refresh, setRefresh] = useState(0);
 
   const actionInFlight = useRef(false);
 
@@ -46,26 +39,19 @@ export function XueqiuSettings() {
         const result = await invoke<LoginStatus>("xueqiu_check_login");
         if (!current) return;
         setLoginOpened(result.status === "pending");
+        setConnected(result.status === "connected");
         if (result.status === "pending") {
           setError(result.failure ?? "");
           return;
         }
-        const next = result.groups;
         setSaved(true);
-        setGroups(next);
-        setStockRevision(value => value + 1);
-        setGroupId(previous => next.some(group => group.id === previous) ? previous : next[0]?.id ?? null);
         setError("");
       } catch (reason) {
         if (!current) return;
         const failure = loginFailure(reason);
         setLoginOpened(false);
         setSaved(failure.code !== "not_connected" && failure.code !== "credential_error");
-        if (failure.code === "not_connected" || failure.code === "session_expired") {
-          setGroups(null);
-          setGroupId(null);
-          setStocks(null);
-        }
+        setConnected(false);
         setError(failure.code === "not_connected" ? "" : failure);
       } finally {
         checkingStatus = false;
@@ -88,26 +74,7 @@ export function XueqiuSettings() {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [desktop, refresh]);
-
-  useEffect(() => {
-    if (!desktop || groupId === null) return;
-    let current = true;
-    setStocks(null);
-    void invoke<Stock[]>("xueqiu_stocks", { groupId }).then(next => {
-      if (current) setStocks(next);
-    }).catch((reason: unknown) => {
-      if (!current) return;
-      const failure = loginFailure(reason);
-      if (failure.code === "session_expired" || failure.code === "not_connected") {
-        setSaved(failure.code === "session_expired");
-        setGroups(null);
-        setGroupId(null);
-      }
-      setError(failure);
-    });
-    return () => { current = false; };
-  }, [desktop, groupId, stockRevision]);
+  }, [desktop]);
 
   async function openLogin() {
     actionInFlight.current = true;
@@ -133,9 +100,7 @@ export function XueqiuSettings() {
       setLoginOpened(false);
       if (command === "xueqiu_disconnect") {
         setSaved(false);
-        setGroups(null);
-        setGroupId(null);
-        setStocks(null);
+        setConnected(false);
       }
     } catch (reason) {
       setError(loginFailure(reason));
@@ -167,7 +132,6 @@ export function XueqiuSettings() {
   const message = failure.httpStatus === 429
     ? l("雪球限制了请求频率，请稍后重试。", "Xueqiu rate-limited the request. Try again later.")
     : l(...(messages[failure.code] ?? ["雪球返回了无法识别的结果，请重试。", "Xueqiu returned an unexpected result. Try again."]));
-  const connected = groups !== null;
   return <article className="research-plugin-card xueqiu-settings">
     <header>
       <h3>{l("雪球", "Xueqiu")}</h3>
@@ -175,7 +139,7 @@ export function XueqiuSettings() {
         {checking ? l("检查中", "Checking") : connected ? l("已连接", "Connected") : saved ? l("会话待验证", "Session unverified") : l("未连接", "Disconnected")}
       </span>
     </header>
-    <p>{l("通过雪球官方页面登录，在观研查看自选分组和股票。", "Sign in on the official Xueqiu website to view your watchlist in Guanyan Desk.")}</p>
+    {!connected && <p>{l("通过雪球官方页面登录，在观研查看雪球社区和热股。", "Sign in on the official Xueqiu website to view discussions and trending stocks in Guanyan Desk.")}</p>}
     {!desktop && <p>{l("请在桌面应用中连接雪球。", "Connect to Xueqiu from the desktop app.")}</p>}
     {desktop && !connected && <>
       {loginOpened && <p role="status">
@@ -190,34 +154,10 @@ export function XueqiuSettings() {
         </button>}
       </div>
     </>}
-    {connected && groups.length > 0 && <>
-      <label className="xueqiu-group">
-        {l("自选分组", "Watchlist group")}
-        <Select value={groupId ?? ""} onChange={event => {
-          setError("");
-          setStocks(null);
-          setGroupId(Number(event.target.value));
-        }}>
-          {groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-        </Select>
-      </label>
-      {stocks === null && !error && <p role="status">{l("正在读取自选股…", "Loading watchlist…")}</p>}
-      {stocks?.length === 0 && <p>{l("这个分组暂无股票。", "This group is empty.")}</p>}
-      {stocks && stocks.length > 0 && <ul className="xueqiu-stocks">
-        {stocks.map(stock => <li key={stock.symbol}>
-          {stock.name && <strong>{stock.name}</strong>} <span>{stock.symbol}</span>
-        </li>)}
-      </ul>}
-    </>}
-    {connected && groups.length === 0 && <p>{l("暂无自选分组。", "No watchlist groups.")}</p>}
     {failure.code && <p role="alert" className="model-error">
       {message}{diagnostic && <> ({diagnostic})</>}
     </p>}
     {desktop && saved && <div className="settings-actions-row">
-      <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => {
-        setError("");
-        setRefresh(value => value + 1);
-      }}>{l("刷新自选", "Refresh watchlist")}</button>
       <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void clear("xueqiu_disconnect")}>
         {l("断开本机连接", "Disconnect this device")}
       </button>

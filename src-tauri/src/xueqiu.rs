@@ -354,7 +354,7 @@ pub(crate) async fn xueqiu_start_login(
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(crate) enum LoginStatus {
     Pending { failure: Option<LoginFailure> },
-    Connected { groups: Vec<Group> },
+    Connected,
 }
 
 #[tauri::command]
@@ -367,7 +367,7 @@ pub(crate) async fn xueqiu_check_login(
     let _guard = state.0.lock().await;
     if let Some(login) = app.get_webview_window(LOGIN_WINDOW) {
         match finish_login(&app, &login).await {
-            Ok(groups) => return Ok(LoginStatus::Connected { groups }),
+            Ok(()) => return Ok(LoginStatus::Connected),
             Err(error) if error.code == LOGIN_WINDOW_CLOSED => {}
             Err(error) => {
                 let failure = (error.code != LOGIN_INCOMPLETE).then_some(error);
@@ -375,12 +375,14 @@ pub(crate) async fn xueqiu_check_login(
             }
         }
     }
-    xueqiu_groups(window)
+    Session::stored()?
+        .user()
         .await
-        .map(|groups| LoginStatus::Connected { groups })
+        .map_err(|error| error.at("session_check"))?;
+    Ok(LoginStatus::Connected)
 }
 
-async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<Vec<Group>, LoginFailure> {
+async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<(), LoginFailure> {
     if !official_site(&login.url().map_err(|_| LOGIN_WINDOW_ERROR)?) {
         return Err(LOGIN_INCOMPLETE.into());
     }
@@ -406,7 +408,7 @@ async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<Vec<Grou
             error.at("session_check")
         }
     })?;
-    let groups = session
+    session
         .groups()
         .await
         .map_err(|error| error.at("watchlist_check"))?;
@@ -417,7 +419,7 @@ async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<Vec<Grou
         .save()
         .map_err(|error| LoginFailure::from(error).at("session_save"))?;
     let _ = close_login_window(app);
-    Ok(groups)
+    Ok(())
 }
 
 #[tauri::command]

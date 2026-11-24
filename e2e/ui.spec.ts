@@ -181,7 +181,7 @@ test("automatically checks Xueqiu sign-in when plugin settings are shown and foc
       __TAURI_INTERNALS__: {
         metadata: { currentWindow: { label: "main" } },
         transformCallback: () => ++callbackId,
-        invoke: async (command: string, args?: { groupId?: number }) => {
+        invoke: async (command: string) => {
           const state = document.documentElement.dataset;
           if (command === "load_business_state") return { state: { lanes: [], cards: [], settings: {} }, legacyImported: false };
           if (command === "research_plugins_status") return { runtime: { ready: false, busy: false }, plugins: [] };
@@ -192,10 +192,14 @@ test("automatically checks Xueqiu sign-in when plugin settings are shown and foc
           if (command === "xueqiu_check_login") {
             state.xueqiuChecks = String(Number(state.xueqiuChecks ?? 0) + 1);
             if (state.xueqiuLogin === "pending") return { status: "pending", failure: null };
-            if (state.xueqiuLogin === "complete") return { status: "connected", groups: [{ id: 1, name: "雪球自选示例" }] };
+            if (state.xueqiuLogin === "complete") return { status: "connected" };
             throw { code: "not_connected" };
           }
-          if (command === "xueqiu_stocks" && args?.groupId === 1) return [{ name: "沪电股份", symbol: "SZ002463" }];
+          if (command === "xueqiu_disconnect") {
+            delete state.xueqiuLogin;
+            return;
+          }
+          if (command === "xueqiu_groups" || command === "xueqiu_stocks") state.xueqiuWatchlistRequested = "true";
           return [];
         }
       },
@@ -232,8 +236,13 @@ test("automatically checks Xueqiu sign-in when plugin settings are shown and foc
     window.dispatchEvent(new Event("focus"));
   });
   await expect(settings.getByText("已连接", { exact: true })).toBeVisible();
-  await expect(settings.getByText("沪电股份", { exact: true })).toBeVisible();
   await expect(pageState).toHaveAttribute("data-xueqiu-checks", "4");
+  await expect(settings.getByRole("combobox")).toHaveCount(0);
+  await expect(settings.getByRole("button")).toHaveText(["断开本机连接"]);
+  await expect(pageState).not.toHaveAttribute("data-xueqiu-watchlist-requested", "true");
+  await settings.getByRole("button", { name: "断开本机连接" }).click();
+  await expect(settings.getByText("未连接", { exact: true })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "打开雪球登录窗口" })).toBeEnabled();
 });
 
 test("runs the stable market scanner and watchlist flow with fixed fixtures", async ({ page }) => {
