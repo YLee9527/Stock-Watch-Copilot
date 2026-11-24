@@ -324,9 +324,10 @@ pub(crate) async fn xueqiu_start_login(
         WebviewUrl::External(Url::parse(SITE).expect("valid Xueqiu site URL")),
     )
     .title("雪球官网登录 · xueqiu.com")
-    .inner_size(1000.0, 720.0)
-    .min_inner_size(760.0, 560.0)
+    .inner_size(640.0, 640.0)
+    .min_inner_size(520.0, 520.0)
     .incognito(true)
+    .initialization_script(include_str!("xueqiu_login_layout.js"))
     .devtools(false)
     .on_navigation(login_navigation)
     .on_new_window(move |url, _| {
