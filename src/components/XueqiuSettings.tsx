@@ -132,38 +132,44 @@ export function XueqiuSettings() {
   const message = failure.httpStatus === 429
     ? l("雪球限制了请求频率，请稍后重试。", "Xueqiu rate-limited the request. Try again later.")
     : l(...(messages[failure.code] ?? ["雪球返回了无法识别的结果，请重试。", "Xueqiu returned an unexpected result. Try again."]));
-  return <article className="research-plugin-card xueqiu-settings">
-    <header>
-      <h3>{l("雪球", "Xueqiu")}</h3>
-      <span className={`research-plugin-state${connected ? " active" : ""}`}>
-        {checking ? l("检查中", "Checking") : connected ? l("已连接", "Connected") : saved ? l("会话待验证", "Session unverified") : l("未连接", "Disconnected")}
-      </span>
-    </header>
-    {connected ? <>
-      <p>{l("右键点击股票卡片，选择「雪球社区」查看个股讨论。也可在「A 股市场中心」查看雪球热股。", "Right-click a stock card and choose Xueqiu community to read discussions. Find trending stocks in the A-share Market Center.")}</p>
-      <small>{l("断开连接会清除本机登录会话，再次使用时需重新登录。", "Disconnecting clears this device’s session. Sign in again to restore access.")}</small>
-    </> : <p>{l("通过雪球官方页面登录，在观研查看雪球社区和热股。", "Sign in on the official Xueqiu website to view discussions and trending stocks in Guanyan Desk.")}</p>}
-    {!desktop && <p>{l("请在桌面应用中连接雪球。", "Connect to Xueqiu from the desktop app.")}</p>}
-    {desktop && !connected && <>
-      {loginOpened && <p role="status">
-        {l("在雪球窗口点击「登录」并完成验证。观研确认连接后会自动关闭登录窗口。", "Sign in and complete verification in the Xueqiu window. Guanyan Desk closes it after confirming the connection.")}
-      </p>}
+  return <>
+    <div className="settings-row">
+      <div>
+        <b>{l("连接状态", "Connection status")}</b>
+        <p>{connected
+          ? l("右键点击股票卡片，选择「雪球社区」查看个股讨论。也可在「A 股市场中心」查看雪球热股。", "Right-click a stock card and choose Xueqiu community to read discussions. Find trending stocks in the A-share Market Center.")
+          : desktop
+            ? l("通过雪球官方页面登录，在观研查看雪球社区和热股。", "Sign in on the official Xueqiu website to view discussions and trending stocks in Guanyan Desk.")
+            : l("请在桌面应用中连接雪球。", "Connect to Xueqiu from the desktop app.")}</p>
+        {failure.code && <p role="alert" className="model-error">
+          {message}{diagnostic && <> ({diagnostic})</>}
+        </p>}
+      </div>
       <div className="settings-actions-row">
-        <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void openLogin()}>
+        <span className={`research-plugin-state${connected ? " active" : ""}`}>
+          {checking ? l("检查中", "Checking") : connected ? l("已连接", "Connected") : saved ? l("会话待验证", "Session unverified") : l("未连接", "Disconnected")}
+        </span>
+      </div>
+    </div>
+    {desktop && <div className="settings-row">
+      <div>
+        <b>{l("雪球账号", "Xueqiu account")}</b>
+        {saved && <p>{l("断开连接会清除本机登录会话，再次使用时需重新登录。", "Disconnecting clears this device’s session. Sign in again to restore access.")}</p>}
+        {loginOpened && <p role="status">
+          {l("在雪球窗口点击「登录」并完成验证。观研确认连接后会自动关闭登录窗口。", "Sign in and complete verification in the Xueqiu window. Guanyan Desk closes it after confirming the connection.")}
+        </p>}
+      </div>
+      <div className="settings-actions-row">
+        {!connected && <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void openLogin()}>
           {loginOpened ? l("返回雪球登录窗口", "Return to Xueqiu sign-in") : l("打开雪球登录窗口", "Open Xueqiu sign-in")}
-        </button>
+        </button>}
         {loginOpened && <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void clear("xueqiu_cancel")}>
           {l("取消登录", "Cancel sign-in")}
         </button>}
+        {saved && <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void clear("xueqiu_disconnect")}>
+          {l("断开本机连接", "Disconnect this device")}
+        </button>}
       </div>
-    </>}
-    {failure.code && <p role="alert" className="model-error">
-      {message}{diagnostic && <> ({diagnostic})</>}
-    </p>}
-    {desktop && saved && <div className="settings-actions-row">
-      <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void clear("xueqiu_disconnect")}>
-        {l("断开本机连接", "Disconnect this device")}
-      </button>
     </div>}
-  </article>;
+  </>;
 }

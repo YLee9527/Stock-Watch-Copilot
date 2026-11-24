@@ -212,7 +212,9 @@ test("automatically checks Xueqiu sign-in when market data settings are shown an
   await expect(page.locator(".research-plugin-settings")).toBeVisible();
   await expect(page.locator(".xueqiu-settings")).toHaveCount(0);
   await navigation.getByRole("button", { name: "行情数据", exact: true }).click();
-  const settings = page.locator(".xueqiu-settings");
+  const settings = page.getByRole("region", { name: "雪球", exact: true });
+  await expect(settings.getByRole("heading", { name: "雪球", level: 2 })).toBeVisible();
+  await expect(settings.locator(".settings-group-card > .settings-row")).toHaveCount(2);
   await expect(settings.getByText("未连接", { exact: true })).toBeVisible();
   const pageState = page.locator("html");
   await expect(pageState).toHaveAttribute("data-xueqiu-checks", "1");

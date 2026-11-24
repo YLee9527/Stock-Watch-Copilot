@@ -339,7 +339,9 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
                 onChange={(value) => updateSettings((current) => ({ ...current, requestTimeoutMs: toMillis(value) }))}
               />
             </SettingsGroup>
-            <XueqiuSettings />
+            <SettingsGroup title={label("雪球", "Xueqiu")} className="xueqiu-settings">
+              <XueqiuSettings />
+            </SettingsGroup>
           </SettingsPanel>
         ) : null}
         {section === "notifications" ? (
@@ -618,8 +620,8 @@ function SettingsPanel({ title, description, children }: { title: string; descri
   );
 }
 
-function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="settings-group" aria-label={title}>
+function SettingsGroup({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+  return <section className={className ? `settings-group ${className}` : "settings-group"} aria-label={title}>
     <h2>{title}</h2>
     <div className="settings-group-card">{children}</div>
   </section>;
