@@ -4,7 +4,6 @@ import { researchPlugins, type ResearchPlugin, type ResearchPluginId, type Resea
 import { useI18n } from "../services/i18n/useI18n";
 import { ConfirmDialog } from "./Popover";
 import "./researchPlugins.css";
-import { XueqiuSettings } from "./XueqiuSettings";
 import { WeixinSettings } from "./WeixinSettings";
 
 type Language = "zh-CN" | "en-US";
@@ -102,7 +101,6 @@ export function ResearchPluginSettings() {
     </form>}
     {notice && <p role="status">{notice}</p>}{error && <p role="alert" className="model-error">{error}</p>}
     <WeixinSettings />
-    <XueqiuSettings />
     <p className="runtime-note">{l("安装与停用不改变已有报告或定时计划。卸载 MCP 会移除服务器配置和凭据；卸载 Skill 会取消加载应用研究模板。研究仍保持只读，不开放交易、任意命令或应用数据修改。", "Installing or disabling does not change reports or schedules. Uninstalling MCP removes its configuration and credentials; uninstalling Skill stops loading the app research template. Research remains read-only, with no trading, arbitrary shell commands or app-data changes.")}</p>
     <button type="button" className="research-plugin-source" disabled={!status} onClick={() => void openUrl(`https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v${encodeURIComponent(status!.runtime.supportedVersion)}/packages`).catch(e => setError(String(e)))}>{l("查看对应版本官方源码", "View official source for this version")} ↗</button>
     <ConfirmDialog open={deleting !== null} title={l("卸载插件", "Uninstall plugin")} message={deleting === "mcp" ? l("卸载 MCP Client 并删除服务器配置与保存的 Token？已有报告保留。", "Uninstall MCP Client and delete its server configuration and saved token? Reports are retained.") : l("卸载该插件？已有报告和定时计划保留。", "Uninstall this plugin? Reports and schedules are retained.")} confirmText={l("卸载", "Uninstall")} destructive disabled={busy} onCancel={() => { if (!pending) setDeleting(null); }} onConfirm={() => {

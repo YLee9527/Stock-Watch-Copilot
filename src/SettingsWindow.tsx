@@ -7,6 +7,7 @@ import "./components/researchPlugins.css";
 import { NotificationChannels, NotificationIcon } from "./components/NotificationChannels";
 import { WeixinNotificationSettings } from "./components/WeixinNotificationSettings";
 import { ResearchPluginSettings } from "./components/ResearchPluginSettings";
+import { XueqiuSettings } from "./components/XueqiuSettings";
 import { ModelApplicationSettings } from "./components/ModelPromptSettings";
 import { LocalAiSettings } from "./components/LocalAiSettings";
 import { ModelManager } from "./components/ModelManager";
@@ -338,6 +339,7 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
                 onChange={(value) => updateSettings((current) => ({ ...current, requestTimeoutMs: toMillis(value) }))}
               />
             </SettingsGroup>
+            <XueqiuSettings />
           </SettingsPanel>
         ) : null}
         {section === "notifications" ? (

@@ -134,7 +134,7 @@ function XueqiuContent({ request }: { request: Request }) {
   function errorMessage(code: string) {
     if (code === "desktop_required") return zh ? "请在桌面应用中查看雪球数据。" : "Open the desktop app to view Xueqiu data.";
     if (code === "not_connected" || code === "session_expired") {
-      return zh ? "请前往「设置 → 插件 → 雪球」连接账号后重试。" : "Connect Xueqiu in Settings → Plugins and try again.";
+      return zh ? "请前往「设置 → 行情数据 → 雪球」连接账号后重试。" : "Connect Xueqiu in Settings → Market Data → Xueqiu and try again.";
     }
     if (code === "access_blocked") return zh ? "雪球拒绝了当前桌面请求。" : "Xueqiu declined this desktop request.";
     return zh ? "暂时无法读取雪球数据。" : "Could not load Xueqiu data.";

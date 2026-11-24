@@ -173,7 +173,7 @@ test("separates remote preview from the stable market scanner", async ({ page })
   await expect(page.getByText(/仅在桌面应用中可用|available in the desktop app/)).toBeVisible();
 });
 
-test("automatically checks Xueqiu sign-in when plugin settings are shown and focused", async ({ page }) => {
+test("automatically checks Xueqiu sign-in when market data settings are shown and focused", async ({ page }) => {
   await page.addInitScript(() => {
     let callbackId = 0;
     Object.assign(window, {
@@ -209,6 +209,9 @@ test("automatically checks Xueqiu sign-in when plugin settings are shown and foc
   await page.goto("/#/settings");
   const navigation = page.getByRole("navigation", { name: "设置分类" });
   await navigation.getByRole("button", { name: "插件", exact: true }).click();
+  await expect(page.locator(".research-plugin-settings")).toBeVisible();
+  await expect(page.locator(".xueqiu-settings")).toHaveCount(0);
+  await navigation.getByRole("button", { name: "行情数据", exact: true }).click();
   const settings = page.locator(".xueqiu-settings");
   await expect(settings.getByText("未连接", { exact: true })).toBeVisible();
   const pageState = page.locator("html");
@@ -228,7 +231,7 @@ test("automatically checks Xueqiu sign-in when plugin settings are shown and foc
   await expect(settings.getByRole("button", { name: "取消登录" })).toBeEnabled();
 
   await navigation.getByRole("button", { name: "通用", exact: true }).click();
-  await navigation.getByRole("button", { name: "插件", exact: true }).click();
+  await navigation.getByRole("button", { name: "行情数据", exact: true }).click();
   await expect(pageState).toHaveAttribute("data-xueqiu-checks", "3");
   await expect(settings.getByRole("button", { name: "返回雪球登录窗口" })).toBeEnabled();
 
@@ -453,7 +456,7 @@ test("opens stock community posts in the main window and returns to the source p
   await expect(community.getByText("SZ 002463 · 雪球社区")).toBeVisible();
   await expect(card).toBeHidden();
   await expect(page.locator(".xueqiu-content-dialog")).toHaveCount(0);
-  await expect(community.getByRole("alert")).toContainText("连接账号后重试");
+  await expect(community.getByRole("alert")).toContainText("设置 → 行情数据 → 雪球");
   await page.evaluate(() => { document.documentElement.dataset.xueqiuFixtureConnected = "true"; });
   await community.getByRole("button", { name: "重试", exact: true }).click();
   await expect(community.getByRole("article")).toHaveCount(2);
