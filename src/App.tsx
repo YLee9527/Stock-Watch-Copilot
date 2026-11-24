@@ -36,6 +36,7 @@ import {
 import { StatusBar, type ModelActivity } from "./components/StatusBar";
 import { TitleBar } from "./components/TitleBar";
 import { CompanyInformationPage } from "./components/CompanyInformationPage";
+import { XueqiuCommunityPage } from "./components/XueqiuContent";
 import { ProfitCalendar } from "./components/ProfitCalendar";
 import { Toolbar } from "./components/Toolbar";
 import { useI18n } from "./services/i18n/useI18n";
@@ -272,7 +273,7 @@ export default function App() {
   const [detailChartInterval, setDetailChartInterval] = useState<ChartInterval>("5m");
   const [detailChartResult, setDetailChartResult] = useState<ChartLoadResult | null>(null);
   const [detailChartLoading, setDetailChartLoading] = useState(false);
-  const [stockPage, setStockPage] = useState<{ cardId: string; kind: "details" | "information" | "review" } | null>(null);
+  const [stockPage, setStockPage] = useState<{ cardId: string; kind: "details" | "information" | "review" | "community"; fromInformation?: boolean } | null>(null);
   const [latestTechnicalAiReport, setLatestTechnicalAiReport] = useState<TechnicalAiReport | null>(null);
   const [technicalAiHistory, setTechnicalAiHistory] = useState<TechnicalAiReport[]>([]);
   const [technicalAiRunning, setTechnicalAiRunning] = useState(false);
@@ -874,7 +875,7 @@ export default function App() {
         setAlertSettings(null);
         setRenameLaneDialog(null);
         setDeleteDialog(null);
-        if (!alertSettings) closeStockPage();
+        if (!alertSettings) goBackFromStockPage();
         setAnalysisReportDialog(null);
         setAnalysisHistoryDialog(null);
         setAnalysisPriceConfirm(null);
@@ -889,7 +890,7 @@ export default function App() {
       document.removeEventListener("click", closeFloatingUi);
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [alertSettings]);
+  }, [alertSettings, stockPage]);
 
   const selectedCard = contextMenu ? appState.cards.find((card) => card.id === contextMenu.cardId) : undefined;
   const stockPageCard = stockPage ? appState.cards.find(card => card.id === stockPage.cardId) : undefined;
@@ -1419,6 +1420,14 @@ export default function App() {
     }
   }
 
+  function goBackFromStockPage() {
+    if (stockPage?.kind === "community" && stockPage.fromInformation) {
+      setStockPage({ cardId: stockPage.cardId, kind: "information" });
+      return;
+    }
+    closeStockPage();
+  }
+
   function closeStockPage() {
     detailChartRequestRef.current += 1;
     detailChartInFlightRef.current = false;
@@ -1773,6 +1782,14 @@ export default function App() {
         onBack={closeStockPage}
         onOpenUrl={url => { void openInformationUrl(url); }}
         onOpenReview={() => setStockPage({ cardId: stockPageCard.id, kind: "review" })}
+        onOpenCommunity={() => setStockPage({ cardId: stockPageCard.id, kind: "community", fromInformation: true })}
+      />}
+      {!taskManager && stockPage?.kind === "community" && stockPageCard && <XueqiuCommunityPage
+        key={stockPageCard.id}
+        card={stockPageCard}
+        quote={stockPageQuote}
+        onBack={goBackFromStockPage}
+        backLabel={stockPage.fromInformation ? t("detail.backToInformation") : undefined}
       />}
       {!taskManager && stockPage?.kind === "review" && stockPageCard && <StockPage key={stockPageCard.id} card={stockPageCard} quote={stockPageQuote}
         title={t("detail.review")} className="stock-review-page" onBack={closeStockPage}>

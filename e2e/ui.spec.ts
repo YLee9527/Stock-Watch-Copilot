@@ -368,6 +368,62 @@ test("offers all four market providers in quote and chart settings", async ({ pa
   await expect(chartFallback).toHaveText("未选择");
 });
 
+test("opens stock community posts in the main window and returns to the source page", async ({ page }) => {
+  await page.addInitScript(() => {
+    const createdAt = "2026-11-01T00:00:00Z";
+    const lane = { id: "watchlist", name: "自选", sortOrder: 0, createdAt, updatedAt: createdAt };
+    const card = { id: "test-stock", laneId: lane.id, market: "SZ", symbol: "002463", name: "沪电股份", sortOrder: 0,
+      plannedBuyPrice: null, plannedSellPrice: null, createdAt, updatedAt: createdAt };
+    let callbackId = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++callbackId,
+        invoke: async (command: string, args?: { symbol?: string }) => {
+          if (command === "load_business_state") return { state: { lanes: [lane], cards: [card], settings: {} }, legacyImported: false };
+          if (command === "xueqiu_discussions" && args?.symbol === "SZ002463") {
+            if (document.documentElement.dataset.xueqiuFixtureConnected !== "true") throw { code: "not_connected" };
+            return [
+              { id: "1", title: "财报讨论", author: "社区用户", createdAt: 1795046400000, text: "关注下季度订单变化。" },
+              { id: "2", title: "行业讨论", author: "另一位用户", createdAt: null, text: "观察行业供需。" }
+            ];
+          }
+          return [];
+        }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+    });
+  });
+  await page.goto("/");
+  const card = page.locator(".stock-card").first();
+  const community = page.locator(".xueqiu-community-page");
+  await card.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "雪球社区", exact: true }).click();
+  await expect(community.getByText("SZ 002463 · 雪球社区")).toBeVisible();
+  await expect(card).toBeHidden();
+  await expect(page.locator(".xueqiu-content-dialog")).toHaveCount(0);
+  await expect(community.getByRole("alert")).toContainText("连接账号后重试");
+  await page.evaluate(() => { document.documentElement.dataset.xueqiuFixtureConnected = "true"; });
+  await community.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(community.getByRole("article")).toHaveCount(2);
+  await expect(community.getByRole("heading", { name: "财报讨论" })).toBeVisible();
+  await expect(community.getByText("社区用户", { exact: false })).toBeVisible();
+  await community.getByRole("button", { name: "返回股票看板" }).click();
+  await expect(card).toBeVisible();
+
+  await card.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
+  await page.getByRole("button", { name: "雪球社区", exact: true }).click();
+  await expect(community.getByText("观察行业供需。")).toBeVisible();
+  await community.getByRole("button", { name: "返回信息汇总" }).click();
+  await expect(page.locator(".company-information-page")).toBeVisible();
+  await page.getByRole("button", { name: "雪球社区", exact: true }).click();
+  await expect(community).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".company-information-page")).toBeVisible();
+});
+
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");
   const card = page.locator(".stock-card").first();
@@ -377,7 +433,7 @@ test("opens the stock detail React flow from the card context menu", async ({ pa
   await card.click({ button: "right" });
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem")).toHaveText([
-    "查看详情", "信息汇总", "复盘", "交给 Agent 研究",
+    "查看详情", "信息汇总", "雪球社区", "复盘", "交给 Agent 研究",
     "交易与收益", "设置提醒", "置顶窗口", "删除股票"
   ]);
   await expect(menu.getByRole("separator")).toHaveCount(3);

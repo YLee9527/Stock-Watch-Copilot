@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "../services/i18n/useI18n";
 import { canUseTauriTransport } from "../services/market/marketTransport";
+import type { NormalizedQuote, StockCard } from "../types/domain";
+import { StockPage } from "./StockPage";
 
 type Request = { kind: "hot" } | { kind: "discussions"; symbol: string } | { kind: "post"; id: string };
 
@@ -33,15 +35,47 @@ function XueqiuContentDialog({ label, request, onClose }: { label: string; reque
   const zh = language === "zh-CN";
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [content, setContent] = useState<Content | null>(null);
-  const [failure, setFailure] = useState<{ code: string; status?: number } | null>(null);
-  const [revision, setRevision] = useState(0);
-
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
+
+  return <dialog ref={dialog} className="dialog xueqiu-content-dialog" aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <div className="xueqiu-content-heading">
+      <h2 id={titleId}>{label}</h2>
+      <button type="button" className="ghost-btn" onClick={onClose}>{zh ? "关闭" : "Close"}</button>
+    </div>
+    <XueqiuContent request={request} />
+  </dialog>;
+}
+
+export function XueqiuCommunityPage({ card, quote, onBack, backLabel }: {
+  card: StockCard;
+  quote?: NormalizedQuote;
+  onBack: () => void;
+  backLabel?: string;
+}) {
+  const { t } = useI18n();
+  const symbol = card.market + card.symbol;
+  const request = useMemo<Request>(() => ({ kind: "discussions", symbol }), [symbol]);
+  return <StockPage card={card} quote={quote} title={t("detail.xueqiuCommunity")}
+    className="xueqiu-community-page" onBack={onBack} backLabel={backLabel}>
+    <div className="xueqiu-community-scroll">
+      <div className="stock-page-content xueqiu-community-feed">
+        <XueqiuContent request={request} />
+      </div>
+    </div>
+  </StockPage>;
+}
+
+function XueqiuContent({ request }: { request: Request }) {
+  const { language } = useI18n();
+  const zh = language === "zh-CN";
+  const [content, setContent] = useState<Content | null>(null);
+  const [failure, setFailure] = useState<{ code: string; status?: number } | null>(null);
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (!canUseTauriTransport()) {
@@ -70,34 +104,27 @@ function XueqiuContentDialog({ label, request, onClose }: { label: string; reque
     return zh ? "暂时无法读取雪球数据。" : "Could not load Xueqiu data.";
   }
 
-  return <dialog ref={dialog} className="dialog xueqiu-content-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="xueqiu-content-heading">
-      <h2 id={titleId}>{label}</h2>
-      <button type="button" className="ghost-btn" onClick={onClose}>{zh ? "关闭" : "Close"}</button>
-    </div>
-    <div className="xueqiu-content-body">
-      {failure && <div>
-        <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
-        {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setRevision(value => value + 1)}>
-          {zh ? "重试" : "Retry"}
-        </button>}
-      </div>}
-      {!failure && !content && <p role="status">{zh ? "正在读取雪球…" : "Loading Xueqiu…"}</p>}
-      {content?.kind === "hot" && (content.stocks.length ? <table>
-        <thead><tr><th>{zh ? "排名" : "Rank"}</th><th>{zh ? "股票" : "Stock"}</th><th>{zh ? "涨跌幅" : "Change"}</th></tr></thead>
-        <tbody>{content.stocks.map((stock, index) => <tr key={stock.symbol}>
-          <td>{index + 1}</td><td>{stock.name} <span>{stock.symbol}</span></td>
-          <td>{stock.percent === null ? "—" : `${stock.percent > 0 ? "+" : ""}${stock.percent.toFixed(2)}%`}</td>
-        </tr>)}</tbody>
-      </table> : <p>{zh ? "暂无雪球热股。" : "No trending stocks returned."}</p>)}
-      {content?.kind === "posts" && (content.posts.length ? content.posts.map(post => <article key={post.id}>
-        {post.title && <h3>{post.title}</h3>}
-        {(post.author || post.createdAt) && <small>
-          {[post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""].filter(Boolean).join(" · ")}
-        </small>}
-        {post.text && <p>{post.text}</p>}
-      </article>) : <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>)}
-    </div>
-  </dialog>;
+  return <div className="xueqiu-content-body">
+    {failure && <div>
+      <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
+      {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setRevision(value => value + 1)}>
+        {zh ? "重试" : "Retry"}
+      </button>}
+    </div>}
+    {!failure && !content && <p role="status">{zh ? "正在读取雪球…" : "Loading Xueqiu…"}</p>}
+    {content?.kind === "hot" && (content.stocks.length ? <table>
+      <thead><tr><th>{zh ? "排名" : "Rank"}</th><th>{zh ? "股票" : "Stock"}</th><th>{zh ? "涨跌幅" : "Change"}</th></tr></thead>
+      <tbody>{content.stocks.map((stock, index) => <tr key={stock.symbol}>
+        <td>{index + 1}</td><td>{stock.name} <span>{stock.symbol}</span></td>
+        <td>{stock.percent === null ? "—" : `${stock.percent > 0 ? "+" : ""}${stock.percent.toFixed(2)}%`}</td>
+      </tr>)}</tbody>
+    </table> : <p>{zh ? "暂无雪球热股。" : "No trending stocks returned."}</p>)}
+    {content?.kind === "posts" && (content.posts.length ? content.posts.map(post => <article key={post.id}>
+      {post.title && <h3>{post.title}</h3>}
+      {(post.author || post.createdAt) && <small>
+        {[post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""].filter(Boolean).join(" · ")}
+      </small>}
+      {post.text && <p>{post.text}</p>}
+    </article>) : <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>)}
+  </div>;
 }

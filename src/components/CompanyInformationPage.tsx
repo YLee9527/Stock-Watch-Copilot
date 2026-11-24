@@ -4,7 +4,6 @@ import { hasRunningInformationMarks, informationItemKey, informationMarksRevisio
 import { canUseTauriTransport } from "../services/market/marketTransport";
 import { XueqiuNoteDialog } from "./XueqiuNoteDialog";
 import { xueqiuDiscussionUrl } from "../services/information/xueqiuLinks";
-import { XueqiuContentButton } from "./XueqiuContent";
 import { companyInformationProviders } from "../services/information/CompanyInformationService";
 import { formatMarketProviderName, marketProviderIcon } from "../services/market/providerDisplay";
 import type { CompanyInformationKind, CompanyInformationProviderId, CompanyInformationSnapshot, CompanyInformationSourceSnapshot, NormalizedQuote, StockCard } from "../types/domain";
@@ -36,10 +35,11 @@ type PageProps = {
   onBack: () => void;
   onOpenUrl: (url: string) => void;
   onOpenReview: () => void;
+  onOpenCommunity: () => void;
 };
 
 export function CompanyInformationPage({
-  card, quote, provider, onProviderChange, onBack, autoRefresh, refreshIntervalMs, active, onOpenUrl, onOpenReview
+  card, quote, provider, onProviderChange, onBack, autoRefresh, refreshIntervalMs, active, onOpenUrl, onOpenReview, onOpenCommunity
 }: PageProps) {
   const { language, t } = useI18n();
   const { market, symbol } = card;
@@ -100,8 +100,9 @@ export function CompanyInformationPage({
   return (
     <StockPage card={card} quote={quote} title={t("detail.information")} className="company-information-page" onBack={onBack} actions={
       <div className="company-information-actions">
-        {hasXueqiuDiscussion && <XueqiuContentButton request={{ kind: "discussions", symbol: market + symbol }}
-          label={language === "zh-CN" ? "雪球讨论" : "Xueqiu discussions"} />}
+        {hasXueqiuDiscussion && <button className="ghost-btn xueqiu-link" type="button" onClick={onOpenCommunity}>
+          {t("detail.xueqiuCommunity")}
+        </button>}
         <HeaderIconButton icon="ai" label={t(marking ? "detail.informationMarking" : "detail.informationMark")}
           onClick={() => void markItems()} disabled={marking || !hasUnmarkedItems}
           title={snapshot && !hasUnmarkedItems && !marking ? t("detail.informationNothingToMark") : undefined} />

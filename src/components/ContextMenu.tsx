@@ -1,5 +1,6 @@
 import type { ContextMenuState, StockCard } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
+import { xueqiuDiscussionUrl } from "../services/information/xueqiuLinks";
 import type { Translate } from "../services/i18n/I18nService";
 
 type ContextMenuProps = {
@@ -11,7 +12,7 @@ type ContextMenuProps = {
   onToggleFloatingWindow: () => void;
   onResearch?: () => void;
   onDetails: () => void;
-  onStockPage: (page: "information" | "review") => void;
+  onStockPage: (page: "information" | "review" | "community") => void;
   onDelete: () => void;
 };
 
@@ -43,6 +44,11 @@ export function ContextMenu({
       <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("information")}>
         {t("detail.information")}
       </button>
+      {xueqiuDiscussionUrl(card) && (
+        <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("community")}>
+          {t("detail.xueqiuCommunity")}
+        </button>
+      )}
       <div className="menu-separator" role="separator" />
       <button className="menu-item" type="button" role="menuitem" onClick={() => onStockPage("review")}>
         {t("detail.review")}

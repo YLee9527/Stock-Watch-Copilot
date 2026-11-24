@@ -4517,6 +4517,16 @@ button.information-card:hover .information-title {
 .xueqiu-content-body article h3 { margin: 0 0 6px; font-size: 15px; }
 .xueqiu-content-body article p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 .xueqiu-content-body small, .xueqiu-content-body td span { color: var(--muted); }
+.xueqiu-community-scroll { min-height: 0; overflow: auto; padding: 16px var(--stock-page-inset); }
+.xueqiu-community-feed { max-width: 920px; margin: 0 auto; }
+.xueqiu-community-feed .xueqiu-content-body { display: grid; gap: 12px; overflow: visible; }
+.xueqiu-community-feed .xueqiu-content-body article {
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+.xueqiu-community-feed .xueqiu-content-body article p { margin: 8px 0 0; }
 .xueqiu-content-body table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .xueqiu-content-body :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: left; }
 .xueqiu-content-body :is(th, td):last-child { text-align: right; }
