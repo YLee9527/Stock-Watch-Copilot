@@ -4502,3 +4502,21 @@ button.information-card:hover .information-title {
 }
 .xueqiu-note-dialog [role="alert"] { margin: 0; color: var(--danger); }
 .timeline-item .xueqiu-link { margin-top: 6px; }
+
+.xueqiu-content-dialog {
+  width: min(680px, calc(100vw - 32px));
+  box-sizing: border-box;
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+}
+.xueqiu-content-dialog[open] { display: flex; flex-direction: column; gap: 16px; }
+.xueqiu-content-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.xueqiu-content-heading h2 { margin: 0; }
+.xueqiu-content-body { overflow: auto; min-height: 0; }
+.xueqiu-content-body article { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.xueqiu-content-body article h3 { margin: 0 0 6px; font-size: 15px; }
+.xueqiu-content-body article p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.xueqiu-content-body small, .xueqiu-content-body td span { color: var(--muted); }
+.xueqiu-content-body table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.xueqiu-content-body :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: left; }
+.xueqiu-content-body :is(th, td):last-child { text-align: right; }

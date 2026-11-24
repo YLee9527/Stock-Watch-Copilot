@@ -23,8 +23,3 @@
 .xueqiu-stocks li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .xueqiu-stocks span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .xueqiu-settings p[role="alert"] { color: var(--danger, var(--fg)); }
-.xueqiu-sms, .xueqiu-sms-fields label { display: grid; gap: 8px; }
-.xueqiu-sms-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
-.xueqiu-sms-fields input { width: 100%; min-height: 36px; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: inherit; }
-.xueqiu-agreement, .xueqiu-agreement label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.xueqiu-agreement .xueqiu-link { padding: 2px 4px; }

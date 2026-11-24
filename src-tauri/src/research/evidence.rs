@@ -2,8 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
-#[path = "evidence_text.rs"]
-mod document_text;
+use crate::document_text;
 
 #[derive(Deserialize, Serialize, Debug)]
 pub struct Citation {

@@ -7,6 +7,8 @@ use tauri::{Manager, WindowEvent};
 mod analysis;
 mod chatgpt;
 mod display_awake;
+#[path = "research/evidence_text.rs"]
+mod document_text;
 mod floating;
 mod floating_edge;
 mod information_marks;
@@ -138,12 +140,15 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            xueqiu::xueqiu_send_sms,
-            xueqiu::xueqiu_login_sms,
+            xueqiu::xueqiu_start_login,
+            xueqiu::xueqiu_finish_login,
             xueqiu::xueqiu_cancel,
             xueqiu::xueqiu_disconnect,
             xueqiu::xueqiu_groups,
             xueqiu::xueqiu_stocks,
+            xueqiu::xueqiu_hot_stocks,
+            xueqiu::xueqiu_discussions,
+            xueqiu::xueqiu_post,
             model_activity::model_activity_snapshot,
             local_ai::local_ai_status,
             local_ai::local_ai_download,

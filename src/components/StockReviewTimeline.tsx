@@ -2,16 +2,15 @@ import { useEffect, useState } from "react";
 import type { StockReviewNote, StockTimelineItem, StockTimelinePage, StockTimelineSourceType } from "../types/domain";
 import type { SupportedLanguage } from "../services/i18n/I18nService";
 import { normalizeXueqiuPostUrl, xueqiuNoteTag } from "../services/information/xueqiuLinks";
-import { XueqiuLink } from "./XueqiuLink";
+import { XueqiuContentButton } from "./XueqiuContent";
 import { StorageService } from "../services/storage/StorageService";
 
 const storage = new StorageService();
 const filters: Array<"all" | StockTimelineSourceType> = ["all", "trade", "plan_price_change", "technical_alert", "price_alert", "technical_ai_report", "ai_report", "review_note"];
 
-export function StockReviewTimeline({ stockCardId, language, onOpenUrl }: {
+export function StockReviewTimeline({ stockCardId, language }: {
   stockCardId: string;
   language: SupportedLanguage;
-  onOpenUrl: (url: string) => void;
 }) {
   const labels = language === "zh-CN" ? zhLabels : enLabels;
   const [filter, setFilter] = useState<(typeof filters)[number]>("all");
@@ -85,6 +84,7 @@ export function StockReviewTimeline({ stockCardId, language, onOpenUrl }: {
           const [firstLine, ...remaining] = detail.split("\n");
           const sourceUrl = item.sourceType === "review_note" && item.tags.includes(xueqiuNoteTag)
             ? normalizeXueqiuPostUrl(firstLine) : null;
+          const postId = sourceUrl?.split("/").at(-1);
           const description = sourceUrl ? remaining.join("\n") : detail;
           return (
             <article className="timeline-item" key={`${item.sourceType}:${item.sourceId}`}>
@@ -92,7 +92,8 @@ export function StockReviewTimeline({ stockCardId, language, onOpenUrl }: {
               <div>
                 <b>{timelineTitle(item, language)}</b>
                 {description && <p>{description}</p>}
-                {sourceUrl && <XueqiuLink href={sourceUrl} label={language === "zh-CN" ? "打开雪球原帖" : "Open Xueqiu post"} onOpenUrl={onOpenUrl} />}
+                {postId && <XueqiuContentButton request={{ kind: "post", id: postId }}
+                  label={language === "zh-CN" ? "查看雪球原帖" : "View Xueqiu post"} />}
                 {item.tags.length ? <div className="timeline-tags">{item.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
               </div>
               {item.sourceType === "review_note" ? <div><button type="button" onClick={() => edit(item)}>{labels.edit}</button><button className="danger-link" type="button" onClick={() => void remove(item)}>{labels.remove}</button></div> : null}

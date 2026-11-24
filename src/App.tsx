@@ -1778,7 +1778,7 @@ export default function App() {
         title={t("detail.review")} className="stock-review-page" onBack={closeStockPage}>
         <div className="stock-page-scroll">
           <div className="stock-page-content">
-            <StockReviewTimeline stockCardId={stockPageCard.id} language={language} onOpenUrl={url => { void openInformationUrl(url); }} />
+            <StockReviewTimeline stockCardId={stockPageCard.id} language={language} />
           </div>
         </div>
       </StockPage>}

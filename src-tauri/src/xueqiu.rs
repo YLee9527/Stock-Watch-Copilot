@@ -1,23 +1,21 @@
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 use cookie_store::CookieStore;
-use elliptic_curve::{ecdh::diffie_hellman, sec1::ToEncodedPoint};
-use rand_core::OsRng;
 use reqwest::{
     cookie::CookieStore as HttpCookies,
-    header::{HeaderValue, ACCEPT, ORIGIN, REFERER},
+    header::{HeaderValue, ACCEPT, REFERER},
     Client, StatusCode, Url,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
-use sm3::{Digest, Sm3};
-use sm4::{
-    cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyInit},
-    Sm4,
+use tauri::{
+    webview::{Cookie, NewWindowResponse},
+    AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
+use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Mutex as AsyncMutex;
 
 const SITE: &str = "https://www.xueqiu.com";
@@ -30,14 +28,13 @@ const BLOCKED: &str = "access_blocked";
 const RESPONSE: &str = "unexpected_response";
 const REJECTED: &str = "request_rejected";
 const KEYRING: &str = "credential_error";
-const VERIFICATION: &str = "verification_required";
-const AREA_CODE: &str = "86";
-const SEND_COOLDOWN: Duration = Duration::from_secs(60);
-const SMS_LIFETIME: Duration = Duration::from_secs(600);
-// The public web client's protocol key for the login envelope. The response uses the negotiated key.
-const WEB_LOGIN_KEY: [u8; 16] = [
-    0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10,
-];
+const LOGIN_WINDOW: &str = "xueqiu-login";
+const LOGIN_WINDOW_ERROR: &str = "login_window_error";
+const LOGIN_WINDOW_CLOSED: &str = "login_window_closed";
+const LOGIN_INCOMPLETE: &str = "login_incomplete";
+const USER_PATH: &str = "/user/show.json";
+const GROUPS_PATH: &str = "/v5/stock/portfolio/list.json";
+const DISCUSSION_COUNT: usize = 10;
 
 #[derive(Default)]
 struct Cookies(Mutex<CookieStore>);
@@ -109,8 +106,13 @@ impl Session {
             .map_err(|_| KEYRING)
     }
 
-    async fn user(&self) -> Result<(), &'static str> {
-        let value: Value = json(self.client.get(format!("{SITE}/user/show.json"))).await?;
+    async fn user(&self) -> Result<(), LoginFailure> {
+        let value: Value = json(
+            self.client
+                .get(format!("{SITE}{USER_PATH}"))
+                .header(REFERER, format!("{SITE}/")),
+        )
+        .await?;
         let user = value.get("data").unwrap_or(&value);
         let id = user
             .get("id")
@@ -121,7 +123,7 @@ impl Session {
         if logged_in {
             Ok(())
         } else {
-            Err(EXPIRED)
+            Err(EXPIRED.into())
         }
     }
 
@@ -129,7 +131,7 @@ impl Session {
         &self,
         path: &str,
         query: &[(&str, &str)],
-    ) -> Result<T, &'static str> {
+    ) -> Result<T, LoginFailure> {
         let response: Envelope<T> = json(
             self.client
                 .get(format!("{STOCK_API}{path}"))
@@ -137,11 +139,41 @@ impl Session {
                 .query(query),
         )
         .await?;
-        response.data()
+        response.data().map_err(Into::into)
+    }
+
+    async fn groups(&self) -> Result<Vec<Group>, LoginFailure> {
+        let groups: Groups = self.portfolio(GROUPS_PATH, &[("system", "true")]).await?;
+        Ok(groups.stocks)
     }
 }
 
-async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T, &'static str> {
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LoginFailure {
+    code: &'static str,
+    stage: Option<&'static str>,
+    http_status: Option<u16>,
+}
+
+impl From<&'static str> for LoginFailure {
+    fn from(code: &'static str) -> Self {
+        Self {
+            code,
+            stage: None,
+            http_status: None,
+        }
+    }
+}
+
+impl LoginFailure {
+    fn at(mut self, stage: &'static str) -> Self {
+        self.stage = Some(stage);
+        self
+    }
+}
+
+async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T, LoginFailure> {
     let response = request
         .header(ACCEPT, "application/json, text/plain, */*")
         .send()
@@ -149,25 +181,21 @@ async fn json<T: DeserializeOwned>(request: reqwest::RequestBuilder) -> Result<T
         .map_err(|_| NETWORK)?;
     check_http_status(response.status())?;
     let bytes = response.bytes().await.map_err(|_| NETWORK)?;
-    serde_json::from_slice(&bytes).map_err(|_| RESPONSE)
+    serde_json::from_slice(&bytes).map_err(|_| RESPONSE.into())
 }
 
-fn check_http_status(status: StatusCode) -> Result<(), &'static str> {
-    match status.as_u16() {
-        200..=299 => Ok(()),
-        400 => Err(REJECTED),
-        401 => Err(EXPIRED),
-        403 | 567 => Err(BLOCKED),
-        _ => Err(NETWORK),
-    }
-}
-
-fn rejected_at(error: &'static str, stage: &'static str) -> &'static str {
-    if error == REJECTED {
-        stage
-    } else {
-        error
-    }
+fn check_http_status(status: StatusCode) -> Result<(), LoginFailure> {
+    let code = match status.as_u16() {
+        200..=299 => return Ok(()),
+        400 => REJECTED,
+        401 => EXPIRED,
+        403 | 567 => BLOCKED,
+        _ => NETWORK,
+    };
+    Err(LoginFailure {
+        http_status: Some(status.as_u16()),
+        ..code.into()
+    })
 }
 
 #[derive(Deserialize)]
@@ -208,299 +236,177 @@ fn entry() -> Result<keyring::Entry, &'static str> {
     keyring::Entry::new("Stock Watch Copilot Pro", KEYRING_ACCOUNT).map_err(|_| KEYRING)
 }
 
-struct Pending {
-    session: Session,
-    device: DeviceSession,
-    phone: String,
-    sent: Instant,
-    verified: bool,
-}
-
 #[derive(Default)]
-struct LoginState {
-    pending: Option<Pending>,
-    last_send: Option<Instant>,
-}
+pub(crate) struct XueqiuState(AsyncMutex<()>);
 
-#[derive(Default)]
-pub(crate) struct XueqiuState(AsyncMutex<LoginState>);
-
-struct DeviceSession {
-    id: String,
-    key: [u8; 16],
-}
-
-#[derive(Deserialize)]
-struct DeviceHandshake {
-    client_id: String,
-    public_key: String,
-}
-
-#[derive(Deserialize)]
-struct Challenge {
-    available: bool,
-    #[serde(default)]
-    xq_geetest: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct SmsResult {
-    success: bool,
-}
-
-#[derive(Deserialize)]
-struct SignedIn {
-    #[serde(default)]
-    has_security_risk: bool,
-    #[serde(default)]
-    phone_bound_third_party: bool,
-}
-
-fn valid_phone(phone: &str) -> bool {
-    phone.len() == 11 && phone.starts_with('1') && phone.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn valid_code(code: &str) -> bool {
-    (4..=8).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn challenge_token(challenge: Challenge) -> Result<String, &'static str> {
-    if challenge.available {
-        return Err(VERIFICATION);
-    }
-    Ok(challenge.xq_geetest.unwrap_or_default())
-}
-
-async fn check_challenge(
-    session: &Session,
-    phone: &str,
-    purpose: &str,
-) -> Result<String, &'static str> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| NETWORK)?
-        .as_millis()
-        .to_string();
-    let challenge = json(
-        session
-            .client
-            .get(format!("{SITE}/snb/provider/gee_test/get"))
-            .header(REFERER, format!("{SITE}/"))
-            .query(&[
-                ("t", now.as_str()),
-                ("type", purpose),
-                ("telephone", phone),
-                ("areacode", AREA_CODE),
-                ("email", ""),
-            ]),
-    )
-    .await?;
-    challenge_token(challenge)
-}
-
-fn derive_key(private: &sm2::SecretKey, peer: &sm2::PublicKey) -> [u8; 16] {
-    let shared = diffie_hellman(private.to_nonzero_scalar(), peer.as_affine());
-    let x = shared.raw_secret_bytes();
-    // The web protocol hashes the uppercase hex of the shared point's x coordinate.
-    let first = x.iter().position(|byte| *byte != 0).unwrap_or(x.len() - 1);
-    // The web implementation uses a signed big-integer encoding and keeps at most 32 bytes.
-    let first = if first > 0 && x[first] & 0x80 != 0 {
-        first - 1
+fn require_main(window: &WebviewWindow) -> Result<(), &'static str> {
+    if window.label() == "main" {
+        Ok(())
     } else {
-        first
-    };
-    let hash = Sm3::digest(hex::encode_upper(&x[first..]));
-    let mut key = [0; 16];
-    key.copy_from_slice(&hash[..16]);
-    key
+        Err(LOGIN_WINDOW_ERROR)
+    }
 }
 
-async fn open_device_session(session: &Session) -> Result<DeviceSession, &'static str> {
-    let private = sm2::SecretKey::random(&mut OsRng);
-    let public = hex::encode(private.public_key().to_encoded_point(false).as_bytes());
-    let response: Envelope<DeviceHandshake> = json(
-        session
-            .client
-            .get(format!("{SITE}/snb/provider/public_key"))
-            .header(REFERER, format!("{SITE}/"))
-            .query(&[("publicKey", public.as_str()), ("ee2e_did", "")]),
-    )
-    .await?;
-    let device = response.data()?;
-    let point = hex::decode(device.public_key).map_err(|_| RESPONSE)?;
-    let peer = sm2::PublicKey::from_sec1_bytes(&point).map_err(|_| RESPONSE)?;
-    if device.client_id.is_empty() {
-        return Err(RESPONSE);
-    }
-    Ok(DeviceSession {
-        id: device.client_id,
-        key: derive_key(&private, &peer),
-    })
+fn official_site(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && matches!(url.host_str(), Some("www.xueqiu.com" | "xueqiu.com"))
 }
 
-fn encrypt_login(
-    phone: &str,
-    code: &str,
-    challenge: &str,
-    device: &DeviceSession,
-) -> Result<String, &'static str> {
-    let payload = serde_json::to_vec(&serde_json::json!({
-        "areacode": AREA_CODE,
-        "telephone": phone,
-        "code": code,
-        "remember_me": true,
-        "xq_geetest": challenge,
-        "secret": hex::encode(device.key),
-        "ee2eDid": device.id,
-    }))
-    .map_err(|_| RESPONSE)?;
-    let bytes =
-        ecb::Encryptor::<Sm4>::new(&WEB_LOGIN_KEY.into()).encrypt_padded_vec_mut::<Pkcs7>(&payload);
-    Ok(hex::encode(bytes))
+fn login_navigation(url: &Url) -> bool {
+    official_site(url)
+        || (url.scheme() == "https"
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.port().is_none()
+            && matches!(
+                url.host_str(),
+                Some("api.geetest.com" | "static.geetest.com" | "api.geevisit.com")
+            ))
 }
 
-fn decrypt_login(ciphertext: &str, key: &[u8; 16]) -> Result<SignedIn, &'static str> {
-    let bytes = hex::decode(ciphertext).map_err(|_| RESPONSE)?;
-    let plaintext = ecb::Decryptor::<Sm4>::new(&(*key).into())
-        .decrypt_padded_vec_mut::<Pkcs7>(&bytes)
-        .map_err(|_| RESPONSE)?;
-    serde_json::from_slice(&plaintext).map_err(|_| RESPONSE)
-}
+fn session_cookies(browser_cookies: Vec<Cookie<'static>>) -> CookieStore {
+    let mut store = CookieStore::default();
+    let site = Url::parse(SITE).expect("valid Xueqiu site URL");
+    let stock = Url::parse(STOCK_API).expect("valid Xueqiu stock API URL");
+    for mut cookie in browser_cookies {
+        if !matches!(
+            cookie.name(),
+            "xq_a_token" | "xqat" | "xq_id_token" | "xq_is_login" | "u"
+        ) {
+            continue;
+        }
 
-#[tauri::command]
-pub(crate) async fn xueqiu_send_sms(
-    state: tauri::State<'_, XueqiuState>,
-    phone: String,
-) -> Result<(), &'static str> {
-    let phone = phone.trim();
-    if !valid_phone(phone) {
-        return Err("invalid_phone");
-    }
-    let mut login = state.0.lock().await;
-    if login
-        .last_send
-        .is_some_and(|last| last.elapsed() < SEND_COOLDOWN)
-    {
-        return Err("sms_cooldown");
-    }
-    login.pending = None;
-    let session = Session::new(CookieStore::default())?;
-    let home = session
-        .client
-        .get(format!("{SITE}/"))
-        .send()
-        .await
-        .map_err(|_| NETWORK)?;
-    check_http_status(home.status()).map_err(|error| rejected_at(error, "home_rejected"))?;
-    let device = open_device_session(&session)
-        .await
-        .map_err(|error| rejected_at(error, "device_rejected"))?;
-    let token = check_challenge(&session, phone, "uc_login_web_vcode_action")
-        .await
-        .map_err(|error| rejected_at(error, "challenge_rejected"))?;
-    login.last_send = Some(Instant::now());
-    let result: SmsResult = json(
-        session
-            .client
-            .post(format!("{SITE}/account/sms/send_verification_code.json"))
-            .header(ORIGIN, SITE)
-            .header(REFERER, format!("{SITE}/"))
-            .form(&[
-                ("areacode", AREA_CODE),
-                ("telephone", phone),
-                ("source", "0"),
-                ("xq_geetest", token.as_str()),
-            ]),
-    )
-    .await
-    .map_err(|error| rejected_at(error, "sms_send_rejected"))?;
-    if !result.success {
-        return Err("sms_not_sent");
-    }
-    login.pending = Some(Pending {
-        session,
-        device,
-        phone: phone.into(),
-        sent: Instant::now(),
-        verified: false,
-    });
-    Ok(())
-}
-
-#[tauri::command]
-pub(crate) async fn xueqiu_login_sms(
-    state: tauri::State<'_, XueqiuState>,
-    code: String,
-) -> Result<(), &'static str> {
-    let code = code.trim();
-    if !valid_code(code) {
-        return Err("invalid_code");
-    }
-    let mut login = state.0.lock().await;
-    let Some(pending) = login
-        .pending
-        .as_mut()
-        .filter(|p| p.sent.elapsed() < SMS_LIFETIME)
-    else {
-        login.pending = None;
-        return Err("sms_expired");
-    };
-    if !pending.verified {
-        let token = check_challenge(&pending.session, &pending.phone, "tel_auto_login")
-            .await
-            .map_err(|error| rejected_at(error, "challenge_rejected"))?;
-        let encrypted = encrypt_login(&pending.phone, code, &token, &pending.device)?;
-        let response: Envelope<String> = json(
-            pending
-                .session
-                .client
-                .post(format!("{SITE}/snb/provider/login"))
-                .header(ORIGIN, SITE)
-                .header(REFERER, format!("{SITE}/"))
-                .form(&[("encryptData", encrypted)]),
-        )
-        .await
-        .map_err(|error| rejected_at(error, "sms_submit_rejected"))?;
-        match response.result_code()? {
-            0 => {}
-            20091 | 20092 | 20094 => return Err(VERIFICATION),
-            20099 => return Err("registration_required"),
-            900001 | 900002 => {
-                login.pending = None;
-                return Err("sms_expired");
+        let source = match cookie.domain() {
+            Some("xueqiu.com") => &site,
+            Some("www.xueqiu.com") => {
+                cookie.unset_domain();
+                &site
             }
-            _ => return Err("sms_login_rejected"),
-        }
-        let result = decrypt_login(&response.data()?, &pending.device.key)?;
-        if result.has_security_risk || result.phone_bound_third_party {
-            return Err(VERIFICATION);
-        }
-        pending.verified = true;
+            Some("stock.xueqiu.com") => {
+                cookie.unset_domain();
+                &stock
+            }
+            _ => continue,
+        };
+        let _ = store.insert_raw(&cookie, source);
     }
-    pending
-        .session
-        .user()
-        .await
-        .map_err(|error| rejected_at(error, "session_check_rejected"))?;
-    pending.session.save()?;
-    login.pending = None;
+    store
+}
+
+fn close_login_window(app: &AppHandle) -> Result<(), &'static str> {
+    if let Some(window) = app.get_webview_window(LOGIN_WINDOW) {
+        window.destroy().map_err(|_| LOGIN_WINDOW_ERROR)?;
+    }
     Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn xueqiu_start_login(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, XueqiuState>,
+) -> Result<(), &'static str> {
+    require_main(&window)?;
+    let _guard = state.0.lock().await;
+    if let Some(window) = app.get_webview_window(LOGIN_WINDOW) {
+        window.set_focus().map_err(|_| LOGIN_WINDOW_ERROR)?;
+        return Ok(());
+    }
+
+    let opener = app.clone();
+    WebviewWindowBuilder::new(
+        &app,
+        LOGIN_WINDOW,
+        WebviewUrl::External(Url::parse(SITE).expect("valid Xueqiu site URL")),
+    )
+    .title("雪球官网登录 · xueqiu.com")
+    .inner_size(1000.0, 720.0)
+    .min_inner_size(760.0, 560.0)
+    .incognito(true)
+    .devtools(false)
+    .on_navigation(login_navigation)
+    .on_new_window(move |url, _| {
+        if official_site(&url) && matches!(url.path(), "/about/terms" | "/law/privacy") {
+            let _ = opener.opener().open_url(url.to_string(), None::<&str>);
+        }
+        NewWindowResponse::Deny
+    })
+    .on_download(|_, _| false)
+    .build()
+    .map_err(|_| LOGIN_WINDOW_ERROR)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn xueqiu_finish_login(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, XueqiuState>,
+) -> Result<Vec<Group>, LoginFailure> {
+    require_main(&window)?;
+    let _guard = state.0.lock().await;
+    let login = app
+        .get_webview_window(LOGIN_WINDOW)
+        .ok_or(LOGIN_WINDOW_CLOSED)?;
+    if !official_site(&login.url().map_err(|_| LOGIN_WINDOW_ERROR)?) {
+        return Err(LOGIN_INCOMPLETE.into());
+    }
+    // On macOS the runtime's per-URL getter omits domain-wide cookies.
+    let cookies = login.cookies().map_err(|_| LOGIN_WINDOW_ERROR)?;
+    let store = session_cookies(cookies);
+    let user_url = Url::parse(&format!("{SITE}{USER_PATH}")).expect("valid Xueqiu user URL");
+    if !store
+        .get_request_values(&user_url)
+        .any(|(name, value)| matches!(name, "xq_a_token" | "xqat") && !value.is_empty())
+    {
+        return Err(LOGIN_INCOMPLETE.into());
+    }
+
+    let session = Session::new(store)?;
+    session.user().await.map_err(|error| {
+        if error.code == EXPIRED {
+            LoginFailure::from(LOGIN_INCOMPLETE).at("session_check")
+        } else {
+            error.at("session_check")
+        }
+    })?;
+    let groups = session
+        .groups()
+        .await
+        .map_err(|error| error.at("watchlist_check"))?;
+    if app.get_webview_window(LOGIN_WINDOW).is_none() {
+        return Err(LOGIN_WINDOW_CLOSED.into());
+    }
+    session
+        .save()
+        .map_err(|error| LoginFailure::from(error).at("session_save"))?;
+    let _ = close_login_window(&app);
+    Ok(groups)
 }
 
 #[tauri::command]
 pub(crate) async fn xueqiu_cancel(
+    app: AppHandle,
+    window: WebviewWindow,
     state: tauri::State<'_, XueqiuState>,
 ) -> Result<(), &'static str> {
-    state.0.lock().await.pending = None;
-    Ok(())
+    require_main(&window)?;
+    let _guard = state.0.lock().await;
+    close_login_window(&app)
 }
 
 #[tauri::command]
 pub(crate) async fn xueqiu_disconnect(
+    app: AppHandle,
+    window: WebviewWindow,
     state: tauri::State<'_, XueqiuState>,
 ) -> Result<(), &'static str> {
-    let mut login = state.0.lock().await;
-    login.pending = None;
+    require_main(&window)?;
+    let _guard = state.0.lock().await;
+    close_login_window(&app)?;
     match entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err(KEYRING),
@@ -531,17 +437,25 @@ struct Stocks {
 }
 
 #[tauri::command]
-pub(crate) async fn xueqiu_groups() -> Result<Vec<Group>, &'static str> {
+pub(crate) async fn xueqiu_groups(window: WebviewWindow) -> Result<Vec<Group>, LoginFailure> {
+    require_main(&window)?;
     let session = Session::stored()?;
-    session.user().await?;
-    let groups: Groups = session
-        .portfolio("/v5/stock/portfolio/list.json", &[("system", "true")])
-        .await?;
-    Ok(groups.stocks)
+    session
+        .user()
+        .await
+        .map_err(|error| error.at("session_check"))?;
+    session
+        .groups()
+        .await
+        .map_err(|error| error.at("watchlist_check"))
 }
 
 #[tauri::command]
-pub(crate) async fn xueqiu_stocks(group_id: i64) -> Result<Vec<Stock>, &'static str> {
+pub(crate) async fn xueqiu_stocks(
+    window: WebviewWindow,
+    group_id: i64,
+) -> Result<Vec<Stock>, LoginFailure> {
+    require_main(&window)?;
     let session = Session::stored()?;
     let stocks: Stocks = session
         .portfolio(
@@ -552,8 +466,181 @@ pub(crate) async fn xueqiu_stocks(group_id: i64) -> Result<Vec<Stock>, &'static 
                 ("size", "1000"),
             ],
         )
-        .await?;
+        .await
+        .map_err(|error| error.at("watchlist_check"))?;
     Ok(stocks.stocks)
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct HotStock {
+    symbol: String,
+    name: String,
+    percent: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct HotStocks {
+    items: Vec<HotStock>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CommunityPost {
+    id: String,
+    title: String,
+    text: String,
+    author: String,
+    created_at: Option<i64>,
+}
+
+fn post_text(value: Option<&Value>) -> String {
+    value
+        .and_then(Value::as_str)
+        .and_then(|html| crate::document_text::extract("text/html", html.as_bytes()))
+        .map(|text| {
+            text.replace('\0', "\n")
+                .trim()
+                .chars()
+                .take(24_000)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn normalize_post(raw: &Value) -> Option<CommunityPost> {
+    let id = raw.get("id")?;
+    let id = id.as_u64().map(|value| value.to_string()).or_else(|| {
+        id.as_str()
+            .filter(|value| valid_post_id(value))
+            .map(str::to_owned)
+    })?;
+    let title = post_text(raw.get("title"));
+    let text = post_text(
+        raw.get("text")
+            .filter(|value| value.is_string())
+            .or_else(|| raw.get("description")),
+    );
+    if title.is_empty() && text.is_empty() {
+        return None;
+    }
+    Some(CommunityPost {
+        id,
+        title,
+        text,
+        author: raw
+            .pointer("/user/screen_name")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        created_at: raw.get("created_at").and_then(Value::as_i64),
+    })
+}
+
+fn valid_post_id(id: &str) -> bool {
+    (1..=20).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn valid_community_symbol(symbol: &str) -> bool {
+    symbol.len() == 8
+        && symbol
+            .get(..2)
+            .is_some_and(|market| matches!(market, "SH" | "SZ" | "BJ"))
+        && symbol.as_bytes()[2..].iter().all(u8::is_ascii_digit)
+}
+
+async fn community_json(
+    path: &str,
+    query: &[(&str, &str)],
+    referer: &str,
+) -> Result<Value, LoginFailure> {
+    let session = Session::stored()?;
+    let value: Value = json(
+        session
+            .client
+            .get(format!("{SITE}{path}"))
+            .header(REFERER, referer)
+            .query(query),
+    )
+    .await?;
+    let code = value.get("error_code").or_else(|| value.get("result_code"));
+    match code.and_then(|code| code.as_i64().or_else(|| code.as_str()?.parse().ok())) {
+        Some(400013 | 400016) => Err(EXPIRED.into()),
+        Some(0) if value.get("success") != Some(&Value::Bool(false)) => Ok(value),
+        None if code.is_none() && value.get("success") != Some(&Value::Bool(false)) => Ok(value),
+        _ => Err(RESPONSE.into()),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn xueqiu_hot_stocks(
+    window: WebviewWindow,
+) -> Result<Vec<HotStock>, LoginFailure> {
+    if !matches!(window.label(), "main" | "market-center") {
+        return Err(LOGIN_WINDOW_ERROR.into());
+    }
+    let session = Session::stored()?;
+    let list: HotStocks = session
+        .portfolio(
+            "/v5/stock/hot_stock/list.json",
+            &[("size", "20"), ("type", "10"), ("_type", "10")],
+        )
+        .await?;
+    Ok(list.items)
+}
+
+#[tauri::command]
+pub(crate) async fn xueqiu_discussions(
+    window: WebviewWindow,
+    symbol: String,
+) -> Result<Vec<CommunityPost>, LoginFailure> {
+    require_main(&window)?;
+    if !valid_community_symbol(&symbol) {
+        return Err("invalid_symbol".into());
+    }
+    let value = community_json(
+        "/query/v1/symbol/search/status.json",
+        &[
+            ("symbol", &symbol),
+            ("q", ""),
+            ("count", &DISCUSSION_COUNT.to_string()),
+            ("page", "1"),
+            ("sort", "time"),
+            ("source", "user"),
+            ("hl", "0"),
+            ("comment", "0"),
+            ("type", "11"),
+        ],
+        &format!("{SITE}/S/{symbol}/hots"),
+    )
+    .await?;
+    let raw = value.get("data").unwrap_or(&value);
+    let list = raw.get("list").and_then(Value::as_array).ok_or(RESPONSE)?;
+    let posts: Vec<_> = list
+        .iter()
+        .take(DISCUSSION_COUNT)
+        .filter_map(normalize_post)
+        .collect();
+    if !list.is_empty() && posts.is_empty() {
+        return Err(RESPONSE.into());
+    }
+    Ok(posts)
+}
+
+#[tauri::command]
+pub(crate) async fn xueqiu_post(
+    window: WebviewWindow,
+    id: String,
+) -> Result<CommunityPost, LoginFailure> {
+    require_main(&window)?;
+    if !valid_post_id(&id) {
+        return Err("invalid_post".into());
+    }
+    let value = community_json("/statuses/show.json", &[("id", &id)], &format!("{SITE}/")).await?;
+    let raw = value.get("data").unwrap_or(&value);
+    let raw = raw.get("status").unwrap_or(raw);
+    normalize_post(raw)
+        .filter(|post| post.id == id)
+        .ok_or(RESPONSE.into())
 }
 
 #[cfg(test)]
@@ -561,61 +648,71 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reports_the_rejected_step_without_relabeling_other_errors() {
-        assert_eq!(
-            rejected_at(
-                check_http_status(StatusCode::BAD_REQUEST).unwrap_err(),
-                "challenge_rejected"
-            ),
-            "challenge_rejected",
-        );
-        assert_eq!(
-            rejected_at(VERIFICATION, "challenge_rejected"),
-            VERIFICATION
-        );
-        assert_eq!(rejected_at(NETWORK, "sms_submit_rejected"), NETWORK);
+    fn normalizes_community_posts_as_plain_text_without_losing_large_ids() {
+        let raw = serde_json::json!({
+            "id": "9007199254740993", "title": "A &amp; B", "text": null,
+            "description": "<p>正文</p><script>unsafe()</script>",
+            "user": {"screen_name": "Fixture"}, "created_at": 1_700_000_000_000i64,
+        });
+        let post = normalize_post(&raw).unwrap();
+        assert_eq!(post.id, "9007199254740993");
+        assert_eq!(post.title, "A & B");
+        assert_eq!(post.text, "正文");
+        assert!(valid_community_symbol("SZ300017"));
+        assert!(!valid_community_symbol("SZ3/0017"));
+        assert!(!valid_post_id("42?x=1"));
     }
 
     #[test]
-    fn refuses_to_proceed_when_a_human_challenge_is_required() {
-        let challenge = Challenge {
-            available: true,
-            xq_geetest: Some("fixture".into()),
-        };
-        assert_eq!(challenge_token(challenge), Err(VERIFICATION));
-        let result: Challenge =
-            serde_json::from_str(r#"{"available":false,"xq_geetest":"fixture"}"#).unwrap();
-        assert_eq!(challenge_token(result), Ok("fixture".into()));
-        assert!(serde_json::from_str::<Challenge>("{}").is_err());
+    fn reports_the_stage_and_http_status_without_exposing_response_data() {
+        let error = check_http_status(StatusCode::TOO_MANY_REQUESTS)
+            .unwrap_err()
+            .at("watchlist_check");
+        assert_eq!(
+            serde_json::to_value(error).unwrap(),
+            serde_json::json!({
+                "code": NETWORK, "stage": "watchlist_check", "httpStatus": 429,
+            })
+        );
     }
 
     #[test]
-    fn login_envelope_encrypts_and_decrypts_provider_payloads() {
-        let private = sm2::SecretKey::from_slice(&[1; 32]).unwrap();
-        let peer = sm2::SecretKey::from_slice(&[2; 32]).unwrap();
-        let key = derive_key(&private, &peer.public_key());
-        assert_eq!(key, derive_key(&peer, &private.public_key()));
-        let device = DeviceSession {
-            id: "fixture".into(),
-            key,
-        };
-        let cipher = encrypt_login("10000000000", "123456", "challenge", &device).unwrap();
-        let bytes = hex::decode(cipher).unwrap();
-        let plaintext = ecb::Decryptor::<Sm4>::new(&WEB_LOGIN_KEY.into())
-            .decrypt_padded_vec_mut::<Pkcs7>(&bytes)
-            .unwrap();
-        let form: Value = serde_json::from_slice(&plaintext).unwrap();
-        assert_eq!(form["code"], "123456");
-        assert_eq!(form["xq_geetest"], "challenge");
-        assert_eq!(form["ee2eDid"], "fixture");
-
-        let result = ecb::Encryptor::<Sm4>::new(&key.into())
-            .encrypt_padded_vec_mut::<Pkcs7>(br#"{"has_security_risk":true}"#);
-        assert!(
-            decrypt_login(&hex::encode(result), &key)
-                .unwrap()
-                .has_security_risk
+    fn imports_only_session_cookies_and_preserves_host_scope() {
+        let cookies = [
+            "xq_a_token=fixture; Domain=.xueqiu.com; Path=/; Secure; HttpOnly",
+            "xqat=fixture; Domain=www.xueqiu.com; Path=/; Secure",
+            "xq_r_token=ignored; Domain=.xueqiu.com; Path=/; Secure",
+            "xq_id_token=ignored; Domain=geetest.com; Path=/",
+        ]
+        .map(|raw| Cookie::parse(raw).unwrap());
+        let store = session_cookies(cookies.to_vec());
+        let user = Url::parse("https://www.xueqiu.com/user/show.json").unwrap();
+        let stock = Url::parse("https://stock.xueqiu.com/v5/stock/portfolio/list.json").unwrap();
+        assert_eq!(store.get_request_values(&user).count(), 2);
+        assert_eq!(
+            store.get_request_values(&stock).collect::<Vec<_>>(),
+            [("xq_a_token", "fixture")]
         );
+    }
+
+    #[test]
+    fn login_navigation_only_accepts_known_https_origins() {
+        for allowed in [
+            "https://www.xueqiu.com/",
+            "https://xueqiu.com/",
+            "https://api.geetest.com/gettype.php",
+        ] {
+            assert!(login_navigation(&Url::parse(allowed).unwrap()));
+        }
+        for denied in [
+            "http://xueqiu.com/",
+            "https://www.xueqiu.com.example/",
+            "https://example@xueqiu.com/",
+            "https://xueqiu.com:8443/",
+            "https://stock.xueqiu.com/",
+        ] {
+            assert!(!login_navigation(&Url::parse(denied).unwrap()));
+        }
     }
 
     #[test]

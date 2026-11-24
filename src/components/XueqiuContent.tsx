@@ -1,0 +1,103 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useId, useRef, useState } from "react";
+import { useI18n } from "../services/i18n/useI18n";
+import { canUseTauriTransport } from "../services/market/marketTransport";
+
+type Request = { kind: "hot" } | { kind: "discussions"; symbol: string } | { kind: "post"; id: string };
+
+interface HotStock { symbol: string; name: string; percent: number | null }
+interface Post { id: string; title: string; text: string; author: string; createdAt: number | null }
+type Content = { kind: "hot"; stocks: HotStock[] } | { kind: "posts"; posts: Post[] };
+
+async function loadContent(request: Request): Promise<Content> {
+  switch (request.kind) {
+    case "hot":
+      return { kind: "hot", stocks: await invoke<HotStock[]>("xueqiu_hot_stocks") };
+    case "discussions":
+      return { kind: "posts", posts: await invoke<Post[]>("xueqiu_discussions", { symbol: request.symbol }) };
+    case "post":
+      return { kind: "posts", posts: [await invoke<Post>("xueqiu_post", { id: request.id })] };
+  }
+}
+
+export function XueqiuContentButton({ label, request }: { label: string; request: Request }) {
+  const [opened, setOpened] = useState<Request | null>(null);
+  return <>
+    <button className="ghost-btn xueqiu-link" type="button" onClick={() => setOpened(request)}>{label}</button>
+    {opened && <XueqiuContentDialog label={label} request={opened} onClose={() => setOpened(null)} />}
+  </>;
+}
+
+function XueqiuContentDialog({ label, request, onClose }: { label: string; request: Request; onClose: () => void }) {
+  const { language } = useI18n();
+  const zh = language === "zh-CN";
+  const titleId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [content, setContent] = useState<Content | null>(null);
+  const [failure, setFailure] = useState<{ code: string; status?: number } | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  useEffect(() => {
+    if (!canUseTauriTransport()) {
+      setFailure({ code: "desktop_required" });
+      return;
+    }
+    let current = true;
+    setFailure(null);
+    setContent(null);
+    void loadContent(request).then(result => {
+      if (current) setContent(result);
+    }).catch((reason: unknown) => {
+      if (!current) return;
+      const error = reason as { code?: string; httpStatus?: number } | null;
+      setFailure({ code: typeof error?.code === "string" ? error.code : "unknown", status: error?.httpStatus });
+    });
+    return () => { current = false; };
+  }, [request, revision]);
+
+  function errorMessage(code: string) {
+    if (code === "desktop_required") return zh ? "请在桌面应用中查看雪球数据。" : "Open the desktop app to view Xueqiu data.";
+    if (code === "not_connected" || code === "session_expired") {
+      return zh ? "请前往「设置 → 插件 → 雪球」连接账号后重试。" : "Connect Xueqiu in Settings → Plugins and try again.";
+    }
+    if (code === "access_blocked") return zh ? "雪球拒绝了当前桌面请求。" : "Xueqiu declined this desktop request.";
+    return zh ? "暂时无法读取雪球数据。" : "Could not load Xueqiu data.";
+  }
+
+  return <dialog ref={dialog} className="dialog xueqiu-content-dialog" aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <div className="xueqiu-content-heading">
+      <h2 id={titleId}>{label}</h2>
+      <button type="button" className="ghost-btn" onClick={onClose}>{zh ? "关闭" : "Close"}</button>
+    </div>
+    <div className="xueqiu-content-body">
+      {failure && <div>
+        <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
+        {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setRevision(value => value + 1)}>
+          {zh ? "重试" : "Retry"}
+        </button>}
+      </div>}
+      {!failure && !content && <p role="status">{zh ? "正在读取雪球…" : "Loading Xueqiu…"}</p>}
+      {content?.kind === "hot" && (content.stocks.length ? <table>
+        <thead><tr><th>{zh ? "排名" : "Rank"}</th><th>{zh ? "股票" : "Stock"}</th><th>{zh ? "涨跌幅" : "Change"}</th></tr></thead>
+        <tbody>{content.stocks.map((stock, index) => <tr key={stock.symbol}>
+          <td>{index + 1}</td><td>{stock.name} <span>{stock.symbol}</span></td>
+          <td>{stock.percent === null ? "—" : `${stock.percent > 0 ? "+" : ""}${stock.percent.toFixed(2)}%`}</td>
+        </tr>)}</tbody>
+      </table> : <p>{zh ? "暂无雪球热股。" : "No trending stocks returned."}</p>)}
+      {content?.kind === "posts" && (content.posts.length ? content.posts.map(post => <article key={post.id}>
+        {post.title && <h3>{post.title}</h3>}
+        {(post.author || post.createdAt) && <small>
+          {[post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""].filter(Boolean).join(" · ")}
+        </small>}
+        {post.text && <p>{post.text}</p>}
+      </article>) : <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>)}
+    </div>
+  </dialog>;
+}
