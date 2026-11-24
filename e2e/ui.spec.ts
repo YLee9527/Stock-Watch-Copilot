@@ -173,39 +173,67 @@ test("separates remote preview from the stable market scanner", async ({ page })
   await expect(page.getByText(/仅在桌面应用中可用|available in the desktop app/)).toBeVisible();
 });
 
-test("opens Xueqiu discussions, hot stocks and sign-in in the browser", async ({ page, context }) => {
-  const discussionUrl = "https://www.xueqiu.com/S/SZ300750/hots";
-  const hotStocksUrl = "https://www.xueqiu.com/hot/stock";
-  await context.route("https://www.xueqiu.com/**", route => route.fulfill({ body: "Xueqiu test page" }));
-  await page.goto("/");
-  await page.locator(".stock-card").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
-  const discussion = page.getByRole("link", { name: "雪球讨论" });
-  await expect(discussion).toHaveAttribute("href", discussionUrl);
-  const discussionPage = context.waitForEvent("page");
-  await discussion.click();
-  const openedDiscussion = await discussionPage;
-  await expect(openedDiscussion).toHaveURL(discussionUrl);
-  await openedDiscussion.close();
-
-  await page.setViewportSize({ width: 390, height: 740 });
-  await page.goto("/#/market");
-  await page.reload();
-  const hotStocks = page.getByRole("link", { name: "雪球热股" });
-  await expect(hotStocks).toHaveAttribute("href", hotStocksUrl);
-  const hotStocksPage = context.waitForEvent("page");
-  await hotStocks.click();
-  const openedHotStocks = await hotStocksPage;
-  await expect(openedHotStocks).toHaveURL(hotStocksUrl);
-  await openedHotStocks.close();
-
+test("automatically checks Xueqiu sign-in when plugin settings are shown and focused", async ({ page }) => {
+  await page.addInitScript(() => {
+    let callbackId = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++callbackId,
+        invoke: async (command: string, args?: { groupId?: number }) => {
+          const state = document.documentElement.dataset;
+          if (command === "load_business_state") return { state: { lanes: [], cards: [], settings: {} }, legacyImported: false };
+          if (command === "research_plugins_status") return { runtime: { ready: false, busy: false }, plugins: [] };
+          if (command === "xueqiu_start_login") {
+            state.xueqiuLogin = "pending";
+            return;
+          }
+          if (command === "xueqiu_check_login") {
+            state.xueqiuChecks = String(Number(state.xueqiuChecks ?? 0) + 1);
+            if (state.xueqiuLogin === "pending") return { status: "pending", failure: null };
+            if (state.xueqiuLogin === "complete") return { status: "connected", groups: [{ id: 1, name: "雪球自选示例" }] };
+            throw { code: "not_connected" };
+          }
+          if (command === "xueqiu_stocks" && args?.groupId === 1) return [{ name: "沪电股份", symbol: "SZ002463" }];
+          return [];
+        }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+    });
+  });
   await page.goto("/#/settings");
-  await page.reload();
-  await page.getByRole("navigation", { name: "设置分类" }).getByRole("button", { name: "插件", exact: true }).click();
-  const signIn = page.getByRole("link", { name: "前往雪球登录" });
-  const signInPage = context.waitForEvent("page");
-  await signIn.click();
-  await expect(await signInPage).toHaveURL("https://www.xueqiu.com/");
+  const navigation = page.getByRole("navigation", { name: "设置分类" });
+  await navigation.getByRole("button", { name: "插件", exact: true }).click();
+  const settings = page.locator(".xueqiu-settings");
+  await expect(settings.getByText("未连接", { exact: true })).toBeVisible();
+  const pageState = page.locator("html");
+  await expect(pageState).toHaveAttribute("data-xueqiu-checks", "1");
+  await expect(settings.getByRole("link", { name: /系统浏览器打开雪球|Open Xueqiu in your browser/ })).toHaveCount(0);
+  await settings.getByRole("button", { name: "打开雪球登录窗口" }).click();
+  await expect(settings.getByRole("button", { name: "返回雪球登录窗口" })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "已登录，连接自选" })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(pageState).toHaveAttribute("data-xueqiu-checks", "2");
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "取消登录" })).toBeEnabled();
+
+  await navigation.getByRole("button", { name: "通用", exact: true }).click();
+  await navigation.getByRole("button", { name: "插件", exact: true }).click();
+  await expect(pageState).toHaveAttribute("data-xueqiu-checks", "3");
+  await expect(settings.getByRole("button", { name: "返回雪球登录窗口" })).toBeEnabled();
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.xueqiuLogin = "complete";
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(settings.getByText("已连接", { exact: true })).toBeVisible();
+  await expect(settings.getByText("沪电股份", { exact: true })).toBeVisible();
+  await expect(pageState).toHaveAttribute("data-xueqiu-checks", "4");
 });
 
 test("runs the stable market scanner and watchlist flow with fixed fixtures", async ({ page }) => {

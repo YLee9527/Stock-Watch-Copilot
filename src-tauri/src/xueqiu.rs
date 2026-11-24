@@ -312,12 +312,13 @@ pub(crate) async fn xueqiu_start_login(
     require_main(&window)?;
     let _guard = state.0.lock().await;
     if let Some(window) = app.get_webview_window(LOGIN_WINDOW) {
+        window.show().map_err(|_| LOGIN_WINDOW_ERROR)?;
         window.set_focus().map_err(|_| LOGIN_WINDOW_ERROR)?;
         return Ok(());
     }
 
     let opener = app.clone();
-    WebviewWindowBuilder::new(
+    let login = WebviewWindowBuilder::new(
         &app,
         LOGIN_WINDOW,
         WebviewUrl::External(Url::parse(SITE).expect("valid Xueqiu site URL")),
@@ -337,20 +338,49 @@ pub(crate) async fn xueqiu_start_login(
     .on_download(|_, _| false)
     .build()
     .map_err(|_| LOGIN_WINDOW_ERROR)?;
+    let login_window = login.clone();
+    login.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            // Keep the temporary session until the settings page can verify it.
+            api.prevent_close();
+            let _ = login_window.hide();
+            let _ = window.set_focus();
+        }
+    });
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub(crate) enum LoginStatus {
+    Pending { failure: Option<LoginFailure> },
+    Connected { groups: Vec<Group> },
+}
+
 #[tauri::command]
-pub(crate) async fn xueqiu_finish_login(
+pub(crate) async fn xueqiu_check_login(
     app: AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, XueqiuState>,
-) -> Result<Vec<Group>, LoginFailure> {
+) -> Result<LoginStatus, LoginFailure> {
     require_main(&window)?;
     let _guard = state.0.lock().await;
-    let login = app
-        .get_webview_window(LOGIN_WINDOW)
-        .ok_or(LOGIN_WINDOW_CLOSED)?;
+    if let Some(login) = app.get_webview_window(LOGIN_WINDOW) {
+        match finish_login(&app, &login).await {
+            Ok(groups) => return Ok(LoginStatus::Connected { groups }),
+            Err(error) if error.code == LOGIN_WINDOW_CLOSED => {}
+            Err(error) => {
+                let failure = (error.code != LOGIN_INCOMPLETE).then_some(error);
+                return Ok(LoginStatus::Pending { failure });
+            }
+        }
+    }
+    xueqiu_groups(window)
+        .await
+        .map(|groups| LoginStatus::Connected { groups })
+}
+
+async fn finish_login(app: &AppHandle, login: &WebviewWindow) -> Result<Vec<Group>, LoginFailure> {
     if !official_site(&login.url().map_err(|_| LOGIN_WINDOW_ERROR)?) {
         return Err(LOGIN_INCOMPLETE.into());
     }
@@ -365,9 +395,12 @@ pub(crate) async fn xueqiu_finish_login(
         return Err(LOGIN_INCOMPLETE.into());
     }
 
+    let login_marker = store
+        .get_request_values(&user_url)
+        .any(|(name, value)| name == "xq_is_login" && !value.is_empty());
     let session = Session::new(store)?;
     session.user().await.map_err(|error| {
-        if error.code == EXPIRED {
+        if error.code == EXPIRED || (error.code == REJECTED && !login_marker) {
             LoginFailure::from(LOGIN_INCOMPLETE).at("session_check")
         } else {
             error.at("session_check")
@@ -383,7 +416,7 @@ pub(crate) async fn xueqiu_finish_login(
     session
         .save()
         .map_err(|error| LoginFailure::from(error).at("session_save"))?;
-    let _ = close_login_window(&app);
+    let _ = close_login_window(app);
     Ok(groups)
 }
 

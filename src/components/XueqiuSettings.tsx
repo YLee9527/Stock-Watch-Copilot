@@ -1,14 +1,13 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../services/i18n/useI18n";
-import { xueqiuWebsiteUrl } from "../services/information/xueqiuLinks";
 import { Select } from "./Select";
-import { XueqiuLink } from "./XueqiuLink";
 
 interface Group { id: number; name: string }
 interface Stock { symbol: string; name: string | null }
 interface LoginFailure { code: string; stage?: string | null; httpStatus?: number | null }
+type LoginStatus = { status: "connected"; groups: Group[] } | { status: "pending"; failure?: LoginFailure | null };
 
 function loginFailure(reason: unknown): LoginFailure {
   if (typeof reason === "object" && reason !== null && "code" in reason && typeof reason.code === "string") {
@@ -25,33 +24,70 @@ export function XueqiuSettings() {
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [groupId, setGroupId] = useState<number | null>(null);
   const [stocks, setStocks] = useState<Stock[] | null>(null);
+  const [stockRevision, setStockRevision] = useState(0);
   const [loginOpened, setLoginOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(desktop);
   const [error, setError] = useState<string | LoginFailure>("");
   const [refresh, setRefresh] = useState(0);
 
+  const actionInFlight = useRef(false);
+
   useEffect(() => {
     if (!desktop) return;
     let current = true;
-    setChecking(true);
-    void invoke<Group[]>("xueqiu_groups").then(next => {
-      if (!current) return;
-      setSaved(true);
-      setGroups(next);
-      setGroupId(previous => next.some(group => group.id === previous) ? previous : next[0]?.id ?? null);
-    }).catch((reason: unknown) => {
-      if (!current) return;
-      const failure = loginFailure(reason);
-      setSaved(failure.code !== "not_connected" && failure.code !== "credential_error");
-      if (failure.code === "not_connected" || failure.code === "session_expired") {
-        setGroups(null);
-        setGroupId(null);
-        setStocks(null);
+    let checkingStatus = false;
+    let unlisten: (() => void) | undefined;
+    async function checkLogin() {
+      if (!current || document.hidden || checkingStatus || actionInFlight.current) return;
+      checkingStatus = true;
+      setChecking(true);
+      try {
+        const result = await invoke<LoginStatus>("xueqiu_check_login");
+        if (!current) return;
+        setLoginOpened(result.status === "pending");
+        if (result.status === "pending") {
+          setError(result.failure ?? "");
+          return;
+        }
+        const next = result.groups;
+        setSaved(true);
+        setGroups(next);
+        setStockRevision(value => value + 1);
+        setGroupId(previous => next.some(group => group.id === previous) ? previous : next[0]?.id ?? null);
+        setError("");
+      } catch (reason) {
+        if (!current) return;
+        const failure = loginFailure(reason);
+        setLoginOpened(false);
+        setSaved(failure.code !== "not_connected" && failure.code !== "credential_error");
+        if (failure.code === "not_connected" || failure.code === "session_expired") {
+          setGroups(null);
+          setGroupId(null);
+          setStocks(null);
+        }
+        setError(failure.code === "not_connected" ? "" : failure);
+      } finally {
+        checkingStatus = false;
+        if (current) setChecking(false);
       }
-      if (failure.code !== "not_connected") setError(failure);
-    }).finally(() => { if (current) setChecking(false); });
-    return () => { current = false; };
+    }
+    const onFocus = () => { void checkLogin(); };
+    queueMicrotask(onFocus);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    void getCurrentWindow().onFocusChanged(({ payload }) => {
+      if (payload) onFocus();
+    }).then(remove => {
+      if (current) unlisten = remove;
+      else remove();
+    }).catch(() => {});
+    return () => {
+      current = false;
+      unlisten?.();
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
   }, [desktop, refresh]);
 
   useEffect(() => {
@@ -71,9 +107,10 @@ export function XueqiuSettings() {
       setError(failure);
     });
     return () => { current = false; };
-  }, [desktop, groupId, refresh]);
+  }, [desktop, groupId, stockRevision]);
 
   async function openLogin() {
+    actionInFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -82,29 +119,13 @@ export function XueqiuSettings() {
     } catch (reason) {
       setError(loginFailure(reason));
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function finishLogin() {
-    setBusy(true);
-    setError("");
-    try {
-      const next = await invoke<Group[]>("xueqiu_finish_login");
-      setSaved(true);
-      setGroups(next);
-      setGroupId(next[0]?.id ?? null);
-      setLoginOpened(false);
-    } catch (reason) {
-      const failure = loginFailure(reason);
-      if (failure.code === "login_window_closed") setLoginOpened(false);
-      setError(failure);
-    } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   }
 
   async function clear(command: "xueqiu_cancel" | "xueqiu_disconnect") {
+    actionInFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -119,13 +140,13 @@ export function XueqiuSettings() {
     } catch (reason) {
       setError(loginFailure(reason));
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   }
 
   const messages: Record<string, [string, string]> = {
     network_error: ["暂时无法连接雪球，请稍后重试。", "Xueqiu is unreachable. Try again later."],
-    open_link_error: ["无法打开雪球网页。", "Could not open the Xueqiu website."],
     access_blocked: ["雪球限制了当前网络的桌面请求。", "Xueqiu restricted desktop requests from this network."],
     credential_error: ["无法读取或保存系统凭据，请检查系统凭据存储后重试。", "Could not access system credentials. Check your credential store and try again."],
     not_connected: ["请先连接雪球。", "Connect to Xueqiu first."],
@@ -133,7 +154,6 @@ export function XueqiuSettings() {
     request_rejected: ["雪球拒绝了当前请求。", "Xueqiu rejected the request."],
     login_window_error: ["无法操作雪球登录窗口，请重试。", "Could not open or close the Xueqiu sign-in window. Try again."],
     login_window_closed: ["雪球登录窗口已关闭，请重新打开。", "The Xueqiu sign-in window was closed. Open it to try again."],
-    login_incomplete: ["尚未确认雪球登录。请在雪球窗口完成登录后再试。", "Xueqiu sign-in is incomplete. Finish signing in in the Xueqiu window and try again."],
   };
   const stages: Record<string, string> = {
     session_check: l("确认登录会话", "Confirm signed-in session"),
@@ -148,9 +168,6 @@ export function XueqiuSettings() {
     ? l("雪球限制了请求频率，请稍后重试。", "Xueqiu rate-limited the request. Try again later.")
     : l(...(messages[failure.code] ?? ["雪球返回了无法识别的结果，请重试。", "Xueqiu returned an unexpected result. Try again."]));
   const connected = groups !== null;
-  const openWebsite = (url: string) => {
-    void openUrl(url).catch(() => setError("open_link_error"));
-  };
   return <article className="research-plugin-card xueqiu-settings">
     <header>
       <h3>{l("雪球", "Xueqiu")}</h3>
@@ -162,25 +179,17 @@ export function XueqiuSettings() {
     {!desktop && <p>{l("请在桌面应用中连接雪球。", "Connect to Xueqiu from the desktop app.")}</p>}
     {desktop && !connected && <>
       {loginOpened && <p role="status">
-        {l("在雪球窗口点击「登录」并完成验证，再回到这里连接自选。", "Choose Sign in in the Xueqiu window, complete verification, then return here to connect your watchlist.")}
+        {l("在雪球窗口点击「登录」并完成验证。回到此页后，观研会自动确认登录。", "Sign in and complete verification in the Xueqiu window. Guanyan Desk checks your session when you return.")}
       </p>}
       <div className="settings-actions-row">
         <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void openLogin()}>
           {loginOpened ? l("返回雪球登录窗口", "Return to Xueqiu sign-in") : l("打开雪球登录窗口", "Open Xueqiu sign-in")}
         </button>
-        {loginOpened && <>
-          <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void finishLogin()}>
-            {l("已登录，连接自选", "Connect watchlist after sign-in")}
-          </button>
-          <button type="button" className="settings-btn" disabled={busy} onClick={() => void clear("xueqiu_cancel")}>
-            {l("取消登录", "Cancel sign-in")}
-          </button>
-        </>}
+        {loginOpened && <button type="button" className="settings-btn" disabled={checking || busy} onClick={() => void clear("xueqiu_cancel")}>
+          {l("取消登录", "Cancel sign-in")}
+        </button>}
       </div>
     </>}
-    {!connected && <div className="settings-actions-row">
-      <XueqiuLink href={xueqiuWebsiteUrl} label={l("在系统浏览器打开雪球", "Open Xueqiu in your browser")} onOpenUrl={openWebsite} />
-    </div>}
     {connected && groups.length > 0 && <>
       <label className="xueqiu-group">
         {l("自选分组", "Watchlist group")}

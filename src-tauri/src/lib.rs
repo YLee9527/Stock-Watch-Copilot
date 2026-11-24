@@ -141,7 +141,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             xueqiu::xueqiu_start_login,
-            xueqiu::xueqiu_finish_login,
+            xueqiu::xueqiu_check_login,
             xueqiu::xueqiu_cancel,
             xueqiu::xueqiu_disconnect,
             xueqiu::xueqiu_groups,
