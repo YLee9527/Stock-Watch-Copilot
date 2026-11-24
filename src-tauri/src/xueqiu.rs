@@ -588,14 +588,44 @@ pub(crate) async fn xueqiu_hot_stocks(
     Ok(list.items)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CommunityPage {
+    posts: Vec<CommunityPost>,
+    has_more: bool,
+}
+
+fn normalize_community_page(value: &Value, page: u32) -> Result<CommunityPage, &'static str> {
+    let raw = value.get("data").unwrap_or(value);
+    let list = raw.get("list").and_then(Value::as_array).ok_or(RESPONSE)?;
+    let posts: Vec<_> = list
+        .iter()
+        .take(DISCUSSION_COUNT)
+        .filter_map(normalize_post)
+        .collect();
+    if !list.is_empty() && posts.is_empty() {
+        return Err(RESPONSE);
+    }
+    let last_page = raw.get("maxPage").and_then(Value::as_u64);
+    let has_more = !list.is_empty()
+        && last_page.map_or(list.len() >= DISCUSSION_COUNT, |last| {
+            u64::from(page) < last
+        });
+    Ok(CommunityPage { posts, has_more })
+}
+
 #[tauri::command]
 pub(crate) async fn xueqiu_discussions(
     window: WebviewWindow,
     symbol: String,
-) -> Result<Vec<CommunityPost>, LoginFailure> {
+    page: u32,
+) -> Result<CommunityPage, LoginFailure> {
     require_main(&window)?;
     if !valid_community_symbol(&symbol) {
         return Err("invalid_symbol".into());
+    }
+    if page == 0 {
+        return Err("invalid_page".into());
     }
     let value = community_json(
         "/query/v1/symbol/search/status.json",
@@ -603,7 +633,7 @@ pub(crate) async fn xueqiu_discussions(
             ("symbol", &symbol),
             ("q", ""),
             ("count", &DISCUSSION_COUNT.to_string()),
-            ("page", "1"),
+            ("page", &page.to_string()),
             ("sort", "time"),
             ("source", "user"),
             ("hl", "0"),
@@ -613,19 +643,8 @@ pub(crate) async fn xueqiu_discussions(
         &format!("{SITE}/S/{symbol}/hots"),
     )
     .await?;
-    let raw = value.get("data").unwrap_or(&value);
-    let list = raw.get("list").and_then(Value::as_array).ok_or(RESPONSE)?;
-    let posts: Vec<_> = list
-        .iter()
-        .take(DISCUSSION_COUNT)
-        .filter_map(normalize_post)
-        .collect();
-    if !list.is_empty() && posts.is_empty() {
-        return Err(RESPONSE.into());
-    }
-    Ok(posts)
+    normalize_community_page(&value, page).map_err(Into::into)
 }
-
 #[tauri::command]
 pub(crate) async fn xueqiu_post(
     window: WebviewWindow,
@@ -661,6 +680,39 @@ mod tests {
         assert!(valid_community_symbol("SZ300017"));
         assert!(!valid_community_symbol("SZ3/0017"));
         assert!(!valid_post_id("42?x=1"));
+    }
+
+    #[test]
+    fn keeps_markdown_lines_and_detects_the_end_of_community_pages() {
+        let post = serde_json::json!({"id": 1, "text": "## 观点\n\n- **业绩**\n- 指引"});
+        let page = normalize_community_page(
+            &serde_json::json!({"data": {"list": [post.clone()], "maxPage": 3}}),
+            2,
+        )
+        .unwrap();
+        assert!(page.has_more);
+        assert_eq!(page.posts[0].text, "## 观点\n\n- **业绩**\n- 指引");
+        assert!(
+            !normalize_community_page(&serde_json::json!({"list":[post.clone()]}), 1)
+                .unwrap()
+                .has_more
+        );
+        let full = vec![post; DISCUSSION_COUNT];
+        assert!(
+            normalize_community_page(&serde_json::json!({"list":full}), 1)
+                .unwrap()
+                .has_more
+        );
+        assert!(
+            !normalize_community_page(&serde_json::json!({"list":full, "maxPage":2}), 2)
+                .unwrap()
+                .has_more
+        );
+        assert!(
+            !normalize_community_page(&serde_json::json!({"list":[], "maxPage":3}), 2)
+                .unwrap()
+                .has_more
+        );
     }
 
     #[test]

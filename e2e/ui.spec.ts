@@ -380,14 +380,24 @@ test("opens stock community posts in the main window and returns to the source p
       __TAURI_INTERNALS__: {
         metadata: { currentWindow: { label: "main" } },
         transformCallback: () => ++callbackId,
-        invoke: async (command: string, args?: { symbol?: string }) => {
+        invoke: async (command: string, args?: { symbol?: string; page?: number }) => {
           if (command === "load_business_state") return { state: { lanes: [lane], cards: [card], settings: {} }, legacyImported: false };
           if (command === "xueqiu_discussions" && args?.symbol === "SZ002463") {
-            if (document.documentElement.dataset.xueqiuFixtureConnected !== "true") throw { code: "not_connected" };
-            return [
-              { id: "1", title: "财报讨论", author: "社区用户", createdAt: 1795046400000, text: "关注下季度订单变化。" },
-              { id: "2", title: "行业讨论", author: "另一位用户", createdAt: null, text: "观察行业供需。" }
-            ];
+            const state = document.documentElement.dataset;
+            state.xueqiuLastPage = String(args.page);
+            if (state.xueqiuFixtureConnected !== "true") throw { code: "not_connected" };
+            const shared = { id: "2", title: "行业讨论", author: "另一位用户", createdAt: null, text: "观察行业供需。" };
+            if (args.page === 1) return { hasMore: true, posts: [
+              { id: "1", title: "财报讨论", author: "社区用户", createdAt: 1795046400000,
+                text: "## 业绩摘要\n\n- 关注 **订单变化**\n- 观察毛利率\n\n" + "补充说明。\n".repeat(36) },
+              shared
+            ] };
+            if (args.page === 2) {
+              if (state.xueqiuFixturePageTwo !== "true") throw { code: "network_error" };
+              return { hasMore: false, posts: [shared,
+                { id: "3", title: "第二页讨论", text: "> 新一页的观点", author: "", createdAt: null }
+              ] };
+            }
           }
           return [];
         }
@@ -408,14 +418,27 @@ test("opens stock community posts in the main window and returns to the source p
   await community.getByRole("button", { name: "重试", exact: true }).click();
   await expect(community.getByRole("article")).toHaveCount(2);
   await expect(community.getByRole("heading", { name: "财报讨论" })).toBeVisible();
+  await expect(community.getByRole("heading", { name: "业绩摘要" })).toBeVisible();
+  await expect(community.getByRole("listitem").first().locator("strong")).toHaveText("订单变化");
   await expect(community.getByText("社区用户", { exact: false })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-xueqiu-last-page", "1");
+  await community.locator(".xueqiu-list-end").scrollIntoViewIfNeeded();
+  await expect(community.getByRole("alert")).toContainText("暂时无法读取雪球数据");
+  await expect(community.getByRole("article")).toHaveCount(2);
+  await page.evaluate(() => { document.documentElement.dataset.xueqiuFixturePageTwo = "true"; });
+  await community.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(community.getByRole("article")).toHaveCount(3);
+  await expect(community.getByRole("heading", { name: "行业讨论" })).toHaveCount(1);
+  await expect(community.locator("blockquote")).toHaveText("新一页的观点");
+  await expect(community.locator(".xueqiu-list-end")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveAttribute("data-xueqiu-last-page", "2");
   await community.getByRole("button", { name: "返回股票看板" }).click();
   await expect(card).toBeVisible();
 
   await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "信息汇总", exact: true }).click();
   await page.getByRole("button", { name: "雪球社区", exact: true }).click();
-  await expect(community.getByText("观察行业供需。")).toBeVisible();
+  await expect(community.getByRole("heading", { name: "业绩摘要" })).toBeVisible();
   await community.getByRole("button", { name: "返回信息汇总" }).click();
   await expect(page.locator(".company-information-page")).toBeVisible();
   await page.getByRole("button", { name: "雪球社区", exact: true }).click();

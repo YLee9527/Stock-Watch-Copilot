@@ -3,22 +3,37 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useI18n } from "../services/i18n/useI18n";
 import { canUseTauriTransport } from "../services/market/marketTransport";
 import type { NormalizedQuote, StockCard } from "../types/domain";
+import { ResearchMarkdown } from "./research/ResearchMarkdown";
 import { StockPage } from "./StockPage";
 
 type Request = { kind: "hot" } | { kind: "discussions"; symbol: string } | { kind: "post"; id: string };
 
 interface HotStock { symbol: string; name: string; percent: number | null }
 interface Post { id: string; title: string; text: string; author: string; createdAt: number | null }
-type Content = { kind: "hot"; stocks: HotStock[] } | { kind: "posts"; posts: Post[] };
+interface PostPage { posts: Post[]; hasMore: boolean }
+type Content = { kind: "hot"; stocks: HotStock[] } | ({ kind: "posts"; page: number } & PostPage);
 
-async function loadContent(request: Request): Promise<Content> {
+function appendPosts(previous: Content | null, next: Content): Content {
+  if (next.kind !== "posts") return next;
+  const previousPosts = next.page > 1 && previous?.kind === "posts" ? previous.posts : [];
+  const seen = new Set(previousPosts.map(post => post.id));
+  const added: Post[] = [];
+  for (const post of next.posts) {
+    if (seen.has(post.id)) continue;
+    seen.add(post.id);
+    added.push(post);
+  }
+  return { ...next, posts: [...previousPosts, ...added], hasMore: next.hasMore && added.length > 0 };
+}
+
+async function loadContent(request: Request, page: number): Promise<Content> {
   switch (request.kind) {
     case "hot":
       return { kind: "hot", stocks: await invoke<HotStock[]>("xueqiu_hot_stocks") };
     case "discussions":
-      return { kind: "posts", posts: await invoke<Post[]>("xueqiu_discussions", { symbol: request.symbol }) };
+      return { kind: "posts", page, ...await invoke<PostPage>("xueqiu_discussions", { symbol: request.symbol, page }) };
     case "post":
-      return { kind: "posts", posts: [await invoke<Post>("xueqiu_post", { id: request.id })] };
+      return { kind: "posts", page, hasMore: false, posts: [await invoke<Post>("xueqiu_post", { id: request.id })] };
   }
 }
 
@@ -64,7 +79,7 @@ export function XueqiuCommunityPage({ card, quote, onBack, backLabel }: {
     className="xueqiu-community-page" onBack={onBack} backLabel={backLabel}>
     <div className="xueqiu-community-scroll">
       <div className="stock-page-content xueqiu-community-feed">
-        <XueqiuContent request={request} />
+        <XueqiuContent key={symbol} request={request} />
       </div>
     </div>
   </StockPage>;
@@ -76,6 +91,11 @@ function XueqiuContent({ request }: { request: Request }) {
   const [content, setContent] = useState<Content | null>(null);
   const [failure, setFailure] = useState<{ code: string; status?: number } | null>(null);
   const [revision, setRevision] = useState(0);
+  const [page, setPage] = useState(1);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const pending = useRef<{ request: Request; revision: number; page: number; response: Promise<Content> } | null>(null);
+  const paginated = request.kind === "discussions";
+  const readyToLoad = paginated && !failure && content?.kind === "posts" && content.page === page && content.hasMore;
 
   useEffect(() => {
     if (!canUseTauriTransport()) {
@@ -84,16 +104,32 @@ function XueqiuContent({ request }: { request: Request }) {
     }
     let current = true;
     setFailure(null);
-    setContent(null);
-    void loadContent(request).then(result => {
-      if (current) setContent(result);
+    if (page === 1) setContent(null);
+    const active = pending.current;
+    const response = active?.request === request && active.page === page && active.revision === revision
+      ? active.response : loadContent(request, page);
+    pending.current = { request, page, revision, response };
+    void response.then(result => {
+      if (current) setContent(previous => appendPosts(previous, result));
     }).catch((reason: unknown) => {
       if (!current) return;
       const error = reason as { code?: string; httpStatus?: number } | null;
       setFailure({ code: typeof error?.code === "string" ? error.code : "unknown", status: error?.httpStatus });
     });
     return () => { current = false; };
-  }, [request, revision]);
+  }, [request, page, revision]);
+
+  useEffect(() => {
+    const marker = sentinel.current;
+    if (!marker || !readyToLoad) return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      setPage(page + 1);
+    });
+    observer.observe(marker);
+    return () => observer.disconnect();
+  }, [page, readyToLoad]);
 
   function errorMessage(code: string) {
     if (code === "desktop_required") return zh ? "请在桌面应用中查看雪球数据。" : "Open the desktop app to view Xueqiu data.";
@@ -105,12 +141,6 @@ function XueqiuContent({ request }: { request: Request }) {
   }
 
   return <div className="xueqiu-content-body">
-    {failure && <div>
-      <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
-      {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setRevision(value => value + 1)}>
-        {zh ? "重试" : "Retry"}
-      </button>}
-    </div>}
     {!failure && !content && <p role="status">{zh ? "正在读取雪球…" : "Loading Xueqiu…"}</p>}
     {content?.kind === "hot" && (content.stocks.length ? <table>
       <thead><tr><th>{zh ? "排名" : "Rank"}</th><th>{zh ? "股票" : "Stock"}</th><th>{zh ? "涨跌幅" : "Change"}</th></tr></thead>
@@ -124,7 +154,17 @@ function XueqiuContent({ request }: { request: Request }) {
       {(post.author || post.createdAt) && <small>
         {[post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""].filter(Boolean).join(" · ")}
       </small>}
-      {post.text && <p>{post.text}</p>}
+      {post.text && <ResearchMarkdown text={post.text} />}
     </article>) : <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>)}
+    {failure && <div>
+      <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
+      {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setRevision(value => value + 1)}>
+        {zh ? "重试" : "Retry"}
+      </button>}
+    </div>}
+    {paginated && !failure && content?.kind === "posts" && content.page < page && (
+      <p role="status">{zh ? "正在加载更多讨论…" : "Loading more discussions…"}</p>
+    )}
+    {readyToLoad && <div ref={sentinel} className="xueqiu-list-end" aria-hidden="true" />}
   </div>;
 }
