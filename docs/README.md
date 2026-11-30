@@ -19,6 +19,7 @@
 | 参考 | [腾讯接口](reference/tencent-http-market-api.md) | 接口调研、字段及示例；历史验证 |
 | 参考 | [东方财富与同花顺网页行情](reference/china-web-market-api.md) | 报价、分时、日 K、字段与验证边界 |
 | 参考 | [技术分析契约](reference/technical-analysis.md) | 版本化规则、指纹、收盘确认、提醒与复盘 |
+| 用户 | [个股财务](user/stock-financials.md) | CSV 导入、财务三表和跨年趋势 |
 | 用户 | [数据与隐私说明](user/privacy.md) | 数据如何存储、何时发送及关闭入口 |
 | 发布 | [开源首发检查](operations/open-source-release.md) | 审计范围、第三方权利与源码首发 |
 | 发布 | [桌面自动发布](operations/desktop-release.md) | 本地版本同步与 deploy 脚本、Tag/main 门禁、平台产物与 GitHub Releases |

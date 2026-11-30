@@ -530,6 +530,64 @@ test("refreshes Xueqiu community on the information refresh interval", async ({ 
   await expect(community.getByRole("heading", { name: "讨论版本 2" })).toBeVisible();
 });
 
+test("imports financial statements and compares matching quarters and full years", async ({ page }) => {
+  await page.goto("/");
+  const card = page.locator(".stock-card").filter({ has: page.locator(".stock-top") }).first();
+  await expect(card).toBeVisible();
+  const match = (await card.getAttribute("aria-label"))?.match(/ (SH|SZ|BJ) (\d{6})$/);
+  expect(match).toBeTruthy();
+  const instrument = `CN:${match![1]}:${match![2]}`;
+
+  const openFinancials = async () => {
+    await card.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
+    await page.getByRole("button", { name: "财务", exact: true }).click();
+  };
+
+  await openFinancials();
+  const panel = page.getByRole("region", { name: "财务数据", exact: true });
+  const input = panel.getByLabel("导入财务 CSV");
+  const header = "security,period_end,source_url,revenue,cost,netProfit,assets,liabilities,equity,operatingCashFlow,investingCashFlow,financingCashFlow";
+  const upload = async (lines: string[]) => input.setInputFiles({
+    name: "financials.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from([header, ...lines].join("\n"))
+  });
+  await upload([
+    `${instrument},2023-12-31,,10000000000,5000000000,1000000000,25000000000,10000000000,15000000000,1000000000,-200000000,0`,
+    `${instrument},2024-12-31,,12000000000,6000000000,1100000000,30000000000,11000000000,19000000000,1200000000,-300000000,0`,
+    `${instrument},2025-06-30,,15000000000,7500000000,1400000000,34000000000,12000000000,22000000000,1300000000,-400000000,0`,
+    `${instrument},2025-09-30,,25000000000,12000000000,2600000000,40000000000,13000000000,27000000000,2500000000,-500000000,0`,
+    `${instrument},2025-12-31,,35000000000,16000000000,3500000000,43000000000,14000000000,29000000000,3000000000,-700000000,0`
+  ]);
+  const revenue = panel.getByRole("row", { name: /^营业收入/ });
+  await expect(revenue.getByRole("cell")).toHaveText(["350.00", "120.00"]);
+  await panel.getByRole("button", { name: "单季度" }).click();
+  await expect(revenue.getByRole("cell")).toHaveText(["100.00", "—"]);
+  await panel.getByRole("button", { name: "完整年度" }).click();
+  const trend = panel.getByRole("region", { name: "指标趋势" });
+  await expect(trend.getByRole("listitem")).toHaveText(["100.002023", "120.002024", "350.002025"]);
+
+  await panel.getByLabel("报告期").selectOption("2025-09-30");
+  await expect(panel.getByText("统计区间 2025-07-01 – 2025-09-30")).toBeVisible();
+  await panel.getByRole("button", { name: "资产负债表" }).click();
+  const assets = panel.getByRole("row", { name: /^总资产/ }).getByRole("cell").first();
+  await expect(assets).toHaveText("400.00");
+  await panel.getByRole("button", { name: "年内累计" }).click();
+  await expect(assets).toHaveText("400.00");
+  await panel.getByRole("button", { name: "现金流量表" }).click();
+  await expect(panel.getByRole("row", { name: /^投资活动现金流净额/ }).getByRole("cell").first()).toHaveText("-5.00");
+
+  await upload(["CN:SZ:999999,2025-12-31,,1000,,,,,,,,"]);
+  await expect(panel.getByRole("alert")).toContainText("导入失败");
+  await expect(panel.getByLabel("报告期")).toHaveValue("2025-09-30");
+
+  await page.reload();
+  await openFinancials();
+  await expect(panel.getByLabel("报告期")).toHaveValue("2025-12-31");
+  await expect(revenue.getByRole("cell")).toHaveText(["350.00", "120.00"]);
+});
+
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");
   const card = page.locator(".stock-card").first();

@@ -1,0 +1,133 @@
+.stock-detail-content.stock-detail-with-financials {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.stock-detail-sections {
+  padding-block: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.stock-financials {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 2px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-financials :is(h2, h3, p, dl, dd) { margin: 0; }
+.stock-financials h2 { font-size: 16px; }
+.stock-financials h3 { font-size: 14px; }
+.stock-financials p, .stock-financials label { color: var(--muted); font-size: 12px; }
+
+.stock-finance-heading,
+.stock-finance-controls,
+.stock-finance-segments {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.stock-finance-heading { justify-content: space-between; }
+.stock-finance-controls .ghost-btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+.stock-finance-segments button {
+  padding: 5px 9px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.stock-finance-segments button[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 13%, var(--card));
+  border-color: color-mix(in oklch, var(--accent) 36%, var(--border));
+}
+
+.stock-financials select {
+  padding: 5px;
+  color: var(--fg);
+  background: var(--control-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.stock-finance-import { position: relative; cursor: pointer; }
+.stock-finance-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stock-finance-import input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.stock-financials p.stock-finance-error { color: var(--warn); }
+.stock-finance-template { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.stock-finance-template summary { cursor: pointer; color: var(--muted); }
+.stock-finance-template p { margin-top: 6px; }
+.stock-finance-csv { display: block; margin-top: 6px; overflow-wrap: anywhere; }
+
+.stock-financials .stock-finance-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px;
+}
+
+.stock-finance-metrics div, .stock-finance-panel {
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.stock-finance-metrics dt { color: var(--muted); font-size: 12px; }
+.stock-finance-metrics dd { margin-top: 3px; font-size: 18px; font-weight: 650; }
+.stock-finance-metrics small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.stock-finance-panel > :not(:first-child) { margin-top: 8px; }
+
+.stock-finance-chart {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 2px;
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stock-finance-chart li {
+  flex: 1 0 min(72px, 100%);
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stock-finance-chart strong { color: var(--fg); }
+.stock-finance-plot { position: relative; height: 88px; }
+
+.stock-finance-plot::before {
+  content: "";
+  position: absolute;
+  inset: var(--finance-zero) -1px auto;
+  border-top: 1px solid var(--border);
+}
+
+.stock-finance-plot span {
+  position: absolute;
+  inset-inline: 30%;
+  background: color-mix(in oklch, var(--accent) 57%, var(--surface));
+  border-radius: 3px;
+}
+
+.stock-finance-plot span[data-selected="true"] { background: var(--accent); }
+.stock-finance-panel table { width: 100%; border-collapse: collapse; }
+.stock-finance-panel :is(th, td) { padding: 7px 3px; border-bottom: 1px solid var(--border); text-align: right; }
+.stock-finance-panel th:first-child { text-align: left; }
+.stock-finance-panel th { font-weight: 500; }
+.stock-finance-panel thead { color: var(--muted); }
+.stock-finance-panel tbody tr:last-child > * { border-bottom: 0; }
