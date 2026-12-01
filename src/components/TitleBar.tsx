@@ -34,7 +34,7 @@ export function TitleBar({
     <header className={`titlebar ${showAppIdentity ? "" : "native-titlebar"}`} onMouseDown={handleMouseDown}>
       <div className="titlebar-content">
         <div className="traffic" aria-hidden="true" />
-        {showAppIdentity ? (
+        {showAppIdentity || onWorkspace ? (
           <div className="app-title">
             <span className="app-logo" aria-hidden="true" />
             <span>{t("app.title")}</span>
@@ -42,15 +42,15 @@ export function TitleBar({
         ) : <div className="titlebar-spacer" aria-hidden="true" />}
         <div className="status-cluster">
           {onWorkspace && (
-            <nav className="workspace-switch">
+            <nav className="workspace-switch" aria-label={language === "zh-CN" ? "主导航" : "Main navigation"}>
               <button aria-pressed={workspace === "board"} onClick={() => onWorkspace("board")}>
-                {language === "zh-CN" ? "股票看板" : "Watchlist"}
+                {language === "zh-CN" ? "自选看板" : "Watchlist"}
+              </button>
+              <button aria-pressed={workspace === "market"} onClick={() => onWorkspace("market")}>
+                {language === "zh-CN" ? "市场中心" : "A-share market"}
               </button>
               <button aria-pressed={workspace === "agent" || workspace === "split"} onClick={() => onWorkspace("agent")}>
                 {language === "zh-CN" ? "Agent 工作台" : "Agent workspace"}
-              </button>
-              <button aria-pressed={workspace === "market"} onClick={() => onWorkspace("market")}>
-                {language === "zh-CN" ? "A 股市场中心" : "A-share market"}
               </button>
             </nav>
           )}

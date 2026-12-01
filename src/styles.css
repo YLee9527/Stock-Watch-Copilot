@@ -1,18 +1,18 @@
 :root {
   color-scheme: dark;
-  --bg: oklch(12% 0.014 250);
-  --window: oklch(15% 0.016 250);
-  --bar: oklch(16% 0.017 250);
-  --surface: oklch(18% 0.018 250);
-  --surface-2: oklch(21% 0.018 250);
-  --card: oklch(20% 0.017 250);
-  --fg: oklch(94% 0.006 250);
-  --muted: oklch(72% 0.012 250);
-  --subtle: oklch(61% 0.014 250);
+  --bg: oklch(0% 0 0);
+  --window: var(--bg);
+  --bar: var(--window);
+  --surface: #101010;
+  --surface-2: #222;
+  --card: oklch(0% 0 0);
+  --fg: #fff;
+  --muted: #bbb;
+  --subtle: #aaa;
   --border: oklch(100% 0 0 / 0.11);
   --border-strong: oklch(100% 0 0 / 0.19);
-  --accent: oklch(70% 0.11 235);
-  --accent-ink: oklch(18% 0.03 240);
+  --accent: #80adff;
+  --accent-ink: #000;
   --semantic-up: oklch(72% 0.16 28);
   --semantic-down: oklch(76% 0.16 150);
   --semantic-flat: oklch(78% 0.015 252);
@@ -24,18 +24,18 @@
   --radius: 6px;
   --body-bg: var(--bg);
   --window-bg: var(--window);
-  --titlebar-bg: oklch(14% 0.015 250);
+  --titlebar-bg: var(--window);
   --settings-window-bg: var(--window);
-  --settings-sidebar-bg: oklch(14% 0.015 250);
-  --control-bg: oklch(13% 0.014 250);
+  --settings-sidebar-bg: var(--surface);
+  --control-bg: var(--window);
   --soft-bg: oklch(100% 0 0 / 0.045);
   --hover-bg: oklch(100% 0 0 / 0.08);
-  --lane-bg: var(--surface);
+  --lane-bg: var(--window);
   --card-bg: var(--card);
-  --card-hover-bg: var(--surface-2);
-  --overlay-bg: oklch(19% 0.017 250);
-  --context-bg: oklch(20% 0.017 250);
-  --statusbar-bg: oklch(14% 0.015 250);
+  --card-hover-bg: var(--surface);
+  --overlay-bg: var(--window);
+  --context-bg: var(--window);
+  --statusbar-bg: var(--window);
   --scrollbar-thumb: oklch(100% 0 0 / 0.18);
   --scrollbar-size: 9px;
   --scrollbar-inset: 2px;
@@ -48,19 +48,19 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: oklch(96% 0.006 250);
-  --window: oklch(98% 0.004 250);
-  --bar: oklch(97% 0.005 250);
-  --surface: oklch(95% 0.006 250);
-  --surface-2: oklch(92% 0.008 250);
-  --card: oklch(100% 0.002 250);
-  --fg: oklch(22% 0.014 250);
-  --muted: oklch(45% 0.016 250);
-  --subtle: oklch(52% 0.014 250);
+  --bg: oklch(100% 0 0);
+  --window: var(--bg);
+  --bar: var(--window);
+  --surface: #f6f6f6;
+  --surface-2: #ededed;
+  --card: oklch(100% 0 0);
+  --fg: #000;
+  --muted: #606060;
+  --subtle: #676767;
   --border: oklch(20% 0.014 250 / 0.15);
   --border-strong: oklch(20% 0.014 250 / 0.25);
-  --accent: oklch(56% 0.12 235);
-  --accent-ink: oklch(100% 0 0);
+  --accent: #1955ca;
+  --accent-ink: #fff;
   --semantic-up: oklch(52% 0.19 28);
   --semantic-down: oklch(47% 0.12 150);
   --semantic-flat: oklch(45% 0.015 252);
@@ -71,18 +71,18 @@
   --warn: oklch(55% 0.13 80);
   --body-bg: var(--bg);
   --window-bg: var(--window);
-  --titlebar-bg: oklch(98% 0.004 250);
+  --titlebar-bg: var(--window);
   --settings-window-bg: var(--window);
-  --settings-sidebar-bg: oklch(95% 0.005 250);
-  --control-bg: oklch(100% 0.002 250);
+  --settings-sidebar-bg: var(--surface);
+  --control-bg: var(--window);
   --soft-bg: oklch(20% 0.014 250 / 0.04);
   --hover-bg: oklch(20% 0.014 250 / 0.075);
-  --lane-bg: var(--surface);
+  --lane-bg: var(--window);
   --card-bg: var(--card);
-  --card-hover-bg: oklch(98% 0.004 250);
-  --overlay-bg: oklch(100% 0.002 250);
-  --context-bg: oklch(100% 0.002 250);
-  --statusbar-bg: oklch(96% 0.005 250);
+  --card-hover-bg: var(--surface);
+  --overlay-bg: var(--window);
+  --context-bg: var(--window);
+  --statusbar-bg: var(--window);
   --scrollbar-thumb: oklch(20% 0.014 250 / 0.22);
   --app-logo-url: url("../src-tauri/icons/128x128@2x.png");
 }
@@ -4530,3 +4530,24 @@ button.information-card:hover .information-title {
 .xueqiu-content-body > table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .xueqiu-content-body > table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: left; }
 .xueqiu-content-body > table :is(th, td):last-child { text-align: right; }
+
+/* Persistent workspace navigation and compact watchlist lanes. */
+.titlebar-content:has(.workspace-switch) {
+  display: flex;
+  align-items: center;
+}
+.titlebar-content:has(.workspace-switch) .status-cluster { flex: 1; min-width: 0; }
+.titlebar .workspace-switch { margin-inline: auto; background: transparent; border: 0; }
+.titlebar .workspace-switch button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--window));
+  border-color: transparent;
+}
+.board .lane { border-color: transparent; }
+.board .lane-header { border-bottom: 1px solid var(--border-strong); }
+.board .quote-corner-gradient { display: none; }
+.board .stock-card.selected { border-color: var(--accent); }
+@media (max-width: 650px) {
+  .titlebar-content:has(.workspace-switch) .pill { display: none; }
+  .titlebar-content:has(.workspace-switch) .app-title { display: none; }
+  .titlebar .workspace-switch button { padding-inline: 6px; }
+}
