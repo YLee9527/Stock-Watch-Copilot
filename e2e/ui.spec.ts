@@ -66,6 +66,7 @@ test("keeps semantic quote colors readable in dark and light themes", async ({ p
 
 for (const theme of ["dark", "light"] as const) {
   test(`matches the ${theme} board visual baseline`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-11-19T07:30:00Z"));
     await openBoardInTheme(page, theme);
     await expect(page.locator(".app-window")).toHaveScreenshot(`stock-board-${theme}.png`, {
       animations: "disabled",
@@ -343,7 +344,7 @@ test("opens settings in the main window and returns to the Agent workspace", asy
   await page.getByRole("button", { name: /打开设置|Open settings/i }).click();
   const back = page.getByRole("button", { name: /返回上一页|Back to previous page/ });
   await expect(back).toBeVisible();
-  await expect(page.getByRole("button", { name: /A 股市场中心|A-share market/ })).not.toBeVisible();
+  await expect(page.getByRole("button", { name: /市场中心|A-share market/ })).not.toBeVisible();
   await back.click();
   await expect(page.getByRole("button", { name: /Agent 工作台|Agent workspace/, exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(back).toHaveCount(0);
@@ -1268,4 +1269,26 @@ test("keeps stock title and icons above quote, code and chart", async ({ page })
   expect(geometry.code.top).toBeGreaterThanOrEqual(geometry.value.bottom);
   expect(geometry.chart.top).toBeGreaterThanOrEqual(geometry.title.bottom);
   expect(geometry.chart.left).toBeGreaterThanOrEqual(geometry.value.right);
+});
+
+test("opens a right-hand stock overview without shifting the board", async ({ page }) => {
+  await openBoardInTheme(page, "light");
+  const cards = page.locator(".board .stock-card");
+  const first = cards.first();
+  const drawer = page.locator("#stock-quick-view");
+  await expect(drawer).toBeHidden();
+  const before = await first.boundingBox();
+  await first.press("Enter");
+  const back = drawer.getByRole("button", { name: "收起股票速览" });
+  await expect(back).toBeFocused();
+  expect(await first.boundingBox()).toEqual(before);
+  await cards.nth(1).locator(".stock-name").click();
+  await expect(drawer.getByRole("heading", { level: 2 })).toHaveText(await cards.nth(1).locator(".stock-name").innerText());
+  await drawer.getByRole("button", { name: "更多卡片操作" }).click();
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeVisible();
+  await back.click();
+  await expect(drawer).toBeHidden();
+  await expect(cards.nth(1)).toBeFocused();
 });

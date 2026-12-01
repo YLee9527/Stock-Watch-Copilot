@@ -70,7 +70,7 @@ import type { DropPlacement } from "./services/board/reorder";
 import { AiAnalysisProviderRegistry } from "./services/analysis/AiAnalysisProviderRegistry";
 import { AiAnalysisService } from "./services/analysis/AiAnalysisService";
 import { shouldConfirmRepeatAnalysis } from "./services/analysis/analysisWorkflow";
-import { collapseExpandedCardOnClick, toggleExpandedCard } from "./services/board/cardExpansion";
+import { StockQuickView } from "./components/StockQuickView";
 import { reorderCardsByDrop, reorderLanesByDrop } from "./services/board/reorder";
 import { createDefaultAppState } from "./data/defaultState";
 import { identityKey, MarketDataService } from "./services/market/MarketDataService";
@@ -869,7 +869,8 @@ export default function App() {
 
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape" && !event.defaultPrevented) {
-        setContextMenu(null);
+        if (contextMenu) { setContextMenu(null); return; }
+        if (expandedCardId && !alertSettings && !deleteDialog) { closeQuickView(); return; }
         setAddStockForm(null);
         setShowLanePopover(false);
         setAlertSettings(null);
@@ -890,8 +891,20 @@ export default function App() {
       document.removeEventListener("click", closeFloatingUi);
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [alertSettings]);
+  }, [alertSettings, contextMenu, expandedCardId, deleteDialog]);
 
+  useEffect(() => {
+    setExpandedCardId(null);
+  }, [workspace, stockPage, taskManager, calendarOpen, settingsOpen, query]);
+  useEffect(() => {
+    if (!expandedCardId) return;
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Element && !event.target.closest("#stock-quick-view, .stock-card, .context-menu")) setExpandedCardId(null);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [expandedCardId]);
+  const quickCard = expandedCardId ? appState.cards.find(card => card.id === expandedCardId) : undefined;
   const selectedCard = contextMenu ? appState.cards.find((card) => card.id === contextMenu.cardId) : undefined;
   const stockPageCard = stockPage ? appState.cards.find(card => card.id === stockPage.cardId) : undefined;
   const stockPageQuote = stockPageCard ? quotes.get(identityKey(stockPageCard)) : undefined;
@@ -1153,18 +1166,9 @@ export default function App() {
     }).catch(() => { setAppState((state) => ({ ...state, cards: previous })); showToast({ message: language === "zh-CN" ? "股票排序保存失败，已恢复。" : "Stock order failed and was restored.", tone: "error" }); });
   }
 
-  function handleCardClick(cardId: string) {
-    setExpandedCardId((current) => collapseExpandedCardOnClick(current, cardId));
-  }
-
-  function handleCardDoubleClick(cardId: string) {
-    setExpandedCardId((current) => {
-      const next = toggleExpandedCard(current, cardId);
-      if (next === cardId) {
-        void loadLatestAiAnalysis(cardId);
-      }
-      return next;
-    });
+  function closeQuickView() {
+    if (expandedCardId) document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(expandedCardId)}"]`)?.focus({ preventScroll: true });
+    setExpandedCardId(null);
   }
 
   async function loadLatestAiAnalysis(cardId: string): Promise<StockAnalysisReport | null> {
@@ -1309,10 +1313,13 @@ export default function App() {
   function openCardContextMenu(event: React.MouseEvent, cardId: string) {
     event.preventDefault();
     event.stopPropagation();
+    if (expandedCardId !== cardId) setExpandedCardId(null);
+    const anchor = event.detail === 0 && event.clientX === 0 && event.clientY === 0
+      ? event.currentTarget.getBoundingClientRect() : null;
     setContextMenu({
       cardId,
-      x: Math.min(event.clientX, window.innerWidth - 220),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 360))
+      x: Math.min(anchor?.left ?? event.clientX, window.innerWidth - 220),
+      y: Math.max(8, Math.min(anchor?.bottom ?? event.clientY, window.innerHeight - 360))
     });
   }
 
@@ -1336,12 +1343,12 @@ export default function App() {
     }
   }
 
-  function openDetails() {
-    if (!selectedCard) return;
+  function openDetails(card = selectedCard) {
+    if (!card) return;
     setContextMenu(null);
-    setStockPage({ kind: "details", cardId: selectedCard.id });
+    setStockPage({ kind: "details", cardId: card.id });
     setDetailChartInterval("5m");
-    void loadDetailChart(selectedCard, "5m");
+    void loadDetailChart(card, "5m");
   }
 
   function openStockPage(kind: NonNullable<typeof stockPage>["kind"]) {
@@ -1713,6 +1720,7 @@ export default function App() {
         showAppIdentity={!isTauri()}
       />
       {!taskManager && !stockPageOpen && (workspace==="board" || workspace==="split")&&<Toolbar
+        cardCount={appState.cards.length}
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
         calendarOpen={calendarOpen}
@@ -1846,12 +1854,15 @@ export default function App() {
           }
           onRenameLane={renameLane}
           onDeleteLane={requestDeleteLane}
-          onCardClick={handleCardClick}
-          onCardDoubleClick={handleCardDoubleClick}
+          onCardClick={setExpandedCardId}
           onCardContextMenu={openCardContextMenu}
           onReorderLanes={reorderLanes}
           onReorderCard={reorderCard}
-        /></ResearchCardContext.Provider></CardAlertsContext.Provider></CardIntradayContext.Provider>
+        />
+        {quickCard && <StockQuickView key={quickCard.id} card={quickCard} quote={quotes.get(identityKey(quickCard))}
+          storage={storage} nearPriceThreshold={appState.settings.nearPriceThreshold} onClose={closeQuickView}
+          onMore={event => openCardContextMenu(event, quickCard.id)} onDetails={() => openDetails(quickCard)} />}
+        </ResearchCardContext.Provider></CardAlertsContext.Provider></CardIntradayContext.Provider>
         {contextMenu && selectedCard ? (
           <ContextMenu
             state={contextMenu}
@@ -1861,7 +1872,7 @@ export default function App() {
             onOpenTrading={() => void openTradingWindow()}
             onToggleFloatingWindow={() => void toggleFloatingWindow()}
             onResearch={["SH","SZ","BJ"].includes(selectedCard.market)?()=>openResearch(selectedCard):undefined}
-            onDetails={openDetails}
+            onDetails={() => openDetails()}
             onStockPage={openStockPage}
             onDelete={requestDeleteCard}
           />

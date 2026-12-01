@@ -26,7 +26,6 @@ type BoardProps = {
   onRenameLane: (laneId: string) => void;
   onDeleteLane: (laneId: string) => void;
   onCardClick: (cardId: string) => void;
-  onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onReorderLanes: (activeLaneId: string, targetLaneId: string, placement: DropPlacement) => void;
   onReorderCard: (
@@ -80,7 +79,6 @@ export function Board({
   onRenameLane,
   onDeleteLane,
   onCardClick,
-  onCardDoubleClick,
   onCardContextMenu,
   onReorderLanes,
   onReorderCard
@@ -379,7 +377,6 @@ export function Board({
               onRenameLane={onRenameLane}
               onDeleteLane={onDeleteLane}
               onCardClick={onCardClick}
-              onCardDoubleClick={onCardDoubleClick}
               onCardContextMenu={onCardContextMenu}
               onLaneDragPointerDown={handleLaneDragPointerDown}
               onCardDragPointerDown={handleCardDragPointerDown}

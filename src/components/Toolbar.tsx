@@ -5,6 +5,7 @@ import { useI18n } from "../services/i18n/useI18n";
 import { formatProfitTotal, type ProfitTotal } from "../services/board/portfolioProfit";
 
 type ToolbarProps = {
+  cardCount: number;
   query: string;
   onQueryChange: (value: string) => void;
   onCreateLane: () => void;
@@ -17,6 +18,7 @@ type ToolbarProps = {
 };
 
 export function Toolbar({
+  cardCount,
   query,
   onQueryChange,
   onCreateLane,
@@ -32,15 +34,23 @@ export function Toolbar({
 
   return (
     <section className="toolbar" aria-label={t("toolbar.aria")}>
-      <label className="search">
-        <input
-          value={query}
-          type="search"
-          placeholder={t("toolbar.searchPlaceholder")}
-          autoComplete="off"
-          onChange={(event) => onQueryChange(event.target.value)}
-        />
-      </label>
+      <div className="board-search-group">
+        {!calendarOpen && (
+          <div className="board-heading">
+            <h1>{language === "zh-CN" ? "自选看板" : "Watchlist"}</h1>
+            <small>{language === "zh-CN" ? `${cardCount} 只股票` : `${cardCount} ${cardCount === 1 ? "stock" : "stocks"}`}</small>
+          </div>
+        )}
+        <label className="search">
+          <input
+            value={query}
+            type="search"
+            placeholder={t("toolbar.searchPlaceholder")}
+            autoComplete="off"
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+        </label>
+      </div>
       <div className="portfolio-profit" aria-label={t("card.positionTotalProfit")}>
         <span className="portfolio-profit-label">{t("card.positionTotalProfit")}</span>
         <div className="portfolio-profit-values">

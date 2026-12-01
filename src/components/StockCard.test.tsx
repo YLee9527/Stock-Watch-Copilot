@@ -27,7 +27,7 @@ function renderCard(positionSummary = summary, currentQuote: NormalizedQuote | u
       card={card} quote={currentQuote} positionSummary={positionSummary}
       selected={false} fixedToScreen={false} dragging={false} dragDisabled={false}
       expanded={false} nearPriceThreshold={1}
-      onClick={() => {}} onDoubleClick={() => {}} onContextMenu={() => {}} onDragPointerDown={() => {}}
+      onClick={() => {}} onContextMenu={() => {}} onDragPointerDown={() => {}}
     />
     </FinancialVisibilityContext.Provider>
   );

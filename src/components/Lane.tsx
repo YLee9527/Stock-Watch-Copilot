@@ -27,7 +27,6 @@ type LaneProps = {
   onRenameLane: (laneId: string) => void;
   onDeleteLane: (laneId: string) => void;
   onCardClick: (cardId: string) => void;
-  onCardDoubleClick: (cardId: string) => void;
   onCardContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onLaneDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, laneId: string) => void;
   onCardDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
@@ -53,7 +52,6 @@ export function Lane({
   onRenameLane,
   onDeleteLane,
   onCardClick,
-  onCardDoubleClick,
   onCardContextMenu,
   onLaneDragPointerDown,
   onCardDragPointerDown
@@ -170,7 +168,6 @@ export function Lane({
             expanded={expandedCardId === card.id}
             dropPlacement={cardDropTargetId === card.id ? cardDropPlacement : undefined}
             onClick={onCardClick}
-            onDoubleClick={onCardDoubleClick}
             onContextMenu={onCardContextMenu}
             onDragPointerDown={onCardDragPointerDown}
           />

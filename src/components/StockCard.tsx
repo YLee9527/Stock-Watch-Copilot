@@ -6,7 +6,6 @@ import type { NormalizedQuote, StockCard as StockCardModel, StockPositionSummary
 import type { DropPlacement } from "../services/board/reorder";
 import { computeStockCardStatus, statusLabel } from "../services/status/stockStatus";
 import { useI18n } from "../services/i18n/useI18n";
-import { formatMarketProviderName } from "../services/market/providerDisplay";
 import { formatChangePercent, formatPrice, formatTime } from "../utils/format";
 import { quoteCornerGradientColor } from "../services/board/cardQuoteGradient";
 import { StockSparkline } from "./StockSparkline";
@@ -25,7 +24,6 @@ type StockCardProps = {
   nearPriceThreshold: number;
   dropPlacement?: DropPlacement;
   onClick: (cardId: string) => void;
-  onDoubleClick: (cardId: string) => void;
   onContextMenu: (event: React.MouseEvent, cardId: string) => void;
   onDragPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, cardId: string) => void;
 };
@@ -42,7 +40,6 @@ export function StockCard({
   nearPriceThreshold,
   dropPlacement,
   onClick,
-  onDoubleClick,
   onContextMenu,
   onDragPointerDown
 }: StockCardProps) {
@@ -54,25 +51,27 @@ export function StockCard({
   const changePercent = quote?.changePercent ?? null;
   const changeClass = changePercent === null ? "flat" : changePercent > 0 ? "up" : changePercent < 0 ? "down" : "flat";
   const quoteCornerColor = quoteCornerGradientColor(changePercent);
-  const highClass = getOpenComparedClass(quote?.high ?? null, quote?.open ?? null);
-  const lowClass = getOpenComparedClass(quote?.low ?? null, quote?.open ?? null);
+
 
   return (
     <article
       className={`stock-card quote-${changeClass} ${selected ? "selected" : ""} ${dragging ? "dragging" : ""} ${
-        expanded ? "expanded" : ""
+        expanded ? "quick-view-open" : ""
       } ${
         dropPlacement ? `drop-${dropPlacement}` : ""
       }`}
       data-card-id={card.id}
-      tabIndex={-1}
+      tabIndex={0}
+      aria-details={expanded ? "stock-quick-view" : undefined}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
+        event.preventDefault();
+        onClick(card.id);
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("#stock-quick-view button")?.focus({ preventScroll: true }));
+      }}
       data-quote-status={status}
       style={quoteCornerColor ? { "--quote-corner-color": quoteCornerColor } as CSSProperties : undefined}
       onClick={() => onClick(card.id)}
-      onDoubleClick={(event) => {
-        event.stopPropagation();
-        onDoubleClick(card.id);
-      }}
       onContextMenu={(event) => onContextMenu(event, card.id)}
       aria-label={`${displayName} ${card.market} ${card.symbol}`}
     >
@@ -130,26 +129,7 @@ export function StockCard({
       {positionSummary?.hasTransactions ? (
         <PositionSummary card={card} quote={quote} summary={positionSummary} />
       ) : null}
-      {expanded ? (
-        <div className="stock-details">
-          {[
-            { label: t("detail.open"), value: formatPrice(quote?.open ?? null) },
-            { label: t("detail.previousClose"), value: formatPrice(quote?.previousClose ?? null) },
-            { label: t("detail.high"), value: formatPrice(quote?.high ?? null), className: highClass },
-            { label: t("detail.low"), value: formatPrice(quote?.low ?? null), className: lowClass },
-            { label: t("detail.provider"), value: formatMarketProviderName(quote?.quoteProviderId) },
-            { label: t("detail.updatedAt"), value: formatTime(quote?.updatedAt) },
-            { label: t("detail.plannedBuy"), value: formatPrice(card.plannedBuyPrice), className: "detail-buy" },
-            { label: t("detail.plannedSell"), value: formatPrice(card.plannedSellPrice), className: "detail-sell" },
-            { label: t("detail.status"), value: statusLabel(status, language) }
-          ].map(({ label, value, className }) => (
-            <div className="stock-detail-row" key={label}>
-              <span>{label}</span>
-              <b className={className}>{value}</b>
-            </div>
-          ))}
-        </div>
-      ) : null}
+
     </article>
   );
 }
@@ -210,12 +190,4 @@ function formatPercent(value: number | null): string {
 function profitClass(value: string | number | null): string {
   const number = Number(value);
   return value === null || number === 0 ? "neutral" : number > 0 ? "profit" : "loss";
-}
-
-function getOpenComparedClass(value: number | null, open: number | null): string | undefined {
-  if (value === null || open === null || value === open) {
-    return undefined;
-  }
-
-  return value > open ? "detail-up" : "detail-down";
 }
