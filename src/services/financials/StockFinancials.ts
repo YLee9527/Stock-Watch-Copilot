@@ -25,3 +25,7 @@ export function financialAmount(reports: FinancialReport[], report: FinancialRep
   const difference = amount - prior;
   return Number.isSafeInteger(difference) ? difference : null;
 }
+
+export function grossMarginPercent(revenue: number | null, cost: number | null) {
+  return revenue !== null && revenue > 0 && cost !== null ? (revenue - cost) / revenue * 100 : null;
+}

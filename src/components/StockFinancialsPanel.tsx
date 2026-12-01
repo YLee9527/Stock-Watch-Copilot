@@ -1,9 +1,11 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { StockCard } from "../types/domain";
-import { financialAmount, financialStatements } from "../services/financials/StockFinancials";
+import { financialAmount, financialStatements, grossMarginPercent } from "../services/financials/StockFinancials";
 import { eastmoneyFinancialSource, loadEastmoneyFinancials, type FinancialSnapshot } from "../services/financials/EastmoneyFinancials";
 import { openValidatedExternalUrl } from "../services/information/externalUrl";
 import { canUseTauriTransport } from "../services/market/marketTransport";
+import { financialAiInput } from "../services/financials/FinancialAi";
+import { StockFinancialAiPanel } from "./StockFinancialAiPanel";
 import "./stockFinancials.css";
 
 const labels = {
@@ -24,7 +26,12 @@ const statements = {
   cash: ["现金流量表", "Cash flow statement"]
 } as const;
 
-export function StockFinancialsPanel({ card, instrument, chinese }: { card: StockCard; instrument: string; chinese: boolean }) {
+export function StockFinancialsPanel({ card, instrument, chinese, aiAvailable }: {
+  card: StockCard;
+  instrument: string;
+  chinese: boolean;
+  aiAvailable: boolean;
+}) {
   const l = (zh: string, en: string) => chinese ? zh : en;
   const [snapshot, setSnapshot] = useState<FinancialSnapshot>();
   const [refresh, setRefresh] = useState(0);
@@ -69,7 +76,13 @@ export function StockFinancialsPanel({ card, instrument, chinese }: { card: Stoc
   const amountText = (amount: number | null) => amount === null ? "—" : formatter.format(amount / 1e10);
   const revenue = financialAmount(reports, selected, "revenue", singleQuarter);
   const cost = financialAmount(reports, selected, "cost", singleQuarter);
-  const margin = revenue !== null && revenue > 0 && cost !== null ? formatter.format((revenue - cost) / revenue * 100) + "%" : "—";
+  const grossMargin = grossMarginPercent(revenue, cost);
+  const margin = grossMargin === null ? "—" : formatter.format(grossMargin) + "%";
+  const basis = singleQuarter ? "quarter" : "yearToDate";
+  const reportAiInput = selected
+    ? financialAiInput(reports, prior ? [prior.end, selected.end] : [selected.end], "report", basis)
+    : null;
+  const trendAiInput = financialAiInput(reports, points.map(({ year }) => `${year}-${trendSuffix}`), "trend", fullYears ? "annual" : basis);
   const unit = l("亿元", "CNY 100m");
   const original = selected && snapshot?.originalReports[selected.end];
   const notices = card.market === "SH" || card.market === "SZ"
@@ -156,6 +169,11 @@ export function StockFinancialsPanel({ card, instrument, chinese }: { card: Stoc
           </li>)}
         </ul> : <p>{l("所选范围内没有可用的指标数据。", "No values are available for this range.")}</p>}
       </section>
+      <StockFinancialAiPanel instrument={instrument} chinese={chinese} available={aiAvailable} report={reportAiInput} trend={trendAiInput}
+        sourceLink={end => {
+          const url = snapshot?.originalReports[end];
+          return url ? sourceLink(url, l("财报原文", "Original filing")) : null;
+        }} />
       <section className="stock-finance-panel" aria-label={l("三大报表", "Financial statements")}>
         <header className="stock-finance-heading"><h3>{l("三大报表", "Financial statements")}</h3><p>{statement === "balance" && l("期末余额 · ", "Period-end balances · ")}{unit}</p></header>
         <div role="group" aria-label={l("报表类型", "Statement type")} className="stock-finance-segments">

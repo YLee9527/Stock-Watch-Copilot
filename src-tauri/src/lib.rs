@@ -292,6 +292,7 @@ pub fn run() {
             analysis::load_ai_prompt_defaults,
             analysis::run_stock_analysis,
             analysis::run_technical_ai_analysis,
+            analysis::financial::run_financial_ai_analysis,
             analysis::mark_company_information,
             information_marks::sync_company_information_marks,
             tray::apply_theme_icon,

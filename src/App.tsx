@@ -1735,7 +1735,7 @@ export default function App() {
         }}
       />}
       {!taskManager && detailCard && <StockDetailsPage key={detailCard.id} card={detailCard} quote={detailQuote}
-        refreshing={detailChartLoading} onBack={closeStockPage} onRefresh={() => {
+        refreshing={detailChartLoading} financialAiAvailable={aiProviderStatus?.status === "available"} onBack={closeStockPage} onRefresh={() => {
           void refreshFromTitlebar();
           void loadDetailChart(detailCard, detailChartInterval, true);
         }}>

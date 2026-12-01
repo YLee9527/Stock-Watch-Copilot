@@ -8,12 +8,13 @@ import { StockPage } from "./StockPage";
 import { StockFinancialsPanel } from "./StockFinancialsPanel";
 import { toAshareInstrumentId } from "../services/market/securityIdentity";
 
-export function StockDetailsPage({ card, quote, refreshing, onBack, onRefresh, children }: {
+export function StockDetailsPage({ card, quote, refreshing, onBack, onRefresh, financialAiAvailable, children }: {
   card: StockCard;
   quote?: NormalizedQuote;
   refreshing: boolean;
   onBack: () => void;
   onRefresh: () => void;
+  financialAiAvailable: boolean;
   children: ReactNode;
 }) {
   const { t, language } = useI18n();
@@ -60,7 +61,7 @@ export function StockDetailsPage({ card, quote, refreshing, onBack, onRefresh, c
           <button type="button" aria-pressed={!showFinancials} onClick={() => setShowFinancials(false)}>{chinese ? "行情与技术" : "Quote and technicals"}</button>
           <button type="button" aria-pressed={showFinancials} onClick={() => setShowFinancials(true)}>{chinese ? "财务" : "Financials"}</button>
         </div>}
-        {showFinancials && instrument ? <StockFinancialsPanel card={card} instrument={instrument} chinese={chinese} /> : children}
+        {showFinancials && instrument ? <StockFinancialsPanel card={card} instrument={instrument} chinese={chinese} aiAvailable={financialAiAvailable} /> : children}
       </div>
     </StockPage>
   );

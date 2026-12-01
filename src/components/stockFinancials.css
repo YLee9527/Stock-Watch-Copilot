@@ -124,3 +124,15 @@
 .stock-finance-panel th { font-weight: 500; }
 .stock-finance-panel thead { color: var(--muted); }
 .stock-finance-panel tbody tr:last-child > * { border-bottom: 0; }
+
+.stock-finance-observations {
+  padding-inline-start: 20px;
+  margin-bottom: 0;
+}
+
+.stock-finance-observations li + li { margin-top: 5px; }
+.stock-finance-observations small { color: var(--muted); white-space: nowrap; }
+.stock-finance-evidence summary { cursor: pointer; color: var(--accent); }
+.stock-finance-evidence-table { overflow-x: auto; }
+.stock-finance-evidence-table :is(th, td) { white-space: nowrap; }
+.stock-finance-evidence-table .ghost-btn { display: inline-block; text-decoration: none; }

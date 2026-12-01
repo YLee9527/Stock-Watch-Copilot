@@ -610,6 +610,86 @@ test("automatically loads Eastmoney financial statements and keeps data on a par
   expect(requested).toHaveLength(10);
 });
 
+test("interprets the selected financial basis with linked evidence and a single model request", async ({ page }) => {
+  await page.addInitScript(() => {
+    const createdAt = "2026-11-01T00:00:00Z";
+    const state = {
+      lanes: [{ id: "watchlist", name: "自选", sortOrder: 0, createdAt, updatedAt: createdAt }],
+      cards: [{ id: "stock", laneId: "watchlist", market: "SZ", symbol: "002463", name: "沪电股份", sortOrder: 0,
+        createdAt, updatedAt: createdAt, plannedBuyPrice: 20, plannedSellPrice: null }],
+      settings: { autoRefreshEnabled: false }
+    };
+    let callbackId = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++callbackId,
+        invoke: async (command: string, args: { request?: { url?: string; evidence?: { id: string }[] } } = {}) => {
+          if (command === "load_business_state") return { state, legacyImported: false };
+          if (command === "check_ai_provider_status") return { status: "available" };
+          if (command === "fetch_market_text" && args.request?.url?.includes("datacenter-web.eastmoney.com")) {
+            const name = new URL(args.request.url).searchParams.get("reportName");
+            const dates = ["2024-12-31", "2025-06-30", "2025-09-30", "2025-12-31"];
+            const rows = dates.map((date, i) => ({
+              SECUCODE: "002463.SZ", REPORT_DATE: date, CURRENCY: "CNY", COMPANY_TYPE: "4",
+              TOTAL_OPERATE_INCOME: [20, 15, 25, 35][i] * 1e8, PARENT_NETPROFIT: (i + 1) * 1e8,
+              OPERATE_COST: [10, 7, 12, 16][i] * 1e8, TOTAL_ASSETS: 40e8,
+              TOTAL_LIABILITIES: 15e8, TOTAL_EQUITY: 25e8, NETCASH_OPERATE: 7e8,
+              NETCASH_INVEST: -5e8, NETCASH_FINANCE: 0,
+              PUBLISH_SITUATIONS: date === "2025-09-30" ? "AN202510280001234567" : null
+            }));
+            return { statusCode: 200, text: JSON.stringify({ success: true, result: { data: name?.endsWith("COMPANYTPYE") ? rows.slice(0, 1) : rows } }) };
+          }
+          if (command === "run_financial_ai_analysis") {
+            const requests = JSON.parse(sessionStorage.getItem("financialAiRequests") ?? "[]");
+            sessionStorage.setItem("financialAiRequests", JSON.stringify([...requests, args.request]));
+            if (requests.length === 1) throw "invalidResponse";
+            return { model: "fixture-model", observations: [{ text: "营收和利润均有增长。", evidenceIds: args.request?.evidence?.map(item => item.id) }] };
+          }
+          return [];
+        }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+    });
+  });
+
+  await page.goto("/");
+  await page.locator(".stock-card").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
+  await page.getByRole("button", { name: "财务", exact: true }).click();
+  const panel = page.getByRole("region", { name: "财务数据" });
+  await expect(panel.getByText("数据来源：东方财富")).toBeVisible();
+  await panel.getByLabel("报告期").selectOption("2025-09-30");
+  await panel.getByRole("button", { name: "单季度" }).click();
+  const analysis = panel.getByRole("region", { name: "AI 解读" });
+  const readRequests = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("financialAiRequests") ?? "[]"));
+  expect(await readRequests()).toEqual([]);
+  await analysis.getByRole("button", { name: "开始解读" }).click();
+  await expect(analysis.getByText("营收和利润均有增长。")).toBeVisible();
+  await analysis.getByText("查看解读依据").click();
+  await expect(analysis.getByRole("link", { name: "财报原文" })).toHaveAttribute("href", /AN202510280001234567/);
+  expect(await readRequests()).toEqual([{
+    instrument: "CN:SZ:002463", outputLanguage: "zh-CN", scope: "report", basis: "quarter", evidence: [
+      { id: "F1", end: "2025-09-30", revenue: 10, netProfit: 1, grossMargin: 50,
+        operatingCashFlow: 0, revenueYoy: null, profitYoy: null }
+    ]
+  }]);
+  await panel.getByRole("button", { name: "完整年度" }).click();
+  await analysis.getByRole("button", { name: "当前趋势" }).click();
+  await expect(analysis.getByText("营收和利润均有增长。")).toHaveCount(0);
+  await analysis.getByRole("button", { name: "开始解读" }).click();
+  await expect(analysis.getByRole("alert")).toContainText("模型返回的解读格式或引用无效");
+  await analysis.getByRole("button", { name: "开始解读" }).click();
+  await expect(analysis.getByText("营收和利润均有增长。")).toBeVisible();
+  const requests = await readRequests();
+  expect(requests).toHaveLength(3);
+  expect(requests[2]).toMatchObject({ scope: "trend", basis: "annual", evidence: [
+    { end: "2024-12-31", revenue: 20, operatingCashFlow: null },
+    { end: "2025-12-31", revenue: 35, revenueYoy: 75 }
+  ] });
+});
+
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
   await page.goto("/");
   const card = page.locator(".stock-card").first();
