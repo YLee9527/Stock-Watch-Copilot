@@ -594,6 +594,14 @@ test("automatically loads Eastmoney financial statements and keeps data on a par
   await trend.getByRole("combobox", { name: "对比期间" }).click();
   await page.getByRole("option", { name: "各年前三季度累计" }).click();
   await expect(trend.getByRole("listitem")).toHaveText(["250.002025"]);
+  await trend.getByRole("combobox", { name: "对比期间" }).click();
+  await page.getByRole("option", { name: "同年各季度" }).click();
+  const yearChooser = trend.getByRole("combobox", { name: "年份" });
+  await expect(yearChooser).toHaveText("2025");
+  await expect(trend.getByRole("listitem")).toHaveText(["—Q1", "—Q2", "100.00Q3", "100.00Q4"]);
+  await yearChooser.click();
+  await page.getByRole("option", { name: "2024", exact: true }).click();
+  await expect(trend.getByRole("listitem")).toHaveText(["—Q1", "—Q2", "—Q3", "—Q4"]);
   await panel.getByRole("button", { name: "财报", exact: true }).click();
   await expect(panel.getByRole("button", { name: "单季度" })).toHaveAttribute("aria-pressed", "true");
   const reportPeriod = panel.getByRole("combobox", { name: "报告期" });
@@ -701,10 +709,18 @@ test("interprets the selected financial basis with linked evidence and a single 
     { end: "2024-12-31", revenue: 20, operatingCashFlow: null },
     { end: "2025-12-31", revenue: 35, revenueYoy: 75 }
   ] });
+  await panel.getByRole("combobox", { name: "对比期间" }).click();
+  await page.getByRole("option", { name: "同年各季度" }).click();
+  await analysis.getByRole("button", { name: "开始解读" }).click();
+  await expect(analysis.getByText("营收和利润均有增长。")).toBeVisible();
+  expect((await readRequests())[3]).toMatchObject({ scope: "yearQuarters", basis: "quarter", evidence: [
+    { end: "2025-09-30", revenue: 10, revenueYoy: null },
+    { end: "2025-12-31", revenue: 10, revenueYoy: null }
+  ] });
   await panel.getByRole("button", { name: "财报", exact: true }).click();
   await expect(analysis.getByText("营收和利润均有增长。")).toBeVisible();
   await expect(panel.getByRole("combobox", { name: "报告期" })).toHaveText("2025 三季报");
-  expect(await readRequests()).toHaveLength(3);
+  expect(await readRequests()).toHaveLength(4);
 });
 
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {

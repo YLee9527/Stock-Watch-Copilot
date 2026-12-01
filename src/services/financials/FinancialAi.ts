@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { financialAmount, grossMarginPercent, type FinancialReport } from "./StockFinancials";
 
 type FinancialBasis = "yearToDate" | "quarter" | "annual";
-type FinancialScope = "report" | "trend";
+type FinancialScope = "report" | "trend" | "yearQuarters";
 
 export type FinancialAiEvidence = {
   id: string;
@@ -61,7 +61,7 @@ export function financialAiInput(
       profitYoy: yoy(netProfit, financialAmount(reports, previous, "netProfit", singleQuarter))
     }];
   });
-  if (scope === "trend" && evidence.length < 2) return null;
+  if (scope !== "report" && evidence.length < 2) return null;
   if (scope === "report" && !evidence.some(item => item.end === ends.at(-1))) return null;
   return { scope, basis, evidence };
 }

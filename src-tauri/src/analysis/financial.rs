@@ -12,7 +12,7 @@ use super::{
 };
 
 const INSTRUCTIONS: &str = r#"Interpret only the supplied Eastmoney consolidated financial data.
-The evidence dates are period ends. yearToDate means from the start of each year, quarter means a single quarter, annual means the full fiscal year. Amounts are in CNY hundred millions, grossMargin and yoy are percentages. Use only the values and precomputed comparisons. Omitted fields are unknown. Recognize growth, deterioration, divergence and sparse data. Do not fill gaps, assume a continuous change across missing years, invent a cause, forecast, or give trading advice. No filings text is supplied. Use qualitative wording with no numerals, dates, amounts, or ratios in your observation text. The application displays exact financial evidence separately. Each observation must cite the evidence IDs that support it. Return only JSON: {"observations":[{"text":"one short sentence in the requested language","evidenceIds":["F1"]}]}. Provide one to three observations."#;
+The evidence dates are period ends. yearToDate means from the start of each year, quarter means a single quarter, annual means the full fiscal year. yearQuarters compares individual quarters of one year. Amounts are in CNY hundred millions, grossMargin and yoy are percentages. Use only the values and precomputed comparisons. Omitted fields are unknown. Recognize growth, deterioration, divergence and sparse data. Do not fill gaps, assume a continuous change across missing periods, invent a cause, forecast, or give trading advice. No filings text is supplied. Use qualitative wording with no numerals, dates, amounts, or ratios in your observation text. The application displays exact financial evidence separately. Each observation must cite the evidence IDs that support it. Return only JSON: {"observations":[{"text":"one short sentence in the requested language","evidenceIds":["F1"]}]}. Provide one to three observations."#;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +29,7 @@ pub struct Request {
 enum AnalysisScope {
     Report,
     Trend,
+    YearQuarters,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -87,6 +88,9 @@ fn validate_input(request: &Request) -> Result<(), &'static str> {
     let valid_count = match request.scope {
         AnalysisScope::Report => (1..=2).contains(&request.evidence.len()),
         AnalysisScope::Trend => (2..=8).contains(&request.evidence.len()),
+        AnalysisScope::YearQuarters => {
+            (2..=4).contains(&request.evidence.len()) && matches!(request.basis, Basis::Quarter)
+        }
     };
     if !valid_instrument
         || !valid_count
@@ -96,6 +100,7 @@ fn validate_input(request: &Request) -> Result<(), &'static str> {
     }
     let mut seen = [false; 8];
     let mut previous = "";
+    let within_year = matches!(request.scope, AnalysisScope::YearQuarters);
     for item in &request.evidence {
         let id = item
             .id
@@ -112,12 +117,18 @@ fn validate_input(request: &Request) -> Result<(), &'static str> {
                 && year[2..4].iter().all(u8::is_ascii_digit)
                 && year[4] == b'-'
         });
+        let mismatched_period = !previous.is_empty()
+            && if within_year {
+                previous.get(..4) != item.end.get(..4)
+            } else {
+                previous.get(5..) != month_day
+            };
         if std::mem::replace(&mut seen[id], true)
             || item.end.len() != 10
             || !valid_year
             || !matches!(month_day, Some("03-31" | "06-30" | "09-30" | "12-31"))
             || (matches!(request.basis, Basis::Annual) && month_day != Some("12-31"))
-            || (!previous.is_empty() && previous.get(5..) != month_day)
+            || mismatched_period
             || previous >= item.end.as_str()
             || [item.revenue, item.net_profit, item.operating_cash_flow]
                 .iter()
@@ -227,6 +238,20 @@ mod tests {
         assert_eq!(validate_input(&request), Err("invalidInput"));
         request.evidence[0].end = "2024-12-31".into();
         request.evidence[1].id = "F1".into();
+        assert_eq!(validate_input(&request), Err("invalidInput"));
+    }
+
+    #[test]
+    fn validates_quarters_of_a_single_year() {
+        let mut request = sample();
+        request.scope = AnalysisScope::YearQuarters;
+        request.basis = Basis::Quarter;
+        request.evidence[0].end = "2025-03-31".into();
+        assert!(validate_input(&request).is_ok());
+        request.evidence[0].end = "2024-03-31".into();
+        assert_eq!(validate_input(&request), Err("invalidInput"));
+        request.evidence[0].end = "2025-03-31".into();
+        request.basis = Basis::YearToDate;
         assert_eq!(validate_input(&request), Err("invalidInput"));
     }
 
