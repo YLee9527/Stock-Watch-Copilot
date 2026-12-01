@@ -585,10 +585,23 @@ test("automatically loads Eastmoney financial statements and keeps data on a par
 
   await panel.getByRole("button", { name: "单季度" }).click();
   await expect(revenue.getByRole("cell")).toHaveText(["100.00", "—"]);
-  await panel.getByRole("button", { name: "完整年度" }).click();
+  await expect(panel.getByRole("region", { name: "指标趋势" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "趋势", exact: true }).click();
+  await expect(panel.getByRole("region", { name: "三大报表" })).toHaveCount(0);
+  await expect(panel.getByRole("combobox", { name: "报告期" })).toHaveCount(0);
   const trend = panel.getByRole("region", { name: "指标趋势" });
   await expect(trend.getByRole("listitem")).toHaveText(["100.002023", "120.002024", "350.002025"]);
-  await panel.getByLabel("报告期").selectOption("2025-09-30");
+  await trend.getByRole("combobox", { name: "对比期间" }).click();
+  await page.getByRole("option", { name: "各年前三季度累计" }).click();
+  await expect(trend.getByRole("listitem")).toHaveText(["250.002025"]);
+  await panel.getByRole("button", { name: "财报", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "单季度" })).toHaveAttribute("aria-pressed", "true");
+  const reportPeriod = panel.getByRole("combobox", { name: "报告期" });
+  await expect(reportPeriod).toHaveClass("app-select-trigger");
+  await reportPeriod.press("ArrowDown");
+  await reportPeriod.press("ArrowDown");
+  await reportPeriod.press("Enter");
+  await expect(reportPeriod).toHaveText("2025 三季报");
   await expect(panel.getByText("统计区间 2025-07-01 – 2025-09-30")).toBeVisible();
   await panel.getByRole("button", { name: "资产负债表" }).click();
   const assets = panel.getByRole("row", { name: /^总资产/ }).getByRole("cell").first();
@@ -659,8 +672,9 @@ test("interprets the selected financial basis with linked evidence and a single 
   await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
   await page.getByRole("button", { name: "财务", exact: true }).click();
   const panel = page.getByRole("region", { name: "财务数据" });
-  await expect(panel.getByText("数据来源：东方财富")).toBeVisible();
-  await panel.getByLabel("报告期").selectOption("2025-09-30");
+  await expect(panel.getByRole("link", { name: "东方财富" })).toBeVisible();
+  await panel.getByRole("combobox", { name: "报告期" }).click();
+  await page.getByRole("option", { name: "2025 三季报", exact: true }).click();
   await panel.getByRole("button", { name: "单季度" }).click();
   const analysis = panel.getByRole("region", { name: "AI 解读" });
   const readRequests = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("financialAiRequests") ?? "[]"));
@@ -675,8 +689,7 @@ test("interprets the selected financial basis with linked evidence and a single 
         operatingCashFlow: 0, revenueYoy: null, profitYoy: null }
     ]
   }]);
-  await panel.getByRole("button", { name: "完整年度" }).click();
-  await analysis.getByRole("button", { name: "当前趋势" }).click();
+  await panel.getByRole("button", { name: "趋势", exact: true }).click();
   await expect(analysis.getByText("营收和利润均有增长。")).toHaveCount(0);
   await analysis.getByRole("button", { name: "开始解读" }).click();
   await expect(analysis.getByRole("alert")).toContainText("模型返回的解读格式或引用无效");
@@ -688,6 +701,10 @@ test("interprets the selected financial basis with linked evidence and a single 
     { end: "2024-12-31", revenue: 20, operatingCashFlow: null },
     { end: "2025-12-31", revenue: 35, revenueYoy: 75 }
   ] });
+  await panel.getByRole("button", { name: "财报", exact: true }).click();
+  await expect(analysis.getByText("营收和利润均有增长。")).toBeVisible();
+  await expect(panel.getByRole("combobox", { name: "报告期" })).toHaveText("2025 三季报");
+  expect(await readRequests()).toHaveLength(3);
 });
 
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {

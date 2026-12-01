@@ -1,19 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { runFinancialAi, type FinancialAiInput, type FinancialAiResult } from "../services/financials/FinancialAi";
 
-export function StockFinancialAiPanel({ instrument, chinese, available, report, trend, sourceLink }: {
+export function StockFinancialAiPanel({ instrument, chinese, available, input, scope, sourceLink }: {
   instrument: string;
   chinese: boolean;
   available: boolean;
-  report: FinancialAiInput | null;
-  trend: FinancialAiInput | null;
+  input: FinancialAiInput | null;
+  scope: "report" | "trend";
   sourceLink: (end: string) => ReactNode;
 }) {
   const l = (zh: string, en: string) => chinese ? zh : en;
-  const [scope, setScope] = useState<"report" | "trend">("report");
   const [running, setRunning] = useState(false);
   const [response, setResponse] = useState<{ key: string; result?: FinancialAiResult; error?: string }>();
-  const input = scope === "report" ? report : trend;
   const key = JSON.stringify([instrument, chinese, input]);
   const current = response?.key === key ? response : undefined;
   const formatter = new Intl.NumberFormat(chinese ? "zh-CN" : "en", { maximumFractionDigits: 2 });
@@ -52,15 +50,9 @@ export function StockFinancialAiPanel({ instrument, chinese, available, report, 
         <h3>{l("AI 解读", "AI interpretation")}</h3>
         <p>{l("点击后将所选财务指标发给普通分析模型。", "Runs on demand using the selected metrics and your analysis model.")}</p>
       </div>
-      <div className="stock-finance-controls">
-        <div className="stock-finance-segments" role="group" aria-label={l("解读范围", "Interpretation scope")}>
-          <button type="button" aria-pressed={scope === "report"} onClick={() => setScope("report")}>{l("所选报告期", "Selected report")}</button>
-          <button type="button" aria-pressed={scope === "trend"} onClick={() => setScope("trend")}>{l("当前趋势", "Current trend")}</button>
-        </div>
-        <button type="button" className="ghost-btn" disabled={!available || !input || running} onClick={() => void analyze()}>
-          {l("开始解读", "Interpret")}
-        </button>
-      </div>
+      <button type="button" className="ghost-btn" disabled={!available || !input || running} onClick={() => void analyze()}>
+        {l("开始解读", "Interpret")}
+      </button>
     </header>
     {!available && <p>{l("在桌面版「设置 → 模型」配置普通分析模型后可用。", "Configure an analysis model in desktop Settings → Models first.")}</p>}
     {scope === "trend" && !input && <p>{l("至少需要两个报告期的营收或归母净利润。", "Trend interpretation needs revenue or net profit from at least two periods.")}</p>}
