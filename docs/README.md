@@ -11,6 +11,7 @@
 | 产品 | [内置模型](product/local-ai.md) | 本地模型下载、任务路由和真机验收 |
 | 参考 | [A 股选股策略研究](reference/a-share-stock-selection-strategies.md) | v0.2 三类策略修订、六项新增研究队列及 PIT/AI 评价；旧参数仅作对照，未回测 |
 | 产品 | [V1 产品需求](product/prd-v1.md) | MVP 需求基线、原始里程碑与规划 |
+| 产品 | [iPhone 看板交互 Demo](../ios/index.html) · [三屏预览](../ios/preview.png) | 本地浏览器打开，使用示例行情；支持自选栏目、个股速览、价格提醒与信息汇总（新闻资讯、公司公告、研究报告）。设计原型阶段，尚未接入实时数据或系统通知。 |
 | 产品 | [V1 UI 原型规格](product/ui-prototype-v1.md) | 看板、卡片、菜单与视觉设计基线 |
 | 产品 | [应用名称与标识](product/app-brand.md) | 中英文名称与标语、Logo、系统图标、菜单栏模板与资源生成方式 |
 | 架构 | [行情 Provider](architecture/market-data-providers.md) | 数据源隔离、切换、归一化、缓存与 stale；§1.1 优先于旧配置示例 |
