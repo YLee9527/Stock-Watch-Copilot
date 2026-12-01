@@ -93,10 +93,10 @@ export function StockFinancialsPanel({ card, instrument, chinese }: { card: Stoc
     <header className="stock-finance-heading">
       <div><h2>{l("财务概览", "Financial overview")}</h2>
         {selected && <p>{l("统计区间", "Period")} {from} – {selected.end}</p>}
-        <p>{l("数据来源：东方财富 F10", "Source: Eastmoney F10")}</p>
+        <p>{l("数据来源：东方财富", "Source: Eastmoney")}</p>
       </div>
       <div className="stock-finance-controls">
-        {sourceLink(eastmoneyFinancialSource(instrument), l("东方财富 F10", "Eastmoney F10"))}
+        {sourceLink(eastmoneyFinancialSource(instrument), l("查看东方财富", "View on Eastmoney"))}
         {original ? sourceLink(original, l("财报原文", "Original filing")) : sourceLink(notices, l("公开公告", "Public filings"))}
         <button type="button" className="ghost-btn" disabled={loading} onClick={() => setRefresh(count => count + 1)}>{l("刷新财务数据", "Refresh financials")}</button>
       </div>
