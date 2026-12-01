@@ -1,9 +1,7 @@
-import { useState, type ChangeEvent, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { StockCard } from "../types/domain";
-import {
-  financialAmount, financialCsvHeader, financialStatements, loadFinancialReports,
-  maxFinancialCsvBytes, parseFinancialCsv, saveFinancialReports
-} from "../services/financials/StockFinancials";
+import { financialAmount, financialStatements } from "../services/financials/StockFinancials";
+import { eastmoneyFinancialSource, loadEastmoneyFinancials, type FinancialSnapshot } from "../services/financials/EastmoneyFinancials";
 import { openValidatedExternalUrl } from "../services/information/externalUrl";
 import { canUseTauriTransport } from "../services/market/marketTransport";
 import "./stockFinancials.css";
@@ -28,14 +26,28 @@ const statements = {
 
 export function StockFinancialsPanel({ card, instrument, chinese }: { card: StockCard; instrument: string; chinese: boolean }) {
   const l = (zh: string, en: string) => chinese ? zh : en;
-  const [reports, setReports] = useState(() => loadFinancialReports(instrument));
+  const [snapshot, setSnapshot] = useState<FinancialSnapshot>();
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [sourceError, setSourceError] = useState(false);
+  const reports = snapshot?.reports ?? [];
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(false);
+    void loadEastmoneyFinancials(instrument, refresh > 0)
+      .then(result => { if (active) setSnapshot(result); })
+      .catch(() => { if (active) setLoadError(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [instrument, refresh]);
   const [period, setPeriod] = useState("");
   const [singleQuarter, setSingleQuarter] = useState(false);
   const [fullYears, setFullYears] = useState(false);
   const [metric, setMetric] = useState<"revenue" | "netProfit">("revenue");
   const [statement, setStatement] = useState<keyof typeof statements>("income");
-  const [importing, setImporting] = useState(false);
-  const [error, setError] = useState("");
   const selected = reports.find(({ end }) => end === period) ?? reports[0];
   const year = Number(selected?.end.slice(0, 4));
   const suffix = selected?.end.slice(5);
@@ -59,37 +71,17 @@ export function StockFinancialsPanel({ card, instrument, chinese }: { card: Stoc
   const cost = financialAmount(reports, selected, "cost", singleQuarter);
   const margin = revenue !== null && revenue > 0 && cost !== null ? formatter.format((revenue - cost) / revenue * 100) + "%" : "—";
   const unit = l("亿元", "CNY 100m");
-  const original = selected?.original;
+  const original = selected && snapshot?.originalReports[selected.end];
   const notices = card.market === "SH" || card.market === "SZ"
     ? `https://data.eastmoney.com/notices/stock/${instrument.slice(-6)}.html`
     : "https://www.bse.cn/";
-
-  async function importReports(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    setImporting(true);
-    setError("");
-    try {
-      if (file.size > maxFinancialCsvBytes) throw new Error("File too large");
-      const imported = parseFinancialCsv(await file.text(), instrument);
-      const saved = saveFinancialReports(instrument, imported);
-      setReports(saved);
-      setPeriod(imported[0].end);
-    } catch {
-      setError(l("导入失败。请检查股票代码、报告期、字段格式与本地存储空间，已有数据已保留。", "Import failed. Check the security, periods, fields, and local storage space. Existing reports were kept."));
-    } finally {
-      setImporting(false);
-    }
-  }
 
   function sourceLink(href: string, text: string) {
     return <a className="ghost-btn" href={href} target="_blank" rel="noreferrer" onClick={(event) => {
       if (!canUseTauriTransport()) return;
       event.preventDefault();
-      void openValidatedExternalUrl(href).then((opened) => {
-        if (!opened) setError(l("无法打开来源链接。", "Could not open the source link."));
-      }).catch(() => setError(l("无法打开来源链接。", "Could not open the source link.")));
+      setSourceError(false);
+      void openValidatedExternalUrl(href).then(opened => setSourceError(!opened)).catch(() => setSourceError(true));
     }}>{text} ↗</a>;
   }
 
@@ -100,22 +92,27 @@ export function StockFinancialsPanel({ card, instrument, chinese }: { card: Stoc
   return <section className="stock-financials" aria-label={l("财务数据", "Financial data")}>
     <header className="stock-finance-heading">
       <div><h2>{l("财务概览", "Financial overview")}</h2>
-        <p>{selected ? `${l("统计区间", "Period")} ${from} – ${selected.end}` : l("导入合并报表数据后查看财务指标、趋势和三大报表。", "Import consolidated report data to view metrics, trends, and statements.")}</p>
+        {selected && <p>{l("统计区间", "Period")} {from} – {selected.end}</p>}
+        <p>{l("数据来源：东方财富 F10", "Source: Eastmoney F10")}</p>
       </div>
       <div className="stock-finance-controls">
-        {original && sourceLink(original, l("来源原文", "Source document"))}
-        {sourceLink(notices, l("公开公告", "Public filings"))}
-        <label className="ghost-btn stock-finance-import">{l("导入 CSV", "Import CSV")}
-          <input aria-label={l("导入财务 CSV", "Import financial CSV")} type="file" accept=".csv,text/csv" disabled={importing} onChange={importReports} />
-        </label>
+        {sourceLink(eastmoneyFinancialSource(instrument), l("东方财富 F10", "Eastmoney F10"))}
+        {original ? sourceLink(original, l("财报原文", "Original filing")) : sourceLink(notices, l("公开公告", "Public filings"))}
+        <button type="button" className="ghost-btn" disabled={loading} onClick={() => setRefresh(count => count + 1)}>{l("刷新财务数据", "Refresh financials")}</button>
       </div>
     </header>
-    {error && <p role="alert" className="stock-finance-error">{error}</p>}
-    <details className="stock-finance-template"><summary>{l("CSV 模板与说明", "CSV template and instructions")}</summary>
-      <p>{l("复制表头到 UTF-8 CSV。每行填一份合并报表，金额使用人民币元，利润表与现金流量表填年内累计值。缺项留空，来源链接可选。", "Copy the header into a UTF-8 CSV. Provide one consolidated statement per row in CNY yuan. Income and cash flow must be year-to-date. Leave missing values blank. The source URL is optional.")}</p>
-      <p>{l("当前股票填写", "Security for this stock:")} <code>{instrument}</code> · {l("报告期末示例", "Period-end example:")} <code>2025-12-31</code></p>
-      <code className="stock-finance-csv">{financialCsvHeader}</code>
-    </details>
+    {loading && <p role="status">{l("正在读取东方财富财报…", "Loading financial statements from Eastmoney…")}</p>}
+    {sourceError && <p role="alert" className="stock-finance-error">{l("无法打开来源链接。", "Could not open the source link.")}</p>}
+    {snapshot?.stale.length ? <p role="status" className="stock-finance-error">
+      {l("刷新失败，以下报表显示上次取到的数据：", "Refresh failed. Showing saved data for: ")}
+      {snapshot.stale.map(kind => l(statements[kind][0], statements[kind][1])).join(l("、", ", "))}
+    </p> : null}
+    {snapshot?.unavailable.length ? <p role="alert" className="stock-finance-error">
+      {l("暂时无法读取：", "Currently unavailable: ")}
+      {snapshot.unavailable.map(kind => l(statements[kind][0], statements[kind][1])).join(l("、", ", "))}
+    </p> : null}
+    {loadError && <p role="alert" className="stock-finance-error">{l("读取财报失败，请刷新重试。", "Could not load financial reports. Refresh to retry.")}</p>}
+    {!loading && !selected && !loadError && !snapshot?.unavailable.length && <p role="status">{l("东方财富暂无该证券的人民币财报。", "Eastmoney has no CNY financial statements for this security.")}</p>}
     {selected && <>
       <div className="stock-finance-controls">
         <label>{l("报告期", "Report period")} <select value={selected.end} onChange={(event) => setPeriod(event.target.value)}>
@@ -146,7 +143,7 @@ export function StockFinancialsPanel({ card, instrument, chinese }: { card: Stoc
             </div>
           </div>
         </header>
-        {points.length ? <ul className="stock-finance-chart">
+        {points.some(point => point.value !== null) ? <ul className="stock-finance-chart">
           {points.map(({ year: pointYear, value }) => <li key={pointYear}>
             <strong>{amountText(value)}</strong>
             <div className="stock-finance-plot" aria-hidden="true" style={{ "--finance-zero": `${zero}%` } as CSSProperties}>
@@ -157,7 +154,7 @@ export function StockFinancialsPanel({ card, instrument, chinese }: { card: Stoc
             </div>
             <span>{pointYear}</span>
           </li>)}
-        </ul> : <p>{l("所选范围内没有已导入的报告。", "No imported reports match this range.")}</p>}
+        </ul> : <p>{l("所选范围内没有可用的指标数据。", "No values are available for this range.")}</p>}
       </section>
       <section className="stock-finance-panel" aria-label={l("三大报表", "Financial statements")}>
         <header className="stock-finance-heading"><h3>{l("三大报表", "Financial statements")}</h3><p>{statement === "balance" && l("期末余额 · ", "Period-end balances · ")}{unit}</p></header>

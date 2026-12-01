@@ -61,14 +61,7 @@
   font: inherit;
 }
 
-.stock-finance-import { position: relative; cursor: pointer; }
-.stock-finance-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.stock-finance-import input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 .stock-financials p.stock-finance-error { color: var(--warn); }
-.stock-finance-template { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
-.stock-finance-template summary { cursor: pointer; color: var(--muted); }
-.stock-finance-template p { margin-top: 6px; }
-.stock-finance-csv { display: block; margin-top: 6px; overflow-wrap: anywhere; }
 
 .stock-financials .stock-finance-metrics {
   display: grid;

@@ -530,44 +530,64 @@ test("refreshes Xueqiu community on the information refresh interval", async ({ 
   await expect(community.getByRole("heading", { name: "讨论版本 2" })).toBeVisible();
 });
 
-test("imports financial statements and compares matching quarters and full years", async ({ page }) => {
-  await page.goto("/");
-  const card = page.locator(".stock-card").filter({ has: page.locator(".stock-top") }).first();
-  await expect(card).toBeVisible();
-  const match = (await card.getAttribute("aria-label"))?.match(/ (SH|SZ|BJ) (\d{6})$/);
-  expect(match).toBeTruthy();
-  const instrument = `CN:${match![1]}:${match![2]}`;
+test("automatically loads Eastmoney financial statements and keeps data on a partial refresh failure", async ({ page }) => {
+  const dates = ["2025-12-31", "2025-09-30", "2025-06-30", "2024-12-31", "2023-12-31"];
+  const requested: string[] = [];
+  let failIncome = false;
+  await page.route("https://datacenter-web.eastmoney.com/api/data/v1/get?*", async route => {
+    const query = new URL(route.request().url()).searchParams;
+    const name = query.get("reportName") ?? "";
+    const security = query.get("filter")?.match(/"([^"]+)"/)?.[1];
+    requested.push(name);
+    if (failIncome && name === "RPT_F10_FINANCE_GINCOME") {
+      await route.fulfill({ status: 503 });
+      return;
+    }
+    const rows: Record<string, unknown>[] = dates.map((date, i) => {
+      const revenue = [350, 250, 150, 120, 100][i] * 1e8;
+      const assets = [430, 400, 340, 300, 250][i] * 1e8;
+      const shared = { REPORT_DATE: date + " 00:00:00", CURRENCY: "CNY" };
+      switch (name) {
+        case "RPT_F10_FINANCE_GINCOME":
+          return { ...shared, TOTAL_OPERATE_INCOME: revenue, OPERATE_COST: revenue / 2, PARENT_NETPROFIT: revenue / 10 };
+        case "RPT_F10_FINANCE_GBALANCE":
+          return { ...shared, TOTAL_ASSETS: assets, TOTAL_LIABILITIES: 100e8, TOTAL_EQUITY: assets - 100e8 };
+        case "RPT_F10_FINANCE_GCASHFLOW":
+          return { ...shared, NETCASH_OPERATE: revenue / 10, NETCASH_INVEST: -5e8, NETCASH_FINANCE: 0 };
+        case "RPT_PCF10_ORIG_REPORT":
+          return { ...shared, PUBLISH_SITUATIONS: i === 0 ? "AN202604250001234567" : null };
+        default:
+          return { COMPANY_TYPE: "4" };
+      }
+    });
+    await route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { success: true, result: { data: (name === "RPT_F10_PUBLIC_COMPANYTPYE" ? rows.slice(0, 1) : rows).map(row => ({ ...row, SECUCODE: security })) } }
+    });
+  });
 
+  await page.goto("/");
+  const card = page.locator(".stock-card").first();
+  await expect(card).toBeVisible();
   const openFinancials = async () => {
     await card.click({ button: "right" });
     await page.getByRole("menuitem", { name: "查看详情", exact: true }).click();
     await page.getByRole("button", { name: "财务", exact: true }).click();
   };
-
+  expect(requested).toHaveLength(0);
   await openFinancials();
   const panel = page.getByRole("region", { name: "财务数据", exact: true });
-  const input = panel.getByLabel("导入财务 CSV");
-  const header = "security,period_end,source_url,revenue,cost,netProfit,assets,liabilities,equity,operatingCashFlow,investingCashFlow,financingCashFlow";
-  const upload = async (lines: string[]) => input.setInputFiles({
-    name: "financials.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from([header, ...lines].join("\n"))
-  });
-  await upload([
-    `${instrument},2023-12-31,,10000000000,5000000000,1000000000,25000000000,10000000000,15000000000,1000000000,-200000000,0`,
-    `${instrument},2024-12-31,,12000000000,6000000000,1100000000,30000000000,11000000000,19000000000,1200000000,-300000000,0`,
-    `${instrument},2025-06-30,,15000000000,7500000000,1400000000,34000000000,12000000000,22000000000,1300000000,-400000000,0`,
-    `${instrument},2025-09-30,,25000000000,12000000000,2600000000,40000000000,13000000000,27000000000,2500000000,-500000000,0`,
-    `${instrument},2025-12-31,,35000000000,16000000000,3500000000,43000000000,14000000000,29000000000,3000000000,-700000000,0`
-  ]);
   const revenue = panel.getByRole("row", { name: /^营业收入/ });
   await expect(revenue.getByRole("cell")).toHaveText(["350.00", "120.00"]);
+  await expect(panel.getByRole("link", { name: "财报原文" })).toHaveAttribute("href", /AN202604250001234567/);
+  await expect(panel.locator('input[type="file"]')).toHaveCount(0);
+  expect(requested).toHaveLength(5);
+
   await panel.getByRole("button", { name: "单季度" }).click();
   await expect(revenue.getByRole("cell")).toHaveText(["100.00", "—"]);
   await panel.getByRole("button", { name: "完整年度" }).click();
   const trend = panel.getByRole("region", { name: "指标趋势" });
   await expect(trend.getByRole("listitem")).toHaveText(["100.002023", "120.002024", "350.002025"]);
-
   await panel.getByLabel("报告期").selectOption("2025-09-30");
   await expect(panel.getByText("统计区间 2025-07-01 – 2025-09-30")).toBeVisible();
   await panel.getByRole("button", { name: "资产负债表" }).click();
@@ -577,15 +597,17 @@ test("imports financial statements and compares matching quarters and full years
   await expect(assets).toHaveText("400.00");
   await panel.getByRole("button", { name: "现金流量表" }).click();
   await expect(panel.getByRole("row", { name: /^投资活动现金流净额/ }).getByRole("cell").first()).toHaveText("-5.00");
-
-  await upload(["CN:SZ:999999,2025-12-31,,1000,,,,,,,,"]);
-  await expect(panel.getByRole("alert")).toContainText("导入失败");
-  await expect(panel.getByLabel("报告期")).toHaveValue("2025-09-30");
+  expect(requested).toHaveLength(5);
 
   await page.reload();
   await openFinancials();
-  await expect(panel.getByLabel("报告期")).toHaveValue("2025-12-31");
   await expect(revenue.getByRole("cell")).toHaveText(["350.00", "120.00"]);
+  expect(requested).toHaveLength(5);
+  failIncome = true;
+  await panel.getByRole("button", { name: "刷新财务数据" }).click();
+  await expect(panel.getByText("刷新失败，以下报表显示上次取到的数据：利润表")).toBeVisible();
+  await expect(revenue.getByRole("cell")).toHaveText(["350.00", "120.00"]);
+  expect(requested).toHaveLength(10);
 });
 
 test("opens the stock detail React flow from the card context menu", async ({ page }) => {
