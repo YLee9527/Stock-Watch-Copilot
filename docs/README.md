@@ -11,7 +11,7 @@
 | 产品 | [内置模型](product/local-ai.md) | 本地模型下载、任务路由和真机验收 |
 | 参考 | [A 股选股策略研究](reference/a-share-stock-selection-strategies.md) | v0.2 三类策略修订、六项新增研究队列及 PIT/AI 评价；旧参数仅作对照，未回测 |
 | 产品 | [V1 产品需求](product/prd-v1.md) | MVP 需求基线、原始里程碑与规划 |
-| 产品 | [iPhone 看板交互 Demo](../ios/index.html) · [三屏预览](../ios/preview.png) | 单击自选股票查看行情和信息汇总。新闻、公告及研报共用桌面端同款四源选择器，默认新浪财经，选择保存在本机。原型使用按来源区分的示例数据。 |
+| 产品 | [iPhone 看板交互 Demo](../ios/index.html) · [三屏预览](../ios/preview.png) · [小组件预览](../ios/widget-preview.png) | 单击自选股票查看行情和信息汇总。新闻、公告及研报共用桌面端同款四源选择器，默认新浪财经，选择保存在本机。行情在前台按 3 秒间隔回放示例，后台暂停。工具栏可预览小、中两种主屏幕小组件，展示快照时间并从个股进入看板详情。原生小组件刷新由系统调度，见 [WidgetKit 刷新规则](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)。 |
 | 产品 | [V1 UI 原型规格](product/ui-prototype-v1.md) | 看板、卡片、菜单与视觉设计基线 |
 | 产品 | [应用名称与标识](product/app-brand.md) | 中英文名称与标语、Logo、系统图标、菜单栏模板与资源生成方式 |
 | 架构 | [行情 Provider](architecture/market-data-providers.md) | 数据源隔离、切换、归一化、缓存与 stale；§1.1 优先于旧配置示例 |

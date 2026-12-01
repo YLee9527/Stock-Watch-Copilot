@@ -31,6 +31,7 @@ const icons = {
   moon: "<path d='M20 15a8.5 8.5 0 0 1-11-11A9 9 0 1 0 20 15Z'/>",
   add: "<path d='M12 5v14M5 12h14'/>",
   search: "<circle cx='10.5' cy='10.5' r='6.5'/><path d='m16 16 5 5'/>",
+  widget: "<rect x='3' y='3' width='18' height='18' rx='5'/><path d='M3 10h18m-11 0v11'/>",
   back: "<path d='m15 5-7 7 7 7'/>"
 };
 const icon=k=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icons[k]}</svg>`;
@@ -53,10 +54,10 @@ function graph(s,mini=false){
 }
 function button(action,label,which){return `<button class="circle" data-act="${action}" aria-label="${label}">${icon(which)}</button>`;}
 function stockRow(s,action="open-stock",tail=""){
-  return `<button class="item" data-act="${action}" data-id="${s.id}"><span class="stock-id"><strong>${s.name}</strong><small>${s.market} · ${s.id}</small></span>${graph(s,true)}<span class="values"><strong>${price(s.price)}</strong><b class="${color(s)}">${delta(s)}</b></span>${tail}</button>`;
+  return `<button class="item" data-act="${action}" data-id="${s.id}"><span class="stock-id"><strong>${s.name}</strong><small>${s.market} · ${s.id}</small></span>${graph(s,true)}<span class="values" data-quote="${s.id}"><strong>${price(s.price)}</strong><b class="${color(s)}">${delta(s)}</b></span>${tail}</button>`;
 }
 const axis='<div class="axis"><span>09:30</span><span>11:30 / 13:00</span><span>15:00</span></div>';
-function hero(s){return `<button class="hero" data-act="open-stock" data-id="${s.id}"><div class="hero-top"><span class="hero-label"><i></i>重点关注</span><span class="hero-label">分时 · 收盘</span></div><h2>${s.name}</h2><div class="hero-nums"><strong>${price(s.price)}</strong><b class="${color(s)}">${delta(s)}</b></div>${graph(s)}${axis}</button>`;}
+function hero(s){return `<button class="hero" data-act="open-stock" data-id="${s.id}"><div class="hero-top"><span class="hero-label"><i></i>重点关注</span><span class="hero-label">分时 · 示例回放</span></div><h2>${s.name}</h2><div class="hero-nums" data-quote="${s.id}"><strong>${price(s.price)}</strong><b class="${color(s)}">${delta(s)}</b></div>${graph(s)}${axis}</button>`;}
 function render() {
   appearance();
   const stock = byId[stockId];
@@ -64,13 +65,13 @@ function render() {
     content.innerHTML = `<div class="title"><div class="row">${button("board","返回看板","back")}
       <div><h1>${stock.name}</h1><small class="muted">${stock.market} · ${stock.id}</small></div></div>
       <button class="circle" data-act="manage" aria-label="管理自选股">•••</button></div>
-      <div class="quote"><strong>${price(stock.price)}</strong><b class="${color(stock)}">${delta(stock)}</b></div>
+      <div class="quote" data-quote="${stock.id}"><strong>${price(stock.price)}</strong><b class="${color(stock)}">${delta(stock)}</b></div>
       ${graph(stock)}${axis}${infoPage(stock,state.provider,infoType)}`;
     return;
   }
   const list = cards();
   const focused = list.find(s => s.id === state.focus);
-  content.innerHTML = `<div class="title"><h1>自选看板</h1><div class="tools">${button("search","搜索自选股","search")}${button("add","添加股票","add")}</div></div>
+  content.innerHTML = `<div class="title"><h1>自选看板</h1><div class="tools">${button("widgets","小组件预览","widget")}${button("search","搜索自选股","search")}${button("add","添加股票","add")}</div></div>
     ${focused ? hero(focused) : ""}
     <div class="section-head"><h2>自选股票</h2><small>${list.length} 只</small></div>
     ${list.map(s => stockRow(s)).join("") || '<div class="empty">还没有自选股票</div><button class="action" data-act="add">添加股票</button>'}`;
@@ -150,6 +151,7 @@ document.addEventListener("click",e => {
       if (entry) showSheet("article",entry.type,`<article class="info-article"><p class="muted">示例内容 · ${byId[stockId].name} · ${entry.time}</p><h3>${entry.title}</h3><p>${entry.text}</p></article>`);
       break;
     }
+    case "widgets": openWidgetPreview(); break;
     case "manage": manageStock(); break;
     case "search": case "add":
       showSheet(act,act === "add" ? "添加股票" : "搜索自选",'<label class="stack">名称或代码<input type="search" id="lookup" autocomplete="off" placeholder="搜索股票"></label><div id="matches"></div>');
