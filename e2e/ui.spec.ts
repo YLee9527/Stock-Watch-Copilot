@@ -20,6 +20,7 @@ async function openBoardInTheme(page: Page, theme: "dark" | "light") {
     { key: UI_PREFERENCES_STORAGE_KEY, selectedTheme: theme }
   );
   await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   await expect(page.locator(".stock-card").first()).toBeVisible();
 }
 
@@ -75,6 +76,32 @@ for (const theme of ["dark", "light"] as const) {
     });
   });
 }
+
+test("lifts a glass card on mouse hover while keeping other cards steady", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openBoardInTheme(page, "light");
+  const card = page.locator(".board .stock-card").first();
+  const neighbor = page.locator(".board .stock-card").nth(1);
+  const before = (await card.boundingBox())!;
+  const neighborBefore = await neighbor.boundingBox();
+  await expect(card).toHaveCSS("backdrop-filter", "blur(10px) saturate(1.25)");
+  await card.hover();
+  await expect(card).toHaveCSS("translate", "1px -2px");
+  expect((await card.boundingBox())!.y).toBeCloseTo(before.y - 2);
+  expect(await neighbor.boundingBox()).toEqual(neighborBefore);
+
+  const handle = (await card.locator(".card-drag-handle").boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 10, handle.y + handle.height / 2 + 10);
+  await expect(page.locator(".board-wrap > .board")).toHaveClass(/\bdragging\b/);
+  await expect(card).toHaveCSS("translate", "none");
+  await page.mouse.up();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await card.hover();
+  await expect(card).toHaveCSS("translate", "none");
+});
 
 test("opens the P&L calendar between add stock and refresh", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-11-19T07:30:00Z"));

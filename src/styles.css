@@ -1,18 +1,18 @@
 :root {
   color-scheme: dark;
-  --bg: oklch(0% 0 0);
-  --window: var(--bg);
-  --bar: var(--window);
-  --surface: #101010;
-  --surface-2: #222;
-  --card: oklch(0% 0 0);
-  --fg: #fff;
-  --muted: #bbb;
-  --subtle: #aaa;
-  --border: oklch(100% 0 0 / 0.11);
-  --border-strong: oklch(100% 0 0 / 0.19);
-  --accent: #80adff;
-  --accent-ink: #000;
+  --bg: oklch(19% 0.025 257);
+  --window: oklch(22% 0.027 257);
+  --bar: var(--surface);
+  --surface: oklch(25% 0.029 257);
+  --surface-2: oklch(31% 0.032 257);
+  --card: oklch(27% 0.030 257);
+  --fg: #edf3ff;
+  --muted: #b3bfd4;
+  --subtle: #98a9c3;
+  --border: oklch(81% 0.05 256 / 0.16);
+  --border-strong: oklch(81% 0.05 256 / 0.28);
+  --accent: #8bb5ff;
+  --accent-ink: #111e34;
   --semantic-up: oklch(72% 0.16 28);
   --semantic-down: oklch(76% 0.16 150);
   --semantic-flat: oklch(78% 0.015 252);
@@ -24,10 +24,10 @@
   --radius: 6px;
   --body-bg: var(--bg);
   --window-bg: var(--window);
-  --titlebar-bg: var(--window);
+  --titlebar-bg: var(--bar);
   --settings-window-bg: var(--window);
   --settings-sidebar-bg: var(--surface);
-  --control-bg: var(--window);
+  --control-bg: var(--surface);
   --soft-bg: oklch(100% 0 0 / 0.045);
   --hover-bg: oklch(100% 0 0 / 0.08);
   --lane-bg: var(--window);
@@ -35,32 +35,39 @@
   --card-hover-bg: var(--surface);
   --overlay-bg: var(--window);
   --context-bg: var(--window);
-  --statusbar-bg: var(--window);
+  --statusbar-bg: var(--bar);
   --scrollbar-thumb: oklch(100% 0 0 / 0.18);
   --scrollbar-size: 9px;
   --scrollbar-inset: 2px;
   --scrollbar-radius: 999px;
   --scrollbar-thumb-hover: color-mix(in oklch, var(--scrollbar-thumb), var(--fg) 18%);
   --scrollbar-thumb-active: color-mix(in oklch, var(--scrollbar-thumb), var(--accent) 28%);
+  --board-glow: #34578b66;
+  --board-glow-secondary: #2b456244;
+  --glass-fill: oklch(30% 0.036 257 / 0.76);
+  --glass-hover-fill: oklch(34% 0.046 257 / 0.92);
+  --glass-border: oklch(77% 0.065 252 / 0.21);
+  --glass-edge: oklch(88% 0.036 250 / 0.13);
+  --glass-shadow: oklch(12% 0.027 255 / 0.34);
   --app-logo-url: url("../src-tauri/icons/128x128@2x.png");
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: oklch(100% 0 0);
-  --window: var(--bg);
+  --bg: oklch(94% 0.017 251);
+  --window: oklch(97% 0.012 251);
   --bar: var(--window);
-  --surface: #f6f6f6;
-  --surface-2: #ededed;
-  --card: oklch(100% 0 0);
-  --fg: #000;
-  --muted: #606060;
-  --subtle: #676767;
-  --border: oklch(20% 0.014 250 / 0.15);
-  --border-strong: oklch(20% 0.014 250 / 0.25);
-  --accent: #1955ca;
-  --accent-ink: #fff;
+  --surface: oklch(95% 0.014 251);
+  --surface-2: oklch(92% 0.023 251);
+  --card: oklch(98% 0.010 251);
+  --fg: #182945;
+  --muted: #4e607a;
+  --subtle: #556982;
+  --border: oklch(46% 0.06 253 / 0.18);
+  --border-strong: oklch(46% 0.06 253 / 0.29);
+  --accent: #215cca;
+  --accent-ink: #f8fbff;
   --semantic-up: oklch(52% 0.19 28);
   --semantic-down: oklch(47% 0.12 150);
   --semantic-flat: oklch(45% 0.015 252);
@@ -71,10 +78,10 @@
   --warn: oklch(55% 0.13 80);
   --body-bg: var(--bg);
   --window-bg: var(--window);
-  --titlebar-bg: var(--window);
+  --titlebar-bg: var(--bar);
   --settings-window-bg: var(--window);
   --settings-sidebar-bg: var(--surface);
-  --control-bg: var(--window);
+  --control-bg: var(--card);
   --soft-bg: oklch(20% 0.014 250 / 0.04);
   --hover-bg: oklch(20% 0.014 250 / 0.075);
   --lane-bg: var(--window);
@@ -82,8 +89,15 @@
   --card-hover-bg: var(--surface);
   --overlay-bg: var(--window);
   --context-bg: var(--window);
-  --statusbar-bg: var(--window);
+  --statusbar-bg: var(--bar);
   --scrollbar-thumb: oklch(20% 0.014 250 / 0.22);
+  --board-glow: #afd0fa80;
+  --board-glow-secondary: #becdf654;
+  --glass-fill: oklch(99% 0.006 251 / 0.72);
+  --glass-hover-fill: oklch(98% 0.012 251 / 0.95);
+  --glass-border: oklch(55% 0.064 253 / 0.23);
+  --glass-edge: oklch(100% 0 0 / 0.88);
+  --glass-shadow: oklch(39% 0.064 254 / 0.13);
   --app-logo-url: url("../src-tauri/icons/128x128@2x.png");
 }
 
@@ -4542,10 +4556,61 @@ button.information-card:hover .information-title {
   background: color-mix(in srgb, var(--accent) 12%, var(--window));
   border-color: transparent;
 }
-.board .lane { border-color: transparent; }
+/* The shared backdrop stays fixed while lanes scroll across the glass. */
+.board-wrap {
+  background:
+    radial-gradient(ellipse at 14% 2%, var(--board-glow), transparent 58%),
+    radial-gradient(ellipse at 94% 86%, var(--board-glow-secondary), transparent 53%),
+    var(--bg);
+}
+
+.board .lane {
+  border-color: transparent;
+  background: color-mix(in oklch, var(--lane-bg) 27%, transparent);
+}
 .board .lane-header { border-bottom: 1px solid var(--border-strong); }
 .board .quote-corner-gradient { display: none; }
-.board .stock-card.selected { border-color: var(--accent); }
+.board .stock-card {
+  border-color: var(--glass-border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  box-shadow: inset 0 1px var(--glass-edge), 0 3px 8px var(--glass-shadow);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .board .stock-card {
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: blur(10px) saturate(125%);
+    backdrop-filter: blur(10px) saturate(125%);
+  }
+}
+
+.board .stock-card:is(.selected, .quick-view-open) { border-color: var(--accent); }
+
+@media (hover: hover) and (pointer: fine) {
+  .board-wrap > .board:not(.dragging) .stock-card:hover {
+    background: var(--glass-hover-fill);
+    box-shadow: inset 0 1px var(--glass-edge), 0 7px 15px var(--glass-shadow);
+  }
+
+  .board-wrap > .board:not(.dragging) .stock-card:not(.selected, .quick-view-open):hover {
+    border-color: color-mix(in oklch, var(--accent) 46%, var(--glass-border));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .board-wrap > .board:not(.dragging) .stock-card {
+    transition: translate 150ms ease-out, box-shadow 150ms ease-out, border-color 150ms ease-out, background 150ms ease-out;
+  }
+
+  .board-wrap > .board:not(.dragging) .stock-card:hover {
+    translate: 1px -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board .stock-card { transition: none; }
+}
 @media (max-width: 650px) {
   .titlebar-content:has(.workspace-switch) .pill { display: none; }
   .titlebar-content:has(.workspace-switch) .app-title { display: none; }
