@@ -1,7 +1,7 @@
 //! Hold only an idle-display assertion: explicit sleep/lock is still owned by macOS.
 #[cfg(target_os = "macos")]
 mod platform {
-    use std::ffi::{c_char, c_void};
+    use std::ffi::{c_char, c_void, CStr};
 
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
@@ -25,7 +25,7 @@ mod platform {
 
     pub struct Assertion(u32);
     impl Assertion {
-        pub fn acquire() -> Option<Self> {
+        pub fn acquire(reason: &CStr) -> Option<Self> {
             // UTF-8 CFStrings are owned until the synchronous IOKit call returns.
             unsafe {
                 let kind = CFStringCreateWithCString(
@@ -33,11 +33,7 @@ mod platform {
                     c"PreventUserIdleDisplaySleep".as_ptr(),
                     0x08000100,
                 );
-                let name = CFStringCreateWithCString(
-                    std::ptr::null(),
-                    c"Guanyan Desk hanging quotes".as_ptr(),
-                    0x08000100,
-                );
+                let name = CFStringCreateWithCString(std::ptr::null(), reason.as_ptr(), 0x08000100);
                 let mut id = 0;
                 let result = if kind.is_null() || name.is_null() {
                     -1
@@ -53,7 +49,7 @@ mod platform {
                 if result == 0 {
                     Some(Self(id))
                 } else {
-                    eprintln!("failed to keep hanging quotes display awake: {result}");
+                    eprintln!("failed to keep display awake ({reason:?}): {result}");
                     None
                 }
             }
@@ -72,7 +68,7 @@ mod platform {
 mod platform {
     pub struct Assertion;
     impl Assertion {
-        pub fn acquire() -> Option<Self> {
+        pub fn acquire(_reason: &std::ffi::CStr) -> Option<Self> {
             None
         }
     }

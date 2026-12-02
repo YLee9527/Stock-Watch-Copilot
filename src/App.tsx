@@ -104,7 +104,9 @@ import { showToast, ToastViewport } from "./components/ToastViewport";
 import { TechnicalAlertSubscriptionService } from "./services/technical/TechnicalAlertSubscriptionService";
 import { companyInformationService, toAiNewsSnapshot } from "./services/information/CompanyInformationService";
 import { openValidatedExternalUrl } from "./services/information/externalUrl";
+import { useZenMode } from "./services/window/useZenMode";
 import { installWatchlistDeepLinkHandler } from "./services/deepLink";
+import { getOverlayScrollElement } from "./services/scrollbars/overlayScrollbars";
 
 type AddStockForm = {
   laneId: string;
@@ -192,7 +194,18 @@ export default function App() {
   const [loadError, setLoadError] = useState("");
   const [appState, setAppState] = useState<AppState>(() => createDefaultAppState());
   const [marketMinute, setMarketMinute] = useState(() => Math.floor(Date.now() / 60_000));
-  const autoRefreshMode = getAutoRefreshMode(appState.settings);
+  const zen = useZenMode();
+  const zenScroll = useRef<{ element: HTMLElement; left: number; top: number }[]>([]);
+  const setZenEnabled = zen.setEnabled;
+  const changeZenMode = useCallback((enabled: boolean) => {
+    void setZenEnabled(enabled).catch(error => {
+      console.error("Zen mode transition failed", error);
+      showToast({ message: t(enabled ? "zen.enterError" : "zen.exitError"), tone: "error" });
+    });
+  }, [setZenEnabled, t]);
+
+  const savedRefreshMode = getAutoRefreshMode(appState.settings);
+  const autoRefreshMode = zen.active && savedRefreshMode === "off" ? "smart" : savedRefreshMode;
   const autoRefreshActive = useMemo(() => isQuoteAutoRefreshActive(
     autoRefreshMode, appState.cards, new Date(marketMinute * 60_000)
   ), [autoRefreshMode, appState.cards, marketMinute]);
@@ -804,13 +817,13 @@ export default function App() {
     }).summary;
     void storage.updateTraySummary({
       ...summary,
-      autoRefreshMode,
-      autoRefreshEnabled: autoRefreshActive,
+      autoRefreshMode: savedRefreshMode,
+      autoRefreshEnabled: isQuoteAutoRefreshActive(savedRefreshMode, appState.cards, new Date(marketMinute * 60_000)),
       floatingPinnedCount: floatingWindows.filter((window) => window.isPinned).length
     }, language).catch((error) => {
       console.error("failed to update tray summary", error);
     });
-  }, [alertStates, appState.cards, appState.settings, autoRefreshActive, autoRefreshMode, floatingWindows, language, lastRefresh, loadStatus]);
+  }, [alertStates, appState.cards, appState.settings, savedRefreshMode, marketMinute, floatingWindows, language, lastRefresh, loadStatus]);
 
   useEffect(() => {
     if (loadStatus !== "ready") {
@@ -869,6 +882,11 @@ export default function App() {
 
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape" && !event.defaultPrevented) {
+        if (zen.active) {
+          event.preventDefault();
+          if (!event.repeat) changeZenMode(false);
+          return;
+        }
         if (contextMenu) { setContextMenu(null); return; }
         if (expandedCardId && !alertSettings && !deleteDialog) { closeQuickView(); return; }
         setAddStockForm(null);
@@ -891,7 +909,7 @@ export default function App() {
       document.removeEventListener("click", closeFloatingUi);
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [alertSettings, contextMenu, expandedCardId, deleteDialog]);
+  }, [alertSettings, contextMenu, expandedCardId, deleteDialog, zen.active, changeZenMode]);
 
   useEffect(() => {
     setExpandedCardId(null);
@@ -931,6 +949,23 @@ export default function App() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (!zen.active) return;
+    void refreshCurrentQuotes();
+    return () => {
+      const positions = zenScroll.current;
+      zenScroll.current = [];
+      requestAnimationFrame(() => {
+        for (const { element, left, top } of positions) element.scrollTo(left, top);
+        document.querySelector<HTMLButtonElement>(".zen-enter")?.focus({ preventScroll: true });
+      });
+    };
+  }, [zen.active]);
+
+  useEffect(() => {
+    if (zen.active && (settingsOpen || taskManager || stockPage || workspace === "market" || workspace === "agent")) changeZenMode(false);
+  }, [changeZenMode, settingsOpen, stockPage, taskManager, workspace, zen.active]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || !autoRefreshActive) return;
@@ -1710,14 +1745,26 @@ export default function App() {
 
   return withSettings(
     <FinancialVisibilityContext.Provider value={uiPreferences.showTotalProfit === true}>
-    <main className={`app-window ${stockPageOpen ? "stock-page-open" : ""} ${taskManager ? "task-manager-open" : ""} ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
-      <TitleBar
+    <main className={`app-window ${zen.active ? "zen-window" : ""} ${!taskManager && !stockPageOpen && !calendarOpen && (workspace === "board" || workspace === "split") ? "watchboard-window" : ""} ${stockPageOpen ? "stock-page-open" : ""} ${taskManager ? "task-manager-open" : ""} ${workspace==="agent"?"agent-full":workspace==="market"?"market-full":""} ${uiPreferences.compactCardMode ? "compact-cards" : ""}`} aria-label={t("app.mainAria")}>
+      {!zen.active && <TitleBar
         workspace={workspace}
         onWorkspace={mode => { setTaskManager(null); if (stockPageOpen) closeStockPage(); setShowCalendar(false); if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => setSettingsOpen(true)}
-      />
-      {!taskManager && !stockPageOpen && (workspace==="board" || workspace==="split")&&<Toolbar
+      />}
+      {!zen.active && !taskManager && !stockPageOpen && (workspace==="board" || workspace==="split")&&<Toolbar
+        onEnterZen={zen.available && !calendarOpen ? () => {
+          const scrollHosts = document.querySelectorAll<HTMLElement>(".board-wrap > .board, .board-wrap .lane-body");
+          zenScroll.current = Array.from(scrollHosts, getOverlayScrollElement)
+            .filter(element => element !== null)
+            .map(element => ({ element, left: element.scrollLeft, top: element.scrollTop }));
+          setExpandedCardId(null);
+          setContextMenu(null);
+          setAddStockForm(null);
+          setShowLanePopover(false);
+          changeZenMode(true);
+        } : undefined}
+        zenPending={zen.pending}
         cardCount={appState.cards.length}
         profitTotals={portfolioProfit(appState.cards, positionSummaries, quotes)}
         onToggleProfit={() => storage.saveUiPreferences({ ...storage.loadUiPreferences(), showTotalProfit: uiPreferences.showTotalProfit !== true })}
@@ -1801,7 +1848,7 @@ export default function App() {
       {!taskManager && !stockPageOpen && calendarOpen && <ProfitCalendar cards={appState.cards} quotes={quotes} tradeCardIds={tradeCardIds}
         loadTrades={loadCalendarTrades} settings={appState.settings} refreshRevision={calendarRefresh}
         onBack={() => setShowCalendar(false)} />}
-      <div className={`research-frame ${workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: taskManager || workspace === "market" || calendarOpen || stockPageOpen ? "none" : undefined} as React.CSSProperties}>
+      <div className={`research-frame ${zen.active || workspace === "market" ? "board" : workspace}`} style={{"--research-width":`${researchWidth}%`, display: taskManager || workspace === "market" || calendarOpen || stockPageOpen ? "none" : undefined} as React.CSSProperties}>
       <section className="board-wrap">
         <AddLanePopover
           open={showLanePopover}
@@ -1833,6 +1880,7 @@ export default function App() {
         />
         <CardIntradayContext.Provider value={{ cache: intradayCache, enabled: !taskManager && !stockPageOpen && !calendarOpen && (workspace === "board" || workspace === "split"), autoRefresh: autoRefreshActive }}>
         <CardAlertsContext.Provider value={technicalAlertSubscriptions}><ResearchCardContext.Provider value={{changes:researchChanges,open:openChange}}><Board
+          readOnly={zen.active}
           lanes={appState.lanes}
           cards={appState.cards}
           quotes={quotes}
@@ -1876,7 +1924,7 @@ export default function App() {
           />
         ) : null}
       </section>
-      {workspace==="split"&&<div className="research-divider" role="separator" aria-orientation="vertical" aria-label={language==="zh-CN"?"调整研究面板宽度":"Resize research panel"} tabIndex={0}
+      {!zen.active && workspace==="split"&&<div className="research-divider" role="separator" aria-orientation="vertical" aria-label={language==="zh-CN"?"调整研究面板宽度":"Resize research panel"} tabIndex={0}
         aria-valuemin={30} aria-valuemax={70} aria-valuenow={researchWidth}
         onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight")setResearchWidth(v=>Math.min(70,Math.max(30,v+(e.key==="ArrowLeft"?2:-2))));}}
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
@@ -1901,6 +1949,8 @@ export default function App() {
         }}
         onOpenResearch={task => { const [, market, symbol] = task.instrument.split(":"); setResearchTarget(previous => ({ market, symbol, instrument: task.instrument, task: task.id, sequence: (previous?.sequence ?? 0) + 1 })); setWorkspace("agent"); setTaskManager(null); }} />}
       <StatusBar
+        onExitZen={zen.active ? () => changeZenMode(false) : undefined}
+        zenPending={zen.pending}
         workspace={taskManager ? "agent" : workspace}
         effectiveModels={effectiveModels}
         modelActivity={modelActivity}

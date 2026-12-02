@@ -14,7 +14,7 @@ fn set_expanded(expanded: bool) -> bool {
     EXPANDED.store(expanded, Ordering::Release);
     if expanded {
         if assertion.is_none() {
-            *assertion = display_awake::Assertion::acquire();
+            *assertion = display_awake::Assertion::acquire(c"Guanyan Desk hanging quotes");
         }
     } else {
         *assertion = None;

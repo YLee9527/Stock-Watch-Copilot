@@ -6,6 +6,8 @@ import { formatProfitTotal, type ProfitTotal } from "../services/board/portfolio
 
 type ToolbarProps = {
   cardCount: number;
+  onEnterZen?: () => void;
+  zenPending?: boolean;
   query: string;
   onQueryChange: (value: string) => void;
   onCreateLane: () => void;
@@ -19,6 +21,8 @@ type ToolbarProps = {
 
 export function Toolbar({
   cardCount,
+  onEnterZen,
+  zenPending,
   query,
   onQueryChange,
   onCreateLane,
@@ -69,6 +73,7 @@ export function Toolbar({
           {t("lane.addStock")}
         </button>
         <HeaderIconButton icon="calendar" label={t("calendar.title")} pressed={calendarOpen} onClick={onToggleCalendar} />
+        {onEnterZen && <HeaderIconButton icon="expand" className="zen-enter" label={t("zen.enter")} onClick={onEnterZen} disabled={zenPending} />}
         <HeaderIconButton icon="refresh" label={t("titlebar.refresh")} onClick={onRefresh} />
       </div>
     </section>

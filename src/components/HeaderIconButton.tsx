@@ -14,8 +14,8 @@ const paths: Record<HeaderIcon, string> = {
   market: "M4 4v16h17 M8 15l4-5 4 2 4-7",
   ai: "M2 19 9.4 5h1l2 14 M4.8 13.8h6.7 M14 19h4.5 M16.2 19 19 5 M16.8 5h4.4 M21.3 10.3v3.4 M19.6 12H23",
 };
-export function HeaderIconButton({ icon, label, title = label, onClick, pressed, autoFocus, disabled }: { icon: HeaderIcon; label: string; title?: string; onClick: () => void; pressed?: boolean; autoFocus?: boolean; disabled?: boolean }) {
-  return <button className="header-icon-button" type="button" aria-label={label} title={title} aria-pressed={pressed} onClick={onClick} autoFocus={autoFocus} disabled={disabled}>
+export function HeaderIconButton({ icon, label, title = label, className, onClick, pressed, autoFocus, disabled }: { icon: HeaderIcon; label: string; title?: string; className?: string; onClick: () => void; pressed?: boolean; autoFocus?: boolean; disabled?: boolean }) {
+  return <button className={className ? `header-icon-button ${className}` : "header-icon-button"} type="button" aria-label={label} title={title} aria-pressed={pressed} onClick={onClick} autoFocus={autoFocus} disabled={disabled}>
     <svg viewBox={icon === "settings" ? "0 0 24 26" : "0 0 24 24"} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[icon]} /></svg>
   </button>;
 }

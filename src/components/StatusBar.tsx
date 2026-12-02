@@ -2,6 +2,7 @@ import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
 import type { AutoRefreshMode, MarketProviderId } from "../types/domain";
 import { useI18n } from "../services/i18n/useI18n";
 import { horizontalOverlayScrollbarOptions } from "../services/scrollbars/overlayScrollbars";
+import { HeaderIconButton } from "./HeaderIconButton";
 import { formatTime } from "../utils/format";
 import type { EffectiveModels } from "../services/analysis/ModelProviderService";
 
@@ -22,6 +23,8 @@ type StatusBarProps = {
   modelActivity?: ModelActivity;
   requestedQuoteProviderId: MarketProviderId;
   effectiveQuoteProviderId: MarketProviderId;
+  onExitZen?: () => void;
+  zenPending?: boolean;
   autoRefresh: boolean;
   autoRefreshMode?: AutoRefreshMode;
   refreshIntervalMs: number;
@@ -37,6 +40,8 @@ export function StatusBar({
   modelActivity,
   requestedQuoteProviderId,
   effectiveQuoteProviderId,
+  onExitZen,
+  zenPending,
   autoRefresh,
   autoRefreshMode,
   refreshIntervalMs,
@@ -79,6 +84,7 @@ export function StatusBar({
       defer
     >
       <div className="status-left">
+        {onExitZen && <HeaderIconButton icon="back" className="zen-exit" label={t("zen.exit")} onClick={onExitZen} autoFocus disabled={zenPending} />}
         <span>
           {t("status.autoRefresh")}
           <b className={autoRefresh ? "status-auto-on" : "status-auto-off"}>

@@ -19,6 +19,7 @@ type StockCardProps = {
   selected: boolean;
   fixedToScreen: boolean;
   dragging: boolean;
+  readOnly?: boolean;
   dragDisabled: boolean;
   expanded: boolean;
   nearPriceThreshold: number;
@@ -35,6 +36,7 @@ export function StockCard({
   selected,
   fixedToScreen,
   dragging,
+  readOnly = false,
   dragDisabled,
   expanded,
   nearPriceThreshold,
@@ -61,24 +63,25 @@ export function StockCard({
         dropPlacement ? `drop-${dropPlacement}` : ""
       }`}
       data-card-id={card.id}
-      tabIndex={0}
+      tabIndex={readOnly ? undefined : 0}
       aria-details={expanded ? "stock-quick-view" : undefined}
       onKeyDown={event => {
-        if (event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
+        if (readOnly || event.target !== event.currentTarget || !["Enter", " "].includes(event.key)) return;
         event.preventDefault();
         onClick(card.id);
         requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("#stock-quick-view button")?.focus({ preventScroll: true }));
       }}
       data-quote-status={status}
       style={quoteCornerColor ? { "--quote-corner-color": quoteCornerColor } as CSSProperties : undefined}
-      onClick={() => onClick(card.id)}
-      onContextMenu={(event) => onContextMenu(event, card.id)}
+      onClick={readOnly ? undefined : () => onClick(card.id)}
+      onContextMenu={readOnly ? undefined : event => onContextMenu(event, card.id)}
       aria-label={`${displayName} ${card.market} ${card.symbol}`}
     >
       {quoteCornerColor ? <span className="quote-corner-gradient" aria-hidden="true" /> : null}
       <div className="stock-top">
         <button
           className="drag-handle card-drag-handle"
+          hidden={readOnly}
           type="button"
           disabled={dragDisabled}
           aria-label={t("card.drag", { value: displayName })}
@@ -118,7 +121,7 @@ export function StockCard({
         </div>
         <StockSparkline stock={card} quote={quote} />
       </div>
-      {change && (
+      {!readOnly && change && (
         <button className="research-card-change" title={change.reason} onClick={(event) => {
           event.stopPropagation();
           research.open(change);

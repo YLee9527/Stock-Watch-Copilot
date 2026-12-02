@@ -13,6 +13,7 @@ import {
 import { Lane } from "./Lane";
 
 type BoardProps = {
+  readOnly?: boolean;
   lanes: StockLane[];
   cards: StockCard[];
   quotes: Map<string, NormalizedQuote>;
@@ -66,6 +67,7 @@ const AUTO_SCROLL_EDGE_PX = 44;
 const AUTO_SCROLL_MAX_STEP_PX = 22;
 
 export function Board({
+  readOnly = false,
   lanes,
   cards,
   quotes,
@@ -358,6 +360,7 @@ export function Board({
           return (
             <Lane
               key={lane.id}
+              readOnly={readOnly}
               lane={lane}
               cards={laneCards}
               quotes={quotes}

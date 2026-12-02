@@ -29,6 +29,7 @@ mod tray;
 mod weixin;
 mod widget;
 mod xueqiu;
+mod zen;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -132,6 +133,7 @@ pub fn run() {
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
+                    zen::close(window);
                     let _ = window.hide();
                 }
             } else {
@@ -140,6 +142,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            zen::set_zen_mode,
             xueqiu::xueqiu_start_login,
             xueqiu::xueqiu_check_login,
             xueqiu::xueqiu_cancel,
@@ -322,6 +325,7 @@ pub fn run() {
         .expect("error while building Tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                zen::shutdown();
                 local_ai::shutdown();
                 research::shutdown(app);
             }

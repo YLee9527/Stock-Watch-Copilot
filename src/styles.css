@@ -42,8 +42,8 @@
   --scrollbar-radius: 999px;
   --scrollbar-thumb-hover: color-mix(in oklch, var(--scrollbar-thumb), var(--fg) 18%);
   --scrollbar-thumb-active: color-mix(in oklch, var(--scrollbar-thumb), var(--accent) 28%);
-  --board-glow: #34578b66;
-  --board-glow-secondary: #2b456244;
+  --board-glow: #34578b40;
+  --board-glow-secondary: #2b45621a;
   --glass-fill: oklch(30% 0.036 257 / 0.76);
   --glass-hover-fill: oklch(34% 0.046 257 / 0.92);
   --glass-border: oklch(77% 0.065 252 / 0.21);
@@ -91,8 +91,8 @@
   --context-bg: var(--window);
   --statusbar-bg: var(--bar);
   --scrollbar-thumb: oklch(20% 0.014 250 / 0.22);
-  --board-glow: #afd0fa80;
-  --board-glow-secondary: #becdf654;
+  --board-glow: #a5c5ed47;
+  --board-glow-secondary: #becdf629;
   --glass-fill: oklch(99% 0.006 251 / 0.72);
   --glass-hover-fill: oklch(98% 0.012 251 / 0.95);
   --glass-border: oklch(55% 0.064 253 / 0.23);
@@ -4551,19 +4551,23 @@ button.information-card:hover .information-title {
   background: color-mix(in srgb, var(--accent) 12%, var(--window));
   border-color: transparent;
 }
-/* The shared backdrop stays fixed while lanes scroll across the glass. */
-.board-wrap {
+/* One backdrop across the watchboard and its controls. */
+.watchboard-window {
   background:
-    radial-gradient(ellipse at 14% 2%, var(--board-glow), transparent 58%),
-    radial-gradient(ellipse at 94% 86%, var(--board-glow-secondary), transparent 53%),
-    var(--bg);
+    radial-gradient(ellipse at 12% 2%, var(--board-glow), transparent 68%),
+    radial-gradient(ellipse at 96% 92%, var(--board-glow-secondary), transparent 62%),
+    var(--window-bg);
 }
 
-.board .lane {
-  border-color: transparent;
-  background: color-mix(in oklch, var(--lane-bg) 27%, transparent);
-}
-.board .lane-header { border-bottom: 1px solid var(--border-strong); }
+.watchboard-window > :is(.titlebar, .toolbar, .statusbar) { background: transparent; }
+.board .lane { border-color: transparent; background: transparent; }
+.board .lane-header { border-bottom: 1px solid var(--border); }
+
+.app-window.zen-window { grid-template-rows: minmax(0, 1fr) 32px; min-height: 0; }
+.zen-window .board [hidden] { display: none; }
+.zen-window .lane-header { grid-template-columns: minmax(0, 1fr); }
+.zen-window .status-left .zen-exit { flex: none; color: var(--accent); }
+
 .board .quote-corner-gradient { display: none; }
 .board .stock-card {
   border-color: var(--glass-border);

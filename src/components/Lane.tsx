@@ -8,6 +8,7 @@ import { verticalOverlayScrollbarOptions } from "../services/scrollbars/overlayS
 import { StockCard } from "./StockCard";
 
 type LaneProps = {
+  readOnly?: boolean;
   lane: StockLane;
   cards: StockCardModel[];
   quotes: Map<string, NormalizedQuote>;
@@ -33,6 +34,7 @@ type LaneProps = {
 };
 
 export function Lane({
+  readOnly = false,
   lane,
   cards,
   quotes,
@@ -106,6 +108,7 @@ export function Lane({
       <div className="lane-header">
         <button
           className="drag-handle lane-drag-handle"
+          hidden={readOnly}
           type="button"
           aria-label={t("lane.drag", { value: lane.name })}
           onPointerDown={(event) => onLaneDragPointerDown(event, lane.id)}
@@ -118,16 +121,17 @@ export function Lane({
         </div>
         <button
           className="lane-action add"
+          hidden={readOnly}
           type="button"
           aria-label={t("lane.addStockAria", { value: lane.name })}
           onClick={(event) => onAddStock(lane.id, event)}
         >
           +
         </button>
-        <button className="lane-action menu-trigger" type="button" aria-label={t("lane.menu", { value: lane.name })} onClick={openLaneMenu}>
+        <button className="lane-action menu-trigger" hidden={readOnly} type="button" aria-label={t("lane.menu", { value: lane.name })} onClick={openLaneMenu}>
           ⚙
         </button>
-        {menuPosition ? (
+        {!readOnly && menuPosition ? (
           <div
             className="context-menu lane-action-menu"
             role="menu"
@@ -157,6 +161,7 @@ export function Lane({
         {cards.map((card) => (
           <StockCard
             key={card.id}
+            readOnly={readOnly}
             card={card}
             quote={quotes.get(`${card.market}:${card.symbol.toUpperCase()}`)}
             positionSummary={positionSummaries.get(card.id)}
@@ -172,7 +177,7 @@ export function Lane({
             onDragPointerDown={onCardDragPointerDown}
           />
         ))}
-        <button className="add-card" type="button" onClick={(event) => onAddStock(lane.id, event)}>
+        <button className="add-card" hidden={readOnly} type="button" onClick={(event) => onAddStock(lane.id, event)}>
           {t("lane.addStock")}
         </button>
       </OverlayScrollbarsComponent>

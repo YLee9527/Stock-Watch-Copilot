@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { createDefaultAppState } from "../src/data/defaultState";
 import { installMarketCenterFixture } from "./marketFixture";
 
 test.beforeEach(async ({ page }) => {
@@ -101,6 +102,88 @@ test("lifts a glass card on mouse hover while keeping other cards steady", async
   await page.emulateMedia({ reducedMotion: "reduce" });
   await card.hover();
   await expect(card).toHaveCSS("translate", "none");
+});
+
+test("Zen shows only the fullscreen board and status, then restores the watchboard", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 740 });
+  await page.clock.install({ time: new Date("2026-06-02T02:00:00Z") });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "wakeLock", { value: {
+      request: async () => {
+        document.documentElement.dataset.testWakeLock = "held";
+        return {
+          released: false,
+          release: async () => { document.documentElement.dataset.testWakeLock = "released"; }
+        };
+      }
+    } });
+  });
+  await page.goto("/");
+  const status = page.locator(".statusbar");
+  const autoRefresh = status.locator(".status-left b").first();
+  await expect(autoRefresh).toHaveText("智能 · 3s");
+  const viewport = page.locator(".board-wrap > .board [data-overlayscrollbars-viewport]").first();
+  await expect.poll(() => viewport.evaluate(el => { el.scrollLeft = 120; return el.scrollLeft; })).toBe(120);
+  const enter = page.getByRole("button", { name: "进入 Zen 专注模式" });
+  await enter.click();
+  const exit = status.getByRole("button", { name: /退出 Zen 专注模式/ });
+  await expect(exit).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-test-wake-lock", "held");
+  expect(await page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+  await expect(page.locator(".titlebar, .toolbar, .lane-action, .card-drag-handle").filter({ visible: true })).toHaveCount(0);
+  await expect(autoRefresh).toHaveText("智能 · 3s");
+  const updatedAt = status.locator(".status-left b").nth(1);
+  const startedAt = await updatedAt.textContent();
+  await page.clock.runFor(4000);
+  await expect(updatedAt).not.toHaveText(startedAt!);
+  await page.locator(".stock-card").first().click();
+  await expect(page.locator("#stock-quick-view")).toHaveCount(0);
+  await viewport.evaluate(el => { el.scrollLeft = 0; });
+  await exit.click();
+  await expect(enter).toBeFocused();
+  expect(await viewport.evaluate(el => el.scrollLeft)).toBe(120);
+  await expect(autoRefresh).toHaveText("智能 · 3s");
+  await expect(page.locator("html")).toHaveAttribute("data-test-wake-lock", "released");
+  expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
+  await enter.click();
+  await expect(exit).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(enter).toBeVisible();
+});
+
+test("desktop Zen temporarily enables smart refresh when refresh is off", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-06-02T02:00:00Z") });
+  const state = createDefaultAppState();
+  state.settings.autoRefreshMode = "off";
+  await page.addInitScript(state => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel" });
+    let callbackId = 0;
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => ++callbackId,
+        invoke: async (command: string, args?: { enabled?: boolean }) => {
+          if (command === "load_business_state") return { state, legacyImported: false };
+          if (command === "load_app_settings") return state.settings;
+          if (command === "set_zen_mode") document.documentElement.dataset.testNativeZen = String(args?.enabled);
+          if (command === "save_app_settings") document.documentElement.dataset.testSettingsWrite = "true";
+          return [];
+        }
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} }
+    });
+  }, state);
+  await page.goto("/");
+  const status = page.locator(".status-left b").first();
+  await expect(status).toHaveText("关闭");
+  await page.getByRole("button", { name: "进入 Zen 专注模式" }).click();
+  await expect(status).toHaveText("智能 · 3s");
+  await expect(page.locator("html")).toHaveAttribute("data-test-native-zen", "true");
+  await page.keyboard.press("Escape");
+  await expect(status).toHaveText("关闭");
+  await expect(page.locator("html")).toHaveAttribute("data-test-native-zen", "false");
+  await expect(page.locator("html")).not.toHaveAttribute("data-test-settings-write");
 });
 
 test("opens the P&L calendar between add stock and refresh", async ({ page }) => {
