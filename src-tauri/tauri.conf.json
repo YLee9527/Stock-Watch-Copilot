@@ -17,6 +17,7 @@
         "backgroundThrottling": "disabled",
         "title": "Guanyan Desk",
         "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
         "decorations": true,
         "width": 1176,
         "height": 816,

@@ -1687,8 +1687,7 @@ export default function App() {
       setShowLanding(false);
     };
     return withSettings(<main className="app-window launch-window" aria-label={t("app.mainAria")}>
-      <TitleBar currentTime={currentTime}
-        onOpenSettings={() => setSettingsOpen(true)} showAppIdentity={!isTauri()} />
+      <TitleBar currentTime={currentTime} onOpenSettings={() => setSettingsOpen(true)} />
       <LaunchLanding language={language} onStartGuide={() => setShowGuide(true)} onEnter={enter} />
     </main>);
   }
@@ -1717,7 +1716,6 @@ export default function App() {
         onWorkspace={mode => { setTaskManager(null); if (stockPageOpen) closeStockPage(); setShowCalendar(false); if (mode === "market") setMarketOpened(true); setWorkspace(mode); }}
         currentTime={currentTime}
         onOpenSettings={() => setSettingsOpen(true)}
-        showAppIdentity={!isTauri()}
       />
       {!taskManager && !stockPageOpen && (workspace==="board" || workspace==="split")&&<Toolbar
         cardCount={appState.cards.length}

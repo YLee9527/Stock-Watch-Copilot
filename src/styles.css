@@ -369,11 +369,6 @@ button {
   font-weight: 650;
 }
 
-.native-titlebar .titlebar-spacer {
-  min-width: 0;
-  min-height: 100%;
-}
-
 .app-logo {
   width: 24px;
   height: 24px;

@@ -8,15 +8,13 @@ type TitleBarProps = {
   onWorkspace?: (mode: "board" | "agent" | "market") => void;
   currentTime: string;
   onOpenSettings: () => void;
-  showAppIdentity?: boolean;
 };
 
 export function TitleBar({
   workspace,
   onWorkspace,
   currentTime,
-  onOpenSettings,
-  showAppIdentity = true
+  onOpenSettings
 }: TitleBarProps) {
   const { t, language } = useI18n();
   function handleMouseDown(event: ReactMouseEvent<HTMLElement>) {
@@ -31,15 +29,13 @@ export function TitleBar({
   }
 
   return (
-    <header className={`titlebar ${showAppIdentity ? "" : "native-titlebar"}`} onMouseDown={handleMouseDown}>
+    <header className="titlebar" onMouseDown={handleMouseDown}>
       <div className="titlebar-content">
         <div className="traffic" aria-hidden="true" />
-        {showAppIdentity || onWorkspace ? (
-          <div className="app-title">
-            <span className="app-logo" aria-hidden="true" />
-            <span>{t("app.title")}</span>
-          </div>
-        ) : <div className="titlebar-spacer" aria-hidden="true" />}
+        <div className="app-title">
+          <span className="app-logo" aria-hidden="true" />
+          <span>{t("app.title")}</span>
+        </div>
         <div className="status-cluster">
           {onWorkspace && (
             <nav className="workspace-switch" aria-label={language === "zh-CN" ? "主导航" : "Main navigation"}>
