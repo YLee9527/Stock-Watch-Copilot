@@ -100,7 +100,7 @@ Playwright 发布门禁执行功能检查；现有 `visual baseline` 截图对�
 
 在「设置 → 通用 → 应用更新」可检查当前版本和稳定更新。签名发行版启动后检查一次。发现新版时只提示，下载与安装各由用户操作触发。下载完成后可选择安装并重启，有已知的模型研究或分析正在运行时，界面提示等待。Windows 安装器接管进程退出与重启。
 
-首次启用更新时，用 Tauri CLI 在可信环境生成长期密钥。把公钥文件内容放入 Actions 变量 `TAURI_UPDATER_PUBLIC_KEY`，私钥文件内容和密码分别放入 Secrets `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。保留离线私钥备份，后续版本继续使用同一密钥。密钥变更需要单独规划已安装客户端的迁移。本地普通构建沿用基础 Tauri 配置，发布矩阵在临时目录生成更新配置。缺少密钥时发布打包失败。Tauri 更新签名与 Apple 签名、公证及 Windows 发布者签名分别验证。
+首次启用更新时，用 Tauri CLI 在可信环境生成长期密钥。把公钥文件内容放入 Actions 变量 `TAURI_UPDATER_PUBLIC_KEY`，私钥文件内容和密码分别放入 Secrets `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。保留离线私钥备份，后续版本继续使用同一密钥。密钥变更需要单独规划已安装客户端的迁移。本地普通构建沿用基础 Tauri 配置，直接启动并显示更新不可用。只有配置了更新公钥和端点的发行构建才加载更新插件。发布矩阵在临时目录生成更新配置。缺少密钥时发布打包失败。Tauri 更新签名与 Apple 签名、公证及 Windows 发布者签名分别验证。
 
 发布任务检查 Apple Silicon、Intel、Windows NSIS 和 Windows MSI 的产物及签名。正式版随同安装包发布 `latest.json`，其 URL 指向该版本固定 Tag 下的更新包。预发布版不上稳定通道。Windows 按现有安装器类型选择更新包；解包运行或更新来源无法识别时可从 Releases 重新安装相应安装包。首个支持更新的版本仍需从 Releases 手动安装一次。
 

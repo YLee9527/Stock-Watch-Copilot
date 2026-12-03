@@ -91,7 +91,11 @@ fn decode_market_text(bytes: &[u8]) -> String {
 
 #[tauri::command]
 fn desktop_update_enabled(app: tauri::AppHandle) -> bool {
-    app.config().plugins.0.get("updater").is_some_and(|config| {
+    has_desktop_update_config(app.config())
+}
+
+fn has_desktop_update_config(config: &tauri::utils::config::Config) -> bool {
+    config.plugins.0.get("updater").is_some_and(|config| {
         config["pubkey"].as_str().is_some_and(|key| !key.is_empty())
             && config["endpoints"]
                 .as_array()
@@ -102,6 +106,12 @@ fn desktop_update_enabled(app: tauri::AppHandle) -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
+    let mut builder = tauri::Builder::default();
+    if has_desktop_update_config(context.config()) {
+        builder = builder
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .plugin(tauri_plugin_process::init());
+    }
     // Reuse the installed login item's name while refreshing its executable path.
     let autostart_name = if context.config().identifier == "com.stockwatch.copilot.pro" {
         "Stock Watch Copilot Pro".to_owned()
@@ -112,11 +122,9 @@ pub fn run() {
             .clone()
             .unwrap_or_else(|| "Guanyan Desk".into())
     };
-    tauri::Builder::default()
+    builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .args(["--background"])
