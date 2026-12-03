@@ -1,3 +1,4 @@
+import { checkDesktopUpdateOnStartup } from "./services/updates/desktopUpdater";
 import { MarketCenterWindow } from "./MarketCenterWindow";
 import { SettingsWindow } from "./SettingsWindow";
 import { modelProviders, type EffectiveModels } from "./services/analysis/ModelProviderService";
@@ -1692,10 +1693,27 @@ export default function App() {
     }
   }
 
+  const announceUpdate = useEffectEvent(() => {
+    showToast({
+      message: language === "zh-CN" ? "观研有新版本可用。" : "A Guanyan Desk update is available.",
+      tone: "info",
+      actionLabel: language === "zh-CN" ? "查看更新" : "View update",
+      action: () => setSettingsOpen(true)
+    });
+  });
+
+  useEffect(() => {
+    if (loadStatus !== "ready") return;
+    const timer = window.setTimeout(() => {
+      void checkDesktopUpdateOnStartup().then(found => { if (found) announceUpdate(); });
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [loadStatus]);
+
   function withSettings(page: ReactNode) {
     return <>
       <div className="main-page" hidden={settingsOpen}>{page}</div>
-      {settingsOpen && <SettingsWindow onBack={() => {
+      {settingsOpen && <SettingsWindow researchRunning={Boolean(modelActivity?.running.length)} onBack={() => {
         if (isSettingsRoute()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
         setSettingsOpen(false);
       }} />}

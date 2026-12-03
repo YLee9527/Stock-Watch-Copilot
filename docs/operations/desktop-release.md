@@ -89,8 +89,19 @@ Playwright 发布门禁执行功能检查；现有 `visual baseline` 截图对�
 - `APPLE_CERTIFICATE`：Developer ID 证书的 base64；`APPLE_CERTIFICATE_PASSWORD`：导出密码；`APPLE_SIGNING_IDENTITY`：对应签名身份。
 - `APPLE_ID`、`APPLE_PASSWORD`（应用专用密码）、`APPLE_TEAM_ID`：用于 Apple 公证；配置时需保证完整有效。
 
-未配置的可选凭据不会作为空字符串传给打包工具。本流程不配置 Windows 证书、应用自动更新、App Store 提交或原生 Widget 扩展打包；Widget 分发继续使用既有独立流程。
+未配置的可选凭据不会作为空字符串传给打包工具。本流程的桌面更新签名独立于操作系统证书和公证。App Store 提交与原生 Widget 扩展打包沿用其独立流程。
 
 本地可验证资格脚本：`node --test scripts/release/check-tag.test.mjs`。完整跨平台编译、公证与 GitHub Release 上传需要实际推送 Tag 后由 Actions 验证；仅修改工作流不会触发发布。
 
 参考：[GitHub Tag 触发过滤](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)、[Tauri GitHub 构建](https://tauri.app/distribute/pipelines/github/)、[macOS 签名](https://tauri.app/distribute/sign/macos/)。
+
+
+## 桌面应用内更新
+
+在「设置 → 通用 → 应用更新」可检查当前版本和稳定更新。签名发行版启动后检查一次。发现新版时只提示，下载与安装各由用户操作触发。下载完成后可选择安装并重启，有已知的模型研究或分析正在运行时，界面提示等待。Windows 安装器接管进程退出与重启。
+
+首次启用更新时，用 Tauri CLI 在可信环境生成长期密钥。把公钥文件内容放入 Actions 变量 `TAURI_UPDATER_PUBLIC_KEY`，私钥文件内容和密码分别放入 Secrets `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。保留离线私钥备份，后续版本继续使用同一密钥。密钥变更需要单独规划已安装客户端的迁移。本地普通构建沿用基础 Tauri 配置，发布矩阵在临时目录生成更新配置。缺少密钥时发布打包失败。Tauri 更新签名与 Apple 签名、公证及 Windows 发布者签名分别验证。
+
+发布任务检查 Apple Silicon、Intel、Windows NSIS 和 Windows MSI 的产物及签名。正式版随同安装包发布 `latest.json`，其 URL 指向该版本固定 Tag 下的更新包。预发布版不上稳定通道。Windows 按现有安装器类型选择更新包；解包运行或更新来源无法识别时可从 Releases 重新安装相应安装包。首个支持更新的版本仍需从 Releases 手动安装一次。
+
+验证包括发布清单、客户端更新状态、验签失败和两个连续版本的覆盖安装。本地测试用临时密钥与独立应用标识。发布前分别在 macOS Apple Silicon、Intel 及 Windows NSIS/MSI 上检查启动、更新、重启和既有自选及设置保留。

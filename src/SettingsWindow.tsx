@@ -1,3 +1,4 @@
+import { AppUpdateSettings } from "./components/AppUpdateSettings";
 import { Select } from "./components/Select";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -64,7 +65,7 @@ const sectionGroups: { label: [string, string]; items: { id: SettingsSection; la
 
 import { OnboardingGuide } from "./components/OnboardingGuide";
 
-export function SettingsWindow({ onBack }: { onBack: () => void }) {
+export function SettingsWindow({ onBack, researchRunning = false }: { onBack: () => void; researchRunning?: boolean }) {
   const [showGuide, setShowGuide] = useState(false);
   const uiPreferences = useUiPreferences(storage);
   const { t } = useI18n(uiPreferences);
@@ -216,6 +217,9 @@ export function SettingsWindow({ onBack }: { onBack: () => void }) {
       <>
         {section === "general" ? (
           <SettingsPanel title={t("settings.general")} description={t("settings.generalDescription")}>
+            <SettingsGroup title={label("应用更新", "Application updates")}>
+              <AppUpdateSettings zh={languageIndex === 0} researchRunning={researchRunning} />
+            </SettingsGroup>
             <SettingsGroup title={label("启动与引导", "Startup & guide")}>
               <ActionRow
                 label={uiPreferences.language === "en-US" ? "Quick start guide" : "基本功能引导"}

@@ -34,3 +34,5 @@ tauri-plugin-deep-link = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 keyring = "4.0.1"
+tauri-plugin-updater = { version = "=2.10.0", default-features = false, features = ["rustls-tls", "zip"] }
+tauri-plugin-process = "=2.3.1"

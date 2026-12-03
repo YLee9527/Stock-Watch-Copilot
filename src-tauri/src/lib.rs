@@ -89,6 +89,16 @@ fn decode_market_text(bytes: &[u8]) -> String {
     }
 }
 
+#[tauri::command]
+fn desktop_update_enabled(app: tauri::AppHandle) -> bool {
+    app.config().plugins.0.get("updater").is_some_and(|config| {
+        config["pubkey"].as_str().is_some_and(|key| !key.is_empty())
+            && config["endpoints"]
+                .as_array()
+                .is_some_and(|urls| !urls.is_empty())
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let context = tauri::generate_context!();
@@ -105,6 +115,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .args(["--background"])
@@ -142,6 +154,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            desktop_update_enabled,
             zen::set_zen_mode,
             xueqiu::xueqiu_start_login,
             xueqiu::xueqiu_check_login,

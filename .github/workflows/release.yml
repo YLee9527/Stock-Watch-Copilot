@@ -59,7 +59,7 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: pnpm install --frozen-lockfile
-      - run: node --test scripts/release/check-tag.test.mjs
+      - run: node --test scripts/release/check-tag.test.mjs scripts/release/updater.test.mjs
       - run: pnpm typecheck
       - run: pnpm test
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
@@ -106,9 +106,17 @@ jobs:
           workspaces: src-tauri -> target
           key: ${{ matrix.target }}
       - run: pnpm install --frozen-lockfile
+      - name: Prepare updater build configuration
+        env:
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        shell: bash
+        run: node scripts/release/updater.mjs config "$RUNNER_TEMP/guanyan-updater.json"
       - name: Package macOS application
         if: runner.os == 'macOS'
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TARGET: ${{ matrix.target }}
           PLATFORM: ${{ matrix.platform }}
           VERSION: ${{ needs.guard.outputs.version }}
@@ -123,22 +131,28 @@ jobs:
           for variable in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -z "${!variable}" ]; then unset "$variable"; fi
           done
-          pnpm tauri build --target "$TARGET" --bundles app,dmg
+          pnpm tauri build --target "$TARGET" --bundles app,dmg --config "$RUNNER_TEMP/guanyan-updater.json"
           mkdir -p release
           cp src-tauri/target/"$TARGET"/release/bundle/dmg/*.dmg release/
+          archive="src-tauri/target/$TARGET/release/bundle/macos/Guanyan Desk.app.tar.gz"
+          renamed="release/Guanyan-Desk_${VERSION}_${PLATFORM}.app.tar.gz"
+          cp "$archive" "$renamed"
+          cp "$archive.sig" "$renamed.sig"
           ditto -c -k --sequesterRsrc --keepParent \
             "src-tauri/target/$TARGET/release/bundle/macos/Guanyan Desk.app" \
             "release/Guanyan-Desk_${VERSION}_${PLATFORM}.app.zip"
       - name: Package Windows installers
         if: runner.os == 'Windows'
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TARGET: ${{ matrix.target }}
         shell: bash
         run: |
-          pnpm tauri build --target "$TARGET" --bundles nsis,msi
+          pnpm tauri build --target "$TARGET" --bundles nsis,msi --config "$RUNNER_TEMP/guanyan-updater.json"
           mkdir -p release
-          cp src-tauri/target/"$TARGET"/release/bundle/nsis/*.exe release/
-          cp src-tauri/target/"$TARGET"/release/bundle/msi/*.msi release/
+          cp src-tauri/target/"$TARGET"/release/bundle/nsis/*.exe src-tauri/target/"$TARGET"/release/bundle/nsis/*.exe.sig release/
+          cp src-tauri/target/"$TARGET"/release/bundle/msi/*.msi src-tauri/target/"$TARGET"/release/bundle/msi/*.msi.sig release/
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}
@@ -158,6 +172,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_VERSION: ${{ needs.guard.outputs.version }}
       EXPECTED_COMMIT: ${{ needs.guard.outputs.commit }}
       PRERELEASE: ${{ needs.guard.outputs.prerelease }}
     steps:
@@ -177,9 +192,9 @@ jobs:
           pattern: release-*
           path: release
           merge-multiple: true
-      - name: Prepare checksums
-        working-directory: release
-        run: sha256sum -- *.dmg *.zip *.exe *.msi > SHA256SUMS.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Upload assets and publish release
         shell: bash
         run: |
@@ -189,6 +204,12 @@ jobs:
             gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes \
               --title "Guanyan Desk $RELEASE_TAG"
           fi
+          gh release view "$RELEASE_TAG" --json body --jq '.body' > "$RUNNER_TEMP/guanyan-release-notes.md"
+          node scripts/release/updater.mjs manifest release "$RUNNER_TEMP/guanyan-release-notes.md"
+          (
+            cd release
+            find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          )
           gh release upload "$RELEASE_TAG" release/* --clobber
           if [ "$PRERELEASE" = 'true' ]; then
             gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false

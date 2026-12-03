@@ -4644,3 +4644,7 @@ button.information-card:hover .information-title {
 .board-search-group .search { flex: 1; min-width: 0; }
 @media (max-width: 850px) { .board-heading small { display: none; } }
 @media (max-width: 620px) { .board-heading { display: none; } }
+
+.app-update-settings { align-items: start; }
+.app-update-settings > div { min-width: 0; }
+.app-update-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
