@@ -304,7 +304,9 @@ export default function App() {
     let active = true;
     let unsubscribe: (() => void) | undefined;
     const update = (next: ModelActivity) => {
-      if (active) setModelActivity(previous => previous && previous.revision > next.revision ? previous : next);
+      if (active && Array.isArray(next?.running)) {
+        setModelActivity(previous => previous && previous.revision > next.revision ? previous : next);
+      }
     };
     void (async () => {
       try {

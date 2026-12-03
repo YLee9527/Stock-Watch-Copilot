@@ -295,6 +295,8 @@ test("automatically checks Xueqiu sign-in when market data settings are shown an
         invoke: async (command: string) => {
           const state = document.documentElement.dataset;
           if (command === "load_business_state") return { state: { lanes: [], cards: [], settings: {} }, legacyImported: false };
+          // Settings navigation and login remain available without a model activity snapshot.
+          if (command === "model_activity_snapshot") return null;
           if (command === "research_plugins_status") return { runtime: { ready: false, busy: false }, plugins: [] };
           if (command === "xueqiu_start_login") {
             state.xueqiuLogin = "pending";
