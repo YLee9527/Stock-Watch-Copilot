@@ -527,6 +527,7 @@ test("offers all four market providers in quote and chart settings", async ({ pa
 });
 
 test("opens stock community posts in the main window and refreshes the first page", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 370 });
   await page.addInitScript(() => {
     const createdAt = "2026-11-01T00:00:00Z";
     const lane = { id: "watchlist", name: "自选", sortOrder: 0, createdAt, updatedAt: createdAt };
@@ -538,22 +539,30 @@ test("opens stock community posts in the main window and refreshes the first pag
       __TAURI_INTERNALS__: {
         metadata: { currentWindow: { label: "main" } },
         transformCallback: () => ++callbackId,
-        invoke: async (command: string, args?: { symbol?: string; page?: number }) => {
+        invoke: async (command: string, args?: { id?: string; symbol?: string; page?: number }) => {
           if (command === "load_business_state") return { state: { lanes: [lane], cards: [card], settings: { autoRefreshEnabled: false } }, legacyImported: false };
+          if (command === "xueqiu_post" && args?.id === "1") {
+            if (document.documentElement.dataset.xueqiuFixtureFullText !== "true") throw { code: "network_error" };
+            return { id: "1", title: "财报讨论", author: "社区用户", createdAt: 1795046400000,
+              text: "## 业绩摘要\n\n- 关注 **订单变化**\n- 观察毛利率\n\n" +
+                "继续跟踪季度经营表现。\n\n".repeat(20) + "这是全文的最后一段。" };
+          }
           if (command === "xueqiu_discussions" && args?.symbol === "SZ002463") {
             const state = document.documentElement.dataset;
             state.xueqiuLastPage = String(args.page);
             if (state.xueqiuFixtureConnected !== "true") throw { code: "not_connected" };
-            const shared = { id: "2", title: "行业讨论", author: "另一位用户", createdAt: null, text: "观察行业供需。" };
+            const shared = { id: "2", title: "", author: "另一位用户", createdAt: null,
+              text: "观察行业供需。\n\n关注行业库存。\n\n等待业绩披露。\n\n跟踪产品价格。\n\n比较同行产能。\n\n留意订单节奏。\n\n下周再看。" };
             if (args.page === 1) return { hasMore: true, posts: [
               { id: "1", title: state.xueqiuFixtureUpdated === "true" ? "最新财报讨论" : "财报讨论", author: "社区用户", createdAt: 1795046400000,
-                text: "## 业绩摘要\n\n- 关注 **订单变化**\n- 观察毛利率\n\n" + "补充说明。\n".repeat(36) },
+                text: "讨论订单和毛利率的变化。", needsFullText: true },
               shared
             ] };
             if (args.page === 2) {
               if (state.xueqiuFixturePageTwo !== "true") throw { code: "network_error" };
               return { hasMore: false, posts: [shared,
-                { id: "3", title: "第二页讨论", text: "> 新一页的观点", author: "", createdAt: null }
+                { id: "3", title: "第二页讨论", text: "新一页的观点", author: "", createdAt: null },
+                { id: "4", title: "", text: "## 无独立标题的长文\n\n" + "补充观察行业需求。".repeat(36), author: "", createdAt: null }
               ] };
             }
           }
@@ -575,9 +584,18 @@ test("opens stock community posts in the main window and refreshes the first pag
   await page.evaluate(() => { document.documentElement.dataset.xueqiuFixtureConnected = "true"; });
   await community.getByRole("button", { name: "重试", exact: true }).click();
   await expect(community.getByRole("article")).toHaveCount(2);
-  await expect(community.getByRole("heading", { name: "财报讨论" })).toBeVisible();
-  await expect(community.getByRole("heading", { name: "业绩摘要" })).toBeVisible();
-  await expect(community.getByRole("listitem").first().locator("strong")).toHaveText("订单变化");
+  const articleCard = community.getByRole("article").filter({ has: page.getByRole("heading", { name: "财报讨论", exact: true }) });
+  const shortCard = community.getByRole("article").filter({ hasText: "观察行业供需。" });
+  const retry = articleCard.getByRole("button", { name: "全文加载失败，重试" });
+  await expect(retry).toBeVisible();
+  await expect(articleCard.getByText("讨论订单和毛利率的变化。")).toBeVisible();
+  await expect(shortCard.getByText("下周再看。")).toBeVisible();
+  expect((await shortCard.boundingBox())!.x).toBeGreaterThan((await articleCard.boundingBox())!.x);
+  await page.evaluate(() => { document.documentElement.dataset.xueqiuFixtureFullText = "true"; });
+  await retry.click();
+  await expect(articleCard.getByText("这是全文的最后一段。")).toBeVisible();
+  await expect(articleCard.getByRole("listitem").first().locator("strong")).toHaveText("订单变化");
+  await expect(community.getByRole("dialog")).toHaveCount(0);
   await expect(community.getByText("社区用户", { exact: false })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-xueqiu-last-page", "1");
   await community.locator(".xueqiu-list-end").scrollIntoViewIfNeeded();
@@ -585,11 +603,17 @@ test("opens stock community posts in the main window and refreshes the first pag
   await expect(community.getByRole("article")).toHaveCount(2);
   await page.evaluate(() => { document.documentElement.dataset.xueqiuFixturePageTwo = "true"; });
   await community.getByRole("button", { name: "重试", exact: true }).click();
-  await expect(community.getByRole("article")).toHaveCount(3);
-  await expect(community.getByRole("heading", { name: "行业讨论" })).toHaveCount(1);
-  await expect(community.locator("blockquote")).toHaveText("新一页的观点");
+  await expect(community.getByRole("article")).toHaveCount(4);
+  await expect(community.getByRole("heading", { name: "无独立标题的长文" })).toBeVisible();
+  await expect(community.getByText("观察行业供需。")).toHaveCount(1);
+  await expect(community.getByText("新一页的观点")).toBeVisible();
   await expect(community.locator(".xueqiu-list-end")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-xueqiu-last-page", "2");
+  await page.setViewportSize({ width: 540, height: 680 });
+  await expect.poll(async () => (await shortCard.boundingBox())!.x).toBe((await articleCard.boundingBox())!.x);
+  const articleBounds = (await articleCard.boundingBox())!;
+  expect((await shortCard.boundingBox())!.y).toBeGreaterThanOrEqual(articleBounds.y + articleBounds.height);
+  await page.setViewportSize({ width: 1000, height: 680 });
   await page.evaluate(() => { document.documentElement.dataset.xueqiuFixtureUpdated = "true"; });
   await community.getByRole("button", { name: "刷新", exact: true }).click();
   await expect(community.getByRole("heading", { name: "最新财报讨论", exact: true })).toBeVisible();

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useI18n } from "../services/i18n/useI18n";
 import { useInformationAutoRefresh } from "../services/information/useInformationAutoRefresh";
 import { canUseTauriTransport } from "../services/market/marketTransport";
@@ -11,7 +11,7 @@ import { XueqiuNoteDialog } from "./XueqiuNoteDialog";
 type Request = { kind: "hot" } | { kind: "discussions"; symbol: string } | { kind: "post"; id: string };
 
 interface HotStock { symbol: string; name: string; percent: number | null }
-interface Post { id: string; title: string; text: string; author: string; createdAt: number | null }
+interface Post { id: string; title: string; text: string; author: string; createdAt: number | null; needsFullText?: boolean }
 interface PostPage { posts: Post[]; hasMore: boolean }
 type Content = { kind: "hot"; stocks: HotStock[] } | ({ kind: "posts"; page: number } & PostPage);
 
@@ -62,14 +62,127 @@ function XueqiuContentDialog({ label, request, onClose }: { label: string; reque
     return () => element?.close();
   }, []);
 
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
+
   return <dialog ref={dialog} className="dialog xueqiu-content-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
+    onCancel={event => { event.preventDefault(); close(); }}>
     <div className="xueqiu-content-heading">
       <h2 id={titleId}>{label}</h2>
-      <button type="button" className="ghost-btn" onClick={onClose}>{zh ? "关闭" : "Close"}</button>
+      <button type="button" className="ghost-btn" onClick={close}>{zh ? "关闭" : "Close"}</button>
     </div>
     <XueqiuContent request={request} />
   </dialog>;
+}
+
+function PostByline({ post, language }: { post: Post; language: string }) {
+  const byline = [post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""]
+    .filter(Boolean).join(" · ");
+  return byline ? <small>{byline}</small> : null;
+}
+
+function PostContent({ post, language }: { post: Post; language: string }) {
+  return <>
+    {post.title && <h3>{post.title}</h3>}
+    <PostByline post={post} language={language} />
+    {post.text && <ResearchMarkdown text={post.text} />}
+  </>;
+}
+
+function FullPostContent({ post, language, card }: {
+  post: Post;
+  language: string;
+  card: RefObject<HTMLElement | null>;
+}) {
+  const zh = language === "zh-CN";
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<Post | "failed" | null>(null);
+  const id = post.id;
+
+  useEffect(() => {
+    const element = card.current;
+    if (!element) return;
+    let active = true;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void invoke<Post>("xueqiu_post", { id }).then(full => {
+        if (active) setResult(full.text ? full : "failed");
+      }).catch(() => {
+        if (active) setResult("failed");
+      });
+    }, { rootMargin: "240px 0px" });
+    observer.observe(element);
+    return () => { active = false; observer.disconnect(); };
+  }, [attempt, card, id]);
+
+  const full = result && result !== "failed" ? result : null;
+  return <>
+    <PostContent post={full ? { ...post, title: post.title || full.title, text: full.text } : post} language={language} />
+    {!result && <small className="xueqiu-full-text-status" role="status">
+      {zh ? "正在加载全文…" : "Loading full post…"}
+    </small>}
+    {result === "failed" && <button type="button" className="ghost-btn xueqiu-full-text-status" onClick={() => {
+      setResult(null);
+      setAttempt(previous => previous + 1);
+    }}>{zh ? "全文加载失败，重试" : "Full post unavailable. Retry"}</button>}
+  </>;
+}
+
+function XueqiuPostCard({ post, language }: { post: Post; language: string }) {
+  const card = useRef<HTMLElement>(null);
+  return <article className="xueqiu-post-card" ref={card}>
+    {post.needsFullText
+      ? <FullPostContent key={post.text} post={post} language={language} card={card} />
+      : <PostContent post={post} language={language} />}
+  </article>;
+}
+
+function XueqiuPostFeed({ posts, language }: { posts: Post[]; language: string }) {
+  const feed = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const element = feed.current;
+    if (!element) return;
+    const cards = Array.from(element.querySelectorAll<HTMLElement>(":scope > article"));
+    const gap = 14;
+    let frame = 0;
+
+    const layout = () => {
+      const width = element.clientWidth;
+      if (!width) return;
+      const columns = Math.max(1, Math.floor((width + gap) / (320 + gap)));
+      const cardWidth = (width - gap * (columns - 1)) / columns;
+      element.style.setProperty("--xueqiu-card-width", `${cardWidth}px`);
+      const heights = cards.map(card => card.offsetHeight);
+      const bottoms = Array<number>(columns).fill(0);
+
+      // Keep DOM order while placing each card in the first available shortest column.
+      cards.forEach((card, index) => {
+        const column = bottoms.indexOf(Math.min(...bottoms));
+        card.style.left = `${column * (cardWidth + gap)}px`;
+        card.style.top = `${bottoms[column]}px`;
+        bottoms[column] += heights[index] + gap;
+      });
+
+      element.style.height = `${Math.max(0, Math.max(...bottoms) - gap)}px`;
+    };
+
+    layout();
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(layout);
+    });
+    observer.observe(element);
+    cards.forEach(card => observer.observe(card));
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [posts]);
+
+  return <div className="xueqiu-post-feed" ref={feed}>
+    {posts.map(post => <XueqiuPostCard key={post.id} post={post} language={language} />)}
+  </div>;
 }
 
 type CommunityControls = {
@@ -189,13 +302,10 @@ function XueqiuContent({ request, controls }: { request: Request; controls?: Com
           <td>{stock.percent === null ? "—" : `${stock.percent > 0 ? "+" : ""}${stock.percent.toFixed(2)}%`}</td>
         </tr>)}</tbody>
       </table> : <p>{zh ? "暂无雪球热股。" : "No trending stocks returned."}</p>)}
-      {content?.kind === "posts" && (content.posts.length ? content.posts.map(post => <article key={post.id}>
-        {post.title && <h3>{post.title}</h3>}
-        {(post.author || post.createdAt) && <small>
-          {[post.author, post.createdAt ? new Date(post.createdAt).toLocaleString(language) : ""].filter(Boolean).join(" · ")}
-        </small>}
-        {post.text && <ResearchMarkdown text={post.text} />}
-      </article>) : <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>)}
+      {content?.kind === "posts" && (content.posts.length === 0
+        ? <p>{zh ? "暂无雪球讨论。" : "No Xueqiu discussions returned."}</p>
+        : paginated ? <XueqiuPostFeed posts={content.posts} language={language} />
+          : content.posts.map(post => <article key={post.id}><PostContent post={post} language={language} /></article>))}
       {failure && <div>
         <p role="alert">{errorMessage(failure.code)}{failure.status ? ` (HTTP ${failure.status})` : ""}</p>
         {failure.code !== "desktop_required" && <button type="button" className="ghost-btn" onClick={() => setJob({ page: job.page })}>

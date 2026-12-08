@@ -583,19 +583,14 @@ pub(crate) struct CommunityPost {
     text: String,
     author: String,
     created_at: Option<i64>,
+    needs_full_text: bool,
 }
 
 fn post_text(value: Option<&Value>) -> String {
     value
         .and_then(Value::as_str)
         .and_then(|html| crate::document_text::extract("text/html", html.as_bytes()))
-        .map(|text| {
-            text.replace('\0', "\n")
-                .trim()
-                .chars()
-                .take(24_000)
-                .collect()
-        })
+        .map(|text| text.replace('\0', "\n").trim().to_owned())
         .unwrap_or_default()
 }
 
@@ -607,11 +602,10 @@ fn normalize_post(raw: &Value) -> Option<CommunityPost> {
             .map(str::to_owned)
     })?;
     let title = post_text(raw.get("title"));
-    let text = post_text(
-        raw.get("text")
-            .filter(|value| value.is_string())
-            .or_else(|| raw.get("description")),
-    );
+    let mut text = post_text(raw.get("text"));
+    if text.is_empty() {
+        text = post_text(raw.get("description"));
+    }
     if title.is_empty() && text.is_empty() {
         return None;
     }
@@ -625,7 +619,26 @@ fn normalize_post(raw: &Value) -> Option<CommunityPost> {
             .unwrap_or_default()
             .to_owned(),
         created_at: raw.get("created_at").and_then(Value::as_i64),
+        needs_full_text: false,
     })
+}
+
+fn normalize_community_post(raw: &Value) -> Option<CommunityPost> {
+    let mut post = normalize_post(raw)?;
+    let has_text = raw
+        .get("text")
+        .and_then(Value::as_str)
+        .is_some_and(|text| !text.trim().is_empty());
+    let truncated = raw
+        .get("truncated")
+        .is_some_and(|value| value.as_bool() == Some(true) || value.as_u64() == Some(1));
+    post.needs_full_text = !post.title.is_empty()
+        || !has_text
+        || truncated
+        || ["查看全文", "阅读全文", "…", "..."]
+            .iter()
+            .any(|suffix| post.text.ends_with(suffix));
+    Some(post)
 }
 
 fn valid_post_id(id: &str) -> bool {
@@ -693,7 +706,7 @@ fn normalize_community_page(value: &Value, page: u32) -> Result<CommunityPage, &
     let posts: Vec<_> = list
         .iter()
         .take(DISCUSSION_COUNT)
-        .filter_map(normalize_post)
+        .filter_map(normalize_community_post)
         .collect();
     if !list.is_empty() && posts.is_empty() {
         return Err(RESPONSE);
@@ -784,6 +797,7 @@ mod tests {
         .unwrap();
         assert!(page.has_more);
         assert_eq!(page.posts[0].text, "## 观点\n\n- **业绩**\n- 指引");
+        assert!(!page.posts[0].needs_full_text);
         assert!(
             !normalize_community_page(&serde_json::json!({"list":[post.clone()]}), 1)
                 .unwrap()
@@ -805,6 +819,25 @@ mod tests {
                 .unwrap()
                 .has_more
         );
+    }
+
+    #[test]
+    fn flags_community_previews_and_preserves_long_post_endings() {
+        let posts = serde_json::json!({ "list": [
+            {"id": 1, "title": "文章", "text": "开头"},
+            {"id": 2, "text": "摘要", "truncated": true},
+            {"id": 3, "text": "", "description": "列表摘要"},
+            {"id": 4, "text": "普通短评"},
+            {"id": 5, "text": "<p>开头<a>查看全文</a></p>"}
+        ] });
+        let page = normalize_community_page(&posts, 1).unwrap();
+        let flags: Vec<_> = page.posts.iter().map(|post| post.needs_full_text).collect();
+        assert_eq!(flags, [true, true, true, false, true]);
+        assert_eq!(page.posts[2].text, "列表摘要");
+
+        let body = format!("{}。文章结尾", "正文".repeat(12_001));
+        let post = normalize_post(&serde_json::json!({"id": 1, "text": body})).unwrap();
+        assert!(post.text.ends_with("文章结尾"));
     }
 
     #[test]

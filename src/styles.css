@@ -4527,14 +4527,21 @@ button.information-card:hover .information-title {
 .xueqiu-content-body article .research-markdown { margin-top: 8px; }
 .xueqiu-content-body small, .xueqiu-content-body td span { color: var(--muted); }
 .xueqiu-community-scroll { min-height: 0; overflow: auto; padding: 16px var(--stock-page-inset); }
-.xueqiu-community-feed { display: grid; gap: 12px; max-width: 920px; margin: 0 auto; }
-.xueqiu-community-feed .xueqiu-content-body { display: grid; gap: 12px; overflow: visible; }
-.xueqiu-community-feed .xueqiu-content-body article {
-  padding: 16px 20px;
+.xueqiu-community-feed { display: grid; gap: 12px; max-width: 1080px; }
+.xueqiu-community-feed > .xueqiu-content-body { min-width: 0; overflow: visible; }
+.xueqiu-post-feed { position: relative; }
+.xueqiu-content-body .xueqiu-post-card {
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--xueqiu-card-width, 100%);
+  padding: 16px 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--card-bg);
+  overflow-wrap: anywhere;
 }
+.xueqiu-content-body .xueqiu-post-card > h3 { font-size: 17px; line-height: 1.4; }
+.xueqiu-full-text-status { display: block; margin-top: 8px; }
 .xueqiu-list-end { height: 1px; }
 .xueqiu-content-body > table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .xueqiu-content-body > table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: left; }
