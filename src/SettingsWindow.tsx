@@ -14,6 +14,7 @@ import { LocalAiSettings } from "./components/LocalAiSettings";
 import { ModelManager } from "./components/ModelManager";
 import { HeaderIconButton } from "./components/HeaderIconButton";
 import { DataStorageSettings } from "./components/DataStorageSettings";
+import { ExternalDataSettings } from "./components/ExternalDataSettings";
 import { createDefaultAppState } from "./data/defaultState";
 import type { TranslationKey } from "./services/i18n/I18nService";
 import { useI18n } from "./services/i18n/useI18n";
@@ -36,7 +37,7 @@ import type {
   MarketProviderSettings
 } from "./types/domain";
 
-type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "local-ai" | "prompts" | "runtime" | "plugins" | "ai" | "storage" | "advanced";
+type SettingsSection = "general" | "market" | "notifications" | "appearance" | "models" | "local-ai" | "prompts" | "runtime" | "plugins" | "ai" | "storage" | "advanced" | "external-data";
 type SaveStatus = "idle" | "saving" | "saved" | "error" | "refreshRequested" | "autostartSynced" | "autostartFailed";
 
 const storage = new StorageService();
@@ -59,6 +60,7 @@ const sectionGroups: { label: [string, string]; items: { id: SettingsSection; la
   ] },
   { label: ["数据与维护", "Data & maintenance"], items: [
     { id: "storage", labelKey: "settings.storage", path: "M4 7c0-4 16-4 16 0s-16 4-16 0v10c0 4 16 4 16 0V7M4 12c0 4 16 4 16 0" },
+    { id: "external-data", labelKey: "settings.externalData", path: "M4 4h16v10H4zM8 20h8m-4-6v6M8 9h1m3 0h1m3 0h1" },
     { id: "advanced", labelKey: "settings.advanced", path: "M6 4v16m6-16v16m6-16v16M3 8h6m0 8h6m0-6h6" },
   ] },
 ];
@@ -531,6 +533,11 @@ export function SettingsWindow({ onBack, researchRunning = false }: { onBack: ()
           <SettingsPanel title={t("settings.storage")} description={t("settings.storageDescription")}>
             <DataStorageSettings storage={storage} uiPreferences={uiPreferences}
               onImported={async () => setSettings(await storage.loadAppSettings())} />
+          </SettingsPanel>
+        ) : null}
+        {section === "external-data" ? (
+          <SettingsPanel title={t("settings.externalData")} description={t("settings.externalDataDescription")}>
+            <ExternalDataSettings english={languageIndex === 1} />
           </SettingsPanel>
         ) : null}
         {section === "advanced" ? (

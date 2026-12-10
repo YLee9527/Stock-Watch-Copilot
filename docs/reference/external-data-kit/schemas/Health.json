@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "alive": {
+      "type": "boolean"
+    },
+    "projectionCurrent": {
+      "type": "boolean"
+    },
+    "ready": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "alive",
+    "projectionCurrent",
+    "ready"
+  ],
+  "title": "Health",
+  "type": "object"
+}

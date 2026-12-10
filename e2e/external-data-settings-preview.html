@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<title>外部数据服务</title>
+<div id="root" class="settings-panel"></div>
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { ExternalDataSettings } from "/src/components/ExternalDataSettings.tsx";
+import "/src/styles.css";
+
+if (!import.meta.env.DEV || import.meta.env.VITE_E2E !== "1") throw new Error("E2E fixture only");
+const path = "/mock/guanyan-external-data-kit-v1.zip";
+let status = {
+  config: { enabled: false, allowLan: false, address: "127.0.0.1", port: 17680 },
+  listening: false, ready: false, projectionCurrent: false, producerOnline: false,
+  diagnostics: [], url: null, tokens: []
+};
+globalThis.isTauri = true;
+window.externalDataExports = [];
+window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+  switch (command) {
+    case "external_data_status": return status;
+    case "external_data_configure": {
+      if (args.config.address.startsWith("192.168.") && !args.config.allowLan) throw "invalid_address";
+      const listening = args.config.enabled;
+      status = { ...status, config: args.config, listening, ready: listening, projectionCurrent: listening,
+        url: listening ? "http://" + args.config.address + ":" + args.config.port : null };
+      return status;
+    }
+    case "external_data_edit_token": {
+      const action = args.action;
+      if (action.action === "create") {
+        const grant = { id: "synthetic", label: action.label, scopes: action.scopes };
+        status = { ...status, tokens: [...status.tokens, grant] };
+        return { id: grant.id, secret: "synthetic-token" };
+      }
+      if (action.action === "revoke") {
+        status = { ...status, tokens: status.tokens.filter(grant => grant.id !== action.id) };
+        return null;
+      }
+      throw new Error("Unexpected token action " + action.action);
+    }
+    case "external_data_probe": return true;
+    case "external_data_guide": return "Synthetic API guide";
+    case "plugin:dialog|save": return path;
+    case "external_data_export": window.externalDataExports.push(args.path); return;
+    default: throw new Error("Unexpected fixture command " + command);
+  }
+}};
+createRoot(document.getElementById("root")).render(React.createElement(ExternalDataSettings, { english: false }));
+</script>
+</html>

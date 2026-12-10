@@ -1,0 +1,38 @@
+{
+  "authentication": {
+    "header": "Authorization",
+    "type": "bearer"
+  },
+  "basePath": "/api/v1",
+  "contractVersion": "1.0.0",
+  "documents": {
+    "agent": "AGENTS.md",
+    "asyncapi": "asyncapi.json",
+    "changelog": "CHANGELOG.md",
+    "contractTests": "contract-tests.md",
+    "examples": "examples",
+    "fixtures": "fixtures",
+    "guide": "guide.md",
+    "llms": "llms.txt",
+    "llmsFull": "llms-full.txt",
+    "openapi": "openapi.json",
+    "readme": "README.md",
+    "schemas": "schemas"
+  },
+  "manifestVersion": 1,
+  "productId": "guanyan-desk",
+  "productName": "Guanyan Desk",
+  "protocolVersion": 1,
+  "readOnly": true,
+  "serviceId": "guanyan-desk.external-data",
+  "transport": [
+    {
+      "protocol": "http",
+      "type": "rest"
+    },
+    {
+      "protocol": "http",
+      "type": "sse"
+    }
+  ]
+}

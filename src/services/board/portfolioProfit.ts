@@ -13,6 +13,9 @@ export function cumulativeProfit(summary: StockPositionSummary, quote?: Normaliz
   return total !== null && Number.isFinite(total) ? total : null;
 }
 export type ProfitTotal = { currency: "CNY" | "HKD" | "USD"; cents: bigint | null };
+export function profitCurrency(card: StockCard, quote?: NormalizedQuote): ProfitTotal["currency"] {
+  return card.market === "HK" || quote?.currency === "HKD" ? "HKD" : card.market === "US" || quote?.currency === "USD" ? "USD" : "CNY";
+}
 const centFormatter = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function profitCents(value: number): bigint {
@@ -28,7 +31,7 @@ export function portfolioProfit(cards: StockCard[], summaries: ReadonlyMap<strin
     const summary = summaries.get(card.id);
     if (!summary?.hasTransactions) continue;
     const quote = quotes.get(identityKey(card));
-    const currency = card.market === "HK" || quote?.currency === "HKD" ? "HKD" : card.market === "US" || quote?.currency === "USD" ? "USD" : "CNY";
+    const currency = profitCurrency(card, quote);
     const value = cumulativeProfit(summary, quote);
     const current = totals.get(currency) ?? 0n;
     // Sum the same two-decimal amounts displayed on cards, using integer cents.

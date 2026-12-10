@@ -3201,7 +3201,7 @@ impl StorageDb {
         Ok(true)
     }
 
-    fn load_lanes(&self) -> Result<Vec<StockLanePayload>, String> {
+    pub(crate) fn load_lanes(&self) -> Result<Vec<StockLanePayload>, String> {
         let mut statement = self
             .connection
             .prepare(
@@ -3228,7 +3228,7 @@ impl StorageDb {
             .map_err(|error| format!("failed to read stock lane row: {error}"))
     }
 
-    fn load_cards(&self) -> Result<Vec<StockCardPayload>, String> {
+    pub(crate) fn load_cards(&self) -> Result<Vec<StockCardPayload>, String> {
         let mut statement = self
             .connection
             .prepare(
@@ -3475,6 +3475,7 @@ pub fn import_backup(
         let recovery_path = recovery_backup_path(&backup_dir);
         write_backup_manifest(&recovery_path, &recovery_manifest)?;
         db.import_backup(&manifest)?;
+        crate::external_data::data_restored(&app);
         Ok(BackupImportResult {
             recovery_backup_path: recovery_path.to_string_lossy().into_owned(),
             preview: backup_preview(&manifest),

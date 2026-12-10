@@ -1,0 +1,19 @@
+{
+  "cursor": "synthetic-snapshot-cursor",
+  "generatedAt": "2000-01-01T00:00:00Z",
+  "nextPage": null,
+  "records": [
+    {
+      "key": "lanes/demo",
+      "record": {
+        "data": {
+          "id": "demo",
+          "name": "Synthetic lane",
+          "sortOrder": 0,
+          "updatedAt": "2000-01-01T00:00:00Z"
+        },
+        "dataset": "lanes"
+      }
+    }
+  ]
+}

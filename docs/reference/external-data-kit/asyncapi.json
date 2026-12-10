@@ -1,0 +1,75 @@
+{
+  "asyncapi": "3.0.0",
+  "channels": {
+    "events": {
+      "address": "/api/v1/events",
+      "description": "SSE GET with Authorization and Last-Event-ID described by openapi.json. Comment frames are heartbeats.",
+      "messages": {
+        "change": {
+          "contentType": "application/json",
+          "name": "change",
+          "payload": {
+            "schema": {
+              "$ref": "./schemas/Delta.json"
+            },
+            "schemaFormat": "application/schema+json;version=draft-2020-12"
+          }
+        },
+        "reset": {
+          "contentType": "application/json",
+          "name": "reset",
+          "payload": {
+            "schema": {
+              "$ref": "./schemas/StreamReset.json"
+            },
+            "schemaFormat": "application/schema+json;version=draft-2020-12"
+          }
+        }
+      },
+      "servers": [
+        {
+          "$ref": "#/servers/local"
+        }
+      ]
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Guanyan Desk External Data Service events",
+    "version": "1.0.0"
+  },
+  "operations": {
+    "receiveEvents": {
+      "action": "receive",
+      "channel": {
+        "$ref": "#/channels/events"
+      },
+      "messages": [
+        {
+          "$ref": "#/channels/events/messages/change"
+        },
+        {
+          "$ref": "#/channels/events/messages/reset"
+        }
+      ]
+    }
+  },
+  "servers": {
+    "local": {
+      "host": "127.0.0.1:17680",
+      "protocol": "http",
+      "security": [
+        {
+          "$ref": "#/components/securitySchemes/bearerAuth"
+        }
+      ]
+    }
+  }
+}

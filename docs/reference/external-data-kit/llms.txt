@@ -1,0 +1,9 @@
+# Guanyan Desk External Data Service
+> Read-only stock watchboard data from an existing desktop producer.
+
+- [Agent instructions](AGENTS.md)
+- [Provider manifest](manifest.json)
+- [Setup, data semantics and recovery](guide.md)
+- [REST and SSE initiation](openapi.json)
+- [Stream payloads](asyncapi.json)
+- [Full integration model](llms-full.txt)

@@ -1,0 +1,1389 @@
+{
+  "$defs": {
+    "Card": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "instrumentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "laneId": {
+          "type": "string"
+        },
+        "market": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sortOrder": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "isPinned",
+        "laneId",
+        "market",
+        "sortOrder",
+        "symbol",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "Change": {
+      "oneOf": [
+        {
+          "properties": {
+            "op": {
+              "enum": [
+                "upsert"
+              ],
+              "type": "string"
+            },
+            "record": {
+              "$ref": "#/$defs/Record"
+            }
+          },
+          "required": [
+            "op",
+            "record"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "op": {
+              "enum": [
+                "delete"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "op"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Delta": {
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/Change"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "change",
+        "cursor"
+      ],
+      "type": "object"
+    },
+    "InstrumentStatus": {
+      "properties": {
+        "fetchedAt": {
+          "type": "string"
+        },
+        "freshness": {
+          "type": "string"
+        },
+        "market": {
+          "type": "string"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "sourceUpdatedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "tradingStatus": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fetchedAt",
+        "freshness",
+        "market",
+        "providerId",
+        "symbol",
+        "tradingStatus"
+      ],
+      "type": "object"
+    },
+    "Lane": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sortOrder": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "sortOrder",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "MarketSession": {
+      "properties": {
+        "market": {
+          "type": "string"
+        },
+        "observedAt": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "trading": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "validity": {
+          "$ref": "#/$defs/Validity"
+        }
+      },
+      "required": [
+        "market",
+        "observedAt",
+        "symbol",
+        "validity"
+      ],
+      "type": "object"
+    },
+    "Plan": {
+      "properties": {
+        "plannedBuyPrice": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plannedBuyQuantity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plannedSellPrice": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "plannedSellQuantity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stockCardId": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stockCardId",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "Position": {
+      "properties": {
+        "averageCost": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hasTransactions": {
+          "type": "boolean"
+        },
+        "isClosed": {
+          "type": "boolean"
+        },
+        "positionQuantity": {
+          "type": "string"
+        },
+        "realizedProfit": {
+          "type": "string"
+        },
+        "remainingCost": {
+          "type": "string"
+        },
+        "stockCardId": {
+          "type": "string"
+        },
+        "totalBuyAmount": {
+          "type": "string"
+        },
+        "totalSellAmount": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hasTransactions",
+        "isClosed",
+        "positionQuantity",
+        "realizedProfit",
+        "remainingCost",
+        "stockCardId",
+        "totalBuyAmount",
+        "totalSellAmount"
+      ],
+      "type": "object"
+    },
+    "PositionProfit": {
+      "properties": {
+        "cumulativeProfit": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": "string"
+        },
+        "quoteUpdatedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stockCardId": {
+          "type": "string"
+        },
+        "unrealizedProfit": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "validity": {
+          "$ref": "#/$defs/Validity"
+        }
+      },
+      "required": [
+        "currency",
+        "stockCardId",
+        "validity"
+      ],
+      "type": "object"
+    },
+    "PriceCondition": {
+      "properties": {
+        "alertKind": {
+          "type": "string"
+        },
+        "lastEnteredAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastState": {
+          "type": "string"
+        },
+        "stockCardId": {
+          "type": "string"
+        },
+        "targetPrice": {
+          "format": "double",
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "alertKind",
+        "lastState",
+        "stockCardId",
+        "targetPrice",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "PriceEvent": {
+      "properties": {
+        "alertKind": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "currentPrice": {
+          "format": "double",
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "market": {
+          "type": "string"
+        },
+        "notifiedAt": {
+          "type": "string"
+        },
+        "stockCardId": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "targetPrice": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "alertKind",
+        "createdAt",
+        "currentPrice",
+        "id",
+        "market",
+        "notifiedAt",
+        "stockCardId",
+        "symbol",
+        "targetPrice"
+      ],
+      "type": "object"
+    },
+    "PriceRuleSettings": {
+      "properties": {
+        "nearPriceThreshold": {
+          "format": "double",
+          "type": "number"
+        },
+        "notificationCooldownMs": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "notifyNearBuyEnabled": {
+          "type": "boolean"
+        },
+        "notifyNearSellEnabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "nearPriceThreshold",
+        "notificationCooldownMs",
+        "notificationsEnabled",
+        "notifyNearBuyEnabled",
+        "notifyNearSellEnabled"
+      ],
+      "type": "object"
+    },
+    "ProducerState": {
+      "enum": [
+        "loading",
+        "ready",
+        "error"
+      ],
+      "type": "string"
+    },
+    "ProducerStatus": {
+      "properties": {
+        "lastHeartbeatAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProducerState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "online"
+      ],
+      "type": "object"
+    },
+    "ProfitTotal": {
+      "properties": {
+        "cents": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": "string"
+        },
+        "validity": {
+          "$ref": "#/$defs/Validity"
+        }
+      },
+      "required": [
+        "currency",
+        "validity"
+      ],
+      "type": "object"
+    },
+    "ProviderSync": {
+      "properties": {
+        "nodeId": {
+          "type": "string"
+        },
+        "providerId": {
+          "type": "string"
+        },
+        "syncState": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "nodeId",
+        "providerId",
+        "syncState",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "PublishedQuote": {
+      "properties": {
+        "cachedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "publishedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quote": {
+          "$ref": "#/$defs/Quote"
+        },
+        "validity": {
+          "$ref": "#/$defs/Validity"
+        }
+      },
+      "required": [
+        "quote",
+        "validity"
+      ],
+      "type": "object"
+    },
+    "PublishedTechnical": {
+      "properties": {
+        "publishedAt": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/TechnicalResult"
+        },
+        "validity": {
+          "$ref": "#/$defs/Validity"
+        }
+      },
+      "required": [
+        "publishedAt",
+        "result",
+        "validity"
+      ],
+      "type": "object"
+    },
+    "Quote": {
+      "properties": {
+        "changeAmount": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "changePercent": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "high": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "low": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "market": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "previousClose": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "price": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "quoteProviderId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/QuoteStatus"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "tradingDate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tradingTime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "turnoverAmount": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "volume": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "market",
+        "name",
+        "quoteProviderId",
+        "status",
+        "symbol",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "QuoteStatus": {
+      "enum": [
+        "ok",
+        "stale",
+        "error",
+        "not_found"
+      ],
+      "type": "string"
+    },
+    "Record": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/Row"
+        }
+      },
+      "required": [
+        "key",
+        "record"
+      ],
+      "type": "object"
+    },
+    "Refresh": {
+      "properties": {
+        "effectiveQuoteProviderId": {
+          "type": "string"
+        },
+        "failed": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "finishedAt": {
+          "type": "string"
+        },
+        "requested": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "requestedQuoteProviderId": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "succeeded": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "effectiveQuoteProviderId",
+        "failed",
+        "finishedAt",
+        "requested",
+        "requestedQuoteProviderId",
+        "startedAt",
+        "succeeded"
+      ],
+      "type": "object"
+    },
+    "ReportIndex": {
+      "properties": {
+        "createdAt": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ReportKind"
+        },
+        "stockCardId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "createdAt",
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ReportKind": {
+      "enum": [
+        "stock_ai",
+        "technical_ai",
+        "research"
+      ],
+      "type": "string"
+    },
+    "Row": {
+      "oneOf": [
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Lane"
+            },
+            "dataset": {
+              "enum": [
+                "lanes"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Card"
+            },
+            "dataset": {
+              "enum": [
+                "cards"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Plan"
+            },
+            "dataset": {
+              "enum": [
+                "plans"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/PublishedQuote"
+            },
+            "dataset": {
+              "enum": [
+                "quotes"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/MarketSession"
+            },
+            "dataset": {
+              "enum": [
+                "market_sessions"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/InstrumentStatus"
+            },
+            "dataset": {
+              "enum": [
+                "instrument_statuses"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/PriceRuleSettings"
+            },
+            "dataset": {
+              "enum": [
+                "price_rules"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/PriceCondition"
+            },
+            "dataset": {
+              "enum": [
+                "price_conditions"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/TechnicalRule"
+            },
+            "dataset": {
+              "enum": [
+                "technical_rules"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/PriceEvent"
+            },
+            "dataset": {
+              "enum": [
+                "price_events"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/TechnicalEvent"
+            },
+            "dataset": {
+              "enum": [
+                "technical_events"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Position"
+            },
+            "dataset": {
+              "enum": [
+                "positions"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/PositionProfit"
+            },
+            "dataset": {
+              "enum": [
+                "position_profits"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/ProfitTotal"
+            },
+            "dataset": {
+              "enum": [
+                "profit_totals"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/PublishedTechnical"
+            },
+            "dataset": {
+              "enum": [
+                "technical_results"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/ReportIndex"
+            },
+            "dataset": {
+              "enum": [
+                "reports"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Runtime"
+            },
+            "dataset": {
+              "enum": [
+                "runtime"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/ProviderSync"
+            },
+            "dataset": {
+              "enum": [
+                "provider_sync"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "data",
+            "dataset"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Runtime": {
+      "properties": {
+        "appVersion": {
+          "type": "string"
+        },
+        "autoRefreshActive": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "autoRefreshMode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastRefresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refresh"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "producer": {
+          "$ref": "#/$defs/ProducerStatus"
+        },
+        "quoteProviderId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "staleAfterMs": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "appVersion",
+        "producer"
+      ],
+      "type": "object"
+    },
+    "TechnicalEvent": {
+      "properties": {
+        "completedBarTime": {
+          "type": "string"
+        },
+        "condition": true,
+        "evaluationMode": {
+          "type": "string"
+        },
+        "evidence": true,
+        "id": {
+          "type": "string"
+        },
+        "interval": {
+          "type": "string"
+        },
+        "market": {
+          "type": "string"
+        },
+        "messageCode": {
+          "type": "string"
+        },
+        "messageParams": true,
+        "notificationStatus": {
+          "type": "string"
+        },
+        "revisionId": {
+          "type": "string"
+        },
+        "stockCardId": {
+          "type": "string"
+        },
+        "subscriptionId": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "triggeredAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "completedBarTime",
+        "condition",
+        "evaluationMode",
+        "evidence",
+        "id",
+        "interval",
+        "market",
+        "messageCode",
+        "messageParams",
+        "notificationStatus",
+        "revisionId",
+        "stockCardId",
+        "subscriptionId",
+        "symbol",
+        "triggeredAt"
+      ],
+      "type": "object"
+    },
+    "TechnicalResult": {
+      "properties": {
+        "atr14": true,
+        "chartProviderId": {
+          "type": "string"
+        },
+        "currentClose": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "firstPointTime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interval": {
+          "type": "string"
+        },
+        "lastPointTime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "macd": true,
+        "market": {
+          "type": "string"
+        },
+        "marketStructure": true,
+        "mediumTrend": true,
+        "movingAverages": true,
+        "patterns": true,
+        "pointCount": {
+          "format": "uint",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "resistances": true,
+        "rsi14": true,
+        "rulesVersion": {
+          "type": "string"
+        },
+        "shortTrend": true,
+        "sourceFingerprint": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "supports": true,
+        "symbol": {
+          "type": "string"
+        },
+        "version": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "volume": true,
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "atr14",
+        "chartProviderId",
+        "interval",
+        "macd",
+        "market",
+        "marketStructure",
+        "mediumTrend",
+        "movingAverages",
+        "patterns",
+        "pointCount",
+        "resistances",
+        "rsi14",
+        "rulesVersion",
+        "shortTrend",
+        "sourceFingerprint",
+        "status",
+        "supports",
+        "symbol",
+        "version",
+        "volume",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "TechnicalRule": {
+      "properties": {
+        "alertEvaluatorContractVersion": {
+          "type": "string"
+        },
+        "condition": true,
+        "enabled": {
+          "type": "boolean"
+        },
+        "evaluationStatus": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "interval": {
+          "type": "string"
+        },
+        "lastEvaluatedBarTime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "matchState": {
+          "type": "string"
+        },
+        "revisionId": {
+          "type": "string"
+        },
+        "revisionNumber": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "stockCardId": {
+          "type": "string"
+        },
+        "technicalRulesVersion": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "alertEvaluatorContractVersion",
+        "condition",
+        "enabled",
+        "evaluationStatus",
+        "id",
+        "interval",
+        "matchState",
+        "revisionId",
+        "revisionNumber",
+        "stockCardId",
+        "technicalRulesVersion",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "Validity": {
+      "enum": [
+        "current",
+        "stale",
+        "unavailable"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cursor": {
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/Delta"
+      },
+      "type": "array"
+    },
+    "hasMore": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "cursor",
+    "events",
+    "hasMore"
+  ],
+  "title": "Changes",
+  "type": "object"
+}

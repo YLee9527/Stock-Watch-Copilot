@@ -26,8 +26,8 @@ const PAGE_URL: &str = "https://vip.stock.finance.sina.com.cn/quotes_service/api
 const PAGE_SIZE: usize = 100;
 const PAGE_CACHE_TTL_MS: u64 = 60_000;
 const NODE_CACHE_TTL_MS: u64 = 86_400_000;
-const FRESH_MAX_AGE_MS: u64 = 60_000;
-const AGING_MAX_AGE_MS: u64 = 300_000;
+pub(crate) const FRESH_MAX_AGE_MS: u64 = 60_000;
+pub(crate) const AGING_MAX_AGE_MS: u64 = 300_000;
 const EVENT_SYNC_PROGRESS: &str = "market-sync-progress";
 const EVENT_SNAPSHOT_UPDATED: &str = "market-snapshot-updated";
 const EVENT_STOCK_CARD_CREATED: &str = "stock-card-created";
@@ -2240,7 +2240,7 @@ fn compare_rows(
     }
 }
 
-fn freshness_at(source_updated_at: Option<&str>, fetched_at: &str) -> String {
+pub(crate) fn freshness_at(source_updated_at: Option<&str>, fetched_at: &str) -> String {
     let base = source_updated_at
         .and_then(|value| value.parse::<u64>().ok())
         .or_else(|| fetched_at.parse::<u64>().ok())

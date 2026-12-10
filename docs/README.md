@@ -16,6 +16,9 @@
 | 产品 | [V1 UI 原型规格](product/ui-prototype-v1.md) | 看板、卡片、菜单与视觉设计基线 |
 | 产品 | [应用名称与标识](product/app-brand.md) | 中英文名称与标语、Logo、系统图标、菜单栏模板与资源生成方式 |
 | 架构 | [行情 Provider](architecture/market-data-providers.md) | 数据源隔离、切换、归一化、缓存与 stale；§1.1 优先于旧配置示例 |
+| 架构 | [外部数据服务](architecture/external-data-service.md) | 冻结范围、数据来源、只读契约、资源预算与验收记录 |
+| 用户 | [配置外部数据服务](user/external-data-service.md) | 监听地址、令牌权限、连接诊断和 ZIP 导出 |
+| 参考 | [AI 接入开发包](reference/external-data-kit/README.md) | Provider manifest、生成的契约、示例与验收 |
 | 架构 | [macOS Widget](architecture/macos-widget.md) | App Group、快照、深链接与原生构建 |
 | 参考 | [新浪接口](reference/sina-http-market-api.md) | 接口调研、解析和市场/资讯扩展参考；历史验证 |
 | 参考 | [腾讯接口](reference/tencent-http-market-api.md) | 接口调研、字段及示例；历史验证 |

@@ -403,7 +403,7 @@ pub(crate) fn apply_schema(connection: &mut Connection) -> Result<(), String> {
 }
 
 impl StorageDb {
-    fn load_technical_alert_subscriptions(
+    pub(crate) fn load_technical_alert_subscriptions(
         &self,
         stock_card_id: Option<&str>,
         enabled_only: bool,

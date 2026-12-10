@@ -14,6 +14,7 @@ import { getAutoRefreshMode, isQuoteAutoRefreshActive } from "./services/market/
 import { FinancialVisibilityContext } from "./components/FinancialVisibilityContext";
 import { nativeIntradayPersistence } from "./services/market/IntradayPersistence";
 import { portfolioProfit } from "./services/board/portfolioProfit";
+import { useExternalDataPublisher } from "./services/externalData/publisher";
 import { ResearchCardContext, type Change } from "./components/research/ResearchCardContext";
 import { invoke,isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -211,6 +212,7 @@ export default function App() {
     autoRefreshMode, appState.cards, new Date(marketMinute * 60_000)
   ), [autoRefreshMode, appState.cards, marketMinute]);
   const [quotes, setQuotes] = useState<Map<string, NormalizedQuote>>(() => new Map());
+  const liveRefresh = useRef<QuoteRefreshResult | null>(null);
   const [alertStates, setAlertStates] = useState<AlertState[]>([]);
   const [technicalAlertSubscriptions, setTechnicalAlertSubscriptions] = useState<TechnicalAlertSubscription[]>([]);
   const [floatingWindows, setFloatingWindows] = useState<FloatingStockWindow[]>([]);
@@ -710,6 +712,7 @@ export default function App() {
 
     quotesRef.current = nextQuotes;
     setQuotes(nextQuotes);
+    liveRefresh.current = result;
     setLastRefresh(result);
     void storage.saveQuoteCache(result.quotes).catch((error) => {
       console.error("failed to save quote cache", error);
@@ -985,6 +988,10 @@ export default function App() {
   const detailTechnicalAnalysis: TechnicalAnalysisResult | null = detailChartResult?.series?.kind === "kline"
     ? technicalAnalysisEngine.analyze(detailChartResult.series)
     : null;
+  useExternalDataPublisher({
+    state: loadStatus, cards: appState.cards, quotes, refresh: liveRefresh.current === lastRefresh ? lastRefresh : null,
+    positions: positionSummaries, technical: detailTechnicalAnalysis, marketMinute, active: autoRefreshActive
+  });
   const detailTechnicalInterpretation: TechnicalInterpretationResult | null = detailTechnicalAnalysis && detailCard
     ? technicalInterpretationEngine.interpret({ analysis: detailTechnicalAnalysis, quote: detailQuote, card: detailCard })
     : null;

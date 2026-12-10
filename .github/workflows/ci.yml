@@ -25,8 +25,9 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - run: pnpm test:release
+      - run: node docs/reference/external-data-kit/examples/check-fixtures.mjs
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e e2e/demo.spec.ts e2e/launch.spec.ts e2e/notification-settings.spec.ts e2e/storage-settings.spec.ts
+      - run: pnpm test:e2e e2e/demo.spec.ts e2e/launch.spec.ts e2e/notification-settings.spec.ts e2e/storage-settings.spec.ts e2e/external-data-settings.spec.ts
 
   desktop:
     runs-on: macos-latest

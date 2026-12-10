@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "ReportKind": {
+      "enum": [
+        "stock_ai",
+        "technical_ai",
+        "research"
+      ],
+      "type": "string"
+    },
+    "ReportResult": {
+      "oneOf": [
+        {
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "format": {
+              "enum": [
+                "markdown"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "format"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "body": true,
+            "format": {
+              "enum": [
+                "json"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "body",
+            "format"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ReportKind"
+    },
+    "result": {
+      "$ref": "#/$defs/ReportResult"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "result"
+  ],
+  "title": "Report",
+  "type": "object"
+}

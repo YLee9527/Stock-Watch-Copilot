@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "Scope": {
+      "enum": [
+        "board",
+        "quotes",
+        "plans",
+        "alert_rules",
+        "alert_events",
+        "positions",
+        "technical",
+        "report_index",
+        "report_body",
+        "runtime"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "contractVersion": {
+      "type": "string"
+    },
+    "protocolVersion": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "replaySeconds": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "scopes": {
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "type": "array"
+    },
+    "serviceId": {
+      "type": "string"
+    },
+    "transports": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    }
+  },
+  "required": [
+    "contractVersion",
+    "protocolVersion",
+    "replaySeconds",
+    "scopes",
+    "serviceId",
+    "transports"
+  ],
+  "title": "Capabilities",
+  "type": "object"
+}

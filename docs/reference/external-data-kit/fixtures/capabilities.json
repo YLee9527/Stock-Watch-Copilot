@@ -1,0 +1,22 @@
+{
+  "contractVersion": "1.0.0",
+  "protocolVersion": 1,
+  "replaySeconds": 300,
+  "scopes": [
+    "board",
+    "quotes",
+    "plans",
+    "alert_rules",
+    "alert_events",
+    "positions",
+    "technical",
+    "report_index",
+    "report_body",
+    "runtime"
+  ],
+  "serviceId": "guanyan-desk.external-data",
+  "transports": [
+    "rest",
+    "sse"
+  ]
+}

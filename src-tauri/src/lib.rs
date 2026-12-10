@@ -9,6 +9,7 @@ mod chatgpt;
 mod display_awake;
 #[path = "research/evidence_text.rs"]
 mod document_text;
+mod external_data;
 mod floating;
 mod floating_edge;
 mod information_marks;
@@ -138,6 +139,7 @@ pub fn run() {
             let db_path = app_data_dir.join("stock-watch-copilot-pro.sqlite3");
             let storage = storage::AppStorage::new(&db_path).map_err(std::io::Error::other)?;
             app.manage(storage);
+            external_data::init(app.handle(), &db_path);
             app.manage(xueqiu::XueqiuState::default());
             app.manage(trading::TradingWindowState::default());
             app.manage(market_intelligence::MarketSyncCoordinator::default());
@@ -163,6 +165,14 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop_update_enabled,
+            external_data::external_data_status,
+            external_data::external_data_configure,
+            external_data::external_data_edit_token,
+            external_data::external_data_probe,
+            external_data::external_data_heartbeat,
+            external_data::external_data_frame,
+            external_data::kit::external_data_guide,
+            external_data::kit::external_data_export,
             zen::set_zen_mode,
             xueqiu::xueqiu_start_login,
             xueqiu::xueqiu_check_login,
@@ -346,6 +356,7 @@ pub fn run() {
         .expect("error while building Tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                external_data::shutdown(app);
                 zen::shutdown();
                 local_ai::shutdown();
                 research::shutdown(app);

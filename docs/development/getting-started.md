@@ -59,6 +59,8 @@ git config --local core.hooksPath .githooks
 
 浏览器测试不能替代[原生 Smoke 验收](tauri-native-smoke.md)。失败时保留命令输出，分别检查依赖安装、工具链和系统权限；脚本结束不代表人工检查通过。
 
+外部数据服务的 Rust 测试核对接入包生成契约并启动临时回环监听，仅使用合成数据。修改公开 DTO 或路由后，运行 `GUANYAN_WRITE_CONTRACTS=1 cargo test --manifest-path src-tauri/Cargo.toml --locked --lib external_data::kit::tests::generated_contracts` 重新生成。CI 比较生成文件并运行示例契约检查。性能与平台验收见[外部数据服务架构](../architecture/external-data-service.md)。
+
 ## 构建与版本
 
 - 普通桌面构建：`pnpm tauri build`。
