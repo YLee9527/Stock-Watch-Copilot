@@ -28,6 +28,7 @@ type Action =
   | { action: "create"; label: string; scopes: Scope[] }
   | ({ action: "update" } & Grant)
   | { action: "rotate" | "revoke"; id: string };
+type Section = "listener" | "runtime" | "tokens" | "kit";
 
 const messages: Record<string, [string, string]> = {
   invalid_address: ["请输入有效端口和允许的本机 IP。", "Enter a valid port and an allowed local IP."],
@@ -43,6 +44,7 @@ const messages: Record<string, [string, string]> = {
   export_failed: ["无法导出 ZIP。", "Could not export the ZIP."],
   started: ["服务已启动", "Listener started"],
   stopped: ["服务已停止", "Listener stopped"],
+  connection_unreachable: ["本机连接失败。", "Connection from this device failed."],
   projection_ready: ["读模型已就绪", "Data projection ready"]
 };
 
@@ -57,8 +59,8 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
   const [pending, setPending] = useState<{ action: "rotate" | "revoke"; id: string; label: string }>();
   const [secret, setSecret] = useState<string>();
   const [guide, setGuide] = useState<string>();
-  const [notice, setNotice] = useState<string>();
-  const [error, setError] = useState<string>();
+  const [readError, setReadError] = useState(false);
+  const [feedback, setFeedback] = useState<{ section: Section; message: string; error?: boolean }>();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -68,10 +70,11 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
       try {
         const next = await invoke<Status>("external_data_status");
         if (!mounted) return;
+        setReadError(false);
         setStatus(next);
         setConfig(current => current ?? next.config);
       } catch {
-        if (mounted) setError("settings_read_failed");
+        if (mounted) setReadError(true);
       }
     };
     void refresh();
@@ -79,29 +82,39 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
     return () => { mounted = false; window.clearInterval(timer); };
   }, [native, busy]);
 
-  async function run(work: () => Promise<void>) {
+  async function run(section: Section, work: () => Promise<string | void>) {
     setBusy(true);
-    setNotice(undefined);
-    setError(undefined);
-    try { await work(); }
-    catch (failure) { setError(typeof failure === "string" ? failure : l("操作失败", "Action failed")); }
+    setFeedback(undefined);
+    try {
+      const message = await work();
+      if (message) setFeedback({ section, message });
+    }
+    catch (failure) {
+      const code = typeof failure === "string" ? failure : failure instanceof Error ? failure.message : "";
+      setFeedback({ section, message: messages[code]?.[lang] ?? (typeof failure === "string" ? failure : l("操作失败", "Action failed")), error: true });
+    }
     finally { setBusy(false); }
+  }
+
+  function renderFeedback(section: Section) {
+    if (feedback?.section !== section) return null;
+    return <p className="external-data-feedback" role={feedback.error ? "alert" : "status"}>{feedback.message}</p>;
   }
 
   function saveConfig(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!config) return;
-    void run(async () => {
+    void run("listener", async () => {
       const saved = await invoke<Status>("external_data_configure", { config });
       setStatus(saved);
       setConfig(saved.config);
-      setNotice(l("设置已应用。", "Settings applied."));
+      return l("设置已应用。", "Settings applied.");
     });
   }
 
   function editToken(action: Action) {
     setSecret(undefined);
-    void run(async () => {
+    void run("tokens", async () => {
       const issued = await invoke<{ id: string; secret: string } | null>("external_data_edit_token", { action });
       setSecret(issued?.secret);
       setEditing(undefined);
@@ -110,10 +123,10 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
     });
   }
 
-  function copy(value: string) {
-    void run(async () => {
+  function copy(section: Section, value: string) {
+    void run(section, async () => {
       await navigator.clipboard.writeText(value);
-      setNotice(l("已复制。", "Copied."));
+      return l("已复制。", "Copied.");
     });
   }
 
@@ -122,15 +135,22 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
   const readiness = listening ? status?.ready
     ? status.projectionCurrent ? l("就绪", "Ready") : l("缓存可用，更新异常", "Cached data available, updates degraded")
     : l("初始化中", "Starting") : "—";
+  const savedConfig = status?.config;
+  const statusError = readError ? "settings_read_failed" : status?.error;
+  const canApply = config && savedConfig && (
+    config.enabled !== savedConfig.enabled || config.address !== savedConfig.address ||
+    config.port !== savedConfig.port || config.allowLan !== savedConfig.allowLan ||
+    (config.enabled && !listening) || status?.error
+  );
 
   if (!native) return <p role="status">{l("请在桌面应用中管理外部数据服务。", "Manage the service in the desktop app.")}</p>;
-  if (!config) return <p role={error ? "alert" : "status"}>{error ? describe(error) : l("正在读取设置…", "Loading settings…")}</p>;
+  if (!config) return <p role={readError ? "alert" : "status"}>{readError ? describe("settings_read_failed") : l("正在读取设置…", "Loading settings…")}</p>;
 
   return <div className="external-data-settings">
-    <form className="storage-card" onSubmit={saveConfig}>
+    <form className="storage-card" onSubmit={saveConfig} aria-labelledby="external-data-listener">
       <div className="storage-card-heading">
-        <h2>{l("监听配置", "Listener configuration")}</h2>
-        <button className="solid-btn" disabled={busy}>{l("应用", "Apply")}</button>
+        <h2 id="external-data-listener">{l("监听配置", "Listener configuration")}</h2>
+        <button className="solid-btn" disabled={busy || !canApply}>{l("应用", "Apply")}</button>
       </div>
       <label className="settings-row"><b>{l("启用服务", "Enable service")}</b>
         <input className="settings-switch" type="checkbox" checked={config.enabled} onChange={e => setConfig({ ...config, enabled: e.target.checked })} />
@@ -149,23 +169,28 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
         </label>
         <p id="external-data-lan-warning">{l("局域网使用明文 HTTP。能观察网络流量的人可能读取令牌和授权数据。", "LAN access uses plaintext HTTP. Anyone able to observe traffic may read the token and exposed data.")}</p>
       </details>
+      {renderFeedback("listener")}
     </form>
 
-    <section className="storage-card">
+    <section className="storage-card" aria-labelledby="external-data-runtime">
       <div className="storage-card-heading">
-        <h2>{l("运行状态", "Service status")}</h2>
-        <button className="ghost-btn" disabled={busy || !listening} onClick={() => void run(async () => {
+        <h2 id="external-data-runtime">{l("运行状态", "Service status")}</h2>
+        <button className="ghost-btn" disabled={busy || !listening} onClick={() => void run("runtime", async () => {
           const reachable = await invoke<boolean>("external_data_probe");
-          setNotice(reachable ? l("本机连接成功。", "Connection from this device succeeded.") : l("本机连接失败。", "Connection from this device failed."));
+          if (!reachable) throw new Error("connection_unreachable");
+          return l("本机连接成功。", "Connection from this device succeeded.");
         })}>{l("测试连接", "Test connection")}</button>
       </div>
       <dl className="external-data-status">
-        <dt>{l("HTTP 服务", "HTTP service")}</dt><dd>{connection}</dd>
-        <dt>{l("数据投影", "Data projection")}</dt><dd>{readiness}</dd>
-        <dt>{l("前端生产者", "Frontend producer")}</dt><dd>{status?.producerOnline ? l("在线", "Online") : l("离线", "Offline")}</dd>
-        <dt>{l("服务地址", "Service URL")}</dt><dd>{status?.url ?? "—"}</dd>
+        <div><dt>{l("HTTP 服务", "HTTP service")}</dt><dd>{connection}</dd></div>
+        <div><dt>{l("数据投影", "Data projection")}</dt><dd>{readiness}</dd></div>
+        <div><dt>{l("前端生产者", "Frontend producer")}</dt><dd>{status?.producerOnline ? l("在线", "Online") : l("离线", "Offline")}</dd></div>
+        <div className="external-data-address">
+          <dt>{l("服务地址", "Service URL")}</dt><dd>{status?.url ? <code>{status.url}</code> : "—"}</dd>
+        </div>
       </dl>
-      {status?.error && <p role="alert">{describe(status.error)}</p>}
+      {renderFeedback("runtime")}
+      {statusError && <p role="alert" className="external-data-feedback">{describe(statusError)}</p>}
       {!!status?.diagnostics.length && <details>
         <summary>{l("最近诊断", "Recent diagnostics")}</summary>
         <ul className="external-data-log">{status.diagnostics.map((item, i) =>
@@ -173,13 +198,14 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
       </details>}
     </section>
 
-    <section className="storage-card">
+    <section className="storage-card" aria-labelledby="external-data-tokens">
       <div className="storage-card-heading">
-        <h2>{l("访问令牌", "Access tokens")}</h2>
+        <h2 id="external-data-tokens">{l("访问令牌", "Access tokens")}</h2>
         <button className="ghost-btn" disabled={busy} onClick={() => { setSecret(undefined); setEditing({ label: "", scopes: [] }); }}>
           {l("新建令牌", "New token")}
         </button>
       </div>
+      {status?.tokens.length === 0 && !editing && <p>{l("暂无访问令牌", "No access tokens")}</p>}
       {status?.tokens.map(grant => <div className="external-data-grant" key={grant.id}>
         <div><b>{grant.label}</b><p>{grant.scopes.map(value => scopes.find(scope => scope[0] === value)?.[lang + 1]).join(" · ") || l("无数据权限", "No data permissions")}</p></div>
         <div className="external-data-actions">
@@ -218,32 +244,34 @@ export function ExternalDataSettings({ english }: { english: boolean }) {
         <p>{l("请现在复制。此令牌明文只显示一次。", "Copy now. This token is displayed only once.")}</p>
         <code>{secret}</code>
         <div className="external-data-actions">
-          <button className="ghost-btn" disabled={busy} onClick={() => copy(secret)}>{l("复制令牌", "Copy token")}</button>
+          <button className="ghost-btn" disabled={busy} onClick={() => copy("tokens", secret)}>{l("复制令牌", "Copy token")}</button>
           <button className="ghost-btn" onClick={() => setSecret(undefined)}>{l("关闭", "Dismiss")}</button>
         </div>
       </div>}
+      {renderFeedback("tokens")}
     </section>
 
-    <section className="storage-card">
-      <div className="storage-card-heading"><h2>{l("AI 接入开发包", "AI integration kit")}</h2></div>
-      <div className="external-data-actions">
-        <button className="ghost-btn" disabled={busy} onClick={() => void run(async () => {
-          setGuide(guide ? undefined : await invoke<string>("external_data_guide"));
-        })}>{guide ? l("收起 API 文档", "Hide API docs") : l("查看 API 文档", "View API docs")}</button>
-        <button className="ghost-btn" disabled={busy} onClick={() => copy(
-          "Integrate Guanyan Desk as a read-only provider. Base URL: " + (status?.url ?? "http://127.0.0.1:17680") +
-          ". Load manifest.json, AGENTS.md and the contracts from the integration ZIP. Pass Authorization: Bearer <GUANYAN_TOKEN>. Verify /api/v1/capabilities and bootstrap from /api/v1/snapshot."
-        )}>{l("复制 AI 接入说明", "Copy AI instructions")}</button>
-        <button className="solid-btn" disabled={busy} onClick={() => void run(async () => {
-          const path = await save({ defaultPath: "guanyan-external-data-kit-v1.zip", filters: [{ name: "ZIP", extensions: ["zip"] }] });
-          if (!path) return;
-          await invoke("external_data_export", { path });
-          setNotice(l("接入包已导出。", "Integration kit exported."));
-        })}>{l("导出 ZIP", "Export ZIP")}</button>
+    <section className="storage-card" aria-labelledby="external-data-kit">
+      <div className="storage-card-heading">
+        <h2 id="external-data-kit">{l("AI 接入开发包", "AI integration kit")}</h2>
+        <div className="external-data-actions">
+          <button className="ghost-btn" disabled={busy} onClick={() => void run("kit", async () => {
+            setGuide(guide ? undefined : await invoke<string>("external_data_guide"));
+          })}>{guide ? l("收起 API 文档", "Hide API docs") : l("查看 API 文档", "View API docs")}</button>
+          <button className="ghost-btn" disabled={busy} onClick={() => copy("kit",
+            "Integrate Guanyan Desk as a read-only provider. Base URL: " + (status?.url ?? "http://127.0.0.1:17680") +
+            ". Load manifest.json, AGENTS.md and the contracts from the integration ZIP. Pass Authorization: Bearer <GUANYAN_TOKEN>. Verify /api/v1/capabilities and bootstrap from /api/v1/snapshot."
+          )}>{l("复制 AI 接入说明", "Copy AI instructions")}</button>
+          <button className="solid-btn" disabled={busy} onClick={() => void run("kit", async () => {
+            const path = await save({ defaultPath: "guanyan-external-data-kit-v1.zip", filters: [{ name: "ZIP", extensions: ["zip"] }] });
+            if (!path) return;
+            await invoke("external_data_export", { path });
+            return l("接入包已导出。", "Integration kit exported.");
+          })}>{l("导出 ZIP", "Export ZIP")}</button>
+        </div>
       </div>
       {guide && <pre className="external-data-guide">{guide}</pre>}
+      {renderFeedback("kit")}
     </section>
-    {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert">{describe(error)}</p>}
   </div>;
 }
